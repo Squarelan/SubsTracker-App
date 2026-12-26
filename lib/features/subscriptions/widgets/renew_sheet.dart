@@ -4,13 +4,16 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/domain/date_utils.dart';
 import '../../../core/domain/expr_parser.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/liquid_glass.dart';
 import '../../../data/models/subscription.dart';
 import '../../auth/auth_controller.dart';
+import '../../auth/session_scope.dart';
 import 'lunar_date_picker_sheet.dart';
 import 'math_amount_field.dart';
 
+/// X05 续费确认弹层（列表与详情共用；防连点、不硬编码 +30 天、明确区分超时与同步失败）。
 Future<Subscription?> showRenewSheet(
   BuildContext context,
   WidgetRef ref,
@@ -47,6 +50,8 @@ class _RenewSheetState extends ConsumerState<_RenewSheet> {
   late DateTime _paymentDate;
   int _multiplier = 1;
   bool _submitting = false;
+  bool _savedPendingSync = false;
+  Subscription? _savedSub;
   String? _error;
 
   @override
@@ -79,8 +84,37 @@ class _RenewSheetState extends ConsumerState<_RenewSheet> {
     }
   }
 
+  Future<void> _retrySyncOnly() async {
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    try {
+      await Future.wait([
+        ref.read(bootstrapControllerProvider.notifier).refresh(),
+        ref.read(dashboardControllerProvider.notifier).refresh(),
+      ]);
+      if (!mounted) return;
+      Navigator.of(context).pop(_savedSub);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _submitting = false;
+          _error = '已保存，数据同步失败，请稍后重试读取';
+        });
+      }
+    }
+  }
+
   Future<void> _submit() async {
+    if (_submitting) return;
+    if (_savedPendingSync) {
+      await _retrySyncOnly();
+      return;
+    }
+
     final repo = ref.read(subscriptionRepositoryProvider);
+    final stamp = ref.read(activeSessionStampProvider);
     if (repo == null) return;
 
     double? amount;
@@ -99,15 +133,41 @@ class _RenewSheetState extends ConsumerState<_RenewSheet> {
       _error = null;
     });
 
+    Subscription updated;
     try {
-      final updated = await repo.renew(
+      updated = await repo.renew(
         widget.subscription.id,
         paymentDate: formatDateInTimezone(_paymentDate, 'UTC'),
         amount: amount,
         periodMultiplier: _multiplier,
         note: _noteCtrl.text.trim(),
       );
-      HapticFeedback.mediumImpact();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _error = e.isNetworkError
+            ? '未能确认结果，请先刷新核对（切勿盲目重复续订）'
+            : e.message;
+      });
+      return;
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _error = e.toString();
+      });
+      return;
+    }
+
+    if (!mounted) return;
+    HapticFeedback.mediumImpact();
+    if (stamp != null && ref.read(activeSessionStampProvider) != stamp) {
+      Navigator.of(context).pop(updated);
+      return;
+    }
+
+    try {
       await Future.wait([
         ref.read(bootstrapControllerProvider.notifier).refresh(),
         ref.read(dashboardControllerProvider.notifier).refresh(),
@@ -121,13 +181,14 @@ class _RenewSheetState extends ConsumerState<_RenewSheet> {
         SnackBar(content: Text('续订成功，新到期日：$expStr')),
       );
       Navigator.of(context).pop(updated);
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _submitting = false;
-          _error = e.toString();
-        });
-      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _savedPendingSync = true;
+        _savedSub = updated;
+        _error = '已保存，数据同步失败，点击下方仅重试读取';
+      });
     }
   }
 
@@ -148,6 +209,7 @@ class _RenewSheetState extends ConsumerState<_RenewSheet> {
       child: SafeArea(
         top: false,
         child: LiquidGlassSheet(
+          maxWidth: 520,
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -161,13 +223,14 @@ class _RenewSheetState extends ConsumerState<_RenewSheet> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '当前到期：$curExpStr · ${isReset ? '到期重置（从支付日起算）' : '循环订阅（从到期日接续）'}',
+                  '当前到期：$curExpStr · ${isReset ? '到期重置（从支付日起算）' : '循环订阅（从到期日接续）'}'
+                  ' · 最终日期以服务端返回为准',
                   style: TextStyle(fontSize: 12.5, color: semantic.tertiaryText),
                 ),
                 const SizedBox(height: 16),
                 InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: _pickPaymentDate,
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: _savedPendingSync ? null : _pickPaymentDate,
                   child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
@@ -175,7 +238,7 @@ class _RenewSheetState extends ConsumerState<_RenewSheet> {
                     ),
                     decoration: BoxDecoration(
                       color: semantic.fill1,
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(14),
                       border: Border.all(color: semantic.border),
                     ),
                     child: Row(
@@ -216,20 +279,24 @@ class _RenewSheetState extends ConsumerState<_RenewSheet> {
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
+                  runSpacing: 6,
                   children: [1, 2, 3, 6, 12].map((m) {
                     return ChoiceChip(
                       label: Text('$m×'),
                       selected: _multiplier == m,
-                      onSelected: (_) {
-                        HapticFeedback.selectionClick();
-                        setState(() => _multiplier = m);
-                      },
+                      onSelected: _savedPendingSync
+                          ? null
+                          : (_) {
+                              HapticFeedback.selectionClick();
+                              setState(() => _multiplier = m);
+                            },
                     );
                   }).toList(),
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: _noteCtrl,
+                  enabled: !_savedPendingSync,
                   decoration: const InputDecoration(
                     labelText: '备注',
                     hintText: '手动续订',
@@ -239,22 +306,42 @@ class _RenewSheetState extends ConsumerState<_RenewSheet> {
                   const SizedBox(height: 12),
                   Text(
                     _error!,
-                    style: TextStyle(color: semantic.danger, fontSize: 13),
+                    style: TextStyle(
+                      color: _savedPendingSync ? semantic.amber : semantic.danger,
+                      fontSize: 13,
+                    ),
                   ),
                 ],
                 const SizedBox(height: 18),
-                FilledButton(
-                  onPressed: _submitting ? null : _submit,
-                  child: _submitting
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Text('确认续订'),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: _submitting
+                            ? null
+                            : () => Navigator.of(context).pop(_savedSub),
+                        child: Text(_savedPendingSync ? '关闭' : '取消'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 2,
+                      child: FilledButton(
+                        key: const Key('renew_confirm_button'),
+                        onPressed: _submitting ? null : _submit,
+                        child: _submitting
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : Text(_savedPendingSync ? '仅重试同步' : '确认续订'),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
