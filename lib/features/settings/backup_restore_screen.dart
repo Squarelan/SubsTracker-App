@@ -7,10 +7,60 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../../core/domain/schedule_preview.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/responsive_layout.dart';
+import '../../core/widgets/section_group.dart';
+import '../../data/repositories/config_repository.dart';
 import '../auth/auth_controller.dart';
+import '../auth/session_scope.dart';
+import 'backup_preflight.dart';
+
+/// X18：覆盖恢复确认弹窗（默认聚焦取消，主危险按钮「覆盖并恢复」）。
+Future<bool> confirmOverwriteRestoreDialog({
+  required BuildContext context,
+  required BackupPreflightResult preflight,
+  required bool includeSecrets,
+}) async {
+  final semantic = context.semantic;
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('确认覆盖恢复'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('目标实例：${preflight.serverName}'),
+          Text('备份文件：${preflight.fileName}'),
+          const SizedBox(height: 8),
+          Text(
+            '订阅 ${preflight.subscriptionCount} 条 · 规则 ${preflight.ruleCount} 条 · 分类 ${preflight.categoryCount} 个',
+          ),
+          Text('恢复敏感配置密钥：${includeSecrets ? '是（将覆盖目标实例密钥）' : '否'}'),
+          const SizedBox(height: 10),
+          Text(
+            '覆盖模式将先清空目标实例全部现有订阅，建议先导出备份。此操作不可撤销。',
+            style: TextStyle(fontSize: 12.5, color: semantic.danger),
+          ),
+        ],
+      ),
+      actionsAlignment: MainAxisAlignment.spaceBetween,
+      actions: [
+        TextButton(
+          autofocus: true,
+          onPressed: () => Navigator.of(ctx).pop(false),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: semantic.danger),
+          onPressed: () => Navigator.of(ctx).pop(true),
+          child: const Text('覆盖并恢复'),
+        ),
+      ],
+    ),
+  );
+  return confirmed == true;
+}
 
 class BackupRestoreScreen extends ConsumerStatefulWidget {
   const BackupRestoreScreen({super.key});
@@ -24,33 +74,55 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
   bool _exportIncludeSecrets = false;
   bool _exporting = false;
 
-  BackupValidationResult? _pendingBackup;
-  String? _pickedFileName;
+  BackupPreflightResult? _preflight;
   String _importMode = 'merge';
   bool _importIncludeSecrets = false;
   bool _importing = false;
+  RestoreResult? _lastRestoreResult;
+  String? _unknownOutcomeNote;
+  SessionStamp? _boundStamp;
+
+  void _syncSession(SessionStamp? currentStamp) {
+    if (_boundStamp != currentStamp) {
+      _boundStamp = currentStamp;
+      _preflight = null;
+      _lastRestoreResult = null;
+      _unknownOutcomeNote = null;
+    }
+  }
 
   Future<void> _export({bool copyOnly = false}) async {
+    if (copyOnly && _exportIncludeSecrets) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('包含敏感配置时仅支持导出文件，请关闭开关后再复制')),
+      );
+      return;
+    }
     final repo = ref.read(configRepositoryProvider);
+    final stamp = ref.read(activeSessionStampProvider);
     if (repo == null) return;
     setState(() => _exporting = true);
+    File? tempFile;
     try {
       final jsonStr =
           await repo.exportBackup(includeSecrets: _exportIncludeSecrets);
+      if (!mounted || ref.read(activeSessionStampProvider) != stamp) return;
       if (copyOnly) {
         await Clipboard.setData(ClipboardData(text: jsonStr));
         if (mounted) {
           ScaffoldMessenger.of(context)
-              .showSnackBar(const SnackBar(content: Text('已复制备份 JSON 到剪贴板')));
+              .showSnackBar(const SnackBar(content: Text('已复制不含密钥的备份 JSON')));
         }
       } else {
         final dir = await getTemporaryDirectory();
         final dateStr = DateTime.now().toIso8601String().substring(0, 10);
-        final file = File('${dir.path}/substracker-backup-$dateStr.json');
-        await file.writeAsString(jsonStr);
+        tempFile = File(
+          '${dir.path}/substracker-backup-$dateStr-${DateTime.now().millisecondsSinceEpoch}.json',
+        );
+        await tempFile.writeAsString(jsonStr);
         await SharePlus.instance.share(
           ShareParams(
-            files: [XFile(file.path)],
+            files: [XFile(tempFile.path)],
             subject: 'SubsTracker Backup $dateStr',
           ),
         );
@@ -61,11 +133,18 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
             .showSnackBar(SnackBar(content: Text('导出失败：$e')));
       }
     } finally {
+      if (tempFile != null) {
+        try {
+          if (await tempFile.exists()) await tempFile.delete();
+        } catch (_) {}
+      }
       if (mounted) setState(() => _exporting = false);
     }
   }
 
   Future<void> _pickBackupFile() async {
+    final active = ref.read(authControllerProvider).activeProfile;
+    if (active == null) return;
     try {
       final picked = await FilePicker.pickFiles(
         type: FileType.custom,
@@ -75,12 +154,20 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
       final file = picked.first;
       final path = file.path;
       if (path == null) return;
-      final text = await File(path).readAsString();
-      final result = validateBackupJson(text);
+      final result = await preflightBackupFile(
+        file: File(path),
+        fileName: file.name,
+        serverId: active.id,
+        serverName: active.name,
+      );
       if (!mounted) return;
+      if (ref.read(authControllerProvider).activeProfile?.id != active.id) {
+        return;
+      }
       setState(() {
-        _pickedFileName = file.name;
-        _pendingBackup = result;
+        _preflight = result;
+        _lastRestoreResult = null;
+        _unknownOutcomeNote = null;
       });
       if (!result.ok) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -89,6 +176,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
       }
     } catch (e) {
       if (mounted) {
+        setState(() => _preflight = null);
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('读取文件失败：$e')));
       }
@@ -96,64 +184,65 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
   }
 
   Future<void> _restore() async {
-    final validated = _pendingBackup;
-    if (validated == null || !validated.ok || validated.backup == null) return;
+    final preflight = _preflight;
+    final active = ref.read(authControllerProvider).activeProfile;
+    final stamp = ref.read(activeSessionStampProvider);
+    if (preflight == null || !preflight.isValidFor(active?.id)) {
+      setState(() => _preflight = null);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('目标实例已变化或预检已失效，请重新选择备份文件')),
+      );
+      return;
+    }
 
     if (_importMode == 'replace') {
-      final semantic = context.semantic;
-      final confirmed = await showDialog<bool>(
+      final confirmed = await confirmOverwriteRestoreDialog(
         context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('确认覆盖恢复'),
-          content: Text(
-            '覆盖模式将先清空当前服务端全部订阅，再导入备份中的 ${validated.subscriptionCount} 条订阅。建议先导出当前数据，确定继续吗？',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: semantic.danger),
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('确认覆盖'),
-            ),
-          ],
-        ),
+        preflight: preflight,
+        includeSecrets: _importIncludeSecrets,
       );
-      if (confirmed != true) return;
+      if (!confirmed || !mounted) return;
+    }
+
+    // 确认后再次复核当前实例与预检文件是否一致。
+    final currentActive = ref.read(authControllerProvider).activeProfile;
+    if (!preflight.isValidFor(currentActive?.id) ||
+        ref.read(activeSessionStampProvider) != stamp) {
+      setState(() => _preflight = null);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('确认前检测到实例已切换，已取消本次恢复请求')),
+      );
+      return;
     }
 
     final repo = ref.read(configRepositoryProvider);
     if (repo == null) return;
-    setState(() => _importing = true);
+    setState(() {
+      _importing = true;
+      _unknownOutcomeNote = null;
+    });
     try {
       final res = await repo.importBackup(
-        backup: validated.backup!,
+        backup: preflight.parsedBackup!,
         mode: _importMode,
         includeSecrets: _importIncludeSecrets,
       );
+      if (!mounted || ref.read(activeSessionStampProvider) != stamp) return;
       HapticFeedback.mediumImpact();
       await Future.wait([
         ref.read(bootstrapControllerProvider.notifier).refresh(),
         ref.read(dashboardControllerProvider.notifier).refresh(),
       ]);
-      if (!mounted) return;
+      if (!mounted || ref.read(activeSessionStampProvider) != stamp) return;
       setState(() {
-        _pendingBackup = null;
-        _pickedFileName = null;
+        _preflight = null;
+        _lastRestoreResult = res;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '${res.message}（订阅 ${res.subscriptions} · 规则 ${res.reminderRules} · 分类 ${res.categories}）',
-          ),
-        ),
-      );
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('恢复失败：$e')));
+      if (mounted && ref.read(activeSessionStampProvider) == stamp) {
+        setState(() {
+          _unknownOutcomeNote = '恢复请求结果未确认（$e）。为避免重复写入，不会自动重试，请先刷新并核对服务端状态。';
+        });
       }
     } finally {
       if (mounted) setState(() => _importing = false);
@@ -162,154 +251,260 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final stamp = ref.watch(activeSessionStampProvider);
+    _syncSession(stamp);
+    final active = ref.watch(authControllerProvider).activeProfile;
     final semantic = context.semantic;
-    final pending = _pendingBackup;
+    final preflight = _preflight;
+    final preflightValid = preflight != null && preflight.isValidFor(active?.id);
+
+    final exportGroup = SectionGroup(
+      title: '导出备份',
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '包含系统配置、规则模版、分类、订阅列表与多规则。敏感配置密钥开关默认关闭。',
+                style: TextStyle(fontSize: 12.5, color: semantic.tertiaryText),
+              ),
+              const SizedBox(height: 6),
+              SwitchListTile(
+                key: const Key('export_include_secrets_switch'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('导出包含敏感配置（渠道密钥/令牌）'),
+                subtitle: _exportIncludeSecrets
+                    ? Text(
+                        '高风险：导出文件含明文密钥，请妥善保管；已禁用无提示复制',
+                        style: TextStyle(fontSize: 12, color: semantic.amber),
+                      )
+                    : null,
+                value: _exportIncludeSecrets,
+                onChanged: (v) => setState(() => _exportIncludeSecrets = v),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      key: const Key('export_copy_json_button'),
+                      onPressed: (_exporting || _exportIncludeSecrets)
+                          ? null
+                          : () => _export(copyOnly: true),
+                      icon: const Icon(Icons.copy_rounded, size: 17),
+                      label: const Text('复制 JSON'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed:
+                          _exporting ? null : () => _export(copyOnly: false),
+                      icon: _exporting
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.share_outlined, size: 17),
+                      label: const Text('导出文件'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+
+    final importSelectGroup = SectionGroup(
+      title: '导入恢复',
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              OutlinedButton.icon(
+                key: const Key('pick_backup_button'),
+                onPressed: _importing ? null : _pickBackupFile,
+                icon: const Icon(Icons.file_open_outlined, size: 18),
+                label: Text(
+                  preflight?.fileName ?? '选择 JSON 备份文件（≤ 5MB）',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(height: 14),
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'merge', label: Text('合并导入')),
+                  ButtonSegment(value: 'replace', label: Text('覆盖导入')),
+                ],
+                selected: {_importMode},
+                onSelectionChanged: (s) =>
+                    setState(() => _importMode = s.first),
+              ),
+              const SizedBox(height: 6),
+              SwitchListTile(
+                key: const Key('import_include_secrets_switch'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('同时恢复敏感配置密钥'),
+                value: _importIncludeSecrets,
+                onChanged: (v) => setState(() => _importIncludeSecrets = v),
+              ),
+              const SizedBox(height: 10),
+              FilledButton(
+                key: const Key('restore_submit_button'),
+                style: _importMode == 'replace'
+                    ? FilledButton.styleFrom(backgroundColor: semantic.danger)
+                    : null,
+                onPressed: (_importing || !preflightValid) ? null : _restore,
+                child: _importing
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : Text(_importMode == 'replace' ? '执行覆盖恢复' : '执行合并恢复'),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+
+    final preflightGroup = SectionGroup(
+      title: '目标实例与预检结果',
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.dns_outlined, size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '目标实例：${active?.name ?? '未连接'}',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              if (preflight == null)
+                Text(
+                  '请选择本地 JSON 备份文件以进行 5MB 体积与结构预检。',
+                  style: TextStyle(fontSize: 12.5, color: semantic.tertiaryText),
+                )
+              else
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: preflight.ok
+                        ? semantic.onlineSoft
+                        : semantic.dangerSoft,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    preflight.ok
+                        ? '校验通过：${preflight.fileName}\n'
+                            '订阅 ${preflight.subscriptionCount} · 规则 ${preflight.ruleCount} · 分类 ${preflight.categoryCount}'
+                            '${preflight.hasSecrets ? ' · 含敏感密钥标记' : ''}'
+                        : '校验失败：${preflight.error}',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: preflight.ok ? semantic.online : semantic.danger,
+                    ),
+                  ),
+                ),
+              if (_unknownOutcomeNote != null) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: semantic.amberSoft,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    _unknownOutcomeNote!,
+                    style: TextStyle(fontSize: 12.5, color: semantic.amber),
+                  ),
+                ),
+              ],
+              if (_lastRestoreResult != null) ...[
+                const SizedBox(height: 10),
+                Container(
+                  key: const Key('restore_result_card'),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: semantic.onlineSoft,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    '${_lastRestoreResult!.message}\n'
+                    '订阅：${_lastRestoreResult!.subscriptions} · '
+                    '规则：${_lastRestoreResult!.reminderRules} · '
+                    '分类：${_lastRestoreResult!.categories}\n'
+                    '配置已恢复：${_lastRestoreResult!.configRestored ? '是' : '否'} · '
+                    '密钥已应用：${_lastRestoreResult!.secretsApplied ? '是' : '否'}',
+                    style: TextStyle(fontSize: 12.5, color: semantic.online),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
 
     return Scaffold(
       appBar: AppBar(title: const Text('备份与恢复')),
       body: AdaptiveContentFrame(
-        maxWidth: 820,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 36),
-          children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+        maxWidth: 1020,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final hPad = context.contentHorizontalPadding;
+            final isWide = constraints.maxWidth - hPad * 2 >= 780;
+            if (isWide) {
+              return ListView(
+                padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 36),
                 children: [
-                  const Text(
-                    '导出备份',
-                    style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    '包含系统配置、自定义规则模版、分类、订阅列表与多规则。默认不含渠道密钥与密码。',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: semantic.tertiaryText,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('包含敏感配置（渠道密钥/令牌）'),
-                    value: _exportIncludeSecrets,
-                    onChanged: (v) => setState(() => _exportIncludeSecrets = v),
-                  ),
-                  const SizedBox(height: 10),
+                  exportGroup,
+                  const SizedBox(height: 16),
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed:
-                              _exporting ? null : () => _export(copyOnly: true),
-                          icon: const Icon(Icons.copy_rounded, size: 17),
-                          label: const Text('复制 JSON'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: FilledButton.icon(
-                          onPressed:
-                              _exporting ? null : () => _export(copyOnly: false),
-                          icon: _exporting
-                              ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : const Icon(Icons.share_outlined, size: 17),
-                          label: const Text('导出文件'),
-                        ),
-                      ),
+                      Expanded(child: importSelectGroup),
+                      const SizedBox(width: 16),
+                      Expanded(child: preflightGroup),
                     ],
                   ),
                 ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    '导入恢复',
-                    style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 10),
-                  OutlinedButton.icon(
-                    onPressed: _importing ? null : _pickBackupFile,
-                    icon: const Icon(Icons.file_open_outlined, size: 18),
-                    label: Text(_pickedFileName ?? '选择 JSON 备份文件（≤ 5MB）'),
-                  ),
-                  if (pending != null) ...[
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: pending.ok
-                            ? semantic.onlineSoft
-                            : semantic.dangerSoft,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        pending.ok
-                            ? '校验通过：${pending.subscriptionCount} 条订阅 · ${pending.ruleCount} 条规则 · ${pending.categoryCount} 个分类'
-                            : '校验失败：${pending.error}',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: pending.ok ? semantic.online : semantic.danger,
-                        ),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 14),
-                  SegmentedButton<String>(
-                    segments: const [
-                      ButtonSegment(value: 'merge', label: Text('合并导入')),
-                      ButtonSegment(value: 'replace', label: Text('覆盖导入')),
-                    ],
-                    selected: {_importMode},
-                    onSelectionChanged: (s) =>
-                        setState(() => _importMode = s.first),
-                  ),
-                  const SizedBox(height: 6),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('同时恢复敏感配置密钥'),
-                    value: _importIncludeSecrets,
-                    onChanged: (v) => setState(() => _importIncludeSecrets = v),
-                  ),
-                  const SizedBox(height: 10),
-                  FilledButton(
-                    style: _importMode == 'replace'
-                        ? FilledButton.styleFrom(backgroundColor: semantic.danger)
-                        : null,
-                    onPressed:
-                        (_importing || pending?.ok != true) ? null : _restore,
-                    child: _importing
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : Text(_importMode == 'replace' ? '执行覆盖恢复' : '执行合并恢复'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
+              );
+            }
+            return ListView(
+              padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 36),
+              children: [
+                exportGroup,
+                const SizedBox(height: 16),
+                importSelectGroup,
+                const SizedBox(height: 16),
+                preflightGroup,
+              ],
+            );
+          },
         ),
       ),
     );
