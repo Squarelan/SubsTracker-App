@@ -80,42 +80,50 @@ class _SubscriptionWorkspaceState extends ConsumerState<SubscriptionWorkspace> {
         final selectedExistsInBootstrap = selectedId != null &&
             subs.any((s) => s.id == selectedId);
 
-        return Row(
-          children: [
-            SizedBox(
-              width: (constraints.maxWidth * 0.42).clamp(360.0, 480.0),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  border: Border(
-                    right: BorderSide(color: semantic.border, width: 0.8),
+        return Scaffold(
+          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+          body: Row(
+            children: [
+              SizedBox(
+                width: (constraints.maxWidth * 0.42).clamp(360.0, 480.0),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: Border(
+                      right: BorderSide(color: semantic.border, width: 0.8),
+                    ),
+                  ),
+                  child: SubscriptionsScreen(
+                    initialQuick: widget.initialQuick,
+                    selectedId: selectedId,
+                    embeddedInWorkspace: true,
+                    onSelect: (id) => setState(() => _selectedId = id),
+                    onDeleted: () => setState(() => _selectedId = null),
                   ),
                 ),
-                child: SubscriptionsScreen(
-                  initialQuick: widget.initialQuick,
-                  selectedId: selectedId,
-                  embeddedInWorkspace: true,
-                  onSelect: (id) => setState(() => _selectedId = id),
-                  onDeleted: () => setState(() => _selectedId = null),
+              ),
+              Expanded(
+                child: ColoredBox(
+                  color: Theme.of(context).scaffoldBackgroundColor,
+                  child: selectedId == null
+                      ? PageStateView.empty(
+                          icon: Icons.touch_app_outlined,
+                          title: '选择一条订阅查看详情',
+                          description: '在左侧列表中点击任意条目即可在此查看到期时间、提醒规则与续费记录。',
+                        )
+                      : SubscriptionDetailBody(
+                          key: ValueKey('detail_${stamp?.serverId}_$selectedId'),
+                          subscriptionId: selectedId,
+                          embedded: true,
+                          outOfFilterHint:
+                              !selectedExistsInBootstrap && subs.isNotEmpty,
+                          onDeleted: () => setState(() => _selectedId = null),
+                          onNotFoundBack: () =>
+                              setState(() => _selectedId = null),
+                        ),
                 ),
               ),
-            ),
-            Expanded(
-              child: selectedId == null
-                  ? PageStateView.empty(
-                      icon: Icons.touch_app_outlined,
-                      title: '选择一条订阅查看详情',
-                      description: '在左侧列表中点击任意条目即可在此查看到期时间、提醒规则与续费记录。',
-                    )
-                  : SubscriptionDetailBody(
-                      key: ValueKey('detail_${stamp?.serverId}_$selectedId'),
-                      subscriptionId: selectedId,
-                      embedded: true,
-                      outOfFilterHint: !selectedExistsInBootstrap && subs.isNotEmpty,
-                      onDeleted: () => setState(() => _selectedId = null),
-                      onNotFoundBack: () => setState(() => _selectedId = null),
-                    ),
-            ),
-          ],
+            ],
+          ),
         );
       },
     );
