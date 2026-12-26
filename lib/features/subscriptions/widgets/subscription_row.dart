@@ -149,7 +149,7 @@ class SubscriptionRow extends StatelessWidget {
                           [
                             if (subMeta.isNotEmpty) subMeta,
                             expText,
-                            if (lunarText != null) lunarText,
+                            ?lunarText,
                           ].join(' · '),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
