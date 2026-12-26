@@ -1,110 +1,181 @@
 #include <flutter/runtime_effect.glsl>
 
+// 移植自 boxproxy/com.box.app & wxxsfxyzm/InstallerX-Revived (Kyant0/AndroidLiquidGlass + MIUIX)
+// 严格遵循 Flutter ImageFilter.shader 规范：首个 uniform 为 vec2 size，首个 sampler 为输入纹理。
 uniform vec2 u_size;
 uniform float u_radius;
-uniform float u_is_dark;
+uniform float u_refraction_height;
+uniform float u_refraction_amount;
+uniform float u_depth_effect;
+uniform float u_chromatic_aberration;
+uniform float u_blur_radius;
+uniform float u_vibrancy;
 uniform float u_tint_r;
 uniform float u_tint_g;
 uniform float u_tint_b;
 uniform float u_tint_a;
-uniform float u_refraction;
+uniform float u_is_dark;
+uniform float u_highlight_alpha;
+uniform float u_inner_shadow_alpha;
 
 uniform sampler2D u_texture;
 
 out vec4 frag_color;
 
-float sdRoundedBox(vec2 p, vec2 b, float r) {
-  vec2 q = abs(p) - b + vec2(r);
-  return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
+float sdRoundedRect(vec2 coord, vec2 halfSize, float radius) {
+  vec2 cornerCoord = abs(coord) - (halfSize - vec2(radius));
+  float outside = length(max(cornerCoord, vec2(0.0))) - radius;
+  float inside = min(max(cornerCoord.x, cornerCoord.y), 0.0);
+  return outside + inside;
 }
 
-vec2 sampleCoord(vec2 uv) {
-  vec2 c = clamp(uv, vec2(0.002), vec2(0.998));
+vec2 safeNormalize(vec2 v) {
+  float len = length(v);
+  return len > 0.0001 ? v / len : vec2(0.0, -1.0);
+}
+
+vec2 gradSdRoundedRect(vec2 coord, vec2 halfSize, float radius) {
+  vec2 cornerCoord = abs(coord) - (halfSize - vec2(radius));
+  vec2 s = vec2(coord.x >= 0.0 ? 1.0 : -1.0, coord.y >= 0.0 ? 1.0 : -1.0);
+  if (cornerCoord.x >= 0.0 || cornerCoord.y >= 0.0) {
+    return s * safeNormalize(max(cornerCoord, vec2(0.0)));
+  } else {
+    float gradX = step(cornerCoord.y, cornerCoord.x);
+    return s * vec2(gradX, 1.0 - gradX);
+  }
+}
+
+float circleMap(float x) {
+  float c = clamp(x, 0.0, 1.0);
+  return 1.0 - sqrt(max(0.0, 1.0 - c * c));
+}
+
+vec4 samplePixel(vec2 px, vec2 safeSize) {
+  vec2 uv = clamp(px / safeSize, vec2(0.001), vec2(0.999));
   #ifdef IMPELLER_TARGET_OPENGLES
-  c.y = 1.0 - c.y;
+  uv.y = 1.0 - uv.y;
   #endif
-  return c;
+  return texture(u_texture, uv);
 }
 
-vec3 sampleBlurred(vec2 uv, vec2 texel, vec2 disp) {
-  vec3 acc = vec3(0.0);
-
-  vec2 o0 = texel * vec2(0.0, 0.0);
-  vec2 o1 = texel * vec2(2.0, 0.0);
-  vec2 o2 = texel * vec2(-2.0, 0.0);
-  vec2 o3 = texel * vec2(0.0, 2.0);
-  vec2 o4 = texel * vec2(0.0, -2.0);
-  vec2 o5 = texel * vec2(3.2, 3.2);
-  vec2 o6 = texel * vec2(-3.2, 3.2);
-  vec2 o7 = texel * vec2(3.2, -3.2);
-  vec2 o8 = texel * vec2(-3.2, -3.2);
-
-  float wCenter = 0.22;
-  float wCross = 0.12;
-  float wDiag = 0.075;
-
-  // 色散仅在 R/B 通道微移，保持中心锐度与液体边缘折射质感。
-  acc.r += texture(u_texture, sampleCoord(uv + o0 + disp)).r * wCenter;
-  acc.g += texture(u_texture, sampleCoord(uv + o0)).g * wCenter;
-  acc.b += texture(u_texture, sampleCoord(uv + o0 - disp)).b * wCenter;
-
-  acc += texture(u_texture, sampleCoord(uv + o1)).rgb * wCross;
-  acc += texture(u_texture, sampleCoord(uv + o2)).rgb * wCross;
-  acc += texture(u_texture, sampleCoord(uv + o3)).rgb * wCross;
-  acc += texture(u_texture, sampleCoord(uv + o4)).rgb * wCross;
-
-  acc.r += texture(u_texture, sampleCoord(uv + o5 + disp * 0.5)).r * wDiag;
-  acc.g += texture(u_texture, sampleCoord(uv + o5)).g * wDiag;
-  acc.b += texture(u_texture, sampleCoord(uv + o5 - disp * 0.5)).b * wDiag;
-
-  acc += texture(u_texture, sampleCoord(uv + o6)).rgb * wDiag;
-  acc += texture(u_texture, sampleCoord(uv + o7)).rgb * wDiag;
-  acc += texture(u_texture, sampleCoord(uv + o8)).rgb * wDiag;
-
+vec4 sampleBlur(vec2 px, vec2 safeSize, float radiusPx) {
+  if (radiusPx <= 0.5) {
+    return samplePixel(px, safeSize);
+  }
+  vec4 acc = samplePixel(px, safeSize) * 0.24;
+  float r1 = radiusPx * 0.65;
+  float r2 = radiusPx;
+  acc += samplePixel(px + vec2(r1, 0.0), safeSize) * 0.11;
+  acc += samplePixel(px - vec2(r1, 0.0), safeSize) * 0.11;
+  acc += samplePixel(px + vec2(0.0, r1), safeSize) * 0.11;
+  acc += samplePixel(px - vec2(0.0, r1), safeSize) * 0.11;
+  acc += samplePixel(px + vec2(r2, r2) * 0.7071, safeSize) * 0.08;
+  acc += samplePixel(px + vec2(-r2, r2) * 0.7071, safeSize) * 0.08;
+  acc += samplePixel(px + vec2(r2, -r2) * 0.7071, safeSize) * 0.08;
+  acc += samplePixel(px + vec2(-r2, -r2) * 0.7071, safeSize) * 0.08;
   return acc;
+}
+
+vec3 applyVibrancy(vec3 rgb, float saturation) {
+  float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+  return clamp(mix(vec3(luma), rgb, saturation), 0.0, 1.0);
 }
 
 void main() {
   vec2 safeSize = max(u_size, vec2(1.0));
-  vec2 uv = FlutterFragCoord().xy / safeSize;
+  vec2 fragCoord = FlutterFragCoord().xy;
+  vec2 halfSize = safeSize * 0.5;
+  vec2 centeredCoord = fragCoord - halfSize;
+  float minHalf = max(min(halfSize.x, halfSize.y), 1.0);
+  float radius = clamp(u_radius, 0.0, minHalf);
 
-  float minSide = min(safeSize.x, safeSize.y);
-  vec2 halfExt = safeSize / minSide * 0.5;
-  vec2 p = (uv - vec2(0.5)) * (safeSize / minSide);
-  float r = clamp(u_radius, 0.0, 0.5);
+  float sd = sdRoundedRect(centeredCoord, halfSize, radius);
+  float gradRadius = min(radius * 1.5, minHalf);
+  vec2 rimGrad = gradSdRoundedRect(centeredCoord, halfSize, gradRadius);
 
-  float sd = sdRoundedBox(p, halfExt, r);
-  float eps = 0.004;
-  float gx = sdRoundedBox(p + vec2(eps, 0.0), halfExt, r) -
-             sdRoundedBox(p - vec2(eps, 0.0), halfExt, r);
-  float gy = sdRoundedBox(p + vec2(0.0, eps), halfExt, r) -
-             sdRoundedBox(p - vec2(0.0, eps), halfExt, r);
-  vec2 rawGrad = vec2(gx, gy);
-  float gradLen = length(rawGrad);
-  vec2 normal = gradLen > 0.0001 ? rawGrad / gradLen : vec2(0.0, -1.0);
+  // 1) 凸透镜折射偏移（仅在边缘 refractionHeight 范围内激活）
+  vec2 refractCoord = fragCoord;
+  vec2 dispDelta = vec2(0.0);
+  if (u_refraction_height > 0.5 && u_refraction_amount > 0.1 && -sd < u_refraction_height) {
+    float clampedSd = min(sd, 0.0);
+    float d = circleMap(1.0 - (-clampedSd) / u_refraction_height) * (-u_refraction_amount);
+    vec2 radial = safeNormalize(centeredCoord);
+    vec2 g = safeNormalize(rimGrad + u_depth_effect * radial);
+    refractCoord = fragCoord + d * g;
 
-  // 靠边凸透镜折射权重
-  float rim = smoothstep(-0.34, 0.0, sd);
-  float refractStrength = rim * rim * u_refraction;
-  vec2 refractOffset = -normal * refractStrength;
-  vec2 texel = vec2(1.0) / safeSize;
-  vec2 dispersion = normal * rim * 0.0024;
+    float denom = max(halfSize.x * halfSize.y, 1.0);
+    float dispersionIntensity =
+        u_chromatic_aberration * ((centeredCoord.x * centeredCoord.y) / denom);
+    dispDelta = d * g * dispersionIntensity;
+  }
 
-  vec3 backdrop = sampleBlurred(uv + refractOffset, texel, dispersion);
+  // 2) 采样背景：色散（7 波段光谱，严格对齐 Lens.kt）或轻盈清晰模糊
+  vec4 baseColor;
+  if (u_chromatic_aberration > 0.001 && length(dispDelta) > 0.01) {
+    vec4 color = vec4(0.0);
+    vec4 red = sampleBlur(refractCoord + dispDelta, safeSize, u_blur_radius);
+    color.r += red.r / 3.5;
+    color.a += red.a / 7.0;
 
-  // 叠加主题玻璃着色
-  vec3 tintColor = vec3(u_tint_r, u_tint_g, u_tint_b);
-  vec3 col = mix(backdrop, tintColor, clamp(u_tint_a, 0.0, 0.85));
+    vec4 orange = sampleBlur(refractCoord + dispDelta * (2.0 / 3.0), safeSize, u_blur_radius);
+    color.r += orange.r / 3.5;
+    color.g += orange.g / 7.0;
+    color.a += orange.a / 7.0;
 
-  // 顶部柔和光泽与定向边缘高光
-  float topSheen = (1.0 - uv.y) * (u_is_dark > 0.5 ? 0.08 : 0.16);
-  vec2 keyLight = normalize(vec2(-0.55, -0.83));
-  vec2 bounceLight = normalize(vec2(0.55, 0.83));
-  float keySpec = pow(max(dot(normal, keyLight), 0.0), 3.0) * smoothstep(-0.10, 0.0, sd);
-  float bounceSpec = pow(max(dot(normal, bounceLight), 0.0), 4.0) * smoothstep(-0.10, 0.0, sd);
-  float specGain = u_is_dark > 0.5 ? 0.24 : 0.36;
+    vec4 yellow = sampleBlur(refractCoord + dispDelta * (1.0 / 3.0), safeSize, u_blur_radius);
+    color.r += yellow.r / 3.5;
+    color.g += yellow.g / 3.5;
+    color.a += yellow.a / 7.0;
 
-  col += vec3(topSheen * 0.5 + keySpec * specGain + bounceSpec * specGain * 0.45);
+    vec4 green = sampleBlur(refractCoord, safeSize, u_blur_radius);
+    color.g += green.g / 3.5;
+    color.a += green.a / 7.0;
+
+    vec4 cyan = sampleBlur(refractCoord - dispDelta * (1.0 / 3.0), safeSize, u_blur_radius);
+    color.g += cyan.g / 3.5;
+    color.b += cyan.b / 3.0;
+    color.a += cyan.a / 7.0;
+
+    vec4 blue = sampleBlur(refractCoord - dispDelta * (2.0 / 3.0), safeSize, u_blur_radius);
+    color.b += blue.b / 3.0;
+    color.a += blue.a / 7.0;
+
+    vec4 purple = sampleBlur(refractCoord - dispDelta, safeSize, u_blur_radius);
+    color.r += purple.r / 7.0;
+    color.b += purple.b / 3.0;
+    color.a += purple.a / 7.0;
+
+    baseColor = color;
+  } else {
+    baseColor = sampleBlur(refractCoord, safeSize, u_blur_radius);
+  }
+
+  // 3) Vibrancy（饱和度增强 1.5x，匹配 Vibrancy.kt）+ 容器着色
+  vec3 vibrant = applyVibrancy(baseColor.rgb, u_vibrancy);
+  vec3 tintRgb = vec3(u_tint_r, u_tint_g, u_tint_b);
+  vec3 col = mix(vibrant, tintRgb, clamp(u_tint_a, 0.0, 0.85));
+
+  // 4) 液滴按压内阴影（模拟 InnerShadow 顶部凹面暗边）
+  if (u_inner_shadow_alpha > 0.001) {
+    float innerDist = max(0.0, -sd);
+    float shadowBand = (1.0 - smoothstep(0.0, max(12.0, minHalf * 0.45), innerDist));
+    float topBias = clamp((halfSize.y - centeredCoord.y) / max(halfSize.y * 2.0, 1.0), 0.15, 1.0);
+    col *= (1.0 - u_inner_shadow_alpha * shadowBand * topBias);
+  }
+
+  // 5) 双峰 BloomStroke 镜面边缘高光（对齐 iosIndicatorSpecular）
+  if (u_highlight_alpha > 0.001) {
+    float edgePx = max(0.0, -sd);
+    float strokeMask = 1.0 - smoothstep(0.0, 2.2, edgePx);
+    float bloomMask = (1.0 - smoothstep(0.0, 6.5, edgePx)) * 0.24;
+    vec2 primaryDir = normalize(vec2(-0.55, -0.83));
+    vec2 secondaryDir = normalize(vec2(0.55, 0.83));
+    float pLobe = pow(max(dot(rimGrad, primaryDir), 0.0), 2.4);
+    float sLobe = pow(max(dot(rimGrad, secondaryDir), 0.0), 3.0) * 0.45;
+    float baseRim = u_is_dark > 0.5 ? 0.12 : 0.18;
+    float highlight = (baseRim + pLobe * 0.85 + sLobe * 0.65) * (strokeMask + bloomMask);
+    col += vec3(highlight * u_highlight_alpha);
+  }
 
   frag_color = vec4(clamp(col, 0.0, 1.0), 1.0);
 }

@@ -121,6 +121,34 @@ class AppUpdateInfo {
   final DateTime? publishedAt;
   final List<ReleaseAsset> assets;
 
+  /// 解析 `SHA256SUMS.txt` 中指定文件名的 64 位 SHA-256 哈希。
+  static String? parseSha256ForAsset(
+    String sha256SumsContent,
+    String assetName,
+  ) {
+    final target = assetName.trim().toLowerCase();
+    for (final rawLine in sha256SumsContent.split(RegExp(r'\r?\n'))) {
+      final line = rawLine.trim();
+      if (line.isEmpty) continue;
+      final match = RegExp(r'^([0-9a-fA-F]{64})\s+\*?(.+)$').firstMatch(line);
+      if (match == null) continue;
+      final hash = match.group(1)!.toLowerCase();
+      final name = match.group(2)!.trim().toLowerCase();
+      if (name == target || name.endsWith('/$target')) {
+        return hash;
+      }
+    }
+    return null;
+  }
+
+  /// 查找 Release 中的 `SHA256SUMS.txt` 校验文件。
+  ReleaseAsset? get checksumAsset {
+    for (final a in assets) {
+      if (a.name.toLowerCase() == 'sha256sums.txt') return a;
+    }
+    return null;
+  }
+
   /// 根据当前平台挑选最合适的安装包。
   ReleaseAsset? recommendedAsset(TargetPlatform platform) {
     if (assets.isEmpty) return null;

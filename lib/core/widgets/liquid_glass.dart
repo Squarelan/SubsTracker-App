@@ -13,7 +13,7 @@ import '../theme/theme_controller.dart';
 const String kNativeLiquidGlassViewType =
     'dev.sqdevs.substracker/native_liquid_glass';
 
-/// 预加载 Android 专用 Impeller 液态玻璃折射着色器。
+/// 预加载 Android 专用 Impeller 液态玻璃折射着色器（移植自 Kyant0 / MIUIX Lens）。
 class LiquidGlassShaderCache {
   LiquidGlassShaderCache._();
 
@@ -38,7 +38,8 @@ class LiquidGlassShaderCache {
 
 /// 跨平台液态玻璃容器：
 /// - iOS: 原生 `UIGlassEffect`（iOS 26+，带 `UICornerConfiguration` 与交互态）/ `UIBlurEffect`（iOS 15–18）
-/// - Android: 专用 Impeller GLSL 凸透镜折射 + 边缘色散 + 定向高光着色器（自动回退模糊）
+/// - Android: 参照 `boxproxy/com.box.app` & `InstallerX-Revived` 移植的 Impeller GLSL 光学着色器
+///   （圆角 SDF 透镜折射 + 7 波段色散 + Vibrancy 1.5x + 双峰 BloomStroke 高光 + 内阴影）
 /// - 其他 / 测试环境: 轻量高斯模糊磨砂层
 class LiquidGlassSurface extends ConsumerStatefulWidget {
   const LiquidGlassSurface({
@@ -53,6 +54,14 @@ class LiquidGlassSurface extends ConsumerStatefulWidget {
     this.clearStyle = false,
     this.showShadow = true,
     this.forceSolid = false,
+    this.refractionHeightDp = 18.0,
+    this.refractionAmountDp = 18.0,
+    this.depthEffect = false,
+    this.chromaticAberration = 0.0,
+    this.blurRadiusDp = 3.0,
+    this.vibrancy = 1.5,
+    this.highlightAlpha = 0.6,
+    this.innerShadowAlpha = 0.0,
   });
 
   final Widget child;
@@ -67,6 +76,16 @@ class LiquidGlassSurface extends ConsumerStatefulWidget {
   final bool clearStyle;
   final bool showShadow;
   final bool forceSolid;
+
+  /// Android Impeller 光学参数（对齐 boxproxy/com.box.app FloatingBottomBar.kt）
+  final double refractionHeightDp;
+  final double refractionAmountDp;
+  final bool depthEffect;
+  final double chromaticAberration;
+  final double blurRadiusDp;
+  final double vibrancy;
+  final double highlightAlpha;
+  final double innerShadowAlpha;
 
   @override
   ConsumerState<LiquidGlassSurface> createState() => _LiquidGlassSurfaceState();
@@ -121,21 +140,22 @@ class _LiquidGlassSurfaceState extends ConsumerState<LiquidGlassSurface> {
         ref.watch(themeControllerProvider.select((s) => s.glassEnabled));
 
     final isCapsule = widget.borderRadius == null;
-    final effectiveRadius =
-        isCapsule ? BorderRadius.circular(999) : BorderRadius.circular(widget.borderRadius!);
+    final effectiveRadius = isCapsule
+        ? BorderRadius.circular(999)
+        : BorderRadius.circular(widget.borderRadius!);
 
     final defaultTint = widget.tintColor ?? semantic.cardSurface;
     final defaultAlpha = widget.tintAlpha ??
         (widget.tintColor != null
             ? (isDark ? 0.24 : 0.18)
-            : (isDark ? 0.42 : 0.56));
+            : (isDark ? 0.24 : 0.42));
 
     final shadow = widget.showShadow
         ? [
             BoxShadow(
-              color: Colors.black.withValues(alpha: isDark ? 0.42 : 0.10),
-              blurRadius: 24,
-              offset: const Offset(0, 10),
+              color: Colors.black.withValues(alpha: isDark ? 0.30 : 0.10),
+              blurRadius: 18,
+              offset: const Offset(0, 6),
             ),
           ]
         : null;
@@ -146,7 +166,7 @@ class _LiquidGlassSurfaceState extends ConsumerState<LiquidGlassSurface> {
 
     // 关闭液态玻璃或强制实底时回退简洁胶囊/圆角卡片。
     if (!glassEnabled || widget.forceSolid) {
-      final solid = Container(
+      return Container(
         margin: widget.margin,
         decoration: BoxDecoration(
           color: widget.tintColor ?? semantic.cardSurface,
@@ -159,7 +179,6 @@ class _LiquidGlassSurfaceState extends ConsumerState<LiquidGlassSurface> {
           child: paddedChild,
         ),
       );
-      return solid;
     }
 
     // iOS：原生 UIGlassEffect / UIVisualEffectView PlatformView
@@ -167,7 +186,9 @@ class _LiquidGlassSurfaceState extends ConsumerState<LiquidGlassSurface> {
       final iosParams = _buildIosParams(
         isDark: isDark,
         tint: defaultTint,
-        tintAlpha: widget.tintColor != null ? defaultAlpha : (isDark ? 0.14 : 0.10),
+        tintAlpha: widget.tintColor != null
+            ? defaultAlpha
+            : (isDark ? 0.14 : 0.10),
       );
       _syncIosParams(iosParams);
 
@@ -204,15 +225,7 @@ class _LiquidGlassSurfaceState extends ConsumerState<LiquidGlassSurface> {
       );
     }
 
-    // 边缘镜面高光描边（Android 与回退共用）
-    final rimBorderColorTop = isDark
-        ? Colors.white.withValues(alpha: 0.28)
-        : Colors.white.withValues(alpha: 0.78);
-    final rimBorderColorBottom = isDark
-        ? Colors.white.withValues(alpha: 0.08)
-        : Colors.black.withValues(alpha: 0.08);
-
-    // Android：专用 Impeller GLSL 折射 + 色散着色器（不可用时自动回退 blur）
+    // Android：专用 Impeller GLSL 光学透镜着色器（16 float uniforms）
     if (_isAndroid &&
         ui.ImageFilter.isShaderFilterSupported &&
         LiquidGlassShaderCache.program != null) {
@@ -226,27 +239,38 @@ class _LiquidGlassSurfaceState extends ConsumerState<LiquidGlassSurface> {
           child: LayoutBuilder(
             builder: (context, constraints) {
               final dpr = MediaQuery.devicePixelRatioOf(context);
-              final w = constraints.hasBoundedWidth && constraints.maxWidth.isFinite
-                  ? constraints.maxWidth
-                  : 320.0;
-              final h = constraints.hasBoundedHeight && constraints.maxHeight.isFinite
-                  ? constraints.maxHeight
-                  : 68.0;
-              final minSide = math.max(1.0, math.min(w, h));
-              final normRadius = isCapsule
-                  ? 0.5
-                  : (widget.borderRadius! / minSide).clamp(0.0, 0.5);
+              final w =
+                  constraints.hasBoundedWidth && constraints.maxWidth.isFinite
+                      ? constraints.maxWidth
+                      : 320.0;
+              final h =
+                  constraints.hasBoundedHeight && constraints.maxHeight.isFinite
+                      ? constraints.maxHeight
+                      : 64.0;
+              final wPx = math.max(1.0, w * dpr);
+              final hPx = math.max(1.0, h * dpr);
+              final minHalfPx = math.min(wPx, hPx) * 0.5;
+              final radiusPx = isCapsule
+                  ? minHalfPx
+                  : (widget.borderRadius! * dpr).clamp(0.0, minHalfPx);
 
               final shader = LiquidGlassShaderCache.program!.fragmentShader();
-              shader.setFloat(0, w * dpr);
-              shader.setFloat(1, h * dpr);
-              shader.setFloat(2, normRadius);
-              shader.setFloat(3, isDark ? 1.0 : 0.0);
-              shader.setFloat(4, defaultTint.r);
-              shader.setFloat(5, defaultTint.g);
-              shader.setFloat(6, defaultTint.b);
-              shader.setFloat(7, defaultAlpha);
-              shader.setFloat(8, widget.interactive ? 0.032 : 0.022);
+              shader.setFloat(0, wPx);
+              shader.setFloat(1, hPx);
+              shader.setFloat(2, radiusPx);
+              shader.setFloat(3, math.max(0.0, widget.refractionHeightDp * dpr));
+              shader.setFloat(4, math.max(0.0, widget.refractionAmountDp * dpr));
+              shader.setFloat(5, widget.depthEffect ? 1.0 : 0.0);
+              shader.setFloat(6, widget.chromaticAberration.clamp(0.0, 2.0));
+              shader.setFloat(7, math.max(0.0, widget.blurRadiusDp * dpr));
+              shader.setFloat(8, widget.vibrancy.clamp(0.5, 2.5));
+              shader.setFloat(9, defaultTint.r);
+              shader.setFloat(10, defaultTint.g);
+              shader.setFloat(11, defaultTint.b);
+              shader.setFloat(12, defaultAlpha.clamp(0.0, 0.85));
+              shader.setFloat(13, isDark ? 1.0 : 0.0);
+              shader.setFloat(14, widget.highlightAlpha.clamp(0.0, 1.5));
+              shader.setFloat(15, widget.innerShadowAlpha.clamp(0.0, 0.8));
 
               return ClipRRect(
                 borderRadius: effectiveRadius,
@@ -255,18 +279,7 @@ class _LiquidGlassSurfaceState extends ConsumerState<LiquidGlassSurface> {
                     shader,
                     filterQuality: FilterQuality.medium,
                   ),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: effectiveRadius,
-                      border: Border(
-                        top: BorderSide(color: rimBorderColorTop, width: 0.9),
-                        left: BorderSide(color: rimBorderColorTop, width: 0.6),
-                        right: BorderSide(color: rimBorderColorBottom, width: 0.6),
-                        bottom: BorderSide(color: rimBorderColorBottom, width: 0.8),
-                      ),
-                    ),
-                    child: paddedChild,
-                  ),
+                  child: paddedChild,
                 ),
               );
             },
@@ -276,6 +289,7 @@ class _LiquidGlassSurfaceState extends ConsumerState<LiquidGlassSurface> {
     }
 
     // Fallback：高斯模糊磨砂玻璃（Skia / 桌面 / Widget 测试）
+    final fallbackSigma = math.max(3.0, widget.blurRadiusDp * 3.5);
     return Container(
       margin: widget.margin,
       decoration: BoxDecoration(
@@ -285,7 +299,10 @@ class _LiquidGlassSurfaceState extends ConsumerState<LiquidGlassSurface> {
       child: ClipRRect(
         borderRadius: effectiveRadius,
         child: BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+          filter: ui.ImageFilter.blur(
+            sigmaX: fallbackSigma,
+            sigmaY: fallbackSigma,
+          ),
           child: DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: effectiveRadius,
@@ -293,14 +310,20 @@ class _LiquidGlassSurfaceState extends ConsumerState<LiquidGlassSurface> {
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: [
-                  defaultTint.withValues(alpha: (defaultAlpha + 0.14).clamp(0.0, 0.9)),
+                  defaultTint.withValues(
+                    alpha: (defaultAlpha + 0.14).clamp(0.0, 0.88),
+                  ),
                   defaultTint.withValues(alpha: defaultAlpha),
                 ],
               ),
               border: Border.all(
                 color: isDark
-                    ? Colors.white.withValues(alpha: 0.18)
-                    : Colors.white.withValues(alpha: 0.65),
+                    ? Colors.white.withValues(
+                        alpha: (0.18 * widget.highlightAlpha).clamp(0.08, 0.35),
+                      )
+                    : Colors.white.withValues(
+                        alpha: (0.72 * widget.highlightAlpha).clamp(0.20, 0.88),
+                      ),
                 width: 0.9,
               ),
             ),
@@ -330,6 +353,10 @@ class LiquidGlassSheet extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
       child: LiquidGlassSurface(
         borderRadius: 28,
+        refractionHeightDp: 16,
+        refractionAmountDp: 14,
+        blurRadiusDp: 5,
+        highlightAlpha: 0.55,
         padding: padding,
         child: Column(
           mainAxisSize: MainAxisSize.min,

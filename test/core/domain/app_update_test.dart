@@ -72,4 +72,49 @@ void main() {
     );
     expect(same.hasUpdate, isFalse);
   });
+
+  test('checksumAsset and parseSha256ForAsset parse SHA256SUMS.txt accurately', () {
+    const hashA =
+        '7dc500ae555e9549a1675b1c32d41ac8f8b77b5eeb4bfbbd599175c9fc1e076f';
+    const hashB =
+        '0e5e854cb4b190a952f8d6488b13137baa08708f3becb5d26efb6cb4de6fbbb7';
+    const sums = '''
+$hashA  SubsTracker-v1.1.0-arm64-v8a.apk
+$hashB *SubsTracker-v1.1.0-universal.apk
+''';
+
+    expect(
+      AppUpdateInfo.parseSha256ForAsset(
+        sums,
+        'SubsTracker-v1.1.0-arm64-v8a.apk',
+      ),
+      hashA,
+    );
+    expect(
+      AppUpdateInfo.parseSha256ForAsset(
+        sums,
+        'substracker-v1.1.0-universal.apk',
+      ),
+      hashB,
+    );
+    expect(
+      AppUpdateInfo.parseSha256ForAsset(sums, 'missing.apk'),
+      isNull,
+    );
+
+    final info = AppUpdateInfo.fromGithubReleaseJson(
+      json: {
+        'tag_name': 'v1.1.0',
+        'assets': [
+          {
+            'name': 'SHA256SUMS.txt',
+            'browser_download_url': 'https://example.com/SHA256SUMS.txt',
+            'size': 256,
+          },
+        ],
+      },
+      currentVersion: '1.0.0',
+    );
+    expect(info.checksumAsset?.name, 'SHA256SUMS.txt');
+  });
 }
