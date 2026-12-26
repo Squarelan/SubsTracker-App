@@ -504,7 +504,7 @@ class _LogsScreenState extends ConsumerState<LogsScreen> {
       onRefresh: () => _loadNotifyLogs(reset: true),
       child: ListView.separated(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 116),
         itemCount: _notifyLogs.length + (_hasMore || _truncated ? 1 : 0),
         separatorBuilder: (_, _) => const SizedBox(height: 8),
         itemBuilder: (ctx, idx) {
@@ -665,7 +665,7 @@ class _LogsScreenState extends ConsumerState<LogsScreen> {
       onRefresh: _loadSchedulerLogs,
       child: ListView.separated(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 116),
         itemCount: _schedLogs.length,
         separatorBuilder: (_, _) => const SizedBox(height: 8),
         itemBuilder: (ctx, idx) {

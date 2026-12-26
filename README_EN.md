@@ -90,7 +90,8 @@ Deploy the latest **[Squarelan/SubsTracker](https://github.com/Squarelan/SubsTra
 | **Health Self-Check** | Notifications, exact alarms, and battery optimization exemption checks + one-tap jump to system settings | Notification permission check + one-tap jump to system settings |
 | **Home / Lock Widgets** | `2×2` overview & `4×2` upcoming (`AppWidgetProvider`, deep links to detail/dashboard) | `systemSmall`, `systemMedium`, and iOS 16+ lock-screen `accessoryRectangular` (WidgetKit, 7-day midnight timeline, transparent iOS 17+ lock-screen background) |
 | **Multi-Server & Lock** | Multi-instance switching, encrypted token storage, fingerprint lock (off by default, locks after 5s in background) | Multi-instance switching, Keychain token storage, Face ID lock (off by default, locks after 5s in background) |
-| **Themes & Visuals** | 5 Web-aligned presets (Vercel Black / Graphite Gray / Classic Blue-Black / Warm Black / Cool Black) + light/dark/system + optional frosted-glass tab bar | Same (Impeller native rendering) |
+| **Themes & Visuals** | 5 Web-aligned presets + light/dark/system + **unified pill buttons** + **dedicated Android Impeller Liquid Glass refraction shader** | Same + **native iOS `UIGlassEffect` Liquid Glass** (iOS 26+, automatic `UIBlurEffect` fallback on iOS 15–18) |
+| **In-App Updates** | Silent startup check + Settings "Check for Updates" via GitHub Latest Release with one-tap `arm64-v8a` / `universal` APK link | Same, with one-tap `unsigned.ipa` or Releases page link |
 
 ---
 
@@ -152,7 +153,7 @@ Without secrets, Android falls back to debug signing and iOS outputs `unsigned.i
 | --- | --- | --- |
 | `IOS_BUNDLE_ID` / `ios_bundle_id` | `dev.sqdevs.substracker` | Custom iOS Bundle ID (extension uses `.widget` suffix) |
 | `IOS_APP_GROUP` / `ios_app_group` | `group.dev.sqdevs.substracker` | Custom iOS App Group (applied to entitlements, Widget Swift, and `--dart-define`) |
-| `ios_runner` (manual dispatch) | `macos-15-intel` | Select `macos-15-intel`, `macos-latest`, or `macos-15` (tag builds default to `macos-15-intel`, overridable via `IOS_RUNNER` repo variable) |
+| `ios_runner` (manual dispatch) | `macos-26-intel` | Select `macos-26-intel`, `macos-26`, `macos-15-intel`, `macos-latest`, or `macos-15` (defaults to Xcode 26 / iOS 26 SDK for native `UIGlassEffect`; overridable via `IOS_RUNNER`) |
 | `tag_name` (manual dispatch) | `dev` | Version label used in output artifact filenames |
 
 ### Cutting a Release (Tag Push)

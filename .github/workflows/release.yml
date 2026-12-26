@@ -19,13 +19,15 @@ on:
         required: false
         default: ''
       ios_runner:
-        description: 'iOS 构建 Runner（arm64 拥堵时可切 macos-15-intel）'
+        description: 'iOS 构建 Runner（Xcode 26 原生 Liquid Glass 需 macos-26-intel 或 macos-26）'
         required: false
         type: choice
-        default: 'macos-15-intel'
+        default: 'macos-26-intel'
         options:
-          - macos-latest
+          - macos-26-intel
+          - macos-26
           - macos-15-intel
+          - macos-latest
           - macos-15
 
 permissions:
@@ -91,7 +93,7 @@ jobs:
 
   ios:
     name: Build iOS IPA
-    runs-on: ${{ github.event.inputs.ios_runner || vars.IOS_RUNNER || 'macos-15-intel' }}
+    runs-on: ${{ github.event.inputs.ios_runner || vars.IOS_RUNNER || 'macos-26-intel' }}
     steps:
       - uses: actions/checkout@v4
 

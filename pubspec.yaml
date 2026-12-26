@@ -50,6 +50,8 @@ dependencies:
   flutter_local_notifications: ^23.2.0
   home_widget: ^0.11.0
   app_links: ^7.2.2
+  package_info_plus: ^10.2.2
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:
@@ -72,6 +74,8 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+  shaders:
+    - shaders/liquid_glass.frag
 
   # To add assets to your application, add an assets section, like this:
   # assets:

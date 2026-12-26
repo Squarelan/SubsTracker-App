@@ -9,6 +9,7 @@ import 'core/theme/app_theme.dart';
 import 'core/theme/theme_controller.dart';
 import 'features/auth/app_lock_gate.dart';
 import 'features/notifications/local_notification_service.dart';
+import 'features/update/update_service.dart';
 import 'features/widgets/widget_sync_service.dart';
 
 class SubsTrackerApp extends ConsumerStatefulWidget {
@@ -32,6 +33,9 @@ class _SubsTrackerAppState extends ConsumerState<SubsTrackerApp> {
             ),
       );
       unawaited(ref.read(widgetSyncServiceProvider).init());
+      unawaited(
+        ref.read(updateControllerProvider.notifier).checkForUpdates(silent: true),
+      );
     });
   }
 

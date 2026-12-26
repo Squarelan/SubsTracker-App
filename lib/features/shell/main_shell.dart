@@ -1,12 +1,11 @@
-import 'dart:ui';
-
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
-import '../../core/theme/theme_controller.dart';
+import '../../core/widgets/liquid_glass.dart';
+import '../update/update_service.dart';
 
 class MainShell extends ConsumerWidget {
   const MainShell({super.key, required this.navigationShell});
@@ -25,60 +24,141 @@ class MainShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final semantic = context.semantic;
     final theme = Theme.of(context);
-    final glass = ref.watch(themeControllerProvider.select((s) => s.glassEnabled));
     final isDark = theme.brightness == Brightness.dark;
-
-    final barBg = glass
-        ? semantic.cardSurface.withValues(alpha: isDark ? 0.72 : 0.82)
-        : semantic.cardSurface;
-
-    final bar = Container(
-      decoration: BoxDecoration(
-        color: barBg,
-        border: Border(top: BorderSide(color: semantic.border, width: 0.8)),
-      ),
-      child: NavigationBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        height: 66,
-        indicatorColor: theme.colorScheme.primary.withValues(alpha: 0.14),
-        selectedIndex: navigationShell.currentIndex,
-        onDestinationSelected: _onTap,
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.layers_outlined),
-            selectedIcon: Icon(Icons.layers_rounded),
-            label: '订阅',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.analytics_outlined),
-            selectedIcon: Icon(Icons.analytics_rounded),
-            label: '仪表盘',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.receipt_long_outlined),
-            selectedIcon: Icon(Icons.receipt_long_rounded),
-            label: '日志',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.settings_outlined),
-            selectedIcon: Icon(Icons.settings_rounded),
-            label: '设置',
-          ),
-        ],
-      ),
+    final hasUpdate = ref.watch(
+      updateControllerProvider.select((s) => s.hasUnignoredUpdate),
     );
 
+    const items = [
+      (Icons.layers_outlined, Icons.layers_rounded, '订阅'),
+      (Icons.analytics_outlined, Icons.analytics_rounded, '仪表盘'),
+      (Icons.receipt_long_outlined, Icons.receipt_long_rounded, '日志'),
+      (Icons.settings_outlined, Icons.settings_rounded, '设置'),
+    ];
+
+    final current = navigationShell.currentIndex;
+
     return Scaffold(
+      extendBody: true,
       body: navigationShell,
-      bottomNavigationBar: glass
-          ? ClipRect(
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-                child: bar,
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+          child: LiquidGlassSurface(
+            borderRadius: null,
+            interactive: true,
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+            child: Row(
+              children: [
+                for (var i = 0; i < items.length; i++)
+                  Expanded(
+                    child: _DockTabItem(
+                      icon: items[i].$1,
+                      selectedIcon: items[i].$2,
+                      label: items[i].$3,
+                      selected: i == current,
+                      showBadge: i == 3 && hasUpdate,
+                      accent: theme.colorScheme.primary,
+                      inactiveColor: semantic.secondaryText,
+                      isDark: isDark,
+                      onTap: () => _onTap(i),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DockTabItem extends StatelessWidget {
+  const _DockTabItem({
+    required this.icon,
+    required this.selectedIcon,
+    required this.label,
+    required this.selected,
+    required this.showBadge,
+    required this.accent,
+    required this.inactiveColor,
+    required this.isDark,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final IconData selectedIcon;
+  final String label;
+  final bool selected;
+  final bool showBadge;
+  final Color accent;
+  final Color inactiveColor;
+  final bool isDark;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = selected ? accent : inactiveColor;
+    final pillColor = selected
+        ? accent.withValues(alpha: isDark ? 0.22 : 0.14)
+        : Colors.transparent;
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.symmetric(vertical: 7),
+        decoration: BoxDecoration(
+          color: pillColor,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Icon(
+                  selected ? selectedIcon : icon,
+                  size: 22,
+                  color: fg,
+                ),
+                if (showBadge)
+                  Positioned(
+                    right: -3,
+                    top: -2,
+                    child: Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: context.semantic.danger,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: isDark ? Colors.black : Colors.white,
+                          width: 1.2,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: fg,
               ),
-            )
-          : bar,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

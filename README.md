@@ -90,7 +90,8 @@
 | **权限与保活自检** | 通知权限、精确闹钟、忽略电池优化三项状态检查 + 一键跳转系统设置 | 通知权限状态检查 + 一键跳转系统设置 |
 | **桌面 / 锁屏小组件** | `2×2` 概览与 `4×2` 即将到期（`AppWidgetProvider`，点击直达详情/仪表盘） | `systemSmall`、`systemMedium` 与 iOS 16+ 锁屏 `accessoryRectangular`（WidgetKit，预生成 7 天零点 Timeline，iOS 17+ 锁屏透明背景） |
 | **多实例与安全锁** | 多服务器配置切换、安全存储 Token、指纹解锁（默认关闭，后台超 5 秒重锁） | 多服务器配置切换、Keychain 存储 Token、Face ID 解锁（默认关闭，后台超 5 秒重锁） |
-| **视觉与主题** | 与 Web 端严格对齐的 5 套主题预设（Vercel 纯黑 / 石墨深灰 / 经典蓝黑 / 暖黑 / 冷黑）+ 浅/深/跟随系统 + 可选毛玻璃底栏 | 同左（Impeller 原生渲染） |
+| **视觉与主题** | 与 Web 端严格对齐的 5 套主题预设（Vercel 纯黑 / 石墨深灰 / 经典蓝黑 / 暖黑 / 冷黑）+ 浅/深/跟随系统 + **统一椭圆胶囊按钮** + **Android 专用 Impeller 液态玻璃折射着色器** | 同左 + **iOS 原生 `UIGlassEffect` 液态玻璃材质**（iOS 26+，15–18 自动回退 `UIBlurEffect`） |
+| **应用内更新检查** | 启动静默检查 + 设置页「检查更新」读取 GitHub Latest Release，一键跳转下载 `arm64-v8a` / `universal` APK | 同左，一键跳转下载 `unsigned.ipa` 或 Releases 页面 |
 
 ---
 
@@ -152,7 +153,7 @@ iOS 提供两种安装方式：
 | --- | --- | --- |
 | `IOS_BUNDLE_ID` / `ios_bundle_id` | `dev.sqdevs.substracker` | 自定义 iOS 主应用 Bundle ID（扩展自动使用 `.widget` 后缀） |
 | `IOS_APP_GROUP` / `ios_app_group` | `group.dev.sqdevs.substracker` | 自定义 iOS App Group（同时写入 Entitlements、Widget Swift 与 `--dart-define`） |
-| `ios_runner`（仅手动触发） | `macos-15-intel` | 可在 `macos-15-intel` / `macos-latest` / `macos-15` 之间切换（标签构建默认 `macos-15-intel`，可用仓库变量 `IOS_RUNNER` 覆盖） |
+| `ios_runner`（仅手动触发） | `macos-26-intel` | 可选 `macos-26-intel` / `macos-26` / `macos-15-intel` / `macos-latest` / `macos-15`（默认 Xcode 26 / iOS 26 SDK 以启用原生 `UIGlassEffect`，可用仓库变量 `IOS_RUNNER` 覆盖） |
 | `tag_name`（仅手动触发） | `dev` | 产物文件名中的版本标识 |
 
 ### 发布新版本（Tag 触发）

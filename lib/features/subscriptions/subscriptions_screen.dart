@@ -7,6 +7,7 @@ import '../../core/domain/currency_format.dart';
 import '../../core/domain/date_utils.dart';
 import '../../core/domain/lunar.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/liquid_glass.dart';
 import '../../data/models/subscription.dart';
 import '../auth/auth_controller.dart';
 import 'widgets/renew_sheet.dart';
@@ -296,14 +297,46 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
             ),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
-        key: const Key('add_subscription_fab'),
-        onPressed: () {
-          HapticFeedback.lightImpact();
-          context.push('/subscriptions/new');
-        },
-        tooltip: '新建订阅',
-        child: const Icon(Icons.add_rounded),
+      floatingActionButton: Padding(
+        padding: const EdgeInsets.only(bottom: 78),
+        child: Tooltip(
+          message: '新建订阅',
+          child: LiquidGlassSurface(
+            borderRadius: null,
+            interactive: true,
+            tintColor: theme.colorScheme.primary,
+            tintAlpha: theme.brightness == Brightness.dark ? 0.52 : 0.72,
+            child: Material(
+              key: const Key('add_subscription_fab'),
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(999),
+                onTap: () {
+                  HapticFeedback.lightImpact();
+                  context.push('/subscriptions/new');
+                },
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.add_rounded, color: Colors.white, size: 22),
+                      SizedBox(width: 6),
+                      Text(
+                        '新建',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
       body: RefreshIndicator(
         onRefresh: () =>
@@ -505,7 +538,7 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
               )
             else
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 88),
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 152),
                 sliver: SliverList.separated(
                   itemCount: filtered.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 10),

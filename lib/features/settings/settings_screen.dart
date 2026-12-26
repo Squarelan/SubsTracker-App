@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,6 +9,8 @@ import '../../core/theme/theme_controller.dart';
 import '../auth/app_lock_controller.dart';
 import '../auth/auth_controller.dart';
 import '../notifications/local_notification_service.dart';
+import '../update/update_service.dart';
+import '../update/update_sheet.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -72,6 +75,33 @@ class SettingsScreen extends ConsumerWidget {
     }
   }
 
+  Future<void> _checkUpdates(BuildContext context, WidgetRef ref) async {
+    final info = await ref
+        .read(updateControllerProvider.notifier)
+        .checkForUpdates(silent: false);
+    if (!context.mounted) return;
+    final state = ref.read(updateControllerProvider);
+    if (info != null) {
+      if (info.hasUpdate) {
+        await showAppUpdateSheet(context, ref, info);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('当前已是最新版本 (v${info.currentVersion})')),
+        );
+      }
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('检查更新失败：${state.error ?? '网络异常'}'),
+        action: SnackBarAction(
+          label: '去 Releases',
+          onPressed: () => openExternalUrl(context, kReleasesPageUrl),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final auth = ref.watch(authControllerProvider);
@@ -79,16 +109,21 @@ class SettingsScreen extends ConsumerWidget {
     final bootstrap = ref.watch(bootstrapControllerProvider).data;
     final lockEnabled = ref.watch(appLockControllerProvider);
     final localNotifyEnabled = ref.watch(localNotificationsEnabledProvider);
+    final updateState = ref.watch(updateControllerProvider);
+    final appVersion = ref.watch(appVersionProvider).value ?? '1.0.0';
     final semantic = context.semantic;
     final active = auth.activeProfile;
     final cfg = bootstrap?.config;
     final enabledCount = cfg?.enabledNotifiers.length ?? 0;
     final showLunar = cfg?.showLunar ?? false;
+    final glassSubtitle = (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS)
+        ? 'iOS 原生 Liquid Glass 材质（支持悬浮胶囊栏与抽屉）'
+        : 'Android 专用 Impeller 折射着色器（自动回退磨砂模糊）';
 
     return Scaffold(
       appBar: AppBar(title: const Text('设置')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 36),
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 116),
         children: [
           _SectionTitle('服务器与安全'),
           Card(
@@ -288,8 +323,8 @@ class SettingsScreen extends ConsumerWidget {
                   const SizedBox(height: 8),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('毛玻璃底栏'),
-                    subtitle: const Text('开启后底部导航栏使用高斯模糊'),
+                    title: const Text('液态玻璃效果'),
+                    subtitle: Text(glassSubtitle),
                     value: themeSettings.glassEnabled,
                     onChanged: (val) {
                       HapticFeedback.selectionClick();
@@ -312,12 +347,73 @@ class SettingsScreen extends ConsumerWidget {
           const SizedBox(height: 20),
           _SectionTitle('关于'),
           Card(
-            child: ListTile(
-              leading: const Icon(Icons.info_outline_rounded),
-              title: const Text('SubsTracker App'),
-              subtitle: Text(
-                '客户端 v1.0.0 · 服务端 v${bootstrap?.version.isNotEmpty == true ? bootstrap!.version : '-'}',
-              ),
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.info_outline_rounded),
+                  title: const Text('SubsTracker App'),
+                  subtitle: Text(
+                    '客户端 v$appVersion · 服务端 v${bootstrap?.version.isNotEmpty == true ? bootstrap!.version : '-'}',
+                  ),
+                ),
+                Divider(height: 1, color: semantic.border),
+                ListTile(
+                  leading: Icon(
+                    updateState.info?.hasUpdate == true
+                        ? Icons.new_releases_rounded
+                        : Icons.system_update_outlined,
+                    color: updateState.info?.hasUpdate == true
+                        ? Theme.of(context).colorScheme.primary
+                        : null,
+                  ),
+                  title: const Text('检查更新'),
+                  subtitle: Text(
+                    updateState.isChecking
+                        ? '正在检查 GitHub 最新发行版...'
+                        : (updateState.info?.hasUpdate == true
+                            ? '发现新版本 v${updateState.info!.latestVersion}'
+                            : '点击检查 GitHub 最新发行版'),
+                    style: updateState.info?.hasUpdate == true
+                        ? TextStyle(
+                            color: Theme.of(context).colorScheme.primary,
+                            fontWeight: FontWeight.w600,
+                          )
+                        : null,
+                  ),
+                  trailing: updateState.isChecking
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : (updateState.info?.hasUpdate == true
+                          ? Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .primary
+                                    .withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                '新版本',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: Theme.of(context).colorScheme.primary,
+                                ),
+                              ),
+                            )
+                          : const Icon(Icons.chevron_right_rounded)),
+                  onTap: updateState.isChecking
+                      ? null
+                      : () => _checkUpdates(context, ref),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 20),
@@ -326,9 +422,6 @@ class SettingsScreen extends ConsumerWidget {
               foregroundColor: semantic.danger,
               side: BorderSide(color: semantic.danger.withValues(alpha: 0.4)),
               minimumSize: const Size(double.infinity, 48),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
             ),
             onPressed: () {
               HapticFeedback.lightImpact();

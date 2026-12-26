@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/domain/currency_format.dart';
 import '../../core/domain/date_utils.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/liquid_glass.dart';
 import '../../data/models/dashboard_stats.dart';
 import '../auth/auth_controller.dart';
 
@@ -77,7 +78,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ref.read(dashboardControllerProvider.notifier).refresh(),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 116),
           children: [
             if (stats == null && view.isRefreshing)
               const Padding(
@@ -490,31 +491,37 @@ class _SchedulerBanner extends StatelessWidget {
           })()
         : '-';
 
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          child: Row(
-            children: [
-              Icon(
-                sent ? Icons.mark_email_read_outlined : Icons.schedule_rounded,
-                size: 18,
-                color: sent ? semantic.online : semantic.tertiaryText,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  '调度器最近运行 $timeStr · 检查 $checked 项 · 命中 $matched 项',
-                  style: TextStyle(fontSize: 12.5, color: semantic.secondaryText),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+    return LiquidGlassSurface(
+      borderRadius: 20,
+      showShadow: false,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Row(
+              children: [
+                Icon(
+                  sent ? Icons.mark_email_read_outlined : Icons.schedule_rounded,
+                  size: 18,
+                  color: sent ? semantic.online : semantic.tertiaryText,
                 ),
-              ),
-              Icon(Icons.chevron_right_rounded,
-                  size: 18, color: semantic.tertiaryText),
-            ],
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '调度器最近运行 $timeStr · 检查 $checked 项 · 命中 $matched 项',
+                    style:
+                        TextStyle(fontSize: 12.5, color: semantic.secondaryText),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                Icon(Icons.chevron_right_rounded,
+                    size: 18, color: semantic.tertiaryText),
+              ],
+            ),
           ),
         ),
       ),

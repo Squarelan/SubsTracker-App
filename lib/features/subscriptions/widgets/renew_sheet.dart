@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/domain/date_utils.dart';
 import '../../../core/domain/expr_parser.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/liquid_glass.dart';
 import '../../../data/models/subscription.dart';
 import '../../auth/auth_controller.dart';
 import 'lunar_date_picker_sheet.dart';
@@ -146,29 +147,12 @@ class _RenewSheetState extends ConsumerState<_RenewSheet> {
       ),
       child: SafeArea(
         top: false,
-        child: Container(
-          decoration: BoxDecoration(
-            color: semantic.cardSurface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-            border: Border(top: BorderSide(color: semantic.border)),
-          ),
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+        child: LiquidGlassSheet(
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: semantic.fill2,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
                 Text(
                   '续订：${sub.name}',
                   style: theme.textTheme.titleMedium?.copyWith(
