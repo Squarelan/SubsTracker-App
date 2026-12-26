@@ -6,6 +6,7 @@ import 'package:timezone/timezone.dart' as tz;
 import '../../core/domain/date_utils.dart';
 import '../../core/domain/schedule_preview.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/responsive_layout.dart';
 import '../auth/auth_controller.dart';
 
 const List<String> _popularTimezones = [
@@ -203,9 +204,11 @@ class _ScheduleSettingsScreenState
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 36),
-        children: [
+      body: AdaptiveContentFrame(
+        maxWidth: 820,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 36),
+          children: [
           Card(
             child: ListTile(
               leading: const Icon(Icons.public_rounded),
@@ -340,6 +343,7 @@ class _ScheduleSettingsScreenState
             child: const Text('保存调度设置'),
           ),
         ],
+        ),
       ),
     );
   }

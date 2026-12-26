@@ -9,6 +9,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../core/domain/schedule_preview.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/responsive_layout.dart';
 import '../auth/auth_controller.dart';
 
 class BackupRestoreScreen extends ConsumerStatefulWidget {
@@ -166,9 +167,11 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('备份与恢复')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 36),
-        children: [
+      body: AdaptiveContentFrame(
+        maxWidth: 820,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 36),
+          children: [
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -307,6 +310,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
             ),
           ),
         ],
+        ),
       ),
     );
   }

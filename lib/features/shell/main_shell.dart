@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/widgets/responsive_layout.dart';
 import '../update/update_service.dart';
 import 'floating_liquid_bottom_bar.dart';
+import 'floating_liquid_side_rail.dart';
 
 class MainShell extends ConsumerWidget {
   const MainShell({super.key, required this.navigationShell});
@@ -48,6 +50,27 @@ class MainShell extends ConsumerWidget {
         showBadge: hasUpdate,
       ),
     ];
+
+    if (context.useSideRail) {
+      return Scaffold(
+        body: SafeArea(
+          child: Row(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 6, 14),
+                child: FloatingLiquidSideRail(
+                  items: items,
+                  selectedIndex: navigationShell.currentIndex,
+                  onSelected: _onTap,
+                  expanded: context.isExpandedRail,
+                ),
+              ),
+              Expanded(child: navigationShell),
+            ],
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       extendBody: true,

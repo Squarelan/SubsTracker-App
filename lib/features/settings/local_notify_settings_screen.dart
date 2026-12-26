@@ -6,6 +6,7 @@ import '../../core/domain/date_utils.dart';
 import '../../core/domain/local_reminder_scheduler.dart';
 import '../../core/domain/widget_snapshot.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/responsive_layout.dart';
 import '../auth/auth_controller.dart';
 import '../notifications/local_notification_service.dart';
 import '../widgets/widget_sync_service.dart';
@@ -188,9 +189,11 @@ class _LocalNotifySettingsScreenState
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
-        children: [
+      body: AdaptiveContentFrame(
+        maxWidth: 860,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
+          children: [
           Card(
             child: Column(
               children: [
@@ -319,6 +322,7 @@ class _LocalNotifySettingsScreenState
               ),
             ),
         ],
+        ),
       ),
     );
   }

@@ -90,8 +90,9 @@ Deploy the latest **[Squarelan/SubsTracker](https://github.com/Squarelan/SubsTra
 | **Health Self-Check** | Notifications, exact alarms, and battery optimization exemption checks + one-tap jump to system settings | Notification permission check + one-tap jump to system settings |
 | **Home / Lock Widgets** | `2×2` overview & `4×2` upcoming (`AppWidgetProvider`, deep links to detail/dashboard) | `systemSmall`, `systemMedium`, and iOS 16+ lock-screen `accessoryRectangular` (WidgetKit, 7-day midnight timeline, transparent iOS 17+ lock-screen background) |
 | **Multi-Server & Lock** | Multi-instance switching, encrypted token storage, fingerprint lock (off by default, locks after 5s in background) | Multi-instance switching, Keychain token storage, Face ID lock (off by default, locks after 5s in background) |
-| **Themes & Visuals** | 5 Web-aligned presets + light/dark/system + **unified pill buttons** + **dedicated Android Impeller Liquid Glass refraction shader** | Same + **native iOS `UIGlassEffect` Liquid Glass** (iOS 26+, automatic `UIBlurEffect` fallback on iOS 15–18) |
-| **In-App Updates** | Silent startup check + Settings "Check for Updates" via GitHub Latest Release with one-tap `arm64-v8a` / `universal` APK link | Same, with one-tap `unsigned.ipa` or Releases page link |
+| **Themes & Visuals** | 5 Web-aligned presets + light/dark/system + **unified pill buttons** + **dedicated Android Impeller Liquid Glass refraction shader & draggable elastic droplet dock** | Same + **native iOS `UIGlassEffect` Liquid Glass** (iOS 26+, automatic `UIBlurEffect` fallback on iOS 15–18) |
+| **Tablet Adaptive Layout** | Bottom floating Liquid Glass dock on phones; Android tablets / foldables (`≥ 720dp`) switch to a floating Liquid Glass Side Rail (`80dp` compact / `196dp` expanded) with responsive multi-column Bento, charts, timelines, subscription grids, logs & settings | Same, tuned for iPad portrait and landscape with centered max-width frames for sub-pages & sheets |
+| **In-App Updates** | Silent startup check + Settings "Check for Updates" via GitHub Latest Release with **in-app APK download, SHA-256 verification & native installer launch** (`FileProvider`) | Same; due to iOS sandboxing, supports **one-tap TrollStore install** (`apple-magnifier://`) or in-app IPA download + Share Sheet |
 
 ---
 
@@ -249,7 +250,7 @@ SubsTracker-App/
 │       ├── shell/                     # 4-Tab navigation shell
 │       ├── subscriptions/             # List, detail, form, renew sheet, math keypad, lunar picker
 │       └── widgets/                   # Cross-platform widget snapshot sync service
-└── test/                              # 37 unit & widget tests
+└── test/                              # Unit & widget tests (incl. tablet adaptive tests)
 ```
 
 ---

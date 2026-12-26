@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/domain/schedule_preview.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/responsive_layout.dart';
 import '../../data/models/safe_config.dart';
 import '../auth/auth_controller.dart';
 
@@ -83,9 +84,11 @@ class _McpApiSettingsScreenState extends ConsumerState<McpApiSettingsScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('MCP 与第三方 API')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 36),
-        children: [
+      body: AdaptiveContentFrame(
+        maxWidth: 820,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 36),
+          children: [
           Card(
             child: Padding(
               padding: const EdgeInsets.all(14),
@@ -295,6 +298,7 @@ class _McpApiSettingsScreenState extends ConsumerState<McpApiSettingsScreen> {
             ),
           ),
         ],
+        ),
       ),
     );
   }

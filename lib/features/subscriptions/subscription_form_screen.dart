@@ -8,6 +8,7 @@ import '../../core/domain/date_utils.dart';
 import '../../core/domain/expr_parser.dart';
 import '../../core/domain/lunar.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/responsive_layout.dart';
 import '../../data/models/reminder_rule.dart';
 import '../../data/models/subscription.dart';
 import '../auth/auth_controller.dart';
@@ -296,9 +297,11 @@ class _SubscriptionFormScreenState
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
-        children: [
+      body: AdaptiveContentFrame(
+        maxWidth: 820,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
+          children: [
           if (_error != null) ...[
             Container(
               margin: const EdgeInsets.only(bottom: 12),
@@ -571,6 +574,7 @@ class _SubscriptionFormScreenState
             child: Text(_isEditing ? '保存修改' : '创建订阅'),
           ),
         ],
+        ),
       ),
     );
   }

@@ -10,6 +10,7 @@ import '../../core/domain/date_utils.dart';
 import '../../core/domain/expr_parser.dart';
 import '../../core/domain/lunar.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/responsive_layout.dart';
 import '../../data/models/payment_record.dart';
 import '../../data/models/reminder_rule.dart';
 import '../../data/models/subscription.dart';
@@ -445,9 +446,11 @@ class _SubscriptionDetailScreenState
       ),
       body: RefreshIndicator(
         onRefresh: _refreshAll,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 36),
-          children: [
+        child: AdaptiveContentFrame(
+          maxWidth: 920,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 36),
+            children: [
             // 倒计时 Hero 卡
             Card(
               child: Padding(
@@ -787,6 +790,7 @@ class _SubscriptionDetailScreenState
                     ),
             ),
           ],
+        ),
         ),
       ),
     );

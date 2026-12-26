@@ -349,29 +349,35 @@ class LiquidGlassSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final semantic = context.semantic;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-      child: LiquidGlassSurface(
-        borderRadius: 28,
-        refractionHeightDp: 16,
-        refractionAmountDp: 14,
-        blurRadiusDp: 5,
-        highlightAlpha: 0.55,
-        padding: padding,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 38,
-              height: 4,
-              margin: const EdgeInsets.only(bottom: 14),
-              decoration: BoxDecoration(
-                color: semantic.borderHover,
-                borderRadius: BorderRadius.circular(999),
-              ),
+    return Center(
+      heightFactor: 1.0,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+          child: LiquidGlassSurface(
+            borderRadius: 28,
+            refractionHeightDp: 16,
+            refractionAmountDp: 14,
+            blurRadiusDp: 5,
+            highlightAlpha: 0.55,
+            padding: padding,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 38,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 14),
+                  decoration: BoxDecoration(
+                    color: semantic.borderHover,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+                child,
+              ],
             ),
-            child,
-          ],
+          ),
         ),
       ),
     );

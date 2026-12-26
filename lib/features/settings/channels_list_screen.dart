@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/responsive_layout.dart';
 import '../auth/auth_controller.dart';
 import 'channel_descriptors.dart';
 
@@ -76,8 +77,10 @@ class _ChannelsListScreenState extends ConsumerState<ChannelsListScreen> {
             ),
         ],
       ),
-      body: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+      body: AdaptiveContentFrame(
+        maxWidth: 960,
+        child: ListView.separated(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
         itemCount: notificationChannelDescriptors.length,
         separatorBuilder: (_, _) => const SizedBox(height: 8),
         itemBuilder: (ctx, idx) {
@@ -134,6 +137,7 @@ class _ChannelsListScreenState extends ConsumerState<ChannelsListScreen> {
             ),
           );
         },
+        ),
       ),
     );
   }

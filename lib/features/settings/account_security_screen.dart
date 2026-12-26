@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/responsive_layout.dart';
 import '../auth/auth_controller.dart';
 
 class AccountSecurityScreen extends ConsumerStatefulWidget {
@@ -96,9 +97,11 @@ class _AccountSecurityScreenState extends ConsumerState<AccountSecurityScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('账号与密码')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 36),
-        children: [
+      body: AdaptiveContentFrame(
+        maxWidth: 720,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 36),
+          children: [
           if (isDefault) ...[
             Container(
               margin: const EdgeInsets.only(bottom: 12),
@@ -183,6 +186,7 @@ class _AccountSecurityScreenState extends ConsumerState<AccountSecurityScreen> {
             ),
           ),
         ],
+        ),
       ),
     );
   }

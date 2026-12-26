@@ -90,8 +90,9 @@
 | **权限与保活自检** | 通知权限、精确闹钟、忽略电池优化三项状态检查 + 一键跳转系统设置 | 通知权限状态检查 + 一键跳转系统设置 |
 | **桌面 / 锁屏小组件** | `2×2` 概览与 `4×2` 即将到期（`AppWidgetProvider`，点击直达详情/仪表盘） | `systemSmall`、`systemMedium` 与 iOS 16+ 锁屏 `accessoryRectangular`（WidgetKit，预生成 7 天零点 Timeline，iOS 17+ 锁屏透明背景） |
 | **多实例与安全锁** | 多服务器配置切换、安全存储 Token、指纹解锁（默认关闭，后台超 5 秒重锁） | 多服务器配置切换、Keychain 存储 Token、Face ID 解锁（默认关闭，后台超 5 秒重锁） |
-| **视觉与主题** | 与 Web 端严格对齐的 5 套主题预设（Vercel 纯黑 / 石墨深灰 / 经典蓝黑 / 暖黑 / 冷黑）+ 浅/深/跟随系统 + **统一椭圆胶囊按钮** + **Android 专用 Impeller 液态玻璃折射着色器** | 同左 + **iOS 原生 `UIGlassEffect` 液态玻璃材质**（iOS 26+，15–18 自动回退 `UIBlurEffect`） |
-| **应用内更新检查** | 启动静默检查 + 设置页「检查更新」读取 GitHub Latest Release，一键跳转下载 `arm64-v8a` / `universal` APK | 同左，一键跳转下载 `unsigned.ipa` 或 Releases 页面 |
+| **视觉与主题** | 与 Web 端严格对齐的 5 套主题预设（Vercel 纯黑 / 石墨深灰 / 经典蓝黑 / 暖黑 / 冷黑）+ 浅/深/跟随系统 + **统一椭圆胶囊按钮** + **Android 专用 Impeller 液态玻璃折射着色器（含可拖拽弹性液滴底栏）** | 同左 + **iOS 原生 `UIGlassEffect` 液态玻璃材质**（iOS 26+，15–18 自动回退 `UIBlurEffect`） |
+| **平板与宽屏适配** | 手机使用底部悬浮液态玻璃胶囊栏；Android 平板 / 折叠屏（`≥ 720dp`）自动切换左侧悬浮液态玻璃 Side Rail（竖屏 `80dp` / 横屏 `196dp` 展开），仪表盘 Bento/图表/时间线、订阅网格、日志与设置均自适应多栏排版 | 同左，完整适配 iPad 竖屏与横屏分栏布局，详情/表单/底部抽屉自动居中限宽 |
+| **应用内更新检查** | 启动静默检查 + 设置页「检查更新」读取 GitHub Latest Release，支持**应用内自动下载 APK + SHA-256 校验 + 调用系统安装器**（`FileProvider`） | 同左；受 iOS 沙盒限制支持 **TrollStore 一键唤起安装**（`apple-magnifier://`）或应用内下载 IPA 后系统分享安装 |
 
 ---
 
@@ -249,7 +250,7 @@ SubsTracker-App/
 │       ├── shell/                     # 4-Tab 底部导航壳
 │       ├── subscriptions/             # 订阅列表、详情、表单、续费、算式键盘、农历选择
 │       └── widgets/                   # 跨平台小组件快照同步服务
-└── test/                              # 37 项单元与 Widget 测试
+└── test/                              # 单元与 Widget 测试（含平板自适应测试）
 ```
 
 ---

@@ -8,6 +8,7 @@ import '../../core/domain/currency_format.dart';
 import '../../core/domain/date_utils.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/liquid_glass.dart';
+import '../../core/widgets/responsive_layout.dart';
 import '../../data/models/dashboard_stats.dart';
 import '../auth/auth_controller.dart';
 
@@ -76,299 +77,475 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       body: RefreshIndicator(
         onRefresh: () =>
             ref.read(dashboardControllerProvider.notifier).refresh(),
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 116),
-          children: [
-            if (stats == null && view.isRefreshing)
-              const Padding(
-                padding: EdgeInsets.only(top: 120),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (stats == null)
-              Padding(
-                padding: const EdgeInsets.only(top: 120),
-                child: Center(
-                  child: Text(
-                    view.error ?? '暂无仪表盘数据',
-                    style: TextStyle(color: semantic.secondaryText),
-                  ),
-                ),
-              )
-            else ...[
-              if (stats.schedulerStatus != null) ...[
-                _SchedulerBanner(
-                  status: stats.schedulerStatus!,
-                  onTap: () => context.go('/logs'),
-                ),
-                const SizedBox(height: 10),
-              ],
-              // 双口径 Bento 卡片
-              Row(
-                children: [
-                  Expanded(
-                    child: _MetricCard(
-                      label: '本月实付（现金流）',
-                      value: formatAmount(stats.monthlyExpense.amount),
-                      hint:
-                          '本年实付 ${formatAmount(stats.yearlyExpense.amount)} · 月均 ${formatAmount(stats.yearlyExpense.monthlyAverage)}',
-                      trendText: _formatTrend(stats.monthlyExpense),
-                      trendColor:
-                          stats.monthlyExpense.trendDirection == 'up'
-                              ? semantic.danger
-                              : stats.monthlyExpense.trendDirection == 'down'
-                                  ? semantic.online
-                                  : semantic.tertiaryText,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _MetricCard(
-                      label: '折合月费（活跃）',
-                      value: formatAmount(stats.recurringExpense.monthly),
-                      hint:
-                          '年化 ${formatAmount(stats.recurringExpense.yearly)} · ${stats.recurringExpense.pricedCount} 项计价',
-                      accent: theme.colorScheme.primary,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    children: [
-                      _StatPill(
-                        label: '活跃订阅',
-                        value: '${stats.activeSubscriptions.active}',
-                        color: semantic.online,
-                      ),
-                      _StatPill(
-                        label: '7 天内到期',
-                        value: '${stats.activeSubscriptions.expiringSoon}',
-                        color: semantic.amber,
-                      ),
-                      _StatPill(
-                        label: '总订阅数',
-                        value: '${stats.activeSubscriptions.total}',
-                        color: semantic.secondaryText,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              _ExchangeRateBadge(meta: stats.exchangeRatesMeta),
-              const SizedBox(height: 16),
-              if (stats.expenseByCategory.isNotEmpty) ...[
-                _SectionLabel('年度分类支出占比'),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      children: [
-                        SizedBox(
-                          height: 190,
-                          child: Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              PieChart(
-                                PieChartData(
-                                  centerSpaceRadius: 56,
-                                  sectionsSpace: 2,
-                                  pieTouchData: PieTouchData(
-                                    touchCallback: (event, response) {
-                                      if (!event.isInterestedForInteractions ||
-                                          response?.touchedSection == null) {
-                                        return;
-                                      }
-                                      final idx = response!
-                                          .touchedSection!.touchedSectionIndex;
-                                      if (idx != _touchedCategoryIndex) {
-                                        HapticFeedback.selectionClick();
-                                        setState(
-                                            () => _touchedCategoryIndex = idx);
-                                      }
-                                    },
-                                  ),
-                                  sections: stats.expenseByCategory
-                                      .asMap()
-                                      .entries
-                                      .map((entry) {
-                                    final idx = entry.key;
-                                    final item = entry.value;
-                                    final isTouched =
-                                        idx == _touchedCategoryIndex;
-                                    return PieChartSectionData(
-                                      value: item.amount <= 0
-                                          ? 0.01
-                                          : item.amount,
-                                      title: item.percentage >= 8
-                                          ? '${item.percentage}%'
-                                          : '',
-                                      radius: isTouched ? 42 : 34,
-                                      color: _chartPalette[
-                                          idx % _chartPalette.length],
-                                      titleStyle: const TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w700,
-                                        color: Colors.white,
-                                      ),
-                                    );
-                                  }).toList(),
-                                ),
-                              ),
-                              _PieCenterSummary(
-                                slice: (_touchedCategoryIndex >= 0 &&
-                                        _touchedCategoryIndex <
-                                            stats.expenseByCategory.length)
-                                    ? stats.expenseByCategory[
-                                        _touchedCategoryIndex]
-                                    : stats.expenseByCategory.first,
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 12,
-                          runSpacing: 8,
-                          children: stats.expenseByCategory
-                              .asMap()
-                              .entries
-                              .map((entry) {
-                            final idx = entry.key;
-                            final item = entry.value;
-                            final color =
-                                _chartPalette[idx % _chartPalette.length];
-                            return Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Container(
-                                  width: 10,
-                                  height: 10,
-                                  decoration: BoxDecoration(
-                                    color: color,
-                                    borderRadius: BorderRadius.circular(3),
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  '${item.label} ${formatAmount(item.amount)} (${item.percentage}%)',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: semantic.secondaryText,
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            );
-                          }).toList(),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-              ],
-              if (stats.expenseByType.isNotEmpty) ...[
-                _SectionLabel('按类型支出分布'),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      children: stats.expenseByType.asMap().entries.map((entry) {
-                        final idx = entry.key;
-                        final slice = entry.value;
-                        final color =
-                            _chartPalette[idx % _chartPalette.length];
-                        return Padding(
-                          padding: EdgeInsets.only(top: idx == 0 ? 0 : 10),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Row(
+        child: AdaptiveContentFrame(
+          maxWidth: 1180,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final hPad = context.contentHorizontalPadding;
+              final isWide = constraints.maxWidth - hPad * 2 >= 820;
+
+              final categoryCard = stats != null && stats.expenseByCategory.isNotEmpty
+                  ? Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          children: [
+                            SizedBox(
+                              height: 190,
+                              child: Stack(
+                                alignment: Alignment.center,
                                 children: [
-                                  Expanded(
-                                    child: Text(
-                                      slice.label,
-                                      style: const TextStyle(
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w500,
+                                  PieChart(
+                                    PieChartData(
+                                      centerSpaceRadius: 56,
+                                      sectionsSpace: 2,
+                                      pieTouchData: PieTouchData(
+                                        touchCallback: (event, response) {
+                                          if (!event.isInterestedForInteractions ||
+                                              response?.touchedSection == null) {
+                                            return;
+                                          }
+                                          final idx = response!.touchedSection!
+                                              .touchedSectionIndex;
+                                          if (idx != _touchedCategoryIndex) {
+                                            HapticFeedback.selectionClick();
+                                            setState(() =>
+                                                _touchedCategoryIndex = idx);
+                                          }
+                                        },
                                       ),
+                                      sections: stats.expenseByCategory
+                                          .asMap()
+                                          .entries
+                                          .map((entry) {
+                                        final idx = entry.key;
+                                        final item = entry.value;
+                                        final isTouched =
+                                            idx == _touchedCategoryIndex;
+                                        return PieChartSectionData(
+                                          value: item.amount <= 0
+                                              ? 0.01
+                                              : item.amount,
+                                          title: item.percentage >= 8
+                                              ? '${item.percentage}%'
+                                              : '',
+                                          radius: isTouched ? 42 : 34,
+                                          color: _chartPalette[
+                                              idx % _chartPalette.length],
+                                          titleStyle: const TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                            color: Colors.white,
+                                          ),
+                                        );
+                                      }).toList(),
                                     ),
                                   ),
-                                  Text(
-                                    '${formatAmount(slice.amount)} · ${slice.percentage}%',
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      color: semantic.secondaryText,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
+                                  _PieCenterSummary(
+                                    slice: (_touchedCategoryIndex >= 0 &&
+                                            _touchedCategoryIndex <
+                                                stats.expenseByCategory.length)
+                                        ? stats.expenseByCategory[
+                                            _touchedCategoryIndex]
+                                        : stats.expenseByCategory.first,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Wrap(
+                              spacing: 12,
+                              runSpacing: 8,
+                              children: stats.expenseByCategory
+                                  .asMap()
+                                  .entries
+                                  .map((entry) {
+                                final idx = entry.key;
+                                final item = entry.value;
+                                final color =
+                                    _chartPalette[idx % _chartPalette.length];
+                                return Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Container(
+                                      width: 10,
+                                      height: 10,
+                                      decoration: BoxDecoration(
+                                        color: color,
+                                        borderRadius: BorderRadius.circular(3),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      '${item.label} ${formatAmount(item.amount)} (${item.percentage}%)',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: semantic.secondaryText,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                );
+                              }).toList(),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : null;
+
+              final typeCard = stats != null && stats.expenseByType.isNotEmpty
+                  ? Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          children:
+                              stats.expenseByType.asMap().entries.map((entry) {
+                            final idx = entry.key;
+                            final slice = entry.value;
+                            final color =
+                                _chartPalette[idx % _chartPalette.length];
+                            return Padding(
+                              padding: EdgeInsets.only(top: idx == 0 ? 0 : 10),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          slice.label,
+                                          style: const TextStyle(
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                      ),
+                                      Text(
+                                        '${formatAmount(slice.amount)} · ${slice.percentage}%',
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          color: semantic.secondaryText,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 6),
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(4),
+                                    child: LinearProgressIndicator(
+                                      minHeight: 6,
+                                      value: (slice.percentage / 100)
+                                          .clamp(0.0, 1.0),
+                                      backgroundColor: semantic.fill2,
+                                      color: color,
                                     ),
                                   ),
                                 ],
                               ),
-                              const SizedBox(height: 6),
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(4),
-                                child: LinearProgressIndicator(
-                                  minHeight: 6,
-                                  value: (slice.percentage / 100).clamp(0.0, 1.0),
-                                  backgroundColor: semantic.fill2,
-                                  color: color,
+                            );
+                          }).toList(),
+                        ),
+                      ),
+                    )
+                  : null;
+
+              return ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(
+                  hPad,
+                  4,
+                  hPad,
+                  context.contentBottomPadding,
+                ),
+                children: [
+                  if (stats == null && view.isRefreshing)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 120),
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else if (stats == null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 120),
+                      child: Center(
+                        child: Text(
+                          view.error ?? '暂无仪表盘数据',
+                          style: TextStyle(color: semantic.secondaryText),
+                        ),
+                      ),
+                    )
+                  else ...[
+                    if (stats.schedulerStatus != null) ...[
+                      _SchedulerBanner(
+                        status: stats.schedulerStatus!,
+                        onTap: () => context.go('/logs'),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
+                    if (isWide)
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(
+                              child: _MetricCard(
+                                label: '本月实付（现金流）',
+                                value: formatAmount(stats.monthlyExpense.amount),
+                                hint:
+                                    '本年实付 ${formatAmount(stats.yearlyExpense.amount)} · 月均 ${formatAmount(stats.yearlyExpense.monthlyAverage)}',
+                                trendText: _formatTrend(stats.monthlyExpense),
+                                trendColor:
+                                    stats.monthlyExpense.trendDirection == 'up'
+                                        ? semantic.danger
+                                        : stats.monthlyExpense.trendDirection ==
+                                                'down'
+                                            ? semantic.online
+                                            : semantic.tertiaryText,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: _MetricCard(
+                                label: '折合月费（活跃）',
+                                value:
+                                    formatAmount(stats.recurringExpense.monthly),
+                                hint:
+                                    '年化 ${formatAmount(stats.recurringExpense.yearly)} · ${stats.recurringExpense.pricedCount} 项计价',
+                                accent: theme.colorScheme.primary,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Card(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 14,
+                                    horizontal: 8,
+                                  ),
+                                  child: Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceAround,
+                                    children: [
+                                      _StatPill(
+                                        label: '活跃订阅',
+                                        value:
+                                            '${stats.activeSubscriptions.active}',
+                                        color: semantic.online,
+                                      ),
+                                      _StatPill(
+                                        label: '7 天内到期',
+                                        value:
+                                            '${stats.activeSubscriptions.expiringSoon}',
+                                        color: semantic.amber,
+                                      ),
+                                      _StatPill(
+                                        label: '总订阅数',
+                                        value:
+                                            '${stats.activeSubscriptions.total}',
+                                        color: semantic.secondaryText,
+                                      ),
+                                    ],
+                                  ),
                                 ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else ...[
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _MetricCard(
+                              label: '本月实付（现金流）',
+                              value: formatAmount(stats.monthlyExpense.amount),
+                              hint:
+                                  '本年实付 ${formatAmount(stats.yearlyExpense.amount)} · 月均 ${formatAmount(stats.yearlyExpense.monthlyAverage)}',
+                              trendText: _formatTrend(stats.monthlyExpense),
+                              trendColor:
+                                  stats.monthlyExpense.trendDirection == 'up'
+                                      ? semantic.danger
+                                      : stats.monthlyExpense.trendDirection ==
+                                              'down'
+                                          ? semantic.online
+                                          : semantic.tertiaryText,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _MetricCard(
+                              label: '折合月费（活跃）',
+                              value:
+                                  formatAmount(stats.recurringExpense.monthly),
+                              hint:
+                                  '年化 ${formatAmount(stats.recurringExpense.yearly)} · ${stats.recurringExpense.pricedCount} 项计价',
+                              accent: theme.colorScheme.primary,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceAround,
+                            children: [
+                              _StatPill(
+                                label: '活跃订阅',
+                                value: '${stats.activeSubscriptions.active}',
+                                color: semantic.online,
+                              ),
+                              _StatPill(
+                                label: '7 天内到期',
+                                value:
+                                    '${stats.activeSubscriptions.expiringSoon}',
+                                color: semantic.amber,
+                              ),
+                              _StatPill(
+                                label: '总订阅数',
+                                value: '${stats.activeSubscriptions.total}',
+                                color: semantic.secondaryText,
                               ),
                             ],
                           ),
-                        );
-                      }).toList(),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-              ],
-              _SectionLabel('近 7 天动态'),
-              SegmentedButton<int>(
-                segments: [
-                  ButtonSegment(
-                    value: 0,
-                    label: Text('未来 7 天待续 (${stats.upcomingRenewals.length})'),
-                  ),
-                  ButtonSegment(
-                    value: 1,
-                    label: Text('过去 7 天已付 (${stats.recentPayments.length})'),
-                  ),
-                ],
-                selected: {_timelineTab},
-                onSelectionChanged: (s) {
-                  HapticFeedback.selectionClick();
-                  setState(() => _timelineTab = s.first);
-                },
-              ),
-              const SizedBox(height: 10),
-              Card(
-                child: _timelineTab == 0
-                    ? _buildTimelineList(
-                        items: stats.upcomingRenewals,
-                        emptyText: '未来 7 天内暂无待续费订阅',
-                        timezone: stats.timezone,
-                        isUpcoming: true,
-                      )
-                    : _buildTimelineList(
-                        items: stats.recentPayments,
-                        emptyText: '过去 7 天内暂无支付记录',
-                        timezone: stats.timezone,
-                        isUpcoming: false,
+                        ),
                       ),
-              ),
-            ],
-          ],
+                    ],
+                    const SizedBox(height: 10),
+                    _ExchangeRateBadge(meta: stats.exchangeRatesMeta),
+                    const SizedBox(height: 16),
+                    if (isWide && categoryCard != null && typeCard != null) ...[
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _SectionLabel('年度分类支出占比'),
+                                categoryCard,
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _SectionLabel('按类型支出分布'),
+                                typeCard,
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                    ] else ...[
+                      if (categoryCard != null) ...[
+                        _SectionLabel('年度分类支出占比'),
+                        categoryCard,
+                        const SizedBox(height: 16),
+                      ],
+                      if (typeCard != null) ...[
+                        _SectionLabel('按类型支出分布'),
+                        typeCard,
+                        const SizedBox(height: 16),
+                      ],
+                    ],
+                    if (isWide)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _SectionLabel(
+                                  '未来 7 天待续 (${stats.upcomingRenewals.length})',
+                                ),
+                                Card(
+                                  child: _buildTimelineList(
+                                    items: stats.upcomingRenewals,
+                                    emptyText: '未来 7 天内暂无待续费订阅',
+                                    timezone: stats.timezone,
+                                    isUpcoming: true,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _SectionLabel(
+                                  '过去 7 天已付 (${stats.recentPayments.length})',
+                                ),
+                                Card(
+                                  child: _buildTimelineList(
+                                    items: stats.recentPayments,
+                                    emptyText: '过去 7 天内暂无支付记录',
+                                    timezone: stats.timezone,
+                                    isUpcoming: false,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      )
+                    else ...[
+                      _SectionLabel('近 7 天动态'),
+                      SegmentedButton<int>(
+                        segments: [
+                          ButtonSegment(
+                            value: 0,
+                            label: Text(
+                              '未来 7 天待续 (${stats.upcomingRenewals.length})',
+                            ),
+                          ),
+                          ButtonSegment(
+                            value: 1,
+                            label: Text(
+                              '过去 7 天已付 (${stats.recentPayments.length})',
+                            ),
+                          ),
+                        ],
+                        selected: {_timelineTab},
+                        onSelectionChanged: (s) {
+                          HapticFeedback.selectionClick();
+                          setState(() => _timelineTab = s.first);
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      Card(
+                        child: _timelineTab == 0
+                            ? _buildTimelineList(
+                                items: stats.upcomingRenewals,
+                                emptyText: '未来 7 天内暂无待续费订阅',
+                                timezone: stats.timezone,
+                                isUpcoming: true,
+                              )
+                            : _buildTimelineList(
+                                items: stats.recentPayments,
+                                emptyText: '过去 7 天内暂无支付记录',
+                                timezone: stats.timezone,
+                                isUpcoming: false,
+                              ),
+                      ),
+                    ],
+                  ],
+                ],
+              );
+            },
+          ),
         ),
       ),
     );

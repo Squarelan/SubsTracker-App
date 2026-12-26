@@ -8,6 +8,7 @@ import '../../core/domain/date_utils.dart';
 import '../../core/domain/lunar.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/liquid_glass.dart';
+import '../../core/widgets/responsive_layout.dart';
 import '../../data/models/subscription.dart';
 import '../auth/auth_controller.dart';
 import 'widgets/renew_sheet.dart';
@@ -298,7 +299,7 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
         ],
       ),
       floatingActionButton: Padding(
-        padding: const EdgeInsets.only(bottom: 78),
+        padding: EdgeInsets.only(bottom: context.useSideRail ? 12 : 78),
         child: Tooltip(
           message: '新建订阅',
           child: LiquidGlassSurface(
@@ -537,79 +538,124 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
                 ),
               )
             else
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 152),
-                sliver: SliverList.separated(
-                  itemCount: filtered.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 10),
-                  itemBuilder: (context, index) {
-                    final sub = filtered[index];
-                    return Dismissible(
-                      key: ValueKey('sub-${sub.id}'),
-                      background: Container(
-                        alignment: Alignment.centerLeft,
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        decoration: BoxDecoration(
-                          color: semantic.onlineSoft,
-                          borderRadius: BorderRadius.circular(14),
+              SliverLayoutBuilder(
+                builder: (context, sliverConstraints) {
+                  final availW = sliverConstraints.crossAxisExtent;
+                  final hPad = context.contentHorizontalPadding;
+                  final innerW = availW - hPad * 2;
+                  final bottomPad = context.useSideRail ? 96.0 : 152.0;
+
+                  if (innerW >= 680) {
+                    final cols = innerW >= 1040 ? 3 : 2;
+                    return SliverPadding(
+                      padding: EdgeInsets.fromLTRB(hPad, 0, hPad, bottomPad),
+                      sliver: SliverGrid(
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: cols,
+                          mainAxisExtent: 106,
+                          crossAxisSpacing: 12,
+                          mainAxisSpacing: 12,
                         ),
-                        child: Row(
-                          children: [
-                            Icon(Icons.autorenew_rounded, color: semantic.online),
-                            const SizedBox(width: 8),
-                            Text(
-                              '续订',
-                              style: TextStyle(
-                                color: semantic.online,
-                                fontWeight: FontWeight.w700,
+                        delegate: SliverChildBuilderDelegate(
+                          (context, index) {
+                            final sub = filtered[index];
+                            return _SubscriptionCard(
+                              subscription: sub,
+                              timezone: timezone,
+                              daysRemaining: _daysUntil(sub, timezone),
+                              showLunar: sub.useLunar || showLunarGlobal,
+                              onTap: () => context.push(
+                                '/subscriptions/${Uri.encodeComponent(sub.id)}',
                               ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      secondaryBackground: Container(
-                        alignment: Alignment.centerRight,
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        decoration: BoxDecoration(
-                          color: semantic.amberSoft,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            Text(
-                              '更多操作',
-                              style: TextStyle(
-                                color: semantic.amber,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Icon(Icons.more_horiz_rounded, color: semantic.amber),
-                          ],
-                        ),
-                      ),
-                      confirmDismiss: (direction) async {
-                        HapticFeedback.lightImpact();
-                        if (direction == DismissDirection.startToEnd) {
-                          await showRenewSheet(context, ref, sub, timezone);
-                        } else {
-                          await _showActionsSheet(sub, timezone);
-                        }
-                        return false;
-                      },
-                      child: _SubscriptionCard(
-                        subscription: sub,
-                        timezone: timezone,
-                        daysRemaining: _daysUntil(sub, timezone),
-                        showLunar: sub.useLunar || showLunarGlobal,
-                        onTap: () => context.push(
-                          '/subscriptions/${Uri.encodeComponent(sub.id)}',
+                              onMoreActions: () {
+                                HapticFeedback.lightImpact();
+                                _showActionsSheet(sub, timezone);
+                              },
+                            );
+                          },
+                          childCount: filtered.length,
                         ),
                       ),
                     );
-                  },
-                ),
+                  }
+
+                  return SliverPadding(
+                    padding: EdgeInsets.fromLTRB(hPad, 0, hPad, bottomPad),
+                    sliver: SliverList.separated(
+                      itemCount: filtered.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 10),
+                      itemBuilder: (context, index) {
+                        final sub = filtered[index];
+                        return Dismissible(
+                          key: ValueKey('sub-${sub.id}'),
+                          background: Container(
+                            alignment: Alignment.centerLeft,
+                            padding: const EdgeInsets.symmetric(horizontal: 20),
+                            decoration: BoxDecoration(
+                              color: semantic.onlineSoft,
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(Icons.autorenew_rounded,
+                                    color: semantic.online),
+                                const SizedBox(width: 8),
+                                Text(
+                                  '续订',
+                                  style: TextStyle(
+                                    color: semantic.online,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          secondaryBackground: Container(
+                            alignment: Alignment.centerRight,
+                            padding: const EdgeInsets.symmetric(horizontal: 20),
+                            decoration: BoxDecoration(
+                              color: semantic.amberSoft,
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
+                                Text(
+                                  '更多操作',
+                                  style: TextStyle(
+                                    color: semantic.amber,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Icon(Icons.more_horiz_rounded,
+                                    color: semantic.amber),
+                              ],
+                            ),
+                          ),
+                          confirmDismiss: (direction) async {
+                            HapticFeedback.lightImpact();
+                            if (direction == DismissDirection.startToEnd) {
+                              await showRenewSheet(context, ref, sub, timezone);
+                            } else {
+                              await _showActionsSheet(sub, timezone);
+                            }
+                            return false;
+                          },
+                          child: _SubscriptionCard(
+                            subscription: sub,
+                            timezone: timezone,
+                            daysRemaining: _daysUntil(sub, timezone),
+                            showLunar: sub.useLunar || showLunarGlobal,
+                            onTap: () => context.push(
+                              '/subscriptions/${Uri.encodeComponent(sub.id)}',
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  );
+                },
               ),
           ],
         ),
@@ -696,6 +742,7 @@ class _SubscriptionCard extends StatelessWidget {
     required this.daysRemaining,
     required this.showLunar,
     required this.onTap,
+    this.onMoreActions,
   });
 
   final Subscription subscription;
@@ -703,6 +750,7 @@ class _SubscriptionCard extends StatelessWidget {
   final int daysRemaining;
   final bool showLunar;
   final VoidCallback onTap;
+  final VoidCallback? onMoreActions;
 
   @override
   Widget build(BuildContext context) {
@@ -860,6 +908,21 @@ class _SubscriptionCard extends StatelessWidget {
                   ),
                 ],
               ),
+              if (onMoreActions != null) ...[
+                const SizedBox(width: 2),
+                IconButton(
+                  tooltip: '更多操作',
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                  icon: Icon(
+                    Icons.more_vert_rounded,
+                    size: 18,
+                    color: semantic.tertiaryText,
+                  ),
+                  onPressed: onMoreActions,
+                ),
+              ],
             ],
           ),
         ),

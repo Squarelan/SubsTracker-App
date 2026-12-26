@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/domain/date_utils.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/responsive_layout.dart';
 import '../../data/models/log_entries.dart';
 import '../auth/auth_controller.dart';
 import '../settings/channel_descriptors.dart';
@@ -390,25 +391,32 @@ class _LogsScreenState extends ConsumerState<LogsScreen> {
           ),
         ],
       ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-            child: SizedBox(
-              width: double.infinity,
-              child: SegmentedButton<int>(
-                segments: const [
-                  ButtonSegment(value: 0, label: Text('通知历史')),
-                  ButtonSegment(value: 1, label: Text('调度日志')),
-                ],
-                selected: {_tab},
-                onSelectionChanged: (s) {
-                  HapticFeedback.selectionClick();
-                  setState(() => _tab = s.first);
-                },
+      body: AdaptiveContentFrame(
+        maxWidth: 1100,
+        child: Column(
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                context.contentHorizontalPadding,
+                4,
+                context.contentHorizontalPadding,
+                10,
+              ),
+              child: SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<int>(
+                  segments: const [
+                    ButtonSegment(value: 0, label: Text('通知历史')),
+                    ButtonSegment(value: 1, label: Text('调度日志')),
+                  ],
+                  selected: {_tab},
+                  onSelectionChanged: (s) {
+                    HapticFeedback.selectionClick();
+                    setState(() => _tab = s.first);
+                  },
+                ),
               ),
             ),
-          ),
           if (_tab == 0)
             SizedBox(
               height: 42,
@@ -476,6 +484,7 @@ class _LogsScreenState extends ConsumerState<LogsScreen> {
           ),
         ],
       ),
+      ),
     );
   }
 
@@ -502,13 +511,13 @@ class _LogsScreenState extends ConsumerState<LogsScreen> {
     }
     return RefreshIndicator(
       onRefresh: () => _loadNotifyLogs(reset: true),
-      child: ListView.separated(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 116),
-        itemCount: _notifyLogs.length + (_hasMore || _truncated ? 1 : 0),
-        separatorBuilder: (_, _) => const SizedBox(height: 8),
-        itemBuilder: (ctx, idx) {
-          if (idx >= _notifyLogs.length) {
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final hPad = context.contentHorizontalPadding;
+          final bottomPad = context.contentBottomPadding;
+          final isWide = constraints.maxWidth - hPad * 2 >= 820;
+
+          Widget buildFooter() {
             if (_hasMore) {
               return Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
@@ -536,104 +545,148 @@ class _LogsScreenState extends ConsumerState<LogsScreen> {
             );
           }
 
-          final entry = _notifyLogs[idx];
-          final color = entry.isSuccess ? semantic.online : semantic.danger;
-          final bg = entry.isSuccess ? semantic.onlineSoft : semantic.dangerSoft;
+          Widget buildNotifyCard(NotifyLogEntry entry) {
+            final color = entry.isSuccess ? semantic.online : semantic.danger;
+            final bg =
+                entry.isSuccess ? semantic.onlineSoft : semantic.dangerSoft;
 
-          return Card(
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: () => _showNotifyDetail(entry, timezone),
-              child: Padding(
-                padding: const EdgeInsets.all(13),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: semantic.fill2,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            _channelLabel(entry.channel),
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
+            return Card(
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => _showNotifyDetail(entry, timezone),
+                child: Padding(
+                  padding: const EdgeInsets.all(13),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: semantic.fill2,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              _channelLabel(entry.channel),
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 2,
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: bg,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              entry.isSuccess ? '成功' : '失败',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: color,
+                              ),
+                            ),
                           ),
-                          decoration: BoxDecoration(
-                            color: bg,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            entry.isSuccess ? '成功' : '失败',
+                          const Spacer(),
+                          Text(
+                            _formatTs(entry.timestamp, timezone),
                             style: TextStyle(
                               fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: color,
+                              color: semantic.tertiaryText,
+                              fontFeatures: const [FontFeature.tabularFigures()],
                             ),
                           ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        entry.title?.isNotEmpty == true
+                            ? entry.title!
+                            : _resolveSubName(entry.subId),
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
                         ),
-                        const Spacer(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (!entry.isSuccess &&
+                          entry.error != null &&
+                          entry.error!.isNotEmpty) ...[
+                        const SizedBox(height: 4),
                         Text(
-                          _formatTs(entry.timestamp, timezone),
+                          entry.error!,
                           style: TextStyle(
-                            fontSize: 11.5,
+                              fontSize: 12.5, color: semantic.danger),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ] else if (entry.subId.isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          '订阅：${_resolveSubName(entry.subId)}',
+                          style: TextStyle(
+                            fontSize: 12.5,
                             color: semantic.tertiaryText,
-                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      entry.title?.isNotEmpty == true
-                          ? entry.title!
-                          : _resolveSubName(entry.subId),
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (!entry.isSuccess &&
-                        entry.error != null &&
-                        entry.error!.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        entry.error!,
-                        style: TextStyle(fontSize: 12.5, color: semantic.danger),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ] else if (entry.subId.isNotEmpty) ...[
-                      const SizedBox(height: 3),
-                      Text(
-                        '订阅：${_resolveSubName(entry.subId)}',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: semantic.tertiaryText,
-                        ),
-                      ),
                     ],
-                  ],
+                  ),
                 ),
               ),
-            ),
+            );
+          }
+
+          if (isWide) {
+            return CustomScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(hPad, 4, hPad, 8),
+                  sliver: SliverGrid(
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      mainAxisExtent: 126,
+                      crossAxisSpacing: 10,
+                      mainAxisSpacing: 10,
+                    ),
+                    delegate: SliverChildBuilderDelegate(
+                      (_, idx) => buildNotifyCard(_notifyLogs[idx]),
+                      childCount: _notifyLogs.length,
+                    ),
+                  ),
+                ),
+                if (_hasMore || _truncated)
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(hPad, 0, hPad, bottomPad),
+                    sliver: SliverToBoxAdapter(child: buildFooter()),
+                  )
+                else
+                  SliverToBoxAdapter(child: SizedBox(height: bottomPad)),
+              ],
+            );
+          }
+
+          return ListView.separated(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(hPad, 4, hPad, bottomPad),
+            itemCount: _notifyLogs.length + (_hasMore || _truncated ? 1 : 0),
+            separatorBuilder: (_, _) => const SizedBox(height: 8),
+            itemBuilder: (ctx, idx) => idx >= _notifyLogs.length
+                ? buildFooter()
+                : buildNotifyCard(_notifyLogs[idx]),
           );
         },
       ),
@@ -663,92 +716,116 @@ class _LogsScreenState extends ConsumerState<LogsScreen> {
     }
     return RefreshIndicator(
       onRefresh: _loadSchedulerLogs,
-      child: ListView.separated(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 116),
-        itemCount: _schedLogs.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 8),
-        itemBuilder: (ctx, idx) {
-          final entry = _schedLogs[idx];
-          final (label, color, bg) = switch (entry.status) {
-            'ok' => ('正常', semantic.online, semantic.onlineSoft),
-            'partial' => ('部分失败', semantic.amber, semantic.amberSoft),
-            'skipped' => ('跳过', semantic.tertiaryText, semantic.fill2),
-            _ => ('异常', semantic.danger, semantic.dangerSoft),
-          };
-          return Card(
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: () => _showSchedulerDetail(entry),
-              child: Padding(
-                padding: const EdgeInsets.all(13),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: bg,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            label,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: color,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final hPad = context.contentHorizontalPadding;
+          final bottomPad = context.contentBottomPadding;
+          final isWide = constraints.maxWidth - hPad * 2 >= 820;
+
+          Widget buildSchedCard(SchedulerLogEntry entry) {
+            final (label, color, bg) = switch (entry.status) {
+              'ok' => ('正常', semantic.online, semantic.onlineSoft),
+              'partial' => ('部分失败', semantic.amber, semantic.amberSoft),
+              'skipped' => ('跳过', semantic.tertiaryText, semantic.fill2),
+              _ => ('异常', semantic.danger, semantic.dangerSoft),
+            };
+            return Card(
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => _showSchedulerDetail(entry),
+                child: Padding(
+                  padding: const EdgeInsets.all(13),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: bg,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              label,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: color,
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '时段 ${entry.currentHour}',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: semantic.secondaryText,
+                          const SizedBox(width: 8),
+                          Text(
+                            '时段 ${entry.currentHour}',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: semantic.secondaryText,
+                            ),
                           ),
+                          const Spacer(),
+                          Text(
+                            _formatTs(entry.startedAt, entry.timezone),
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: semantic.tertiaryText,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        '检查 ${entry.checkedCount} · 命中 ${entry.matchedCount} · 去重 ${entry.dedupedCount} · 发送 ${entry.sentCount}',
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w500,
+                          fontFeatures: [FontFeature.tabularFigures()],
                         ),
-                        const Spacer(),
+                      ),
+                      if (entry.reason != null && entry.reason!.isNotEmpty) ...[
+                        const SizedBox(height: 4),
                         Text(
-                          _formatTs(entry.startedAt, entry.timezone),
+                          entry.reason!,
                           style: TextStyle(
-                            fontSize: 11.5,
+                            fontSize: 12,
                             color: semantic.tertiaryText,
-                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '检查 ${entry.checkedCount} · 命中 ${entry.matchedCount} · 去重 ${entry.dedupedCount} · 发送 ${entry.sentCount}',
-                      style: const TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w500,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    if (entry.reason != null && entry.reason!.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        entry.reason!,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: semantic.tertiaryText,
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
                     ],
-                  ],
+                  ),
                 ),
               ),
-            ),
+            );
+          }
+
+          if (isWide) {
+            return GridView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.fromLTRB(hPad, 4, hPad, bottomPad),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                mainAxisExtent: 122,
+                crossAxisSpacing: 10,
+                mainAxisSpacing: 10,
+              ),
+              itemCount: _schedLogs.length,
+              itemBuilder: (_, idx) => buildSchedCard(_schedLogs[idx]),
+            );
+          }
+
+          return ListView.separated(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(hPad, 4, hPad, bottomPad),
+            itemCount: _schedLogs.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 8),
+            itemBuilder: (_, idx) => buildSchedCard(_schedLogs[idx]),
           );
         },
       ),
