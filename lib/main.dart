@@ -6,8 +6,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
 import 'core/domain/date_utils.dart';
+import 'core/routing/session_bindings.dart';
 import 'core/theme/theme_controller.dart';
 import 'core/widgets/liquid_glass.dart';
+import 'features/auth/session_effects.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -19,6 +21,7 @@ Future<void> main() async {
     ProviderScope(
       overrides: [
         sharedPreferencesProvider.overrideWithValue(prefs),
+        sessionEffectsHandlerProvider.overrideWith(buildSessionEffectsHandler),
       ],
       child: const SubsTrackerApp(),
     ),

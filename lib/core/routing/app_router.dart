@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/models/subscription.dart';
 import '../../features/auth/auth_controller.dart';
 import '../../features/auth/login_screen.dart';
+import '../../features/auth/startup_screen.dart';
 import '../../features/dashboard/dashboard_screen.dart';
 import '../../features/logs/logs_screen.dart';
 import '../../features/settings/account_security_screen.dart';
@@ -17,14 +18,15 @@ import '../../features/settings/schedule_settings_screen.dart';
 import '../../features/settings/settings_screen.dart';
 import '../../features/shell/main_shell.dart';
 import '../../features/subscriptions/subscription_detail_screen.dart';
+import '../../features/subscriptions/subscription_edit_loader.dart';
 import '../../features/subscriptions/subscription_form_screen.dart';
-import '../../features/subscriptions/subscriptions_screen.dart';
+import '../../features/subscriptions/subscription_workspace.dart';
 
 class _RouterRefreshNotifier extends ChangeNotifier {
   void refresh() => notifyListeners();
 }
 
-final _rootNavigatorKey = GlobalKey<NavigatorState>();
+final rootNavigatorKey = GlobalKey<NavigatorState>();
 
 final appRouterProvider = Provider<GoRouter>((ref) {
   final notifier = _RouterRefreshNotifier();
@@ -35,7 +37,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   ref.onDispose(notifier.dispose);
 
   return GoRouter(
-    navigatorKey: _rootNavigatorKey,
+    navigatorKey: rootNavigatorKey,
     initialLocation: '/subscriptions',
     refreshListenable: notifier,
     redirect: (context, state) {
@@ -56,9 +58,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(
         path: '/splash',
-        builder: (_, _) => const Scaffold(
-          body: Center(child: CircularProgressIndicator()),
-        ),
+        builder: (_, _) => const StartupScreen(),
       ),
       GoRoute(
         path: '/login',
@@ -72,10 +72,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/subscriptions',
-                builder: (_, _) => const SubscriptionsScreen(),
+                builder: (_, state) => SubscriptionWorkspace(
+                  initialQuick: state.uri.queryParameters['quick'],
+                ),
                 routes: [
                   GoRoute(
-                    parentNavigatorKey: _rootNavigatorKey,
+                    parentNavigatorKey: rootNavigatorKey,
                     path: 'new',
                     builder: (_, state) => SubscriptionFormScreen(
                       cloneFrom: state.extra is Subscription
@@ -84,21 +86,22 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                     ),
                   ),
                   GoRoute(
-                    parentNavigatorKey: _rootNavigatorKey,
+                    parentNavigatorKey: rootNavigatorKey,
                     path: ':id',
                     builder: (_, state) => SubscriptionDetailScreen(
                       subscriptionId: state.pathParameters['id']!,
                     ),
                     routes: [
                       GoRoute(
-                        parentNavigatorKey: _rootNavigatorKey,
+                        parentNavigatorKey: rootNavigatorKey,
                         path: 'edit',
                         builder: (_, state) {
                           final sub = state.extra is Subscription
                               ? state.extra as Subscription
                               : null;
-                          return SubscriptionFormScreen(
-                            editingSubscription: sub,
+                          return SubscriptionEditLoader(
+                            subscriptionId: state.pathParameters['id']!,
+                            initialSubscription: sub,
                           );
                         },
                       ),
@@ -131,22 +134,22 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 builder: (_, _) => const SettingsScreen(),
                 routes: [
                   GoRoute(
-                    parentNavigatorKey: _rootNavigatorKey,
+                    parentNavigatorKey: rootNavigatorKey,
                     path: 'account',
                     builder: (_, _) => const AccountSecurityScreen(),
                   ),
                   GoRoute(
-                    parentNavigatorKey: _rootNavigatorKey,
+                    parentNavigatorKey: rootNavigatorKey,
                     path: 'schedule',
                     builder: (_, _) => const ScheduleSettingsScreen(),
                   ),
                   GoRoute(
-                    parentNavigatorKey: _rootNavigatorKey,
+                    parentNavigatorKey: rootNavigatorKey,
                     path: 'channels',
                     builder: (_, _) => const ChannelsListScreen(),
                     routes: [
                       GoRoute(
-                        parentNavigatorKey: _rootNavigatorKey,
+                        parentNavigatorKey: rootNavigatorKey,
                         path: ':id',
                         builder: (_, state) => ChannelDetailScreen(
                           channelId: state.pathParameters['id']!,
@@ -155,17 +158,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                     ],
                   ),
                   GoRoute(
-                    parentNavigatorKey: _rootNavigatorKey,
+                    parentNavigatorKey: rootNavigatorKey,
                     path: 'mcp',
                     builder: (_, _) => const McpApiSettingsScreen(),
                   ),
                   GoRoute(
-                    parentNavigatorKey: _rootNavigatorKey,
+                    parentNavigatorKey: rootNavigatorKey,
                     path: 'backup',
                     builder: (_, _) => const BackupRestoreScreen(),
                   ),
                   GoRoute(
-                    parentNavigatorKey: _rootNavigatorKey,
+                    parentNavigatorKey: rootNavigatorKey,
                     path: 'local-notify',
                     builder: (_, _) => const LocalNotifySettingsScreen(),
                   ),
