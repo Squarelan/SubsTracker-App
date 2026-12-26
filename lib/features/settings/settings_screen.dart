@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/theme_controller.dart';
+import '../../core/widgets/brand_icon.dart';
 import '../auth/app_lock_controller.dart';
 import '../auth/auth_controller.dart';
 import '../notifications/local_notification_service.dart';
@@ -350,15 +351,7 @@ class SettingsScreen extends ConsumerWidget {
             child: Column(
               children: [
                 ListTile(
-                  leading: ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: Image.asset(
-                      'assets/icon.png',
-                      width: 32,
-                      height: 32,
-                      fit: BoxFit.cover,
-                    ),
-                  ),
+                  leading: const BrandIcon(size: 32),
                   title: const Text('SubsTracker App'),
                   subtitle: Text(
                     '客户端 v$appVersion · 服务端 v${bootstrap?.version.isNotEmpty == true ? bootstrap!.version : '-'}',
