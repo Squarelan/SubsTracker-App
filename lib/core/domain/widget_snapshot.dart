@@ -1,0 +1,174 @@
+import 'dart:convert';
+
+import '../../data/models/bootstrap_data.dart';
+import '../../data/models/dashboard_stats.dart';
+import '../../data/models/subscription.dart';
+import 'currency_format.dart';
+import 'date_utils.dart';
+
+/// 桌面小组件单条即将到期订阅快照。
+class WidgetUpcomingItem {
+  const WidgetUpcomingItem({
+    required this.id,
+    required this.name,
+    required this.daysRemaining,
+    required this.expiryDate,
+    required this.amountText,
+    required this.currency,
+    required this.isOverdue,
+    required this.deepLink,
+  });
+
+  final String id;
+  final String name;
+  final int daysRemaining;
+  final String expiryDate;
+  final String amountText;
+  final String currency;
+  final bool isOverdue;
+  final String deepLink;
+
+  factory WidgetUpcomingItem.fromJson(Map<String, dynamic> json) {
+    final id = json['id'] as String? ?? '';
+    return WidgetUpcomingItem(
+      id: id,
+      name: json['name'] as String? ?? '',
+      daysRemaining: (json['daysRemaining'] as num?)?.toInt() ?? 0,
+      expiryDate: json['expiryDate'] as String? ?? '',
+      amountText: json['amountText'] as String? ?? '',
+      currency: (json['currency'] as String? ?? 'CNY').toUpperCase(),
+      isOverdue: json['isOverdue'] == true,
+      deepLink: json['deepLink'] as String? ??
+          'substracker://sub/${Uri.encodeComponent(id)}',
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'daysRemaining': daysRemaining,
+        'expiryDate': expiryDate,
+        'amountText': amountText,
+        'currency': currency,
+        'isOverdue': isOverdue,
+        'deepLink': deepLink,
+      };
+}
+
+/// 跨平台桌面小组件共享 JSON 快照（schemaVersion = 1）。
+class WidgetSnapshot {
+  const WidgetSnapshot({
+    this.schemaVersion = 1,
+    required this.updatedAt,
+    required this.timezone,
+    this.currencySymbol = '¥',
+    this.monthlyRecurring = 0,
+    this.monthlyPaid = 0,
+    this.activeCount = 0,
+    this.expiringSoonCount = 0,
+    this.upcomingItems = const [],
+  });
+
+  final int schemaVersion;
+  final String updatedAt;
+  final String timezone;
+  final String currencySymbol;
+  final double monthlyRecurring;
+  final double monthlyPaid;
+  final int activeCount;
+  final int expiringSoonCount;
+  final List<WidgetUpcomingItem> upcomingItems;
+
+  factory WidgetSnapshot.fromAppData({
+    required BootstrapData bootstrap,
+    DashboardStats? dashboard,
+    DateTime? now,
+  }) {
+    final refNow = (now ?? DateTime.now()).toUtc();
+    final timezone = bootstrap.timezone.isNotEmpty
+        ? bootstrap.timezone
+        : (dashboard?.timezone ?? 'Asia/Shanghai');
+
+    final activeSubs =
+        bootstrap.subscriptions.where((s) => s.isActive && s.parsedExpiryDate != null).toList();
+
+    final withDays = <(Subscription, int)>[
+      for (final sub in activeSubs)
+        (
+          sub,
+          daysBetweenInTimezone(refNow, sub.parsedExpiryDate!, timezone),
+        ),
+    ];
+    withDays.sort((a, b) => a.$2.compareTo(b.$2));
+
+    final expiringSoonCount = dashboard?.activeSubscriptions.expiringSoon ??
+        withDays.where((e) => e.$2 <= 7).length;
+
+    final topItems = withDays.take(5).map((entry) {
+      final sub = entry.$1;
+      final days = entry.$2;
+      final amountText = sub.amount != null
+          ? formatAmount(sub.amount, currency: sub.currency)
+          : '';
+      return WidgetUpcomingItem(
+        id: sub.id,
+        name: sub.name,
+        daysRemaining: days,
+        expiryDate: formatDateInTimezone(sub.parsedExpiryDate!, timezone),
+        amountText: amountText,
+        currency: sub.currency,
+        isOverdue: days < 0,
+        deepLink: 'substracker://sub/${Uri.encodeComponent(sub.id)}',
+      );
+    }).toList();
+
+    return WidgetSnapshot(
+      schemaVersion: 1,
+      updatedAt: refNow.toIso8601String(),
+      timezone: timezone,
+      currencySymbol: '¥',
+      monthlyRecurring: dashboard?.recurringExpense.monthly ?? 0,
+      monthlyPaid: dashboard?.monthlyExpense.amount ?? 0,
+      activeCount: dashboard?.activeSubscriptions.active ?? activeSubs.length,
+      expiringSoonCount: expiringSoonCount,
+      upcomingItems: topItems,
+    );
+  }
+
+  factory WidgetSnapshot.fromJson(Map<String, dynamic> json) {
+    final rawItems = json['upcomingItems'];
+    final items = rawItems is List
+        ? rawItems
+            .whereType<Map>()
+            .map((e) =>
+                WidgetUpcomingItem.fromJson(Map<String, dynamic>.from(e)))
+            .take(5)
+            .toList()
+        : const <WidgetUpcomingItem>[];
+    return WidgetSnapshot(
+      schemaVersion: (json['schemaVersion'] as num?)?.toInt() ?? 1,
+      updatedAt: json['updatedAt'] as String? ?? '',
+      timezone: json['timezone'] as String? ?? 'Asia/Shanghai',
+      currencySymbol: json['currencySymbol'] as String? ?? '¥',
+      monthlyRecurring: (json['monthlyRecurring'] as num?)?.toDouble() ?? 0,
+      monthlyPaid: (json['monthlyPaid'] as num?)?.toDouble() ?? 0,
+      activeCount: (json['activeCount'] as num?)?.toInt() ?? 0,
+      expiringSoonCount: (json['expiringSoonCount'] as num?)?.toInt() ?? 0,
+      upcomingItems: items,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'schemaVersion': schemaVersion,
+        'updatedAt': updatedAt,
+        'timezone': timezone,
+        'currencySymbol': currencySymbol,
+        'monthlyRecurring': double.parse(monthlyRecurring.toStringAsFixed(2)),
+        'monthlyPaid': double.parse(monthlyPaid.toStringAsFixed(2)),
+        'activeCount': activeCount,
+        'expiringSoonCount': expiringSoonCount,
+        'upcomingItems': upcomingItems.take(5).map((e) => e.toJson()).toList(),
+      };
+
+  String toJsonString() => jsonEncode(toJson());
+}

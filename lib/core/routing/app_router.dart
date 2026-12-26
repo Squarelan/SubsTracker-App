@@ -1,0 +1,180 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../data/models/subscription.dart';
+import '../../features/auth/auth_controller.dart';
+import '../../features/auth/login_screen.dart';
+import '../../features/dashboard/dashboard_screen.dart';
+import '../../features/logs/logs_screen.dart';
+import '../../features/settings/account_security_screen.dart';
+import '../../features/settings/backup_restore_screen.dart';
+import '../../features/settings/channel_detail_screen.dart';
+import '../../features/settings/channels_list_screen.dart';
+import '../../features/settings/local_notify_settings_screen.dart';
+import '../../features/settings/mcp_api_settings_screen.dart';
+import '../../features/settings/schedule_settings_screen.dart';
+import '../../features/settings/settings_screen.dart';
+import '../../features/shell/main_shell.dart';
+import '../../features/subscriptions/subscription_detail_screen.dart';
+import '../../features/subscriptions/subscription_form_screen.dart';
+import '../../features/subscriptions/subscriptions_screen.dart';
+
+class _RouterRefreshNotifier extends ChangeNotifier {
+  void refresh() => notifyListeners();
+}
+
+final _rootNavigatorKey = GlobalKey<NavigatorState>();
+
+final appRouterProvider = Provider<GoRouter>((ref) {
+  final notifier = _RouterRefreshNotifier();
+  ref.listen<AuthStatus>(
+    authControllerProvider.select((s) => s.status),
+    (_, _) => notifier.refresh(),
+  );
+  ref.onDispose(notifier.dispose);
+
+  return GoRouter(
+    navigatorKey: _rootNavigatorKey,
+    initialLocation: '/subscriptions',
+    refreshListenable: notifier,
+    redirect: (context, state) {
+      final status = ref.read(authControllerProvider).status;
+      final loc = state.matchedLocation;
+
+      if (status == AuthStatus.loading) {
+        return loc == '/splash' ? null : '/splash';
+      }
+      if (status == AuthStatus.unauthenticated) {
+        return loc == '/login' ? null : '/login';
+      }
+      if (loc == '/login' || loc == '/splash' || loc == '/') {
+        return '/subscriptions';
+      }
+      return null;
+    },
+    routes: [
+      GoRoute(
+        path: '/splash',
+        builder: (_, _) => const Scaffold(
+          body: Center(child: CircularProgressIndicator()),
+        ),
+      ),
+      GoRoute(
+        path: '/login',
+        builder: (_, _) => const LoginScreen(),
+      ),
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) =>
+            MainShell(navigationShell: navigationShell),
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/subscriptions',
+                builder: (_, _) => const SubscriptionsScreen(),
+                routes: [
+                  GoRoute(
+                    parentNavigatorKey: _rootNavigatorKey,
+                    path: 'new',
+                    builder: (_, state) => SubscriptionFormScreen(
+                      cloneFrom: state.extra is Subscription
+                          ? state.extra as Subscription
+                          : null,
+                    ),
+                  ),
+                  GoRoute(
+                    parentNavigatorKey: _rootNavigatorKey,
+                    path: ':id',
+                    builder: (_, state) => SubscriptionDetailScreen(
+                      subscriptionId: state.pathParameters['id']!,
+                    ),
+                    routes: [
+                      GoRoute(
+                        parentNavigatorKey: _rootNavigatorKey,
+                        path: 'edit',
+                        builder: (_, state) {
+                          final sub = state.extra is Subscription
+                              ? state.extra as Subscription
+                              : null;
+                          return SubscriptionFormScreen(
+                            editingSubscription: sub,
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/dashboard',
+                builder: (_, _) => const DashboardScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/logs',
+                builder: (_, _) => const LogsScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/settings',
+                builder: (_, _) => const SettingsScreen(),
+                routes: [
+                  GoRoute(
+                    parentNavigatorKey: _rootNavigatorKey,
+                    path: 'account',
+                    builder: (_, _) => const AccountSecurityScreen(),
+                  ),
+                  GoRoute(
+                    parentNavigatorKey: _rootNavigatorKey,
+                    path: 'schedule',
+                    builder: (_, _) => const ScheduleSettingsScreen(),
+                  ),
+                  GoRoute(
+                    parentNavigatorKey: _rootNavigatorKey,
+                    path: 'channels',
+                    builder: (_, _) => const ChannelsListScreen(),
+                    routes: [
+                      GoRoute(
+                        parentNavigatorKey: _rootNavigatorKey,
+                        path: ':id',
+                        builder: (_, state) => ChannelDetailScreen(
+                          channelId: state.pathParameters['id']!,
+                        ),
+                      ),
+                    ],
+                  ),
+                  GoRoute(
+                    parentNavigatorKey: _rootNavigatorKey,
+                    path: 'mcp',
+                    builder: (_, _) => const McpApiSettingsScreen(),
+                  ),
+                  GoRoute(
+                    parentNavigatorKey: _rootNavigatorKey,
+                    path: 'backup',
+                    builder: (_, _) => const BackupRestoreScreen(),
+                  ),
+                  GoRoute(
+                    parentNavigatorKey: _rootNavigatorKey,
+                    path: 'local-notify',
+                    builder: (_, _) => const LocalNotifySettingsScreen(),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    ],
+  );
+});
