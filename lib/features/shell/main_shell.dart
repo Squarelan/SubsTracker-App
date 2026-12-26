@@ -26,43 +26,31 @@ class MainShell extends ConsumerWidget {
     final hasUpdate = ref.watch(
       updateControllerProvider.select((s) => s.hasUnignoredUpdate),
     );
+    final items = buildMainNavigationItems(hasUpdate: hasUpdate);
+    final windowSize = MediaQuery.sizeOf(context);
+    final showRail = useRailFor(windowSize);
 
-    final items = [
-      const FloatingDockItem(
-        icon: Icons.layers_outlined,
-        selectedIcon: Icons.layers_rounded,
-        label: '订阅',
-      ),
-      const FloatingDockItem(
-        icon: Icons.analytics_outlined,
-        selectedIcon: Icons.analytics_rounded,
-        label: '仪表盘',
-      ),
-      const FloatingDockItem(
-        icon: Icons.receipt_long_outlined,
-        selectedIcon: Icons.receipt_long_rounded,
-        label: '日志',
-      ),
-      FloatingDockItem(
-        icon: Icons.settings_outlined,
-        selectedIcon: Icons.settings_rounded,
-        label: '设置',
-        showBadge: hasUpdate,
-      ),
-    ];
-
-    if (context.useSideRail) {
+    if (showRail) {
+      final railW = railWidthFor(
+        window: windowSize,
+        preferDetailPane: navigationShell.currentIndex == 0 ||
+            navigationShell.currentIndex == 2,
+      );
       return Scaffold(
         body: SafeArea(
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 12, 6, 14),
-                child: FloatingLiquidSideRail(
-                  items: items,
-                  selectedIndex: navigationShell.currentIndex,
-                  onSelected: _onTap,
-                  expanded: context.isExpandedRail,
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: FloatingLiquidSideRail(
+                    items: items,
+                    selectedIndex: navigationShell.currentIndex,
+                    onSelected: _onTap,
+                    expanded: railW >= 196,
+                  ),
                 ),
               ),
               Expanded(child: navigationShell),
@@ -72,17 +60,29 @@ class MainShell extends ConsumerWidget {
       );
     }
 
+    final isCompactLand = context.isCompactLandscape;
+    final bottomPad = isCompactLand ? 6.0 : 10.0;
+
     return Scaffold(
       extendBody: true,
       body: navigationShell,
       bottomNavigationBar: SafeArea(
         top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-          child: FloatingLiquidBottomBar(
-            items: items,
-            selectedIndex: navigationShell.currentIndex,
-            onSelected: _onTap,
+        left: true,
+        right: true,
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          heightFactor: 1.0,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(16, 0, 16, bottomPad),
+              child: FloatingLiquidBottomBar(
+                items: items,
+                selectedIndex: navigationShell.currentIndex,
+                onSelected: _onTap,
+              ),
+            ),
           ),
         ),
       ),

@@ -6,22 +6,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/surface_policy.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/widgets/liquid_glass.dart';
+import 'navigation_items.dart';
 
-class FloatingDockItem {
-  const FloatingDockItem({
-    required this.icon,
-    required this.selectedIcon,
-    required this.label,
-    this.showBadge = false,
-  });
-
-  final IconData icon;
-  final IconData selectedIcon;
-  final String label;
-  final bool showBadge;
-}
+export 'navigation_items.dart';
 
 /// 可拖拽弹性液滴悬浮导航栏（参照 `boxproxy/com.box.app` & `InstallerX-Revived` 实现）。
 ///
@@ -104,6 +94,10 @@ class _FloatingLiquidBottomBarState
   }
 
   void _animatePositionTo(double target) {
+    if (!mounted || !SurfacePolicy.allowMotion(context)) {
+      _posCtrl.value = target;
+      return;
+    }
     final sim = SpringSimulation(_springPos, _posCtrl.value, target, _posCtrl.velocity);
     _posCtrl.animateWith(sim);
   }
@@ -172,6 +166,11 @@ class _FloatingLiquidBottomBarState
     final accent = theme.colorScheme.primary;
     final glassEnabled =
         ref.watch(themeControllerProvider.select((s) => s.glassEnabled));
+    final allowMotion = SurfacePolicy.allowMotion(context);
+    final useGlass = SurfacePolicy.useGlassChrome(
+      context,
+      glassEnabled: glassEnabled,
+    );
     final count = widget.items.length;
 
     return LayoutBuilder(
@@ -183,25 +182,33 @@ class _FloatingLiquidBottomBarState
         return AnimatedBuilder(
           animation: Listenable.merge([_posCtrl, _pressCtrl, _dragOffsetCtrl]),
           builder: (context, _) {
-            final p = _pressCtrl.value.clamp(0.0, 1.0);
+            final p = allowMotion ? _pressCtrl.value.clamp(0.0, 1.0) : 0.0;
             final pos = _posCtrl.value.clamp(0.0, (count - 1).toDouble());
-            final rawFrac =
-                _totalWidth > 0 ? (_dragOffsetCtrl.value / _totalWidth).clamp(-1.0, 1.0) : 0.0;
-            final rubberBand =
-                4.0 * rawFrac.sign * Curves.easeOut.transform(rawFrac.abs());
-            final panelScale = lerpDouble(
-              1.0,
-              1.0 + 16.0 / (_totalWidth > 1 ? _totalWidth : 1),
-              p,
-            )!;
+            final rawFrac = allowMotion && _totalWidth > 0
+                ? (_dragOffsetCtrl.value / _totalWidth).clamp(-1.0, 1.0)
+                : 0.0;
+            final rubberBand = allowMotion
+                ? 4.0 * rawFrac.sign * Curves.easeOut.transform(rawFrac.abs())
+                : 0.0;
+            final panelScale = allowMotion
+                ? lerpDouble(
+                    1.0,
+                    1.0 + 16.0 / (_totalWidth > 1 ? _totalWidth : 1),
+                    p,
+                  )!
+                : 1.0;
 
-            // 果冻速度拉伸/压扁（对齐 FloatingBottomBar.kt）
-            final velocityFactor = (_posCtrl.velocity / 10.0);
-            final baseDropletScale = lerpDouble(1.0, 74.0 / 56.0, p)!;
-            final dropletScaleX = baseDropletScale /
-                (1.0 - (velocityFactor * 0.75).clamp(-0.2, 0.2));
-            final dropletScaleY = baseDropletScale *
-                (1.0 - (velocityFactor * 0.25).clamp(-0.2, 0.2));
+            // 果冻速度拉伸/压扁（关闭动态效果时停用弹性形变）
+            final velocityFactor = allowMotion ? (_posCtrl.velocity / 10.0) : 0.0;
+            final baseDropletScale = allowMotion ? lerpDouble(1.0, 74.0 / 56.0, p)! : 1.0;
+            final dropletScaleX = allowMotion
+                ? baseDropletScale /
+                    (1.0 - (velocityFactor * 0.75).clamp(-0.2, 0.2))
+                : 1.0;
+            final dropletScaleY = allowMotion
+                ? baseDropletScale *
+                    (1.0 - (velocityFactor * 0.25).clamp(-0.2, 0.2))
+                : 1.0;
 
             final dropletLeft = 4.0 + pos * _tabWidth + rubberBand;
             final activeNearest = pos.round().clamp(0, count - 1);
@@ -247,7 +254,7 @@ class _FloatingLiquidBottomBarState
                             child: Transform.scale(
                               scaleX: dropletScaleX,
                               scaleY: dropletScaleY,
-                              child: glassEnabled
+                              child: useGlass
                                   ? LiquidGlassSurface(
                                       borderRadius: null,
                                       clearStyle: true,
@@ -340,54 +347,64 @@ class _DockTabButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fg = selected ? accent : inactiveColor;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Center(
-        child: Transform.scale(
-          scale: scale,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Stack(
-                clipBehavior: Clip.none,
+    final semanticLabel = item.showBadge && item.badgeSemanticHint != null
+        ? '${item.label}，${item.badgeSemanticHint}'
+        : item.label;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: semanticLabel,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: ExcludeSemantics(
+          child: Center(
+            child: Transform.scale(
+              scale: scale,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    selected ? item.selectedIcon : item.icon,
-                    size: 22,
-                    color: fg,
-                  ),
-                  if (item.showBadge)
-                    Positioned(
-                      right: -3,
-                      top: -2,
-                      child: Container(
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          color: context.semantic.danger,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: isDark ? Colors.black : Colors.white,
-                            width: 1.2,
+                  Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Icon(
+                        selected ? item.selectedIcon : item.icon,
+                        size: 22,
+                        color: fg,
+                      ),
+                      if (item.showBadge)
+                        Positioned(
+                          right: -3,
+                          top: -2,
+                          child: Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              color: context.semantic.danger,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: isDark ? Colors.black : Colors.white,
+                                width: 1.2,
+                              ),
+                            ),
                           ),
                         ),
-                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    item.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                      color: fg,
                     ),
+                  ),
                 ],
               ),
-              const SizedBox(height: 2),
-              Text(
-                item.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  color: fg,
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),

@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
+import '../theme/surface_policy.dart';
 import '../theme/theme_controller.dart';
 
 const String kNativeLiquidGlassViewType =
@@ -138,6 +139,10 @@ class _LiquidGlassSurfaceState extends ConsumerState<LiquidGlassSurface> {
     final isDark = theme.brightness == Brightness.dark;
     final glassEnabled =
         ref.watch(themeControllerProvider.select((s) => s.glassEnabled));
+    final useGlass = SurfacePolicy.useGlassChrome(
+      context,
+      glassEnabled: glassEnabled,
+    );
 
     final isCapsule = widget.borderRadius == null;
     final effectiveRadius = isCapsule
@@ -164,8 +169,8 @@ class _LiquidGlassSurfaceState extends ConsumerState<LiquidGlassSurface> {
         ? Padding(padding: widget.padding!, child: widget.child)
         : widget.child;
 
-    // 关闭液态玻璃或强制实底时回退简洁胶囊/圆角卡片。
-    if (!glassEnabled || widget.forceSolid) {
+    // 关闭液态玻璃、开启减少动态效果或强制实底时回退简洁胶囊/圆角卡片。
+    if (!useGlass || widget.forceSolid) {
       return Container(
         margin: widget.margin,
         decoration: BoxDecoration(
@@ -341,25 +346,34 @@ class LiquidGlassSheet extends StatelessWidget {
     super.key,
     required this.child,
     this.padding = const EdgeInsets.fromLTRB(20, 12, 20, 20),
+    this.maxWidth = 540,
   });
 
   final Widget child;
   final EdgeInsetsGeometry padding;
+  final double maxWidth;
 
   @override
   Widget build(BuildContext context) {
     final semantic = context.semantic;
+    final media = MediaQuery.of(context);
+    final maxH = (media.size.height - media.viewInsets.bottom - media.padding.top - 24)
+        .clamp(160.0, double.infinity);
+
     return Center(
       heightFactor: 1.0,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560),
+        constraints: BoxConstraints(
+          maxWidth: maxWidth,
+          maxHeight: maxH,
+        ),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
           child: LiquidGlassSurface(
-            borderRadius: 28,
-            refractionHeightDp: 16,
-            refractionAmountDp: 14,
-            blurRadiusDp: 5,
+            borderRadius: SurfacePolicy.sheetTopRadius,
+            refractionHeightDp: 14,
+            refractionAmountDp: 12,
+            blurRadiusDp: 4,
             highlightAlpha: 0.55,
             padding: padding,
             child: Column(
@@ -374,7 +388,9 @@ class LiquidGlassSheet extends StatelessWidget {
                     borderRadius: BorderRadius.circular(999),
                   ),
                 ),
-                child,
+                Flexible(
+                  child: child,
+                ),
               ],
             ),
           ),

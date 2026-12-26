@@ -5,53 +5,59 @@ enum AppThemePreset {
   vercelBlack(
     id: 'vercel-black',
     label: 'Vercel 纯黑',
-    accent: Color(0xFF3B82F6),
+    accent: Color(0xFF145ED4),
+    darkAccent: Color(0xFF77B3FF),
     lightSurface: Color(0xFFFFFFFF),
-    lightBg: Color(0xFFF8F8F9),
-    darkSurface: Color(0xFF0A0A0A),
+    lightBg: Color(0xFFF5F6F8),
+    darkSurface: Color(0xFF16181D),
     darkBg: Color(0xFF000000),
   ),
   graphiteGray(
     id: 'graphite-gray',
     label: '石墨深灰',
-    accent: Color(0xFF8B949E),
-    lightSurface: Color(0xFFF4F4F5),
-    lightBg: Color(0xFFEBEBEE),
-    darkSurface: Color(0xFF171717),
-    darkBg: Color(0xFF0D0D0D),
+    accent: Color(0xFF4B5563),
+    darkAccent: Color(0xFF9CA3AF),
+    lightSurface: Color(0xFFFFFFFF),
+    lightBg: Color(0xFFF2F3F5),
+    darkSurface: Color(0xFF191B20),
+    darkBg: Color(0xFF08090B),
   ),
   classicBlueBlack(
     id: 'classic-blue-black',
     label: '经典蓝黑',
-    accent: Color(0xFF3B82F6),
-    lightSurface: Color(0xFFF8FAFC),
-    lightBg: Color(0xFFF1F5F9),
-    darkSurface: Color(0xFF0F172A),
-    darkBg: Color(0xFF020617),
+    accent: Color(0xFF145ED4),
+    darkAccent: Color(0xFF77B3FF),
+    lightSurface: Color(0xFFFFFFFF),
+    lightBg: Color(0xFFF4F6FA),
+    darkSurface: Color(0xFF121B2B),
+    darkBg: Color(0xFF060B14),
   ),
   warmBlack(
     id: 'warm-black',
     label: '暖黑',
-    accent: Color(0xFFF59E0B),
-    lightSurface: Color(0xFFFAF7F2),
-    lightBg: Color(0xFFF3EEE6),
-    darkSurface: Color(0xFF1A1210),
-    darkBg: Color(0xFF0E0908),
+    accent: Color(0xFFB45309),
+    darkAccent: Color(0xFFFBBF24),
+    lightSurface: Color(0xFFFFFDF9),
+    lightBg: Color(0xFFF4F0E8),
+    darkSurface: Color(0xFF1C1613),
+    darkBg: Color(0xFF0C0907),
   ),
   coolBlack(
     id: 'cool-black',
     label: '冷黑',
-    accent: Color(0xFF06B6D4),
-    lightSurface: Color(0xFFF3F8FB),
-    lightBg: Color(0xFFE8F1F6),
-    darkSurface: Color(0xFF0B1820),
-    darkBg: Color(0xFF050C12),
+    accent: Color(0xFF0E7490),
+    darkAccent: Color(0xFF38BDF8),
+    lightSurface: Color(0xFFFFFFFF),
+    lightBg: Color(0xFFF0F6F9),
+    darkSurface: Color(0xFF101C24),
+    darkBg: Color(0xFF060D12),
   );
 
   const AppThemePreset({
     required this.id,
     required this.label,
     required this.accent,
+    required this.darkAccent,
     required this.lightSurface,
     required this.lightBg,
     required this.darkSurface,
@@ -61,10 +67,14 @@ enum AppThemePreset {
   final String id;
   final String label;
   final Color accent;
+  final Color darkAccent;
   final Color lightSurface;
   final Color lightBg;
   final Color darkSurface;
   final Color darkBg;
+
+  Color accentFor(Brightness brightness) =>
+      brightness == Brightness.dark ? darkAccent : accent;
 
   static AppThemePreset fromId(String? id) {
     return AppThemePreset.values.firstWhere(
@@ -107,35 +117,35 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
   final Color fill2;
 
   static AppSemanticColors light(AppThemePreset preset) => AppSemanticColors(
-        online: const Color(0xFF10B981),
-        onlineSoft: const Color(0x1F10B981),
-        amber: const Color(0xFFD97706),
-        amberSoft: const Color(0x24F59E0B),
-        danger: const Color(0xFFEF4444),
-        dangerSoft: const Color(0x1FEF4444),
+        online: const Color(0xFF0F7B55),
+        onlineSoft: const Color(0x1C0F7B55),
+        amber: const Color(0xFFB45309),
+        amberSoft: const Color(0x20D97706),
+        danger: const Color(0xFFC62828),
+        dangerSoft: const Color(0x18DC2626),
         cardSurface: preset.lightSurface,
-        border: const Color(0x1A0F172A),
-        borderHover: const Color(0x2E0F172A),
-        secondaryText: const Color(0xFF475569),
-        tertiaryText: const Color(0xFF64748B),
-        fill1: const Color(0x0A0F172A),
-        fill2: const Color(0x140F172A),
+        border: const Color(0x14181C24),
+        borderHover: const Color(0x26181C24),
+        secondaryText: const Color(0xFF525C6D),
+        tertiaryText: const Color(0xFF606A7B),
+        fill1: const Color(0x0A181C24),
+        fill2: const Color(0x14181C24),
       );
 
   static AppSemanticColors dark(AppThemePreset preset) => AppSemanticColors(
-        online: const Color(0xFF34D399),
-        onlineSoft: const Color(0x2634D399),
+        online: const Color(0xFF4ADE80),
+        onlineSoft: const Color(0x244ADE80),
         amber: const Color(0xFFFBBF24),
-        amberSoft: const Color(0x26FBBF24),
+        amberSoft: const Color(0x24FBBF24),
         danger: const Color(0xFFF87171),
-        dangerSoft: const Color(0x26F87171),
+        dangerSoft: const Color(0x24F87171),
         cardSurface: preset.darkSurface,
-        border: const Color(0x1CFFFFFF),
-        borderHover: const Color(0x33FFFFFF),
-        secondaryText: const Color(0xFFB4B4BA),
-        tertiaryText: const Color(0xFF8E8E95),
-        fill1: const Color(0x0DFFFFFF),
-        fill2: const Color(0x1AFFFFFF),
+        border: const Color(0x1AFFFFFF),
+        borderHover: const Color(0x2EFFFFFF),
+        secondaryText: const Color(0xFFA9B0BF),
+        tertiaryText: const Color(0xFF8C95A6),
+        fill1: const Color(0x0FFFFFFF),
+        fill2: const Color(0x1CFFFFFF),
       );
 
   @override
@@ -207,17 +217,19 @@ class AppTheme {
     final isDark = brightness == Brightness.dark;
     final bg = isDark ? preset.darkBg : preset.lightBg;
     final surface = isDark ? preset.darkSurface : preset.lightSurface;
+    final accent = preset.accentFor(brightness);
+    final onPrimary = isDark ? const Color(0xFF0A1220) : Colors.white;
     final onSurface =
-        isDark ? const Color(0xFFEDEDED) : const Color(0xFF1E293B);
+        isDark ? const Color(0xFFF6F7FA) : const Color(0xFF181C24);
     final semantic =
         isDark ? AppSemanticColors.dark(preset) : AppSemanticColors.light(preset);
 
     final colorScheme = ColorScheme(
       brightness: brightness,
-      primary: preset.accent,
-      onPrimary: Colors.white,
-      secondary: preset.accent,
-      onSecondary: Colors.white,
+      primary: accent,
+      onPrimary: onPrimary,
+      secondary: accent,
+      onSecondary: onPrimary,
       error: semantic.danger,
       onError: Colors.white,
       surface: surface,
@@ -242,17 +254,17 @@ class AppTheme {
         titleTextStyle: TextStyle(
           fontSize: 20,
           fontWeight: FontWeight.w700,
-          letterSpacing: -0.3,
+          letterSpacing: -0.35,
           color: onSurface,
         ),
       ),
       cardTheme: CardThemeData(
-        color: surface.withValues(alpha: isDark ? 0.80 : 0.90),
+        color: surface,
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: BorderSide(color: semantic.border),
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: semantic.border, width: 0.7),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
@@ -261,19 +273,19 @@ class AppTheme {
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(15),
           borderSide: BorderSide(color: semantic.border),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(15),
           borderSide: BorderSide(color: semantic.border),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: preset.accent, width: 1.5),
+          borderRadius: BorderRadius.circular(15),
+          borderSide: BorderSide(color: accent, width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(15),
           borderSide: BorderSide(color: semantic.danger),
         ),
         labelStyle: TextStyle(color: semantic.secondaryText),
@@ -281,9 +293,9 @@ class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: preset.accent,
-          foregroundColor: Colors.white,
-          minimumSize: const Size(0, 46),
+          backgroundColor: accent,
+          foregroundColor: onPrimary,
+          minimumSize: const Size(48, 48),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           shape: const StadiumBorder(),
           textStyle: const TextStyle(
@@ -294,7 +306,7 @@ class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          minimumSize: const Size(0, 44),
+          minimumSize: const Size(48, 48),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
           side: BorderSide(color: semantic.borderHover),
           shape: const StadiumBorder(),
@@ -306,6 +318,7 @@ class AppTheme {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
+          minimumSize: const Size(48, 44),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           shape: const StadiumBorder(),
           textStyle: const TextStyle(
@@ -316,7 +329,7 @@ class AppTheme {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          minimumSize: const Size(0, 46),
+          minimumSize: const Size(48, 48),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           shape: const StadiumBorder(),
           elevation: 0,
@@ -334,8 +347,8 @@ class AppTheme {
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         shape: const StadiumBorder(),
-        backgroundColor: preset.accent,
-        foregroundColor: Colors.white,
+        backgroundColor: accent,
+        foregroundColor: onPrimary,
         elevation: 0,
       ),
       chipTheme: ChipThemeData(
@@ -350,12 +363,12 @@ class AppTheme {
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
         ),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: isDark ? const Color(0xFF1F1F23) : const Color(0xFF1E293B),
+        backgroundColor: isDark ? const Color(0xFF23262E) : const Color(0xFF181C24),
         contentTextStyle: const TextStyle(color: Colors.white, fontSize: 13.5),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
