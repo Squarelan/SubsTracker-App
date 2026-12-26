@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/domain/widget_snapshot.dart';
 import '../../core/network/api_client.dart';
 import '../../core/storage/server_storage.dart';
 import '../../core/storage/snapshot_cache.dart';
@@ -16,8 +16,8 @@ import '../../data/repositories/config_repository.dart';
 import '../../data/repositories/dashboard_repository.dart';
 import '../../data/repositories/logs_repository.dart';
 import '../../data/repositories/subscription_repository.dart';
-import '../notifications/local_notification_service.dart';
-import '../widgets/widget_sync_service.dart';
+import 'session_effects.dart';
+import 'session_scope.dart';
 
 enum AuthStatus { loading, unauthenticated, authenticated }
 
@@ -28,6 +28,8 @@ class AuthState {
     this.activeProfile,
     this.errorMessage,
     this.isSubmitting = false,
+    this.isSwitching = false,
+    this.isLoggingOut = false,
   });
 
   final AuthStatus status;
@@ -35,6 +37,8 @@ class AuthState {
   final ServerProfile? activeProfile;
   final String? errorMessage;
   final bool isSubmitting;
+  final bool isSwitching;
+  final bool isLoggingOut;
 
   AuthState copyWith({
     AuthStatus? status,
@@ -44,6 +48,8 @@ class AuthState {
     String? errorMessage,
     bool clearError = false,
     bool? isSubmitting,
+    bool? isSwitching,
+    bool? isLoggingOut,
   }) {
     return AuthState(
       status: status ?? this.status,
@@ -52,6 +58,8 @@ class AuthState {
           clearActiveProfile ? null : (activeProfile ?? this.activeProfile),
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
       isSubmitting: isSubmitting ?? this.isSubmitting,
+      isSwitching: isSwitching ?? this.isSwitching,
+      isLoggingOut: isLoggingOut ?? this.isLoggingOut,
     );
   }
 }
@@ -94,32 +102,86 @@ class AuthController extends Notifier<AuthState> {
     );
   }
 
+  void _emit(SessionEffectEvent event) {
+    ref.read(sessionEffectsHandlerProvider)(event);
+  }
+
+  Future<void> retryRestore() async {
+    final storage = ref.read(serverStorageProvider);
+    final profiles = storage.loadProfiles();
+    final activeId = storage.getActiveServerId();
+    ServerProfile? active;
+    if (activeId != null) {
+      for (final p in profiles) {
+        if (p.id == activeId) {
+          active = p;
+          break;
+        }
+      }
+    }
+    active ??= profiles.isNotEmpty ? profiles.first : null;
+    state = state.copyWith(
+      status: AuthStatus.loading,
+      profiles: profiles,
+      activeProfile: active,
+      clearError: true,
+    );
+    await _restoreSession(profiles, active);
+  }
+
+  void fallbackToLogin() {
+    ref.read(activeSessionStampProvider.notifier).clear();
+    state = state.copyWith(
+      status: AuthStatus.unauthenticated,
+      clearError: true,
+    );
+  }
+
   Future<void> _restoreSession(
     List<ServerProfile> profiles,
     ServerProfile? active,
   ) async {
+    if (!ref.mounted) return;
     if (active == null) {
+      ref.read(activeSessionStampProvider.notifier).clear();
       state = state.copyWith(
         status: AuthStatus.unauthenticated,
         profiles: profiles,
         clearActiveProfile: true,
+        clearError: true,
       );
       return;
     }
-    final storage = ref.read(serverStorageProvider);
-    final session = await storage.readSession(active.id);
-    if (session != null && session.token.isNotEmpty) {
+    try {
+      final storage = ref.read(serverStorageProvider);
+      final session = await storage.readSession(active.id);
+      if (!ref.mounted) return;
+      if (session != null && session.token.isNotEmpty) {
+        final stamp =
+            ref.read(activeSessionStampProvider.notifier).activate(active.id);
+        state = state.copyWith(
+          status: AuthStatus.authenticated,
+          profiles: profiles,
+          activeProfile: active,
+          clearError: true,
+        );
+        _emit(SessionEffectEvent(kind: SessionEventKind.loggedIn, stamp: stamp));
+      } else {
+        ref.read(activeSessionStampProvider.notifier).clear();
+        state = state.copyWith(
+          status: AuthStatus.unauthenticated,
+          profiles: profiles,
+          activeProfile: active,
+          clearError: true,
+        );
+      }
+    } catch (_) {
+      if (!ref.mounted) return;
       state = state.copyWith(
-        status: AuthStatus.authenticated,
+        status: AuthStatus.loading,
         profiles: profiles,
         activeProfile: active,
-        clearError: true,
-      );
-    } else {
-      state = state.copyWith(
-        status: AuthStatus.unauthenticated,
-        profiles: profiles,
-        activeProfile: active,
+        errorMessage: '读取安全存储失败，请重试或返回登录（不会删除已保存实例）',
       );
     }
   }
@@ -130,17 +192,29 @@ class AuthController extends Notifier<AuthState> {
     required String password,
     String? alias,
   }) async {
+    if (state.isSubmitting) return false;
     state = state.copyWith(isSubmitting: true, clearError: true);
     final storage = ref.read(serverStorageProvider);
     final repo = ref.read(authRepositoryProvider);
 
     try {
       final normalizedUrl = ServerProfile.normalizeBaseUrl(baseUrl);
+      final uri = Uri.tryParse(normalizedUrl);
       final trimmedUser = username.trim();
-      if (normalizedUrl.isEmpty || trimmedUser.isEmpty || password.isEmpty) {
+      if (normalizedUrl.isEmpty ||
+          uri == null ||
+          !uri.hasAuthority ||
+          uri.host.trim().isEmpty) {
         state = state.copyWith(
           isSubmitting: false,
-          errorMessage: '请完整填写服务器地址、用户名和密码',
+          errorMessage: '请输入合法的服务器地址（如 https://sub.example.com）',
+        );
+        return false;
+      }
+      if (trimmedUser.isEmpty || password.isEmpty) {
+        state = state.copyWith(
+          isSubmitting: false,
+          errorMessage: '请完整填写用户名和密码',
         );
         return false;
       }
@@ -151,6 +225,7 @@ class AuthController extends Notifier<AuthState> {
         password: password,
       );
 
+      final prevServerId = state.activeProfile?.id;
       final existingProfiles = storage.loadProfiles();
       ServerProfile? matched;
       for (final p in existingProfiles) {
@@ -160,7 +235,7 @@ class AuthController extends Notifier<AuthState> {
         }
       }
 
-      final hostFallback = Uri.tryParse(normalizedUrl)?.host ?? normalizedUrl;
+      final hostFallback = uri.host;
       final profileName = (alias != null && alias.trim().isNotEmpty)
           ? alias.trim()
           : (matched?.name.isNotEmpty == true ? matched!.name : hostFallback);
@@ -177,10 +252,22 @@ class AuthController extends Notifier<AuthState> {
       await storage.setActiveServerId(profile.id);
       await storage.saveSession(profile.id, session);
 
+      final stamp =
+          ref.read(activeSessionStampProvider.notifier).activate(profile.id);
+
       state = AuthState(
         status: AuthStatus.authenticated,
         profiles: storage.loadProfiles(),
         activeProfile: profile,
+      );
+      _emit(
+        SessionEffectEvent(
+          kind: prevServerId != null && prevServerId != profile.id
+              ? SessionEventKind.switched
+              : SessionEventKind.loggedIn,
+          previousServerId: prevServerId,
+          stamp: stamp,
+        ),
       );
       return true;
     } catch (e) {
@@ -193,24 +280,54 @@ class AuthController extends Notifier<AuthState> {
   }
 
   Future<void> switchServer(ServerProfile profile) async {
-    final storage = ref.read(serverStorageProvider);
-    await storage.setActiveServerId(profile.id);
-    final session = await storage.readSession(profile.id);
-    state = state.copyWith(
-      profiles: storage.loadProfiles(),
-      activeProfile: profile,
-      status: (session != null && session.token.isNotEmpty)
-          ? AuthStatus.authenticated
-          : AuthStatus.unauthenticated,
-      clearError: true,
-    );
+    if (state.isSwitching) return;
+    final previousId = state.activeProfile?.id;
+    state = state.copyWith(isSwitching: true, clearError: true);
+
+    // 立即作废旧客户端与旧会话代次（经由无环 Holder 避免 AuthController -> apiClientProvider 循环依赖）。
+    ref.read(activeApiClientHolderProvider).current?.invalidateSession();
+    ref.read(activeSessionStampProvider.notifier).clear();
+
+    try {
+      final storage = ref.read(serverStorageProvider);
+      await storage.setActiveServerId(profile.id);
+      final session = await storage.readSession(profile.id);
+      final isAuthed = session != null && session.token.isNotEmpty;
+      final stamp = isAuthed
+          ? ref.read(activeSessionStampProvider.notifier).activate(profile.id)
+          : null;
+
+      state = AuthState(
+        status: isAuthed ? AuthStatus.authenticated : AuthStatus.unauthenticated,
+        profiles: storage.loadProfiles(),
+        activeProfile: profile,
+      );
+      _emit(
+        SessionEffectEvent(
+          kind: SessionEventKind.switched,
+          previousServerId: previousId,
+          stamp: stamp,
+        ),
+      );
+    } finally {
+      if (state.isSwitching) {
+        state = state.copyWith(isSwitching: false);
+      }
+    }
   }
 
   Future<void> removeServer(String serverId) async {
+    final wasActive = state.activeProfile?.id == serverId;
+    if (wasActive) {
+      ref.read(activeApiClientHolderProvider).current?.invalidateSession();
+      ref.read(activeSessionStampProvider.notifier).clear();
+    }
+
     final storage = ref.read(serverStorageProvider);
     final cache = ref.read(snapshotCacheProvider);
     await storage.deleteProfile(serverId);
     await cache.clearForServer(serverId);
+
     final profiles = storage.loadProfiles();
     final activeId = storage.getActiveServerId();
     ServerProfile? active;
@@ -222,28 +339,52 @@ class AuthController extends Notifier<AuthState> {
         }
       }
     }
+
     if (active == null) {
       state = AuthState(
         status: AuthStatus.unauthenticated,
         profiles: profiles,
       );
+      _emit(
+        SessionEffectEvent(
+          kind: SessionEventKind.removed,
+          previousServerId: serverId,
+        ),
+      );
       return;
     }
+
     final session = await storage.readSession(active.id);
+    final isAuthed = session != null && session.token.isNotEmpty;
+    final stamp = isAuthed
+        ? ref.read(activeSessionStampProvider.notifier).activate(active.id)
+        : null;
     state = AuthState(
-      status: (session != null && session.token.isNotEmpty)
-          ? AuthStatus.authenticated
-          : AuthStatus.unauthenticated,
+      status: isAuthed ? AuthStatus.authenticated : AuthStatus.unauthenticated,
       profiles: profiles,
       activeProfile: active,
+    );
+    _emit(
+      SessionEffectEvent(
+        kind: SessionEventKind.removed,
+        previousServerId: serverId,
+        stamp: stamp,
+      ),
     );
   }
 
   Future<void> handleUnauthorized(String serverId) async {
     if (state.activeProfile?.id != serverId) return;
+    ref.read(activeSessionStampProvider.notifier).clear();
     state = state.copyWith(
       status: AuthStatus.unauthenticated,
       errorMessage: '登录已过期，请重新登录',
+    );
+    _emit(
+      SessionEffectEvent(
+        kind: SessionEventKind.unauthorized,
+        previousServerId: serverId,
+      ),
     );
   }
 
@@ -254,6 +395,7 @@ class AuthController extends Notifier<AuthState> {
     final updated = active.copyWith(username: trimmed);
     final storage = ref.read(serverStorageProvider);
     await storage.upsertProfile(updated);
+    if (state.activeProfile?.id != active.id) return;
     state = state.copyWith(
       profiles: storage.loadProfiles(),
       activeProfile: updated,
@@ -261,17 +403,40 @@ class AuthController extends Notifier<AuthState> {
   }
 
   Future<void> logout() async {
+    if (state.isLoggingOut) return;
     final active = state.activeProfile;
+    final client = ref.read(activeApiClientHolderProvider).current;
+    final storage = ref.read(serverStorageProvider);
+    state = state.copyWith(isLoggingOut: true, clearError: true);
+
+    // 立即作废会话代次，避免在途续期写回本地。
+    ref.read(activeSessionStampProvider.notifier).clear();
+    client?.invalidateSession();
+
+    String? preLogoutToken;
     if (active != null) {
-      final client = ref.read(apiClientProvider);
+      try {
+        preLogoutToken = (await storage.readSession(active.id))?.token;
+      } catch (_) {}
+      // 本地清理不依赖远端网络结果。
+      await storage.clearSession(active.id);
       if (client != null) {
-        await ref.read(authRepositoryProvider).logout(client);
+        await ref
+            .read(authRepositoryProvider)
+            .logout(client, preLogoutToken: preLogoutToken);
       }
-      await ref.read(serverStorageProvider).clearSession(active.id);
     }
+
     state = state.copyWith(
       status: AuthStatus.unauthenticated,
+      isLoggingOut: false,
       clearError: true,
+    );
+    _emit(
+      SessionEffectEvent(
+        kind: SessionEventKind.loggedOut,
+        previousServerId: active?.id,
+      ),
     );
   }
 }
@@ -279,19 +444,39 @@ class AuthController extends Notifier<AuthState> {
 final authControllerProvider =
     NotifierProvider<AuthController, AuthState>(AuthController.new);
 
+class ActiveApiClientHolder {
+  ApiClient? current;
+}
+
+final activeApiClientHolderProvider = Provider<ActiveApiClientHolder>((ref) {
+  return ActiveApiClientHolder();
+});
+
 final apiClientProvider = Provider<ApiClient?>((ref) {
   final active = ref.watch(
     authControllerProvider.select((s) => s.activeProfile),
   );
-  if (active == null) return null;
+  final holder = ref.watch(activeApiClientHolderProvider);
+  if (active == null) {
+    holder.current = null;
+    return null;
+  }
   final tokenStore = ref.watch(tokenStoreProvider);
-  return ApiClient(
+  final client = ApiClient(
     serverId: active.id,
     baseUrl: active.baseUrl,
     tokenStore: tokenStore,
     onUnauthorized: (serverId) =>
         ref.read(authControllerProvider.notifier).handleUnauthorized(serverId),
   );
+  holder.current = client;
+  ref.onDispose(() {
+    client.invalidateSession();
+    if (identical(holder.current, client)) {
+      holder.current = null;
+    }
+  });
+  return client;
 });
 
 final bootstrapRepositoryProvider = Provider<BootstrapRepository?>((ref) {
@@ -361,11 +546,21 @@ class BootstrapViewState {
 }
 
 class BootstrapController extends Notifier<BootstrapViewState> {
+  int _requestSeq = 0;
+  CancelToken? _activeCancel;
+
   @override
   BootstrapViewState build() {
+    ref.onDispose(() {
+      _requestSeq++;
+      _activeCancel?.cancel('provider_disposed');
+      _activeCancel = null;
+    });
+
     final repo = ref.watch(bootstrapRepositoryProvider);
     final authStatus = ref.watch(authControllerProvider.select((s) => s.status));
-    if (repo == null || authStatus != AuthStatus.authenticated) {
+    final stamp = ref.watch(activeSessionStampProvider);
+    if (repo == null || authStatus != AuthStatus.authenticated || stamp == null) {
       return const BootstrapViewState();
     }
     final cached = repo.loadCached();
@@ -379,32 +574,51 @@ class BootstrapController extends Notifier<BootstrapViewState> {
 
   Future<void> refresh() async {
     final repo = ref.read(bootstrapRepositoryProvider);
-    if (repo == null) return;
+    final stamp = ref.read(activeSessionStampProvider);
+    if (repo == null || stamp == null) return;
+
+    _activeCancel?.cancel('superseded');
+    final cancel = CancelToken();
+    _activeCancel = cancel;
+    final seq = ++_requestSeq;
+
     state = state.copyWith(isRefreshing: true);
     try {
-      final fresh = await repo.fetchAndCache();
+      final fresh = await repo.fetchAndCache(cancelToken: cancel);
+      if (!ref.mounted ||
+          seq != _requestSeq ||
+          ref.read(activeSessionStampProvider) != stamp) {
+        return;
+      }
       state = BootstrapViewState(
         data: fresh,
         lastSyncedAt: DateTime.now(),
         isRefreshing: false,
       );
-      unawaited(
-        ref.read(localNotificationServiceProvider).syncSchedule(
-              subscriptions: fresh.subscriptions,
-              notificationHours: fresh.config.notificationHours,
-              timezone: fresh.timezone,
-            ),
+      ref.read(sessionEffectsHandlerProvider)(
+        SessionEffectEvent(
+          kind: SessionEventKind.refreshedBootstrap,
+          stamp: stamp,
+          bootstrap: fresh,
+        ),
       );
-      final dashboard = ref.read(dashboardControllerProvider).stats;
-      unawaited(
-        ref.read(widgetSyncServiceProvider).sync(
-              WidgetSnapshot.fromAppData(
-                bootstrap: fresh,
-                dashboard: dashboard,
-              ),
-            ),
+    } on DioException catch (e) {
+      if (e.type == DioExceptionType.cancel) return;
+      if (!ref.mounted ||
+          seq != _requestSeq ||
+          ref.read(activeSessionStampProvider) != stamp) {
+        return;
+      }
+      state = state.copyWith(
+        isRefreshing: false,
+        offlineError: e.toString(),
       );
     } catch (e) {
+      if (!ref.mounted ||
+          seq != _requestSeq ||
+          ref.read(activeSessionStampProvider) != stamp) {
+        return;
+      }
       state = state.copyWith(
         isRefreshing: false,
         offlineError: e.toString(),
@@ -448,11 +662,21 @@ class DashboardViewState {
 }
 
 class DashboardController extends Notifier<DashboardViewState> {
+  int _requestSeq = 0;
+  CancelToken? _activeCancel;
+
   @override
   DashboardViewState build() {
+    ref.onDispose(() {
+      _requestSeq++;
+      _activeCancel?.cancel('provider_disposed');
+      _activeCancel = null;
+    });
+
     final repo = ref.watch(dashboardRepositoryProvider);
     final authStatus = ref.watch(authControllerProvider.select((s) => s.status));
-    if (repo == null || authStatus != AuthStatus.authenticated) {
+    final stamp = ref.watch(activeSessionStampProvider);
+    if (repo == null || authStatus != AuthStatus.authenticated || stamp == null) {
       return const DashboardViewState();
     }
     final cached = repo.loadCached();
@@ -466,27 +690,51 @@ class DashboardController extends Notifier<DashboardViewState> {
 
   Future<void> refresh() async {
     final repo = ref.read(dashboardRepositoryProvider);
-    if (repo == null) return;
+    final stamp = ref.read(activeSessionStampProvider);
+    if (repo == null || stamp == null) return;
+
+    _activeCancel?.cancel('superseded');
+    final cancel = CancelToken();
+    _activeCancel = cancel;
+    final seq = ++_requestSeq;
+
     state = state.copyWith(isRefreshing: true);
     try {
-      final stats = await repo.fetchAndCache();
+      final stats = await repo.fetchAndCache(cancelToken: cancel);
+      if (!ref.mounted ||
+          seq != _requestSeq ||
+          ref.read(activeSessionStampProvider) != stamp) {
+        return;
+      }
       state = DashboardViewState(
         stats: stats,
         lastSyncedAt: DateTime.now(),
         isRefreshing: false,
       );
-      final bootstrap = ref.read(bootstrapControllerProvider).data;
-      if (bootstrap != null) {
-        unawaited(
-          ref.read(widgetSyncServiceProvider).sync(
-                WidgetSnapshot.fromAppData(
-                  bootstrap: bootstrap,
-                  dashboard: stats,
-                ),
-              ),
-        );
+      ref.read(sessionEffectsHandlerProvider)(
+        SessionEffectEvent(
+          kind: SessionEventKind.refreshedDashboard,
+          stamp: stamp,
+          dashboard: stats,
+        ),
+      );
+    } on DioException catch (e) {
+      if (e.type == DioExceptionType.cancel) return;
+      if (!ref.mounted ||
+          seq != _requestSeq ||
+          ref.read(activeSessionStampProvider) != stamp) {
+        return;
       }
+      state = state.copyWith(
+        isRefreshing: false,
+        error: e.toString(),
+      );
     } catch (e) {
+      if (!ref.mounted ||
+          seq != _requestSeq ||
+          ref.read(activeSessionStampProvider) != stamp) {
+        return;
+      }
       state = state.copyWith(
         isRefreshing: false,
         error: e.toString(),

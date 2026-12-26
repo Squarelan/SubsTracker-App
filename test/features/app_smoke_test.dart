@@ -41,7 +41,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('SubsTracker'), findsOneWidget);
+    expect(find.text('登录 SubsTracker'), findsOneWidget);
     expect(find.text('登录并同步'), findsOneWidget);
 
     await container
@@ -54,7 +54,7 @@ void main() {
 
     final materialApp = tester.widget<MaterialApp>(find.byType(MaterialApp));
     expect(materialApp.themeMode, ThemeMode.dark);
-    expect(materialApp.darkTheme?.colorScheme.primary, const Color(0xFFF59E0B));
-    expect(materialApp.darkTheme?.scaffoldBackgroundColor, const Color(0xFF0E0908));
+    expect(materialApp.darkTheme?.colorScheme.primary, const Color(0xFFFBBF24));
+    expect(materialApp.darkTheme?.scaffoldBackgroundColor, const Color(0xFF0C0907));
   });
 }
