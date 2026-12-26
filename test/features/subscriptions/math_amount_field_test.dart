@@ -1,24 +1,32 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:substracker_app/core/theme/app_theme.dart';
+import 'package:substracker_app/core/theme/theme_controller.dart';
 import 'package:substracker_app/features/subscriptions/widgets/math_amount_field.dart';
 
 void main() {
   testWidgets('MathKeypadSheet evaluates expression live and commits result',
       (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
     final controller = TextEditingController();
     addTearDown(controller.dispose);
 
     await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.build(
-          preset: AppThemePreset.vercelBlack,
-          brightness: Brightness.dark,
-        ),
-        home: Scaffold(
-          body: Padding(
-            padding: const EdgeInsets.all(16),
-            child: MathAmountField(controller: controller, currency: 'CNY'),
+      ProviderScope(
+        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+        child: MaterialApp(
+          theme: AppTheme.build(
+            preset: AppThemePreset.vercelBlack,
+            brightness: Brightness.dark,
+          ),
+          home: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(16),
+              child: MathAmountField(controller: controller, currency: 'CNY'),
+            ),
           ),
         ),
       ),
@@ -44,17 +52,22 @@ void main() {
 
   testWidgets('MathKeypadSheet displays error and blocks commit on divide by 0',
       (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
     final controller = TextEditingController();
     addTearDown(controller.dispose);
 
     await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.build(
-          preset: AppThemePreset.vercelBlack,
-          brightness: Brightness.dark,
-        ),
-        home: Scaffold(
-          body: MathAmountField(controller: controller, currency: 'USD'),
+      ProviderScope(
+        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+        child: MaterialApp(
+          theme: AppTheme.build(
+            preset: AppThemePreset.vercelBlack,
+            brightness: Brightness.dark,
+          ),
+          home: Scaffold(
+            body: MathAmountField(controller: controller, currency: 'USD'),
+          ),
         ),
       ),
     );

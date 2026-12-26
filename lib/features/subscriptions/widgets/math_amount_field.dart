@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/domain/currency_format.dart';
 import '../../../core/domain/expr_parser.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/liquid_glass.dart';
 
 /// 支持四则运算的原生金额输入框 + 自定义算式键盘弹窗。
 class MathAmountField extends StatefulWidget {
@@ -228,137 +229,143 @@ class _MathKeypadSheetState extends State<MathKeypadSheet> {
 
     return SafeArea(
       top: false,
-      child: Container(
-        decoration: BoxDecoration(
-          color: semantic.cardSurface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-          border: Border(top: BorderSide(color: semantic.border)),
-        ),
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 36,
-              height: 4,
-              decoration: BoxDecoration(
-                color: semantic.fill2,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            const SizedBox(height: 14),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              decoration: BoxDecoration(
-                color: semantic.fill1,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: semantic.border),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    _expr.isEmpty ? '0' : _expr,
-                    key: const Key('keypad_expr_display'),
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: [FontFeature.tabularFigures()],
-                    ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+      child: Focus(
+        autofocus: true,
+        onKeyEvent: (_, event) {
+          if (event is KeyDownEvent) {
+            if (event.logicalKey == LogicalKeyboardKey.escape) {
+              Navigator.of(context).pop();
+              return KeyEventResult.handled;
+            }
+            if (event.logicalKey == LogicalKeyboardKey.enter ||
+                event.logicalKey == LogicalKeyboardKey.numpadEnter) {
+              if (canCommit) _confirm();
+              return KeyEventResult.handled;
+            }
+          }
+          return KeyEventResult.ignored;
+        },
+        child: LiquidGlassSheet(
+          maxWidth: 460,
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: semantic.fill1,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: semantic.border),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    res == null
-                        ? '$symbol 0.00'
-                        : res.ok
-                            ? '= $symbol${res.formatted}'
-                            : res.error ?? '算式错误',
-                    key: const Key('keypad_preview_display'),
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: res == null
-                          ? semantic.tertiaryText
-                          : res.ok
-                              ? semantic.online
-                              : semantic.danger,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        _expr.isEmpty ? '0' : _expr,
+                        key: const Key('keypad_expr_display'),
+                        style: const TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        res == null
+                            ? '$symbol 0.00'
+                            : res.ok
+                                ? '= $symbol${res.formatted}'
+                                : res.error ?? '算式错误',
+                        key: const Key('keypad_preview_display'),
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: res == null
+                              ? semantic.tertiaryText
+                              : res.ok
+                                  ? semantic.online
+                                  : semantic.danger,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            ...rows.map((row) {
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  children: row.map((label) {
-                    final isDone = label == '完成';
-                    final isOp = const {'÷', '×', '−', '＋', '(', ')'}.contains(label);
-                    final isAction = label == 'C' || label == '⌫';
+                ),
+                const SizedBox(height: 12),
+                ...rows.map((row) {
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      children: row.map((label) {
+                        final isDone = label == '完成';
+                        final isOp = const {'÷', '×', '−', '＋', '(', ')'}.contains(label);
+                        final isAction = label == 'C' || label == '⌫';
 
-                    final bgColor = isDone
-                        ? (canCommit
-                            ? theme.colorScheme.primary
-                            : semantic.fill2)
-                        : isOp
-                            ? theme.colorScheme.primary.withValues(alpha: 0.14)
-                            : isAction
-                                ? semantic.fill2
-                                : semantic.fill1;
+                        final bgColor = isDone
+                            ? (canCommit
+                                ? theme.colorScheme.primary
+                                : semantic.fill2)
+                            : isOp
+                                ? theme.colorScheme.primary.withValues(alpha: 0.14)
+                                : isAction
+                                    ? semantic.fill2
+                                    : semantic.fill1;
 
-                    final fgColor = isDone
-                        ? (canCommit ? Colors.white : semantic.tertiaryText)
-                        : isOp
-                            ? theme.colorScheme.primary
-                            : label == 'C'
-                                ? semantic.danger
-                                : theme.colorScheme.onSurface;
-
-                    return Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        child: Material(
-                          color: bgColor,
-                          borderRadius: BorderRadius.circular(12),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(12),
-                            onTap: isDone
-                                ? (canCommit ? _confirm : null)
+                        final fgColor = isDone
+                            ? (canCommit ? theme.colorScheme.onPrimary : semantic.tertiaryText)
+                            : isOp
+                                ? theme.colorScheme.primary
                                 : label == 'C'
-                                    ? _clear
-                                    : label == '⌫'
-                                        ? _backspace
-                                        : () => _append(label),
-                            child: SizedBox(
-                              height: 52,
-                              child: Center(
-                                child: label == '⌫'
-                                    ? Icon(Icons.backspace_outlined,
-                                        size: 20, color: fgColor)
-                                    : Text(
-                                        label,
-                                        style: TextStyle(
-                                          fontSize: isDone ? 16 : 20,
-                                          fontWeight: FontWeight.w600,
-                                          color: fgColor,
-                                        ),
-                                      ),
+                                    ? semantic.danger
+                                    : theme.colorScheme.onSurface;
+
+                        return Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: Material(
+                              color: bgColor,
+                              borderRadius: BorderRadius.circular(14),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: isDone
+                                    ? (canCommit ? _confirm : null)
+                                    : label == 'C'
+                                        ? _clear
+                                        : label == '⌫'
+                                            ? _backspace
+                                            : () => _append(label),
+                                child: SizedBox(
+                                  height: 50,
+                                  child: Center(
+                                    child: label == '⌫'
+                                        ? Icon(Icons.backspace_outlined,
+                                            size: 20, color: fgColor)
+                                        : Text(
+                                            label,
+                                            style: TextStyle(
+                                              fontSize: isDone ? 16 : 20,
+                                              fontWeight: FontWeight.w600,
+                                              color: fgColor,
+                                            ),
+                                          ),
+                                  ),
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-              );
-            }),
-          ],
+                        );
+                      }).toList(),
+                    ),
+                  );
+                }),
+              ],
+            ),
+          ),
         ),
       ),
     );

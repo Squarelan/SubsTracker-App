@@ -7,15 +7,24 @@ import '../../core/domain/currency_format.dart';
 import '../../core/domain/date_utils.dart';
 import '../../core/domain/expr_parser.dart';
 import '../../core/domain/lunar.dart';
+import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/page_state_view.dart';
 import '../../core/widgets/responsive_layout.dart';
+import '../../core/widgets/section_group.dart';
 import '../../data/models/reminder_rule.dart';
 import '../../data/models/subscription.dart';
 import '../auth/auth_controller.dart';
+import '../auth/session_scope.dart';
+import 'subscription_draft.dart';
 import 'widgets/lunar_date_picker_sheet.dart';
 import 'widgets/math_amount_field.dart';
 import 'widgets/reminder_rules_editor.dart';
 
+/// P04 新建/克隆 与 P06 编辑表单：
+/// - 显式区分 create / clone / edit，编辑永不退回 POST；
+/// - 脏表单离开前弹出「继续编辑 / 放弃修改」确认；
+/// - 超时提示先刷新核对，同步失败仅提示重试读取，禁止自动重放写入。
 class SubscriptionFormScreen extends ConsumerStatefulWidget {
   const SubscriptionFormScreen({
     super.key,
@@ -33,6 +42,7 @@ class SubscriptionFormScreen extends ConsumerStatefulWidget {
 
 class _SubscriptionFormScreenState
     extends ConsumerState<SubscriptionFormScreen> {
+  final ScrollController _scrollCtrl = ScrollController();
   late final TextEditingController _nameCtrl;
   late final TextEditingController _typeCtrl;
   late final TextEditingController _categoryCtrl;
@@ -40,9 +50,11 @@ class _SubscriptionFormScreenState
   late final TextEditingController _periodCtrl;
   late final TextEditingController _notesCtrl;
 
+  late final SubscriptionFormMode _formMode;
+  late final String _initialFingerprint;
   late String _currency;
-  late String _mode; // 'cycle' | 'reset'
-  late String _periodUnit; // 'day' | 'month' | 'year'
+  late String _mode;
+  late String _periodUnit;
   late bool _useLunar;
   late bool _endOfMonth;
   late bool _autoRenew;
@@ -50,66 +62,83 @@ class _SubscriptionFormScreenState
   DateTime? _startDate;
   late DateTime _expiryDate;
   late List<ReminderRule> _rules;
+
+  bool _advancedExpanded = false;
   bool _saving = false;
+  bool _savedPendingSync = false;
+  bool _allowPop = false;
   String? _error;
 
-  bool get _isEditing => widget.editingSubscription != null;
+  bool get _isEditing => _formMode == SubscriptionFormMode.edit;
 
   @override
   void initState() {
     super.initState();
     final bootstrap = ref.read(bootstrapControllerProvider).data;
     final tz = bootstrap?.timezone ?? 'Asia/Shanghai';
-    final nowLocal = dateInTimezone(DateTime.now().toUtc(), tz);
-    final today = DateTime.utc(nowLocal.year, nowLocal.month, nowLocal.day);
-
-    final src = widget.editingSubscription ?? widget.cloneFrom;
-    final isClone = widget.cloneFrom != null && widget.editingSubscription == null;
-
-    _nameCtrl = TextEditingController(
-      text: src == null ? '' : (isClone ? '${src.name} 副本' : src.name),
+    final initial = SubscriptionDraft.initial(
+      editingSubscription: widget.editingSubscription,
+      cloneFrom: widget.cloneFrom,
+      timezone: tz,
+      defaultRules: defaultPresetReminderRules(),
     );
-    _typeCtrl = TextEditingController(text: src?.customType ?? '');
-    _categoryCtrl = TextEditingController(text: src?.category ?? '');
-    _amountCtrl = TextEditingController(
-      text: src?.amount != null ? src!.amount!.toStringAsFixed(2) : '',
-    );
-    _periodCtrl = TextEditingController(
-      text: (src?.periodValue ?? 1).toString(),
-    );
-    _notesCtrl = TextEditingController(text: src?.notes ?? '');
 
-    _currency = (src?.currency ?? 'CNY').toUpperCase();
-    if (!currencySymbols.containsKey(_currency)) _currency = 'CNY';
-    _mode = src?.subscriptionMode ?? 'cycle';
-    _periodUnit = src?.periodUnit ?? 'month';
-    _useLunar = src?.useLunar ?? false;
-    _endOfMonth = src?.endOfMonth ?? false;
-    _autoRenew = src?.autoRenew ?? true;
-    _isActive = src?.isActive ?? true;
+    _formMode = initial.mode;
+    _nameCtrl = TextEditingController(text: initial.name);
+    _typeCtrl = TextEditingController(text: initial.customType);
+    _categoryCtrl = TextEditingController(text: initial.category);
+    _amountCtrl = TextEditingController(text: initial.amountText);
+    _periodCtrl = TextEditingController(text: initial.periodValueText);
+    _notesCtrl = TextEditingController(text: initial.notes);
 
-    final startParsed =
-        src?.startDate != null ? DateTime.tryParse(src!.startDate!)?.toUtc() : null;
-    if (startParsed != null) {
-      final sl = dateInTimezone(startParsed, tz);
-      _startDate = DateTime.utc(sl.year, sl.month, sl.day);
-    }
-
-    final expParsed = src?.parsedExpiryDate;
-    if (expParsed != null) {
-      final el = dateInTimezone(expParsed, tz);
-      _expiryDate = DateTime.utc(el.year, el.month, el.day);
-    } else {
-      _expiryDate = today.add(const Duration(days: 30));
-    }
-
-    _rules = src != null && src.reminderRules.isNotEmpty
-        ? List<ReminderRule>.from(src.reminderRules)
-        : defaultPresetReminderRules();
+    _currency = initial.currency;
+    _mode = initial.subscriptionMode;
+    _periodUnit = initial.periodUnit;
+    _useLunar = initial.useLunar;
+    _endOfMonth = initial.endOfMonth;
+    _autoRenew = initial.autoRenew;
+    _isActive = initial.isActive;
+    _startDate = initial.startDate;
+    _expiryDate = initial.expiryDate;
+    _rules = initial.rules;
+    _initialFingerprint = initial.fingerprint();
+    _advancedExpanded = _isEditing ||
+        _formMode == SubscriptionFormMode.clone ||
+        _typeCtrl.text.isNotEmpty ||
+        _categoryCtrl.text.isNotEmpty ||
+        _notesCtrl.text.isNotEmpty ||
+        _startDate != null ||
+        _useLunar ||
+        _endOfMonth;
   }
+
+  SubscriptionDraft _currentDraft() => SubscriptionDraft(
+        mode: _formMode,
+        editingId: widget.editingSubscription?.id,
+        name: _nameCtrl.text,
+        customType: _typeCtrl.text,
+        category: _categoryCtrl.text,
+        amountText: _amountCtrl.text,
+        currency: _currency,
+        subscriptionMode: _mode,
+        periodValueText: _periodCtrl.text,
+        periodUnit: _periodUnit,
+        useLunar: _useLunar,
+        endOfMonth: _useLunar ? false : _endOfMonth,
+        autoRenew: _autoRenew,
+        isActive: _isActive,
+        startDate: _startDate,
+        expiryDate: _expiryDate,
+        notes: _notesCtrl.text,
+        rules: _rules,
+      );
+
+  bool get _isDirty =>
+      !_savedPendingSync && _currentDraft().fingerprint() != _initialFingerprint;
 
   @override
   void dispose() {
+    _scrollCtrl.dispose();
     _nameCtrl.dispose();
     _typeCtrl.dispose();
     _categoryCtrl.dispose();
@@ -117,6 +146,31 @@ class _SubscriptionFormScreenState
     _periodCtrl.dispose();
     _notesCtrl.dispose();
     super.dispose();
+  }
+
+  Future<bool> _confirmDiscard() async {
+    final res = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('还有未保存的更改'),
+        content: const Text('离开当前页面将丢失已编辑的内容。'),
+        actions: [
+          TextButton(
+            autofocus: true,
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('继续编辑'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: context.semantic.danger,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('放弃修改'),
+          ),
+        ],
+      ),
+    );
+    return res == true;
   }
 
   void _applyQuickPeriod(int value, String unit) {
@@ -142,12 +196,34 @@ class _SubscriptionFormScreenState
       bootstrap.config.reminderRuleTemplates,
     );
     final idx = existing.indexWhere((t) => t.name == name);
+    if (idx >= 0) {
+      final overwrite = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('模版名称已存在'),
+          content: Text('是否覆盖云端模版「$name」？'),
+          actions: [
+            TextButton(
+              autofocus: true,
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('覆盖模版'),
+            ),
+          ],
+        ),
+      );
+      if (overwrite != true || !mounted) return;
+    }
+
     final tpl = ReminderRuleTemplate(
       id: idx >= 0
           ? existing[idx].id
           : 'tpl-${DateTime.now().millisecondsSinceEpoch}',
       name: name,
-      rules: rules,
+      rules: cloneReminderRulesFresh(rules),
     );
     if (idx >= 0) {
       existing[idx] = tpl;
@@ -191,32 +267,64 @@ class _SubscriptionFormScreenState
     }
   }
 
+  Future<void> _retrySyncOnly() async {
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await Future.wait([
+        ref.read(bootstrapControllerProvider.notifier).refresh(),
+        ref.read(dashboardControllerProvider.notifier).refresh(),
+      ]);
+      if (!mounted) return;
+      _allowPop = true;
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go('/subscriptions');
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = '已保存，数据同步失败，请稍后重试读取';
+        });
+      }
+    }
+  }
+
   Future<void> _submit() async {
-    final name = _nameCtrl.text.trim();
-    if (name.isEmpty) {
-      setState(() => _error = '请填写订阅名称');
+    if (_saving) return;
+    if (_savedPendingSync) {
+      await _retrySyncOnly();
       return;
     }
 
-    double? amount;
+    final draft = _currentDraft();
+    final errors = draft.validate();
+    if (errors.isNotEmpty) {
+      setState(() => _error = errors.values.first);
+      if (_scrollCtrl.hasClients) {
+        _scrollCtrl.animateTo(
+          0,
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+        );
+      }
+      return;
+    }
+
     final rawAmt = _amountCtrl.text.trim();
     if (rawAmt.isNotEmpty) {
       final evaluated = ExprParser.evaluate(rawAmt);
-      if (!evaluated.ok) {
-        setState(() => _error = '金额算式无效：${evaluated.error}');
-        return;
+      if (evaluated.ok && evaluated.formatted != null) {
+        _amountCtrl.text = evaluated.formatted!;
       }
-      amount = evaluated.value;
-      _amountCtrl.text = evaluated.formatted!;
-    }
-
-    final periodValue = int.tryParse(_periodCtrl.text.trim());
-    if (periodValue == null || periodValue < 1 || periodValue > 1000) {
-      setState(() => _error = '周期数值必须为 1–1000 的整数');
-      return;
     }
 
     final repo = ref.read(subscriptionRepositoryProvider);
+    final stamp = ref.read(activeSessionStampProvider);
     if (repo == null) return;
 
     setState(() {
@@ -224,33 +332,42 @@ class _SubscriptionFormScreenState
       _error = null;
     });
 
-    final payload = <String, dynamic>{
-      'name': name,
-      'subscriptionMode': _mode,
-      'customType': _typeCtrl.text.trim(),
-      'category': _categoryCtrl.text.trim(),
-      if (_startDate != null)
-        'startDate': formatDateInTimezone(_startDate!, 'UTC'),
-      'expiryDate': formatDateInTimezone(_expiryDate, 'UTC'),
-      'periodValue': periodValue,
-      'periodUnit': _periodUnit,
-      'endOfMonth': _useLunar ? false : _endOfMonth,
-      'notes': _notesCtrl.text.trim(),
-      'amount': amount,
-      'currency': _currency,
-      'isActive': _isActive,
-      'autoRenew': _autoRenew,
-      'useLunar': _useLunar,
-      'reminderRules': _rules.map((r) => r.toJson()).toList(),
-    };
-
+    final payload = _currentDraft().toPayload();
     try {
       if (_isEditing) {
         await repo.update(widget.editingSubscription!.id, payload);
       } else {
         await repo.create(payload);
       }
-      HapticFeedback.mediumImpact();
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = e.isNetworkError
+              ? '未能确认结果，请先刷新列表核对（切勿重复创建）'
+              : e.message;
+        });
+      }
+      return;
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = e.toString();
+        });
+      }
+      return;
+    }
+
+    if (!mounted) return;
+    HapticFeedback.mediumImpact();
+    if (stamp != null && ref.read(activeSessionStampProvider) != stamp) {
+      _allowPop = true;
+      if (context.canPop()) context.pop();
+      return;
+    }
+
+    try {
       await Future.wait([
         ref.read(bootstrapControllerProvider.notifier).refresh(),
         ref.read(dashboardControllerProvider.notifier).refresh(),
@@ -259,12 +376,18 @@ class _SubscriptionFormScreenState
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(_isEditing ? '已保存修改' : '已创建订阅')),
       );
-      context.pop();
-    } catch (e) {
+      _allowPop = true;
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go('/subscriptions');
+      }
+    } catch (_) {
       if (mounted) {
         setState(() {
           _saving = false;
-          _error = e.toString();
+          _savedPendingSync = true;
+          _error = '已保存，数据同步失败，点击下方仅重试读取';
         });
       }
     }
@@ -277,324 +400,385 @@ class _SubscriptionFormScreenState
     final templates = bootstrap?.config.reminderRuleTemplates ?? const [];
     final semantic = context.semantic;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          _isEditing
-              ? '编辑订阅'
-              : (widget.cloneFrom != null ? '克隆订阅' : '新建订阅'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: _saving ? null : _submit,
-            child: _saving
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Text('保存', style: TextStyle(fontWeight: FontWeight.w700)),
-          ),
-        ],
-      ),
-      body: AdaptiveContentFrame(
-        maxWidth: 820,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
+    final basicGroup = SectionGroup(
+      title: '基本信息与金额',
+      padding: const EdgeInsets.all(16),
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-          if (_error != null) ...[
-            Container(
-              margin: const EdgeInsets.only(bottom: 12),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: semantic.dangerSoft,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: semantic.danger.withValues(alpha: 0.35),
+            TextField(
+              key: const Key('sub_form_name_field'),
+              controller: _nameCtrl,
+              decoration: const InputDecoration(
+                labelText: '订阅名称 *',
+                hintText: '例如：iCloud+ / Netflix',
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: MathAmountField(
+                    controller: _amountCtrl,
+                    currency: _currency,
+                  ),
                 ),
-              ),
-              child: Text(
-                _error!,
-                style: TextStyle(color: semantic.danger, fontSize: 13),
-              ),
+                const SizedBox(width: 10),
+                Expanded(
+                  flex: 2,
+                  child: DropdownButtonFormField<String>(
+                    initialValue: _currency,
+                    decoration: const InputDecoration(labelText: '币种'),
+                    items: currencySymbols.keys
+                        .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) setState(() => _currency = v);
+                    },
+                  ),
+                ),
+              ],
             ),
           ],
-          _FormSection('基本信息'),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TextField(
-                    controller: _nameCtrl,
-                    decoration: const InputDecoration(
-                      labelText: '订阅名称 *',
-                      hintText: '例如：iCloud+ / Netflix',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _typeCtrl,
-                          decoration: const InputDecoration(
-                            labelText: '类型',
-                            hintText: '如：VPS / 域名 / 会员',
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextField(
-                          controller: _categoryCtrl,
-                          decoration: const InputDecoration(
-                            labelText: '分类',
-                            hintText: '选择或直接输入',
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (categories.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: categories.map((cat) {
-                        return ChoiceChip(
-                          label: Text(cat),
-                          visualDensity: VisualDensity.compact,
-                          selected: _categoryCtrl.text.trim() == cat,
-                          onSelected: (_) {
-                            setState(() => _categoryCtrl.text = cat);
-                          },
-                        );
-                      }).toList(),
-                    ),
-                  ],
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _notesCtrl,
-                    maxLines: 2,
-                    decoration: const InputDecoration(
-                      labelText: '备注',
-                      hintText: '账号、用途或注意事项',
-                    ),
-                  ),
-                ],
-              ),
+        ),
+      ],
+    );
+
+    final cycleGroup = SectionGroup(
+      title: '周期与日期',
+      padding: const EdgeInsets.all(16),
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _DatePickRow(
+              label: '到期日期 *',
+              value: _formatDateWithLunar(_expiryDate),
+              onTap: () async {
+                final picked = await showLunarDatePickerSheet(
+                  context,
+                  initialDate: _expiryDate,
+                  initialLunarMode: _useLunar,
+                  title: '选择到期日期',
+                );
+                if (picked != null && mounted) {
+                  setState(() => _expiryDate = picked);
+                }
+              },
             ),
-          ),
-          const SizedBox(height: 16),
-          _FormSection('金额与币种'),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Row(
+            const SizedBox(height: 12),
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'cycle', label: Text('循环订阅')),
+                ButtonSegment(value: 'reset', label: Text('到期重置')),
+              ],
+              selected: {_mode},
+              onSelectionChanged: (s) => setState(() => _mode = s.first),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                ActionChip(
+                  label: const Text('月付'),
+                  onPressed: () => _applyQuickPeriod(1, 'month'),
+                ),
+                ActionChip(
+                  label: const Text('季付'),
+                  onPressed: () => _applyQuickPeriod(3, 'month'),
+                ),
+                ActionChip(
+                  label: const Text('半年'),
+                  onPressed: () => _applyQuickPeriod(6, 'month'),
+                ),
+                ActionChip(
+                  label: const Text('年付'),
+                  onPressed: () => _applyQuickPeriod(1, 'year'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _periodCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: '周期数值（1–1000）'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    initialValue: _periodUnit,
+                    decoration: const InputDecoration(labelText: '单位'),
+                    items: const [
+                      DropdownMenuItem(value: 'day', child: Text('天')),
+                      DropdownMenuItem(value: 'month', child: Text('月')),
+                      DropdownMenuItem(value: 'year', child: Text('年')),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) setState(() => _periodUnit = v);
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+
+    final reminderGroup = SectionGroup(
+      title: '提醒规则（${_rules.length}）',
+      padding: const EdgeInsets.all(14),
+      children: [
+        ReminderRulesEditor(
+          rules: _rules,
+          templates: templates,
+          onChanged: (next) => setState(() => _rules = next),
+          onSaveTemplate: _saveTemplate,
+          onDeleteTemplate: _deleteTemplate,
+        ),
+      ],
+    );
+
+    final advancedGroup = SectionGroup(
+      title: '高级选项',
+      trailing: TextButton.icon(
+        onPressed: () => setState(() => _advancedExpanded = !_advancedExpanded),
+        icon: Icon(
+          _advancedExpanded
+              ? Icons.expand_less_rounded
+              : Icons.expand_more_rounded,
+          size: 18,
+        ),
+        label: Text(_advancedExpanded ? '收起' : '展开'),
+      ),
+      padding: _advancedExpanded
+          ? const EdgeInsets.all(16)
+          : const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      children: [
+        if (!_advancedExpanded)
+          Text(
+            '分类、类型、起始日期、农历、月末对齐、自动续订与备注',
+            style: TextStyle(fontSize: 13, color: semantic.tertiaryText),
+          )
+        else
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
                 children: [
                   Expanded(
-                    flex: 3,
-                    child: MathAmountField(
-                      controller: _amountCtrl,
-                      currency: _currency,
+                    child: TextField(
+                      controller: _typeCtrl,
+                      decoration: const InputDecoration(
+                        labelText: '类型',
+                        hintText: '如：VPS / 域名 / 会员',
+                      ),
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    flex: 2,
-                    child: DropdownButtonFormField<String>(
-                      initialValue: _currency,
-                      decoration: const InputDecoration(labelText: '币种'),
-                      items: currencySymbols.keys
-                          .map(
-                            (c) => DropdownMenuItem(value: c, child: Text(c)),
-                          )
-                          .toList(),
-                      onChanged: (v) {
-                        if (v != null) setState(() => _currency = v);
-                      },
+                    child: TextField(
+                      controller: _categoryCtrl,
+                      decoration: const InputDecoration(
+                        labelText: '分类',
+                        hintText: '选择或直接输入',
+                      ),
                     ),
                   ),
                 ],
               ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          _FormSection('周期与日期'),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SegmentedButton<String>(
-                    segments: const [
-                      ButtonSegment(value: 'cycle', label: Text('循环订阅')),
-                      ButtonSegment(value: 'reset', label: Text('到期重置')),
-                    ],
-                    selected: {_mode},
-                    onSelectionChanged: (s) => setState(() => _mode = s.first),
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      ActionChip(
-                        label: const Text('月付'),
-                        onPressed: () => _applyQuickPeriod(1, 'month'),
-                      ),
-                      ActionChip(
-                        label: const Text('季付'),
-                        onPressed: () => _applyQuickPeriod(3, 'month'),
-                      ),
-                      ActionChip(
-                        label: const Text('半年'),
-                        onPressed: () => _applyQuickPeriod(6, 'month'),
-                      ),
-                      ActionChip(
-                        label: const Text('年付'),
-                        onPressed: () => _applyQuickPeriod(1, 'year'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _periodCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(labelText: '周期数值'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: DropdownButtonFormField<String>(
-                          initialValue: _periodUnit,
-                          decoration: const InputDecoration(labelText: '单位'),
-                          items: const [
-                            DropdownMenuItem(value: 'day', child: Text('天')),
-                            DropdownMenuItem(value: 'month', child: Text('月')),
-                            DropdownMenuItem(value: 'year', child: Text('年')),
-                          ],
-                          onChanged: (v) {
-                            if (v != null) setState(() => _periodUnit = v);
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  _DatePickRow(
-                    label: '到期日期 *',
-                    value: _formatDateWithLunar(_expiryDate),
-                    onTap: () async {
-                      final picked = await showLunarDatePickerSheet(
-                        context,
-                        initialDate: _expiryDate,
-                        initialLunarMode: _useLunar,
-                        title: '选择到期日期',
-                      );
-                      if (picked != null && mounted) {
-                        setState(() => _expiryDate = picked);
-                      }
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                  _DatePickRow(
-                    label: '开始日期（可选）',
-                    value: _startDate != null
-                        ? _formatDateWithLunar(_startDate!)
-                        : '未设置',
-                    onTap: () async {
-                      final picked = await showLunarDatePickerSheet(
-                        context,
-                        initialDate: _startDate ?? _expiryDate,
-                        initialLunarMode: _useLunar,
-                        title: '选择开始日期',
-                      );
-                      if (picked != null && mounted) {
-                        setState(() => _startDate = picked);
-                      }
-                    },
-                  ),
-                  const SizedBox(height: 6),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('使用农历周期'),
-                    value: _useLunar,
-                    onChanged: (v) => setState(() {
-                      _useLunar = v;
-                      if (v) _endOfMonth = false;
-                    }),
-                  ),
-                  if (!_useLunar)
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('每月最后一天'),
-                      subtitle: const Text('适合月末固定账单'),
-                      value: _endOfMonth,
-                      onChanged: (v) => setState(() => _endOfMonth = v),
-                    ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('自动续订'),
-                    value: _autoRenew,
-                    onChanged: (v) => setState(() => _autoRenew = v),
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('启用订阅'),
-                    value: _isActive,
-                    onChanged: (v) => setState(() => _isActive = v),
-                  ),
-                ],
+              if (categories.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: categories.map((cat) {
+                    return ChoiceChip(
+                      label: Text(cat),
+                      visualDensity: VisualDensity.compact,
+                      selected: _categoryCtrl.text.trim() == cat,
+                      onSelected: (_) => setState(() => _categoryCtrl.text = cat),
+                    );
+                  }).toList(),
+                ),
+              ],
+              const SizedBox(height: 12),
+              _DatePickRow(
+                label: '开始日期（可选）',
+                value: _startDate != null
+                    ? _formatDateWithLunar(_startDate!)
+                    : '未设置',
+                onTap: () async {
+                  final picked = await showLunarDatePickerSheet(
+                    context,
+                    initialDate: _startDate ?? _expiryDate,
+                    initialLunarMode: _useLunar,
+                    title: '选择开始日期',
+                  );
+                  if (picked != null && mounted) {
+                    setState(() => _startDate = picked);
+                  }
+                },
               ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          _FormSection('提醒规则'),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: ReminderRulesEditor(
-                rules: _rules,
-                templates: templates,
-                onChanged: (next) => setState(() => _rules = next),
-                onSaveTemplate: _saveTemplate,
-                onDeleteTemplate: _deleteTemplate,
+              const SizedBox(height: 8),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('使用农历周期'),
+                subtitle: _useLunar
+                    ? const Text('已启用农历，自动关闭「每月最后一天」')
+                    : null,
+                value: _useLunar,
+                onChanged: (v) => setState(() {
+                  _useLunar = v;
+                  if (v) _endOfMonth = false;
+                }),
               ),
-            ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('每月最后一天'),
+                subtitle: Text(
+                  _useLunar ? '农历模式下不可用' : '适合月末固定账单',
+                ),
+                value: _useLunar ? false : _endOfMonth,
+                onChanged: _useLunar
+                    ? null
+                    : (v) => setState(() => _endOfMonth = v),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('自动续订'),
+                value: _autoRenew,
+                onChanged: (v) => setState(() => _autoRenew = v),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('启用订阅'),
+                value: _isActive,
+                onChanged: (v) => setState(() => _isActive = v),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _notesCtrl,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: '备注',
+                  hintText: '账号、用途或注意事项',
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 22),
-          FilledButton(
-            onPressed: _saving ? null : _submit,
-            child: Text(_isEditing ? '保存修改' : '创建订阅'),
-          ),
-        ],
-        ),
-      ),
+      ],
     );
-  }
-}
 
-class _FormSection extends StatelessWidget {
-  const _FormSection(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 4, bottom: 8),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
-          color: context.semantic.tertiaryText,
+    return PopScope(
+      canPop: _allowPop || !_isDirty,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final discard = await _confirmDiscard();
+        if (discard && context.mounted) {
+          setState(() => _allowPop = true);
+          Navigator.of(context).pop();
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(
+            _isEditing
+                ? '编辑订阅'
+                : (_formMode == SubscriptionFormMode.clone ? '克隆订阅' : '新建订阅'),
+          ),
+          actions: [
+            TextButton(
+              key: const Key('sub_form_save_button'),
+              onPressed: _saving ? null : _submit,
+              child: _saving
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Text(
+                      _savedPendingSync ? '重试同步' : '保存',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+            ),
+          ],
+        ),
+        body: AdaptiveContentFrame(
+          maxWidth: 820,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final isWide = constraints.maxWidth >= 720;
+              return ListView(
+                controller: _scrollCtrl,
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
+                children: [
+                  if (_error != null) ...[
+                    PageStatusBanner(
+                      icon: Icons.error_outline_rounded,
+                      message: _error!,
+                      color:
+                          _savedPendingSync ? semantic.amber : semantic.danger,
+                      backgroundColor: _savedPendingSync
+                          ? semantic.amberSoft
+                          : semantic.dangerSoft,
+                      margin: const EdgeInsets.only(bottom: 14),
+                    ),
+                  ],
+                  if (isWide)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            children: [
+                              basicGroup,
+                              const SizedBox(height: 16),
+                              advancedGroup,
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            children: [
+                              cycleGroup,
+                              const SizedBox(height: 16),
+                              reminderGroup,
+                            ],
+                          ),
+                        ),
+                      ],
+                    )
+                  else ...[
+                    basicGroup,
+                    const SizedBox(height: 16),
+                    cycleGroup,
+                    const SizedBox(height: 16),
+                    reminderGroup,
+                    const SizedBox(height: 16),
+                    advancedGroup,
+                  ],
+                  const SizedBox(height: 22),
+                  FilledButton(
+                    onPressed: _saving ? null : _submit,
+                    child: Text(
+                      _savedPendingSync
+                          ? '仅重试同步'
+                          : (_isEditing ? '保存修改' : '创建订阅'),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
@@ -616,13 +800,13 @@ class _DatePickRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final semantic = context.semantic;
     return InkWell(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(14),
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
         decoration: BoxDecoration(
           color: semantic.fill1,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(color: semantic.border),
         ),
         child: Row(
