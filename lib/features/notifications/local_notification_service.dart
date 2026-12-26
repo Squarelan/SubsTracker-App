@@ -9,6 +9,7 @@ import '../../core/domain/date_utils.dart';
 import '../../core/domain/local_reminder_scheduler.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../data/models/subscription.dart';
+import 'schedule_reconciler.dart';
 
 const kLocalNotificationsEnabledKey = 'subs_local_notifications_enabled';
 const _kDeviceOpsChannel = MethodChannel('dev.sqdevs.substracker/device_ops');
@@ -23,18 +24,23 @@ class DeviceNotificationHealth {
     this.exactAlarmsAllowed = true,
     this.ignoringBatteryOptimizations = true,
     this.platform = 'other',
+    this.isUnknown = false,
   });
 
   final bool notificationsEnabled;
   final bool exactAlarmsAllowed;
   final bool ignoringBatteryOptimizations;
   final String platform;
+  final bool isUnknown;
 
   bool get isHealthy =>
-      notificationsEnabled && exactAlarmsAllowed && ignoringBatteryOptimizations;
+      !isUnknown &&
+      notificationsEnabled &&
+      exactAlarmsAllowed &&
+      ignoringBatteryOptimizations;
 }
 
-class LocalNotificationService {
+class LocalNotificationService implements LocalNotificationGateway {
   LocalNotificationService(this._prefs);
 
   final SharedPreferences _prefs;
@@ -42,31 +48,46 @@ class LocalNotificationService {
       FlutterLocalNotificationsPlugin();
 
   bool _initialized = false;
+  void Function(String? payload)? _onTapPayload;
 
   bool get isMobilePlatform =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS);
 
+  @override
+  bool get isSupported => isMobilePlatform;
+
   bool get isIOS => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
   bool get isAndroid =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
+  @override
   int get platformMaxSlots => isIOS ? 60 : 120;
 
+  @override
   bool get isEnabled => _prefs.getBool(kLocalNotificationsEnabledKey) ?? false;
 
-  Future<void> setEnabled(bool enabled) async {
+  @override
+  Future<void> setEnabledFlag(bool enabled) async {
     await _prefs.setBool(kLocalNotificationsEnabledKey, enabled);
+  }
+
+  Future<void> setEnabled(bool enabled) async {
+    await setEnabledFlag(enabled);
     if (!enabled && isMobilePlatform) {
       await cancelAll();
     }
   }
 
+  @override
+  Future<void> ensureInitialized() => initialize(onTapPayload: _onTapPayload);
+
   Future<void> initialize({
     void Function(String? payload)? onTapPayload,
   }) async {
+    _onTapPayload = onTapPayload ?? _onTapPayload;
     if (_initialized || !isMobilePlatform) return;
     ensureTimeZonesInitialized();
 
@@ -86,14 +107,14 @@ class LocalNotificationService {
       await _plugin.initialize(
         settings: initSettings,
         onDidReceiveNotificationResponse: (response) {
-          onTapPayload?.call(response.payload);
+          _onTapPayload?.call(response.payload);
         },
       );
       _initialized = true;
 
       final launchDetails = await _plugin.getNotificationAppLaunchDetails();
       if (launchDetails?.didNotificationLaunchApp == true) {
-        onTapPayload?.call(launchDetails?.notificationResponse?.payload);
+        _onTapPayload?.call(launchDetails?.notificationResponse?.payload);
       }
     } catch (e) {
       debugPrint('LocalNotificationService.initialize error: $e');
@@ -145,6 +166,19 @@ class LocalNotificationService {
     );
   }
 
+  @override
+  Future<void> cancelById(int id) async {
+    if (!isMobilePlatform) return;
+    try {
+      await _plugin.cancel(id: id);
+    } catch (e) {
+      debugPrint('LocalNotificationService.cancelById error: $e');
+    }
+  }
+
+  @override
+  Future<void> cancelAllPending() => cancelAll();
+
   Future<void> cancelAll() async {
     if (!isMobilePlatform) return;
     try {
@@ -154,15 +188,56 @@ class LocalNotificationService {
     }
   }
 
+  @override
+  Future<bool> scheduleReminder(ScheduledLocalReminder item) async {
+    if (!isMobilePlatform) return false;
+    final details = _notificationDetails();
+    final tzDate = tz.TZDateTime.from(item.scheduledAtUtc, tz.UTC);
+    try {
+      await _plugin.zonedSchedule(
+        id: item.id,
+        title: item.title,
+        body: item.body,
+        scheduledDate: tzDate,
+        notificationDetails: details,
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        payload: item.deepLink,
+      );
+      return true;
+    } catch (e) {
+      if (isAndroid) {
+        try {
+          await _plugin.zonedSchedule(
+            id: item.id,
+            title: item.title,
+            body: item.body,
+            scheduledDate: tzDate,
+            notificationDetails: details,
+            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+            payload: item.deepLink,
+          );
+          return true;
+        } catch (fallbackErr) {
+          debugPrint('Fallback zonedSchedule failed: $fallbackErr');
+        }
+      } else {
+        debugPrint('zonedSchedule failed: $e');
+      }
+      return false;
+    }
+  }
+
+  /// 兼容旧入口：委托至 `buildLocalReminderPlan`（默认传递 `notifyEveryAllowedHour`）。
   Future<int> syncSchedule({
     required List<Subscription> subscriptions,
     required List<String> notificationHours,
     required String timezone,
+    bool notifyEveryAllowedHour = false,
+    String? serverId,
     bool force = false,
   }) async {
     if (!isMobilePlatform) return 0;
-    if (!force && !isEnabled) return 0;
-
+    if (!isEnabled) return 0;
     if (!_initialized) {
       await initialize();
     }
@@ -173,49 +248,20 @@ class LocalNotificationService {
       timezone: timezone,
       now: DateTime.now().toUtc(),
       maxSlots: platformMaxSlots,
+      notifyEveryAllowedHour: notifyEveryAllowedHour,
+      serverId: serverId,
     );
 
-    try {
-      await _plugin.cancelAllPendingNotifications();
-    } catch (e) {
-      debugPrint('LocalNotificationService.cancelAllPending error: $e');
-    }
+    await cancelAll();
 
-    final details = _notificationDetails();
     var scheduledCount = 0;
-
     for (final item in plan) {
-      final tzDate = tz.TZDateTime.from(item.scheduledAtUtc, tz.UTC);
-      try {
-        await _plugin.zonedSchedule(
-          id: item.id,
-          title: item.title,
-          body: item.body,
-          scheduledDate: tzDate,
-          notificationDetails: details,
-          androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-          payload: item.deepLink,
-        );
+      if (!isEnabled) {
+        await cancelAll();
+        return 0;
+      }
+      if (await scheduleReminder(item)) {
         scheduledCount++;
-      } catch (e) {
-        if (isAndroid) {
-          try {
-            await _plugin.zonedSchedule(
-              id: item.id,
-              title: item.title,
-              body: item.body,
-              scheduledDate: tzDate,
-              notificationDetails: details,
-              androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-              payload: item.deepLink,
-            );
-            scheduledCount++;
-          } catch (fallbackErr) {
-            debugPrint('Fallback zonedSchedule failed: $fallbackErr');
-          }
-        } else {
-          debugPrint('zonedSchedule failed: $e');
-        }
       }
     }
     return scheduledCount;
@@ -253,7 +299,10 @@ class LocalNotificationService {
       } catch (e) {
         debugPrint('checkHealth android error: $e');
       }
-      return const DeviceNotificationHealth(platform: 'android');
+      return const DeviceNotificationHealth(
+        platform: 'android',
+        isUnknown: true,
+      );
     }
 
     if (isIOS) {
@@ -261,9 +310,14 @@ class LocalNotificationService {
         final ios = _plugin.resolvePlatformSpecificImplementation<
             IOSFlutterLocalNotificationsPlugin>();
         final perms = await ios?.checkPermissions();
-        final enabled = perms?.isEnabled ?? false;
+        if (perms == null) {
+          return const DeviceNotificationHealth(
+            platform: 'ios',
+            isUnknown: true,
+          );
+        }
         return DeviceNotificationHealth(
-          notificationsEnabled: enabled,
+          notificationsEnabled: perms.isEnabled,
           exactAlarmsAllowed: true,
           ignoringBatteryOptimizations: true,
           platform: 'ios',
@@ -271,7 +325,10 @@ class LocalNotificationService {
       } catch (e) {
         debugPrint('checkHealth ios error: $e');
       }
-      return const DeviceNotificationHealth(platform: 'ios');
+      return const DeviceNotificationHealth(
+        platform: 'ios',
+        isUnknown: true,
+      );
     }
 
     return const DeviceNotificationHealth(platform: 'other');
@@ -295,12 +352,23 @@ final localNotificationServiceProvider =
   return LocalNotificationService(ref.watch(sharedPreferencesProvider));
 });
 
+final appScheduleReconcilerProvider = Provider<ScheduleReconciler>((ref) {
+  return ScheduleReconciler(
+    prefs: ref.watch(sharedPreferencesProvider),
+    gateway: ref.watch(localNotificationServiceProvider),
+  );
+});
+
 class LocalNotificationsEnabledController extends Notifier<bool> {
   @override
   bool build() => ref.watch(localNotificationServiceProvider).isEnabled;
 
   Future<void> setEnabled(bool enabled) async {
-    await ref.read(localNotificationServiceProvider).setEnabled(enabled);
+    if (!enabled) {
+      await ref.read(appScheduleReconcilerProvider).disableAndClearAll();
+    } else {
+      await ref.read(localNotificationServiceProvider).setEnabledFlag(true);
+    }
     state = enabled;
   }
 }

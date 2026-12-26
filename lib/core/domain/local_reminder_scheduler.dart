@@ -15,6 +15,8 @@ class ScheduledLocalReminder {
     required this.body,
     required this.scheduledAtUtc,
     required this.deepLink,
+    this.serverId,
+    this.ruleId,
   });
 
   final int id;
@@ -24,6 +26,8 @@ class ScheduledLocalReminder {
   final String body;
   final DateTime scheduledAtUtc;
   final String deepLink;
+  final String? serverId;
+  final String? ruleId;
 }
 
 class _HourMinute {
@@ -59,7 +63,7 @@ List<_HourMinute> _parseSlots(List<String> rawHours) {
   var sawWildcard = false;
 
   for (final raw in rawHours) {
-    final s = raw.trim();
+    final s = raw.trim().replaceAll('：', ':');
     if (s.isEmpty) continue;
     if (s == '*' || s.toLowerCase() == 'all') {
       sawWildcard = true;
@@ -85,16 +89,16 @@ List<_HourMinute> _parseSlots(List<String> rawHours) {
     }
   }
 
-  if (slots.isEmpty || sawWildcard && slots.isEmpty) {
+  if (slots.isEmpty || (sawWildcard && slots.isEmpty)) {
     return const [_HourMinute(9, 0)];
   }
   slots.sort((a, b) => (a.hour * 60 + a.minute).compareTo(b.hour * 60 + b.minute));
   return slots;
 }
 
-int _deterministicNotificationId(String subId, int epochMinute) {
+int _deterministicNotificationId(String scopeKey, String subId, int epochMinute) {
   var hash = 0x811c9dc5;
-  final input = '$subId@$epochMinute';
+  final input = '$scopeKey|$subId@$epochMinute';
   for (final code in input.codeUnits) {
     hash ^= code;
     hash = (hash * 0x01000193) & 0x7fffffff;
@@ -108,44 +112,78 @@ String _buildBody(Subscription sub, String timingLabel) {
   return '${sub.name}$timingLabel$priceText';
 }
 
+String _buildDeepLink(String subId, String? serverId) {
+  final encodedId = Uri.encodeComponent(subId);
+  if (serverId != null && serverId.isNotEmpty) {
+    return 'substracker://sub/$encodedId?serverId=${Uri.encodeQueryComponent(serverId)}';
+  }
+  return 'substracker://sub/$encodedId';
+}
+
+String _localDayKey(DateTime dayUtc) =>
+    '${dayUtc.year}-${dayUtc.month.toString().padLeft(2, '0')}-${dayUtc.day.toString().padLeft(2, '0')}';
+
 /// 根据订阅列表与通知时段生成未来本地通知计划（纯 Dart，无平台依赖）。
 ///
-/// - `maxSlots`: iOS 滚动窗口默认 60；Android 默认 120。
-/// - 自动过滤停用订阅、已确认规则及已过期时刻，按 `(subscriptionId, minute)` 去重。
+/// 对齐服务端 `reminder-engine.js` 与 `scheduler.js` 语义：
+/// - 日级规则（`on_expiry` / `before_expiry` 且 `unit != 'hours'`）遵循 `repeatInWindow`
+///   （`'once'` | `'every_hour'` | 跟随全局 `notifyEveryAllowedHour`，默认每天仅一次）；
+/// - 逾期规则（`after_expiry`）的 `repeatInterval` 始终以**小时**为单位，并从当前时刻
+///   向未来滚动 `horizonDays` 天窗口生成计划（不受到期后 7 天死上限限制）；
+/// - `maxSlots`: iOS 滚动窗口默认 60；Android 默认 120；
+/// - 自动过滤停用订阅、已确认停止规则及已过期时刻，并在 DST 跳变/回拨时保持去重。
 List<ScheduledLocalReminder> buildLocalReminderPlan({
   required List<Subscription> subscriptions,
   required List<String> notificationHours,
   required String timezone,
   required DateTime now,
   int maxSlots = 60,
+  bool notifyEveryAllowedHour = false,
+  String? serverId,
+  int horizonDays = 60,
 }) {
   if (maxSlots <= 0) return const [];
   final loc = _resolveTzLocation(timezone);
   final slots = _parseSlots(notificationHours);
   final nowUtc = now.toUtc();
+  final nowLocal = tz.TZDateTime.from(nowUtc, loc);
+  final nowDay = DateTime.utc(nowLocal.year, nowLocal.month, nowLocal.day);
+  final safeHorizon = horizonDays.clamp(1, 365);
+  final scopeKey = serverId ?? '';
+
   final candidates = <ScheduledLocalReminder>[];
-  final dedupeKeys = <String>{};
+  final eventDedupeKeys = <String>{};
+  final onceDayKeys = <String>{};
 
   void addCandidate({
     required Subscription sub,
+    required ReminderRule rule,
     required DateTime whenUtc,
     required String title,
     required String body,
+    String? localDayOnceKey,
   }) {
     if (!whenUtc.isAfter(nowUtc)) return;
+    if (localDayOnceKey != null && onceDayKeys.contains(localDayOnceKey)) {
+      return;
+    }
     final epochMinute = whenUtc.millisecondsSinceEpoch ~/ 60000;
-    final key = '${sub.id}#$epochMinute';
-    if (!dedupeKeys.add(key)) return;
-    final encodedId = Uri.encodeComponent(sub.id);
+    final key = '$scopeKey#${sub.id}#$epochMinute';
+    if (!eventDedupeKeys.add(key)) return;
+    if (localDayOnceKey != null) {
+      onceDayKeys.add(localDayOnceKey);
+    }
     candidates.add(
       ScheduledLocalReminder(
-        id: _deterministicNotificationId(sub.id, epochMinute),
+        id: _deterministicNotificationId(scopeKey, sub.id, epochMinute),
         subscriptionId: sub.id,
         subscriptionName: sub.name,
         title: title,
         body: body,
         scheduledAtUtc: whenUtc,
-        deepLink: 'substracker://sub/$encodedId',
+        deepLink: _buildDeepLink(sub.id, serverId),
+        serverId: serverId,
+        ruleId: rule.id,
       ),
     );
   }
@@ -207,10 +245,101 @@ List<ScheduledLocalReminder> buildLocalReminderPlan({
     for (final rule in effectiveRules) {
       final isAcked =
           rule.acknowledgedAt != null && rule.acknowledgedAt!.trim().isNotEmpty;
+      // 仅当 repeatUntil == 'acknowledged' 且已确认时停止，或已确认规则直接跳过。
       if (isAcked) continue;
 
       final isHours = rule.unit == 'hours' || rule.unit == 'hour';
       final value = rule.value < 0 ? 0 : rule.value;
+      final effectiveWindowMode = rule.repeatInWindow == 'once' ||
+              rule.repeatInWindow == 'every_hour'
+          ? rule.repeatInWindow!
+          : (notifyEveryAllowedHour ? 'every_hour' : 'once');
+      final emitOncePerDay = effectiveWindowMode == 'once';
+
+      if (rule.type == 'after_expiry') {
+        // 服务端契约：逾期重复间隔始终以小时计（无论 unit 是 'days' 还是 'hours'）。
+        final stepHours =
+            (rule.repeatInterval != null && rule.repeatInterval! > 0)
+                ? rule.repeatInterval!
+                : 24;
+        final firstEligibleUtc = value > 0
+            ? expiryUtc.add(Duration(hours: isHours ? value : value * 24))
+            : expiryUtc;
+
+        if (isHours && notificationHours.isEmpty) {
+          // 纯小时级且未限制窗口时段：从锚点按 repeatInterval 小时步进至未来窗口。
+          var nextUtc = firstEligibleUtc;
+          if (!nextUtc.isAfter(nowUtc)) {
+            final elapsedMs = nowUtc.difference(firstEligibleUtc).inMilliseconds;
+            final stepMs = stepHours * 3600 * 1000;
+            final stepsNeeded = (elapsedMs ~/ stepMs) + 1;
+            nextUtc = firstEligibleUtc.add(Duration(milliseconds: stepsNeeded * stepMs));
+          }
+          final maxEnd = nowUtc.add(Duration(days: safeHorizon));
+          var emitted = 0;
+          while (!nextUtc.isAfter(maxEnd) && emitted < maxSlots) {
+            final overdueHours = nextUtc.difference(expiryUtc).inHours;
+            addCandidate(
+              sub: sub,
+              rule: rule,
+              whenUtc: nextUtc,
+              title: '订阅已逾期',
+              body: _buildBody(
+                sub,
+                overdueHours >= 24
+                    ? ' 已逾期 ${overdueHours ~/ 24} 天'
+                    : ' 已逾期 $overdueHours 小时',
+              ),
+            );
+            emitted++;
+            nextUtc = nextUtc.add(Duration(hours: stepHours));
+          }
+        } else {
+          // 按实例时区与允许发送时段滚动检查（跨 DST 安全，不受 7 天限制）。
+          final startDay = expiryDay.isAfter(nowDay) ? expiryDay : nowDay;
+          final endDay = nowDay.add(Duration(days: safeHorizon));
+          final minIntervalMinutes = stepHours * 60;
+          DateTime? lastEmittedUtc;
+          var emitted = 0;
+
+          for (var day = startDay;
+              !day.isAfter(endDay) && emitted < maxSlots;
+              day = day.add(const Duration(days: 1))) {
+            final dayKey = _localDayKey(day);
+            for (final slot in slots) {
+              final whenUtc = atLocalDaySlot(day, slot);
+              if (!whenUtc.isAfter(nowUtc)) continue;
+              if (whenUtc.isBefore(firstEligibleUtc)) continue;
+              if (lastEmittedUtc != null &&
+                  whenUtc.difference(lastEmittedUtc).inMinutes < minIntervalMinutes) {
+                continue;
+              }
+              final overdueDays = day.difference(expiryDay).inDays;
+              final overdueHours = whenUtc.difference(expiryUtc).inHours;
+              final label = overdueDays > 0
+                  ? ' 已逾期 $overdueDays 天'
+                  : ' 已逾期 ${overdueHours < 1 ? 1 : overdueHours} 小时';
+              final beforeCount = candidates.length;
+              addCandidate(
+                sub: sub,
+                rule: rule,
+                whenUtc: whenUtc,
+                title: '订阅已逾期',
+                body: _buildBody(sub, label),
+                localDayOnceKey: emitOncePerDay && stepHours >= 24
+                    ? '$scopeKey|${sub.id}|${rule.id}|$dayKey'
+                    : null,
+              );
+              if (candidates.length > beforeCount) {
+                lastEmittedUtc = whenUtc;
+                emitted++;
+                if (emitted >= maxSlots) break;
+              }
+            }
+          }
+        }
+        continue;
+      }
 
       if (isHours) {
         switch (rule.type) {
@@ -220,6 +349,7 @@ List<ScheduledLocalReminder> buildLocalReminderPlan({
               for (var h = startHour; h >= 1; h--) {
                 addCandidate(
                   sub: sub,
+                  rule: rule,
                   whenUtc: expiryUtc.subtract(Duration(hours: h)),
                   title: '即将到期提醒',
                   body: _buildBody(sub, ' 将在 $h 小时后到期'),
@@ -230,6 +360,7 @@ List<ScheduledLocalReminder> buildLocalReminderPlan({
               final label = value == 0 ? ' 即将到期' : ' 将在 $value 小时后到期';
               addCandidate(
                 sub: sub,
+                rule: rule,
                 whenUtc: when,
                 title: '即将到期提醒',
                 body: _buildBody(sub, label),
@@ -238,27 +369,11 @@ List<ScheduledLocalReminder> buildLocalReminderPlan({
           case 'on_expiry':
             addCandidate(
               sub: sub,
+              rule: rule,
               whenUtc: expiryUtc,
               title: '今日到期提醒',
               body: _buildBody(sub, ' 已到续费时间'),
             );
-          case 'after_expiry':
-            final firstStep = value > 0 ? value : 1;
-            final stepHours =
-                (rule.repeatInterval != null && rule.repeatInterval! > 0)
-                    ? rule.repeatInterval!
-                    : firstStep;
-            final maxHours = 7 * 24;
-            var count = 0;
-            for (var h = firstStep; h <= maxHours && count < 10; h += stepHours) {
-              addCandidate(
-                sub: sub,
-                whenUtc: expiryUtc.add(Duration(hours: h)),
-                title: '订阅已逾期',
-                body: _buildBody(sub, ' 已逾期 $h 小时'),
-              );
-              count++;
-            }
         }
       } else {
         switch (rule.type) {
@@ -267,54 +382,50 @@ List<ScheduledLocalReminder> buildLocalReminderPlan({
               final startDayOffset = value > 30 ? 30 : value;
               for (var d = startDayOffset; d >= 1; d--) {
                 final day = expiryDay.subtract(Duration(days: d));
+                final dayKey = _localDayKey(day);
                 for (final slot in slots) {
                   addCandidate(
                     sub: sub,
+                    rule: rule,
                     whenUtc: atLocalDaySlot(day, slot),
                     title: '即将到期提醒',
                     body: _buildBody(sub, ' 将在 $d 天后到期'),
+                    localDayOnceKey: emitOncePerDay
+                        ? '$scopeKey|${sub.id}|${rule.id}|$dayKey'
+                        : null,
                   );
                 }
               }
             } else {
               final day = expiryDay.subtract(Duration(days: value));
+              final dayKey = _localDayKey(day);
               final label = value == 0 ? ' 今天到期' : ' 将在 $value 天后到期';
               for (final slot in slots) {
                 addCandidate(
                   sub: sub,
+                  rule: rule,
                   whenUtc: atLocalDaySlot(day, slot),
                   title: value == 0 ? '今日到期提醒' : '即将到期提醒',
                   body: _buildBody(sub, label),
+                  localDayOnceKey: emitOncePerDay
+                      ? '$scopeKey|${sub.id}|${rule.id}|$dayKey'
+                      : null,
                 );
               }
             }
           case 'on_expiry':
+            final dayKey = _localDayKey(expiryDay);
             for (final slot in slots) {
               addCandidate(
                 sub: sub,
+                rule: rule,
                 whenUtc: atLocalDaySlot(expiryDay, slot),
                 title: '今日到期提醒',
                 body: _buildBody(sub, ' 今天到期'),
+                localDayOnceKey: emitOncePerDay
+                    ? '$scopeKey|${sub.id}|${rule.id}|$dayKey'
+                    : null,
               );
-            }
-          case 'after_expiry':
-            final firstDay = value > 0 ? value : 1;
-            final stepDays =
-                (rule.repeatInterval != null && rule.repeatInterval! > 0)
-                    ? rule.repeatInterval!
-                    : 1;
-            var count = 0;
-            for (var d = firstDay; d <= 7 && count < 10; d += stepDays) {
-              final day = expiryDay.add(Duration(days: d));
-              for (final slot in slots) {
-                addCandidate(
-                  sub: sub,
-                  whenUtc: atLocalDaySlot(day, slot),
-                  title: '订阅已逾期',
-                  body: _buildBody(sub, ' 已逾期 $d 天'),
-                );
-              }
-              count++;
             }
         }
       }
