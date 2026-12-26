@@ -5,9 +5,26 @@ require 'xcodeproj'
 
 bundle_id = ARGV[0].to_s.strip
 app_group = ARGV[1].to_s.strip
+marketing_version = ARGV[2].to_s.strip
+build_number = ARGV[3].to_s.strip
 bundle_id = 'dev.sqdevs.substracker' if bundle_id.empty?
 app_group = 'group.dev.sqdevs.substracker' if app_group.empty?
 widget_bundle_id = "#{bundle_id}.widget"
+
+# 若未显式传入版本，从 pubspec.yaml 解析统一版本来源。
+if marketing_version.empty? || build_number.empty?
+  pubspec_path = File.expand_path('../../pubspec.yaml', __dir__)
+  if File.exist?(pubspec_path)
+    pubspec_ver = File.read(pubspec_path)[/^version:\s*([^\s#]+)/, 1]
+    if pubspec_ver
+      parts = pubspec_ver.split('+')
+      marketing_version = parts[0].to_s if marketing_version.empty?
+      build_number = parts[1].to_s if build_number.empty?
+    end
+  end
+end
+marketing_version = '1.0.0' if marketing_version.empty?
+build_number = '1' if build_number.empty?
 
 ios_dir = File.expand_path('..', __dir__)
 project_path = File.join(ios_dir, 'Runner.xcodeproj')
@@ -95,8 +112,8 @@ widget_target.build_configurations.each do |config|
   bs['CODE_SIGN_ENTITLEMENTS'] = 'SubsTrackerWidget/SubsTrackerWidget.entitlements'
   bs['APPLICATION_EXTENSION_API_ONLY'] = 'YES'
   bs['SKIP_INSTALL'] = 'YES'
-  bs['MARKETING_VERSION'] = '1.0.0'
-  bs['CURRENT_PROJECT_VERSION'] = '1'
+  bs['MARKETING_VERSION'] = marketing_version
+  bs['CURRENT_PROJECT_VERSION'] = build_number
   bs['CODE_SIGN_STYLE'] = 'Automatic'
   bs['CLANG_ENABLE_MODULES'] = 'YES'
   bs['ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES'] = 'NO'
