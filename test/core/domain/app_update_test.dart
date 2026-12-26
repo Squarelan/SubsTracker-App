@@ -61,6 +61,20 @@ void main() {
       'SubsTracker-v1.1.0-arm64-v8a.apk',
     );
     expect(
+      info.recommendedAsset(
+        TargetPlatform.android,
+        supportedAbis: const ['armeabi-v7a'],
+      )?.name,
+      'SubsTracker-v1.1.0-universal.apk',
+    );
+    expect(
+      info.recommendedAsset(
+        TargetPlatform.android,
+        supportedAbis: const [],
+      )?.name,
+      'SubsTracker-v1.1.0-universal.apk',
+    );
+    expect(
       info.recommendedAsset(TargetPlatform.iOS)?.name,
       'SubsTracker-v1.1.0-unsigned.ipa',
     );

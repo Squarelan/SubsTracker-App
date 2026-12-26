@@ -13,6 +13,11 @@ val hasReleaseKeystore = keystorePropertiesFile.exists()
 if (hasReleaseKeystore) {
     FileInputStream(keystorePropertiesFile).use { keystoreProperties.load(it) }
 }
+val requireReleaseSigning =
+    (project.findProperty("requireReleaseSigning")?.toString()?.toBoolean() == true) ||
+        (System.getenv("REQUIRE_RELEASE_SIGNING")?.toBoolean() == true)
+val versionCodeOverride =
+    project.findProperty("versionCodeOverride")?.toString()?.toIntOrNull()
 
 android {
     namespace = "dev.sqdevs.substracker_app"
@@ -29,7 +34,7 @@ android {
         applicationId = "dev.sqdevs.substracker"
         minSdk = maxOf(flutter.minSdkVersion, 23)
         targetSdk = flutter.targetSdkVersion
-        versionCode = flutter.versionCode
+        versionCode = versionCodeOverride ?: flutter.versionCode
         versionName = flutter.versionName
     }
 
@@ -46,6 +51,12 @@ android {
 
     buildTypes {
         release {
+            if (requireReleaseSigning && !hasReleaseKeystore) {
+                throw GradleException(
+                    "Release keystore is required for formal release builds. " +
+                        "Provide android/key.properties or unset requireReleaseSigning."
+                )
+            }
             signingConfig = if (hasReleaseKeystore) {
                 signingConfigs.getByName("release")
             } else {

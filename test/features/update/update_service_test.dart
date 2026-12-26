@@ -101,7 +101,7 @@ void main() {
         if (options.path.endsWith('SHA256SUMS.txt')) {
           final hash = sendBadHash ? '0' * 64 : validHash;
           return ResponseBody.fromString(
-            '$hash  test.apk\n',
+            '$hash  test.apk\n$hash  bad.apk\n',
             200,
             headers: {
               Headers.contentTypeHeader: ['text/plain'],
@@ -144,8 +144,8 @@ void main() {
     await expectLater(
       service.downloadAsset(
         asset: const ReleaseAsset(
-          name: 'test.apk',
-          downloadUrl: 'https://example.com/test.apk',
+          name: 'bad.apk',
+          downloadUrl: 'https://example.com/bad.apk',
           sizeBytes: 30,
         ),
         checksumAsset: const ReleaseAsset(
@@ -157,7 +157,14 @@ void main() {
       ),
       throwsA(isA<StateError>()),
     );
-    expect(await File(okResult.filePath).exists(), isFalse);
+    final badTarget = File(
+      '${tempDir.path}${Platform.pathSeparator}updates${Platform.pathSeparator}bad.apk',
+    );
+    expect(await badTarget.exists(), isFalse);
+    // 确保失败任务没有残留 .part 文件，也没有误删此前已通过校验的文件。
+    final remaining = await Directory('${tempDir.path}${Platform.pathSeparator}updates').list().toList();
+    expect(remaining.where((e) => e.path.endsWith('.part')), isEmpty);
+    expect(await File(okResult.filePath).exists(), isTrue);
   });
 
   test('buildTrollStoreInstallUrl encodes IPA URL properly', () {
