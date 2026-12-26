@@ -22,7 +22,7 @@ on:
         description: 'iOS 构建 Runner（arm64 拥堵时可切 macos-15-intel）'
         required: false
         type: choice
-        default: 'macos-latest'
+        default: 'macos-15-intel'
         options:
           - macos-latest
           - macos-15-intel
@@ -91,7 +91,7 @@ jobs:
 
   ios:
     name: Build iOS IPA
-    runs-on: ${{ github.event.inputs.ios_runner || 'macos-latest' }}
+    runs-on: ${{ github.event.inputs.ios_runner || vars.IOS_RUNNER || 'macos-15-intel' }}
     steps:
       - uses: actions/checkout@v4
 

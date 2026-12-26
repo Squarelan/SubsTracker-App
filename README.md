@@ -152,7 +152,7 @@ iOS 提供两种安装方式：
 | --- | --- | --- |
 | `IOS_BUNDLE_ID` / `ios_bundle_id` | `dev.sqdevs.substracker` | 自定义 iOS 主应用 Bundle ID（扩展自动使用 `.widget` 后缀） |
 | `IOS_APP_GROUP` / `ios_app_group` | `group.dev.sqdevs.substracker` | 自定义 iOS App Group（同时写入 Entitlements、Widget Swift 与 `--dart-define`） |
-| `ios_runner`（仅手动触发） | `macos-latest` | 可在 `macos-latest` / `macos-15-intel` / `macos-15` 之间切换（arm64 排队拥堵时推荐 `macos-15-intel`） |
+| `ios_runner`（仅手动触发） | `macos-15-intel` | 可在 `macos-15-intel` / `macos-latest` / `macos-15` 之间切换（标签构建默认 `macos-15-intel`，可用仓库变量 `IOS_RUNNER` 覆盖） |
 | `tag_name`（仅手动触发） | `dev` | 产物文件名中的版本标识 |
 
 ### 发布新版本（Tag 触发）

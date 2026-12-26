@@ -152,7 +152,7 @@ Without secrets, Android falls back to debug signing and iOS outputs `unsigned.i
 | --- | --- | --- |
 | `IOS_BUNDLE_ID` / `ios_bundle_id` | `dev.sqdevs.substracker` | Custom iOS Bundle ID (extension uses `.widget` suffix) |
 | `IOS_APP_GROUP` / `ios_app_group` | `group.dev.sqdevs.substracker` | Custom iOS App Group (applied to entitlements, Widget Swift, and `--dart-define`) |
-| `ios_runner` (manual dispatch) | `macos-latest` | Select `macos-latest`, `macos-15-intel`, or `macos-15` (use `macos-15-intel` if arm64 runners are congested) |
+| `ios_runner` (manual dispatch) | `macos-15-intel` | Select `macos-15-intel`, `macos-latest`, or `macos-15` (tag builds default to `macos-15-intel`, overridable via `IOS_RUNNER` repo variable) |
 | `tag_name` (manual dispatch) | `dev` | Version label used in output artifact filenames |
 
 ### Cutting a Release (Tag Push)
