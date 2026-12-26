@@ -84,18 +84,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Container(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          color: semantic.cardSurface,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: semantic.border),
-                        ),
-                        child: Icon(
-                          Icons.event_repeat_rounded,
-                          color: theme.colorScheme.primary,
-                          size: 26,
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(15),
+                        child: Image.asset(
+                          'assets/icon.png',
+                          width: 56,
+                          height: 56,
+                          fit: BoxFit.cover,
                         ),
                       ),
                     ],

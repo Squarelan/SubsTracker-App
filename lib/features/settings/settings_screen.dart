@@ -350,7 +350,15 @@ class SettingsScreen extends ConsumerWidget {
             child: Column(
               children: [
                 ListTile(
-                  leading: const Icon(Icons.info_outline_rounded),
+                  leading: ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.asset(
+                      'assets/icon.png',
+                      width: 32,
+                      height: 32,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
                   title: const Text('SubsTracker App'),
                   subtitle: Text(
                     '客户端 v$appVersion · 服务端 v${bootstrap?.version.isNotEmpty == true ? bootstrap!.version : '-'}',
