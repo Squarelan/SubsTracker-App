@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'adaptive_page_scaffold.dart';
+
 enum AppLayoutClass { compact, medium, expanded }
 
 /// 窗口宽高共同决策是否切换到侧栏（宽 >= 720 且 高 >= 600，防止横屏手机误进侧栏）。
@@ -52,8 +54,10 @@ extension AppResponsiveX on BuildContext {
   /// 双栏内容断点。
   bool get isWideTwoColumn => useDetailPaneFor(screenWidth);
 
-  /// 页面底部留白（手机需避开悬浮底栏，平板只需常规边距）。
-  double get contentBottomPadding => useSideRail ? 36.0 : 112.0;
+  /// 页面底部留白（优先消费 [ShellLayoutScope] 统一计算结果，避免重复补偿）。
+  double get contentBottomPadding =>
+      ShellLayoutScope.maybeOf(this)?.contentBottomPadding ??
+      (useSideRail ? 24.0 : 92.0);
 
   /// 页面水平内边距（手机 16、中宽 22、宽屏 28）。
   double get contentHorizontalPadding =>
