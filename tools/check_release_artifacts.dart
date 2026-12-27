@@ -107,6 +107,7 @@ const String _usageText =
     '[--checksums <path>] [--verify-checksums] '
     '[--expect-package <id>] [--expect-version <ver>] '
     '[--min-version-code <int>] [--expect-version-code <int>] '
+    '[--previous-version-code <int>] [--require-cert-pin] '
     '[--expect-cert-sha256 <hex>] [--disallow-debug-signing] '
     '[--expect-ios-bundle-id <id>] [--expect-ios-app-group <group>] '
     '[--ipa-signing-mode <auto|signed|unsigned>] [--ios-project-root <dir>] '
@@ -124,6 +125,8 @@ class CliOptions {
     this.expectVersion,
     this.minVersionCode,
     this.expectVersionCode,
+    this.previousVersionCode,
+    this.requireCertPin = false,
     this.expectCertSha256,
     this.disallowDebugSigning = false,
     this.expectIosBundleId = 'dev.sqdevs.substracker',
@@ -144,6 +147,8 @@ class CliOptions {
   final String? expectVersion;
   final int? minVersionCode;
   final int? expectVersionCode;
+  final int? previousVersionCode;
+  final bool requireCertPin;
   final String? expectCertSha256;
   final bool disallowDebugSigning;
   final String expectIosBundleId;
@@ -172,6 +177,8 @@ CliParseResult parseCliArgs(List<String> args) {
   String? expectVersion;
   int? minVersionCode;
   int? expectVersionCode;
+  int? previousVersionCode;
+  var requireCertPin = false;
   String? expectCertSha256;
   var disallowDebugSigning = false;
   var expectIosBundleId = 'dev.sqdevs.substracker';
@@ -197,6 +204,8 @@ CliParseResult parseCliArgs(List<String> args) {
         verifyChecksums = true;
       case '--disallow-debug-signing':
         disallowDebugSigning = true;
+      case '--require-cert-pin':
+        requireCertPin = true;
       case '--apk-dir':
         final v = takeValue(i, arg);
         if (v == null) return CliParseResult.err('Missing value for $arg');
@@ -245,6 +254,15 @@ CliParseResult parseCliArgs(List<String> args) {
           return CliParseResult.err('Invalid integer for $arg: $v');
         }
         expectVersionCode = parsed;
+        i++;
+      case '--previous-version-code':
+        final v = takeValue(i, arg);
+        if (v == null) return CliParseResult.err('Missing value for $arg');
+        final parsed = int.tryParse(v);
+        if (parsed == null || parsed <= 0) {
+          return CliParseResult.err('Invalid integer for $arg: $v');
+        }
+        previousVersionCode = parsed;
         i++;
       case '--expect-cert-sha256':
         final v = takeValue(i, arg);
@@ -310,6 +328,8 @@ CliParseResult parseCliArgs(List<String> args) {
       expectVersion: expectVersion,
       minVersionCode: minVersionCode,
       expectVersionCode: expectVersionCode,
+      previousVersionCode: previousVersionCode,
+      requireCertPin: requireCertPin,
       expectCertSha256: expectCertSha256,
       disallowDebugSigning: disallowDebugSigning,
       expectIosBundleId: expectIosBundleId,
@@ -331,6 +351,26 @@ String? normalizeSha256(String raw) {
 void verifyProjectFiles(Directory root, List<String> errors) {
   File rel(String p) => File('${root.path}${Platform.pathSeparator}$p');
 
+  final baselineFile = rel('tools/release_baseline.json');
+  int? baselineMaxVc;
+  if (!baselineFile.existsSync()) {
+    errors.add('tools/release_baseline.json not found');
+  } else {
+    try {
+      final decoded = jsonDecode(baselineFile.readAsStringSync());
+      if (decoded is Map && decoded['lastPublishedMaxVersionCode'] is num) {
+        baselineMaxVc =
+            (decoded['lastPublishedMaxVersionCode'] as num).toInt();
+      } else {
+        errors.add(
+          'tools/release_baseline.json missing numeric lastPublishedMaxVersionCode',
+        );
+      }
+    } catch (e) {
+      errors.add('tools/release_baseline.json invalid JSON: $e');
+    }
+  }
+
   final pubspecFile = rel('pubspec.yaml');
   if (!pubspecFile.existsSync()) {
     errors.add('pubspec.yaml not found');
@@ -348,6 +388,11 @@ void verifyProjectFiles(Directory root, List<String> errors) {
     if (buildNumber < 2002) {
       errors.add(
         'pubspec.yaml buildNumber ($buildNumber) must be >= 2002 for monotonic upgrade',
+      );
+    }
+    if (baselineMaxVc != null && buildNumber <= baselineMaxVc) {
+      errors.add(
+        'pubspec.yaml buildNumber ($buildNumber) must be strictly greater than release_baseline.json lastPublishedMaxVersionCode ($baselineMaxVc)',
       );
     }
   }
@@ -374,6 +419,9 @@ void verifyProjectFiles(Directory root, List<String> errors) {
       'setup_widget_extension.rb',
       'SHA256SUMS.txt',
       '--expect-version-code',
+      '--previous-version-code',
+      '--require-cert-pin',
+      '--ipa-signing-mode',
       '--verify-checksums',
     ]) {
       if (!wf.contains(token)) {
@@ -566,6 +614,12 @@ Future<void> verifyApks(
     return;
   }
 
+  if (options.requireCertPin && options.expectCertSha256 == null) {
+    errors.add(
+      'Formal release requires --expect-cert-sha256 trusted certificate fingerprint',
+    );
+  }
+
   final seenCerts = <String, String>{};
   for (final apk in apkFiles) {
     if (!apk.existsSync()) {
@@ -579,7 +633,9 @@ Future<void> verifyApks(
       errors.add('aapt2 dump badging failed for $name: ${badgingRes.stderr}');
       continue;
     }
-    final zipEntries = listZipEntryNames(await apk.readAsBytes());
+    final apkBytes = await apk.readAsBytes();
+    final fileSha256 = sha256.convert(apkBytes).toString();
+    final zipEntries = listZipEntryNames(apkBytes);
     if (zipEntries == null) {
       errors.add('Could not read APK ZIP central directory for $name');
       continue;
@@ -615,6 +671,13 @@ Future<void> verifyApks(
     }
 
     validateApkCertificate(name, cert, options, seenCerts, errors);
+    final sortedAbis = meta.effectiveAbis.toList()..sort();
+    stdout.writeln(
+      'APK_VERIFIED file=$name bytes=${apkBytes.length} sha256=$fileSha256 '
+      'package=${meta.packageName} versionName=${meta.versionName} '
+      'versionCode=${meta.versionCode} flutterAbis=${sortedAbis.join(",")} '
+      'certSha256=${cert.sha256} certDn="${cert.dn}"',
+    );
   }
 }
 
@@ -633,6 +696,12 @@ void validateApkMetadata(
       meta.versionName != options.expectVersion) {
     errors.add(
       '$fileName versionName "${meta.versionName}" != expected "${options.expectVersion}"',
+    );
+  }
+  if (options.previousVersionCode != null &&
+      meta.versionCode <= options.previousVersionCode!) {
+    errors.add(
+      '$fileName versionCode ${meta.versionCode} must be strictly greater than previous release ${options.previousVersionCode}',
     );
   }
   if (options.minVersionCode != null &&

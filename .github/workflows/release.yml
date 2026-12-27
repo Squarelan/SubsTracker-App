@@ -61,23 +61,38 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          TRUSTED_CERT_SHA256: ${{ vars.ANDROID_RELEASE_CERT_SHA256 || secrets.ANDROID_RELEASE_CERT_SHA256 }}
+          VAR_LAST_RELEASE_VC: ${{ vars.ANDROID_LAST_RELEASE_VERSION_CODE }}
           IS_TAG_RELEASE: ${{ startsWith(github.ref, 'refs/tags/v') }}
         run: |
           PUBSPEC_VER=$(grep '^version:' pubspec.yaml | head -n1 | sed 's/version:[[:space:]]*//')
           BUILD_NAME="${PUBSPEC_VER%%+*}"
           BUILD_NUMBER="${PUBSPEC_VER##*+}"
+          BASELINE_VC=$(node -p "JSON.parse(require('fs').readFileSync('tools/release_baseline.json','utf8')).lastPublishedMaxVersionCode")
+          LAST_VAR_VC="${VAR_LAST_RELEASE_VC:-0}"
+          PREVIOUS_VERSION_CODE="$BASELINE_VC"
+          if [ "$LAST_VAR_VC" -gt "$PREVIOUS_VERSION_CODE" ] 2>/dev/null; then
+            PREVIOUS_VERSION_CODE="$LAST_VAR_VC"
+          fi
           echo "BUILD_NAME=$BUILD_NAME" >> "$GITHUB_ENV"
           echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
+          echo "PREVIOUS_VERSION_CODE=$PREVIOUS_VERSION_CODE" >> "$GITHUB_ENV"
+          if [ "$BUILD_NUMBER" -le "$PREVIOUS_VERSION_CODE" ]; then
+            echo "BUILD_NUMBER ($BUILD_NUMBER) must be strictly greater than PREVIOUS_VERSION_CODE ($PREVIOUS_VERSION_CODE)." >&2
+            exit 1
+          fi
           if [ "$IS_TAG_RELEASE" = "true" ]; then
             TAG_VER="${GITHUB_REF_NAME#v}"
             if [ "$TAG_VER" != "$BUILD_NAME" ]; then
               echo "Tag version ($TAG_VER) must match pubspec.yaml version ($BUILD_NAME)." >&2
               exit 1
             fi
-            if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
-              echo "Formal tag release requires ANDROID_KEYSTORE_BASE64 secret." >&2
-              exit 1
-            fi
+            for req in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD TRUSTED_CERT_SHA256; do
+              if [ -z "${!req}" ]; then
+                echo "Formal tag release requires $req." >&2
+                exit 1
+              fi
+            done
             echo "REQUIRE_RELEASE_SIGNING=true" >> "$GITHUB_ENV"
           fi
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
@@ -88,7 +103,15 @@ jobs:
           keyAlias=$ANDROID_KEY_ALIAS
           storeFile=release.jks
           EOF
-            echo "Release keystore configured."
+            ACTUAL_CERT=$(keytool -list -v -keystore android/app/release.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" | awk -F'SHA256:[[:space:]]*' '/SHA256:/{print $2; exit}' | tr -d ': ' | tr '[:upper:]' '[:lower:]')
+            if [ -n "$TRUSTED_CERT_SHA256" ]; then
+              EXPECTED_CERT=$(echo "$TRUSTED_CERT_SHA256" | tr -d ': ' | tr '[:upper:]' '[:lower:]')
+              if [ "$ACTUAL_CERT" != "$EXPECTED_CERT" ]; then
+                echo "Keystore cert SHA-256 ($ACTUAL_CERT) does not match trusted ANDROID_RELEASE_CERT_SHA256 ($EXPECTED_CERT)." >&2
+                exit 1
+              fi
+            fi
+            echo "Release keystore configured (cert SHA-256: $ACTUAL_CERT)."
           else
             echo "No ANDROID_KEYSTORE_BASE64 secret found; preview debug signing enabled."
           fi
@@ -110,7 +133,7 @@ jobs:
         run: |
           EXTRA_ARGS=""
           if [ "$IS_TAG_RELEASE" = "true" ]; then
-            EXTRA_ARGS="$EXTRA_ARGS --disallow-debug-signing"
+            EXTRA_ARGS="$EXTRA_ARGS --disallow-debug-signing --require-cert-pin"
           fi
           if [ -n "$EXPECT_CERT_SHA256" ]; then
             EXTRA_ARGS="$EXTRA_ARGS --expect-cert-sha256 $EXPECT_CERT_SHA256"
@@ -120,7 +143,7 @@ jobs:
             --expect-package dev.sqdevs.substracker \
             --expect-version "$BUILD_NAME" \
             --expect-version-code "$BUILD_NUMBER" \
-            --min-version-code 2002 \
+            --previous-version-code "$PREVIOUS_VERSION_CODE" \
             $EXTRA_ARGS
 
       - name: Upload Android artifacts

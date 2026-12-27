@@ -316,4 +316,61 @@ void main() {
     expect(badErrors.any((e) => e.contains('version mismatch')), isTrue);
     expect(badErrors.any((e) => e.contains('build mismatch')), isTrue);
   });
+
+  test('require-cert-pin rejects missing trusted fingerprint and previous-version-code enforces strict increment', () {
+    final pinOpts = checker.parseCliArgs([
+      '--require-cert-pin',
+      '--expect-version',
+      '1.1.0',
+      '--previous-version-code',
+      '2002',
+    ]).options!;
+    expect(pinOpts.requireCertPin, isTrue);
+    expect(pinOpts.expectCertSha256, isNull);
+
+    // Equal (duplicate) versionCode must be rejected
+    final dupErrors = <String>[];
+    checker.validateApkMetadata(
+      'SubsTracker-v1.1.0-arm64-v8a.apk',
+      const checker.ApkMetadata(
+        packageName: 'dev.sqdevs.substracker',
+        versionCode: 2002,
+        versionName: '1.1.0',
+        nativeAbis: {'arm64-v8a'},
+      ),
+      pinOpts,
+      dupErrors,
+    );
+    expect(dupErrors.any((e) => e.contains('strictly greater than previous release 2002')), isTrue);
+
+    // Rollback versionCode must be rejected
+    final rollbackErrors = <String>[];
+    checker.validateApkMetadata(
+      'SubsTracker-v1.1.0-arm64-v8a.apk',
+      const checker.ApkMetadata(
+        packageName: 'dev.sqdevs.substracker',
+        versionCode: 2001,
+        versionName: '1.1.0',
+        nativeAbis: {'arm64-v8a'},
+      ),
+      pinOpts,
+      rollbackErrors,
+    );
+    expect(rollbackErrors.any((e) => e.contains('strictly greater than previous release 2002')), isTrue);
+
+    // Strictly higher versionCode passes
+    final okErrors = <String>[];
+    checker.validateApkMetadata(
+      'SubsTracker-v1.1.0-arm64-v8a.apk',
+      const checker.ApkMetadata(
+        packageName: 'dev.sqdevs.substracker',
+        versionCode: 2003,
+        versionName: '1.1.0',
+        nativeAbis: {'arm64-v8a'},
+      ),
+      pinOpts,
+      okErrors,
+    );
+    expect(okErrors, isEmpty);
+  });
 }

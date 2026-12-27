@@ -1,0 +1,5 @@
+{
+  "lastPublishedReleaseTag": "v1.0.0",
+  "lastPublishedMaxVersionCode": 2001,
+  "notes": "Initial migration baseline from v1.0.0 (arm64 versionCode 2001, universal versionCode 1, inconsistent ad-hoc signing). Future formal tag releases must use a pinned Release Keystore certificate SHA-256 and versionCode strictly greater than lastPublishedMaxVersionCode."
+}
