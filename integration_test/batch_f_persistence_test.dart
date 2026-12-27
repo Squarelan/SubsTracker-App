@@ -189,7 +189,9 @@ Future<void> _pause(WidgetTester tester, [int ms = 550]) async {
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ensureTimeZonesInitialized);
+  const v05Phase = String.fromEnvironment('V05_PHASE', defaultValue: 'all');
 
+  if (v05Phase == 'all' || v05Phase == '1') {
   // Phase 1: Real long-press drag reorder + rename + hide dashboard + apply to real disk XML.
   testWidgets('batch_f_phase1_drag_reorder_rename_hide_apply', (tester) async {
     final container = await _pumpDiskApp(tester);
@@ -260,7 +262,9 @@ void main() {
     // ignore: avoid_print
     print('V05_PHASE1_PERSISTED=${saved.encode()}');
   });
+  }
 
+  if (v05Phase == 'all' || v05Phase == '2') {
   // Phase 2: Executed in a BRAND-NEW OS PROCESS after `am force-stop` (no uninstall/pm clear!).
   testWidgets('batch_f_phase2_cold_restart_verify', (tester) async {
     final container = await _pumpDiskApp(tester, withUpdateBadge: true);
@@ -303,4 +307,5 @@ void main() {
     await _pause(tester, 800);
     expect(find.byTooltip('返回订阅'), findsOneWidget);
   });
+  }
 }

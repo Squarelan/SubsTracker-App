@@ -1,15 +1,97 @@
-# SubsTracker App — V3 液态玻璃按钮、可调底栏与批次 E 交付验收报告
+# SubsTracker App — V3 液态玻璃按钮、可调底栏、批次 E 与批次 F 交付验收报告
 
-- **重构分支**：`refactor/miuix-full-app`（基于 `e442269`，先整合批次 D 补丁 `53fa20e`）
+- **重构分支**：`refactor/miuix-full-app`（基于 `e442269`，先整合批次 D 补丁 `53fa20e`，再应用 V3 复核 `preview-fix.patch` `d2adb95` 并推进批次 F）
 - **候选版本**：`1.1.0+2002`（`pubspec.yaml`，基线 `tools/release_baseline.json` 最高已发编号 `2001`）
 - **设计参考**：BiliPai（主参考：可调底栏管理、实时预览、玻璃材质分层、独立搜索过渡）、Box（双层透镜/内阴影/触点高光）、InstallerX-Revived（拖动取消/边缘防护/文字测量）；保留现有 Flutter 架构、业务逻辑、服务端 API 与深链
 - **发布约束**：仅本地提交候选变更；**未合并 `main`、未 `git push`、未打 Tag、未发布 GitHub Release、未触碰生产服务器**
 
 ---
 
+## 零、批次 F（预览一致性、Profile GPU 优化、真双进程重启恢复与 iOS 26 原生适配）
+
+### 0.1 提交清单（批次 F）
+
+| 提交 | 任务 | 说明 |
+| --- | --- | --- |
+| `d2adb95` | 复核补丁 | `fix(preview): apply V3 review preview-fix patch for gap, hidden hit-test, width and compact height` |
+| `377df16` | GPU 优化 | `perf(glass): optimize Android shader taps, cache FragmentShader and remove redundant scroll BackdropFilters` |
+| `7d187e7` | iOS 26 适配 | `feat(ios): add iOS 26 native UIButton and UIMenu liquid glass adapters with capability gating` |
+| `b5c88d7` | 压测与回归 | `test(batch-f): add preview consistency, Profile V12 driver, real process-restart and real-control journeys` |
+| *(本提交)* | 实机取证与 QA | 修复真机回归脚本 `ensureVisible`/预览内底距断言与 `V05_PHASE` `--dart-define` 分段开关，记录批次 F 实机 Profile 对比、双进程 V05 与 3 段裁剪录屏 |
+
+### 0.2 预览一致性修复与验证
+
+- 应用 `preview-fix.patch`（`dock_preview.dart`、`navigation_settings_screen.dart`、`main_shell.dart`、`floating_liquid_bottom_bar.dart`、`test/features/shell/v3_preview_review_test.dart`）。
+- 新增 7 项矩阵单测（`test/features/shell/v3_preview_consistency_test.dart`），覆盖 `320`/`390` 宽度、`390w 94% 76dp gap36`、矮横屏 `844×390`、`1.5×` 字号、`disableAnimations` 与隐藏→展开命中测试；全套测试 **`229/229`** 通过、`flutter analyze` 零问题。
+- 真机 `34e2490d` 实测 `batch_f_rec1_preview_consistency` 通过（`REC1_EXIT=0`）：
+  - `自动隐藏` → `已隐藏`（不可点击）→ `展开态`（恢复可点击）全部通过；
+  - `底栏高度` `64 → 76 dp`、开启 `自定义百分比宽度`（`94%`）、`底距（安全区外）` `10 → 36 dp`；
+  - 预览框内部底距实测：`REC1_GAP_BEFORE=11.0` → `REC1_GAP_AFTER=37.0`（**`DELTA=26.0 dp`**，精确匹配 `10 → 36 dp` + `1 dp` 边框）。
+
+### 0.3 Profile 模式 V12 滚动性能前后对比（真机 `34e2490d`，锁定 60 Hz）
+
+- **测试条件**：小米 `22021211RC`（Android 13 API 33，`1080×2400`），通过 `system` + `secure`（`miui_refresh_rate=60` / `user_refresh_rate=60`）实测锁定 `mActiveModeId=1` / `60.000004 Hz`（帧预算 `16.67 ms`）；`flutter drive --no-pub --profile` 驱动，`100 / 1000 / 5000` 条各 3 轮 ON/OFF 交替，含预热轮（丢弃），`shaderLoaded: true`。测后已恢复 120 Hz（`mActiveModeId=2`）。
+- **核心优化（`d2adb95` → `b5c88d7`）**：
+  - `shaders/liquid_glass.frag`：模糊采样 `9 → 5` tap 菱形核；色散采样 `7×9=63 → 3` 通道偏移；
+  - `lib/core/widgets/liquid_glass.dart`：缓存 `FragmentShader`、`FilterQuality.low`、新增 `GlassOpaqueBackdropScope`；
+  - `lib/core/widgets/collapsing_header.dart` & `glass_action.dart` & `floating_liquid_bottom_bar.dart`：不透明顶栏内零 `BackdropFilter`、静态底栏指示器零 `BackdropFilter`（仅拖动/按压激活折射）。
+
+| 数据量 | 模式 | 峰值 `BackdropFilter` | 平均滚动 px | `rasterP50` (ms) | `rasterP95` (ms) | `raster` 超预算 % | `buildP50` (ms) | `total` 超预算 % |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 100 | 优化前 (`d2adb95`) `glassOn` | 6 | 12153.05 | 9.66 | 12.42 | 0.48% | 14.58 | 61.00% |
+| 100 | **优化后 (`b5c88d7`) `glassOn`** | **2** | 12037.47 | **7.56 (-21.7%)** | **9.97 (-19.7%)** | **0.00%** | 14.29 | 59.71% |
+| 100 | 优化后 (`b5c88d7`) `glassOff` | 0 | 12099.38 | 6.27 | 7.28 | 0.00% | 14.56 | 59.88% |
+| 1000 | 优化前 (`d2adb95`) `glassOn` | 6 | 13513.53 | 9.70 | 12.26 | 0.21% | 32.25 | 60.72% |
+| 1000 | **优化后 (`b5c88d7`) `glassOn`** | **2** | 13353.64 | **7.70 (-20.6%)** | **8.63 (-29.6%)** | **0.07%** | 30.18 | 59.82% |
+| 1000 | 优化后 (`b5c88d7`) `glassOff` | 0 | 13428.26 | 6.40 | 7.30 | 0.07% | 31.70 | 60.00% |
+| 5000 | 优化前 (`d2adb95`) `glassOn` | 6 | 15238.27 | 9.56 | 19.15 | 10.11% | 81.17 | 74.10% |
+| 5000 | **优化后 (`b5c88d7`) `glassOn`** | **2** | 15242.87 | **7.59 (-20.6%)** | **12.76 (-33.4%)** | **0.35% (-9.76pp)** | 80.00 | **60.93%** |
+| 5000 | 优化后 (`b5c88d7`) `glassOff` | 0 | 15243.20 | 6.25 | 9.01 | 0.14% | 81.73 | 60.02% |
+
+- **实时进程内存（各 38 次 `dumpsys meminfo` 采样，全程单 PID 无重启）**：
+  - 优化前（`PID 13692`）：`TOTAL PSS` min `231,707` / avg **`247,408`** / max `254,570 KB`；`TOTAL RSS` avg `378,104 KB`；`Graphics` avg `73,228 KB`。
+  - 优化后（`PID 4809`）：`TOTAL PSS` min `218,114` / avg **`236,734`**（**-10.4 MB**）/ max `239,635 KB`；`TOTAL RSS` avg `365,154 KB`（**-12.6 MB**）；`Graphics` avg `72,728 KB`。
+- **透明结论**：液态玻璃本身的增量 GPU 栅格耗时已从 **`+3.31~3.32 ms`** 降至 **`+1.29~1.34 ms`**（降幅 >60%），`5000` 条 `rasterOverBudget` 从 `10.11%` 降至 `0.35%`；但 `1000 / 5000` 条下 `buildP50Ms`（`30~32 ms` / `80~82 ms`）在 `glassOn` 与 `glassOff` 完全一致，说明大规模列表帧预算瓶颈位于 UI 线程列表构建/重排而非液态玻璃着色器（后续可独立专项优化）。
+
+### 0.4 真双进程强杀重启持久化（V05）
+
+- **Phase 1**（`flutter drive --no-pub --keep-app-running --dart-define=V05_PHASE=1`，**`V05_PHASE1_PID=11442`**，`V05_P1_EXIT=0`）：
+  - 真实长按拖拽 `dock_item_logs` 至首位 → 重命名为「动态」→ 隐藏「仪表盘」→ 点击「应用」。
+  - `run-as dev.sqdevs.substracker cat shared_prefs/FlutterSharedPreferences.xml` 实测落盘包含 `order:["logs","subscriptions","dashboard","settings"]`、`hidden":["dashboard"]`、`labelsById:{"logs":"动态"}`、`search:"detached"`、`scroll:"compact"`。
+- **真实 OS 强杀**（不卸载、不清数据）：`am force-stop dev.sqdevs.substracker` → **`PID_AFTER_FORCE_STOP=`**（空）。
+- **Phase 2**（`flutter drive --no-pub --keep-app-running --dart-define=V05_PHASE=2`，全新进程 **`V05_PHASE2_PID=14798`**，`11442 ≠ 14798`，`V05_P2_EXIT=0`）：
+  - `V05_PHASE2_RESTORED` 与 Phase 1 字节级一致；底栏首位显示「动态」并可跳转日志页（「测试通知」），隐藏的「仪表盘」可从右上角 `⋯` 菜单打开，更新红点严格附着于「设置」。
+- **实机兼容性备注**：MIUI 上 `flutter test` 运行 `batch_f_persistence_test.dart` 会因 `handleRelaunchActivity` 中断连接造成白屏，而 `flutter drive --keep-app-running` 在 `34e2490d` 上 4/4（两次 Profile 基准 + V05 双阶段）零白屏稳定通过。
+
+### 0.5 iOS 26 原生液态玻璃 `UIButton` / `UIMenu` 适配专项
+
+- 新增 `ios/Runner/NativeLiquidGlassControls.swift`（注册于 `AppDelegate.swift` 与 `ios/Runner.xcodeproj/project.pbxproj`）及 Dart 桥接 `lib/core/widgets/ios_native_glass_controls.dart`，按 `#if compiler(>=6.2)` + `#available(iOS 26.0, *)` 与运行时 `getNativeGlassCapabilities` 双重门控，接入 `glass_action.dart` / `glass_action_menu.dart`（严格排除 `GlassActionTone.subtleRow`、关闭玻璃或减少动态效果场景）。
+- 新增 5 项单测 `test/core/widgets/ios_native_glass_controls_test.dart`（符号映射、Xcode/Swift 注册、`UiKitView` 数量与 `subtleRow` 排除、降级回退、通道解析）全部通过。
+- **待办声明（诚实披露）**：当前 Windows 环境无 Xcode 26 / iOS 26 真机，iOS 26 原生玻璃编译、视觉折射与 VoiceOver 真机验证仍待 macOS CI / 实机阶段完成。
+
+### 0.6 批次 F 产物与证据（仓库外独立归档）
+
+- 证据目录：`C:\Users\70436\.gemini\antigravity\brain\3d1ccf40-9d2a-4c48-8ac9-17e86296fe3e\miuix-v3-batch-f-evidence\`（仓库内 `STRAY_ARTIFACTS=0`）
+- **最新干净 Debug APK**（基于 `b5c88d7` `git archive` 构建）：
+  - `apks/debug/app-debug.apk`（`182,083,167` B，SHA-256：`ae10d8e6f732ceecc3cd5648867a335ab4713bb05bf764523bca6613d1d5a647`）
+- **Profile 报告与日志**：
+  - `logs/perf-profile-after-34e2490d.json`、`logs/perf-profile-before-34e2490d.json`、`logs/perf-profile-34e2490d.txt`、`logs/device-batch-f-34e2490d.txt`、`logs/test-and-analyze.txt`、`logs/android-debug-build.txt`
+- **连续操作录屏（均经 FFmpeg 裁剪 + 末尾 2s @ 2 FPS 逐帧复核，无 `Test starting`/白屏/黑帧/红屏/桌面残影）**：
+  - `recordings/batch_f_1_preview_consistency.mp4`（`13.50s`，`1,020,766` B）
+  - `recordings/batch_f_2_real_drag_kill_restart_v05.mp4`（`27.40s`，`1,595,989` B）
+  - `recordings/batch_f_3_real_controls_reduced_motion.mp4`（`13.63s`，`959,574` B）
+
+### 0.7 已知未决项（进入 PR / CI 前诚实披露）
+
+- iOS 26 原生 `UIButton` / `UIMenu` 液态玻璃：需 Xcode 26 CI 与 iOS 26 实机编译/截图/交互验收。
+- 实体平板横竖屏切换、正式签名 Release APK、真实生产服务端与 OS 定时闹钟端到端送达仍待后续 CI/联调阶段验证。
+- `1000 / 5000` 条超大规模列表的 UI 线程 `buildP50Ms`（与玻璃开关无关）可作为后续性能优化专项。
+
+---
+
 ## 一、提交清单
 
-### V3 液态玻璃、可调底栏与批次 E（本轮，11 提交）
+### V3 液态玻璃、可调底栏与批次 E（11 提交）
 
 | 提交 | 任务 | 说明 |
 | --- | --- | --- |
@@ -24,7 +106,7 @@
 | `b4e5009` | 集成 | `test(integration): fix V3 device journey sort order, cold-restart unmount and back-pop target` |
 | `e455d03` | 实机缺陷 | `fix(shell): listen to routerDelegate in MainShell so dock restores on nested detail pop` |
 | `80a3519` | 实机缺陷 | `fix(settings): own rename dialog TextEditingController lifecycle inside StatefulWidget` |
-| *(本提交)* | QA | `docs(qa): record V3 liquid glass buttons, customizable dock, Batch E rollout and device evidence` |
+| `9372055` | QA | `docs(qa): record V3 liquid glass buttons, customizable dock, Batch E rollout and device evidence` |
 
 ### 初始重构（17 提交）
 

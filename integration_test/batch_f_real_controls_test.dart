@@ -158,8 +158,12 @@ void main() {
       matching: find.byType(FloatingLiquidBottomBar),
     );
 
-    // 1. Toggle scroll to '自动隐藏' -> toggle preview '展开态' -> '已隐藏' (verify un-hittable) -> '展开态'
-    await tester.tap(find.text('自动隐藏'));
+    // 1. Scroll '自动隐藏' well above the sticky bottom action bar, then toggle
+    // preview '展开态' -> '已隐藏' (verify un-hittable) -> '展开态'
+    final autoHide = find.text('自动隐藏');
+    await tester.ensureVisible(autoHide);
+    await _pause(tester, 400);
+    await tester.tap(autoHide);
     await _pause(tester, 550);
     await tester.tap(find.text('展开态'));
     await _pause(tester, 650);
@@ -175,27 +179,29 @@ void main() {
       findsOneWidget,
     );
 
-    // 2. Scroll sliders into view: drag bottomGap slider to max (36) and height slider to max (76)
-    final beforeBottom = tester.getRect(previewBar).bottom;
-    final sliders = find.byType(Slider);
-    await tester.scrollUntilVisible(find.text('自定义百分比宽度'), 250);
-    await _pause(tester, 450);
+    // 2. Capture initial bottom gap INSIDE DockPreview (immune to compact heightFor() growth)
+    final previewBox = find.byType(DockPreview);
+    final gapBefore =
+        tester.getRect(previewBox).bottom - tester.getRect(previewBar).bottom;
 
-    // Height slider -> drag right to 76dp
-    final heightSlider = sliders.at(0);
-    await tester.drag(heightSlider, const Offset(220, 0));
-    await _pause(tester, 550);
+    // In '尺寸与位置', keep all three sliders cleanly visible below pinned preview
+    final sliders = find.byType(Slider);
+    // Height slider -> drag right to 76dp (check 76 dp visually)
+    await tester.drag(sliders.at(0), const Offset(260, 0));
+    await _pause(tester, 650);
 
     // Enable percentage width toggle (default width vs % width comparison)
     await tester.tap(find.text('自定义百分比宽度'));
-    await _pause(tester, 550);
-
-    // Bottom gap slider -> drag right to 36dp (confirm bar visibly moves UP!)
-    final gapSlider = sliders.at(2);
-    await tester.drag(gapSlider, const Offset(220, 0));
     await _pause(tester, 650);
-    final afterBottom = tester.getRect(previewBar).bottom;
-    expect(beforeBottom - afterBottom, greaterThan(10.0));
+
+    // Bottom gap slider -> drag right to 36dp (confirm gap inside preview grows by > 20dp!)
+    await tester.drag(sliders.at(2), const Offset(280, 0));
+    await _pause(tester, 750);
+    final gapAfter =
+        tester.getRect(previewBox).bottom - tester.getRect(previewBar).bottom;
+    // ignore: avoid_print
+    print('REC1_GAP_BEFORE=$gapBefore REC1_GAP_AFTER=$gapAfter DELTA=${gapAfter - gapBefore}');
+    expect(gapAfter - gapBefore, greaterThan(20.0));
   });
 
   // Recording 2: REAL UI controls for light/dark, glass master switch, and reduced motion (zero direct controller mutation!)
