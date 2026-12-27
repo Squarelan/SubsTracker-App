@@ -12,6 +12,7 @@ import '../../features/notifications/local_notification_service.dart';
 import '../../features/widgets/widget_privacy.dart';
 import '../../features/widgets/widget_sync_service.dart';
 import '../domain/widget_snapshot.dart';
+import 'app_router.dart';
 import 'deep_link_controller.dart';
 
 const MethodChannel _kBackgroundRefreshChannel =
@@ -33,6 +34,11 @@ SessionEffectsCallback buildSessionEffectsHandler(Ref ref) {
         }
       case SessionEventKind.switched:
         deepLinks.clearPending();
+        final router = ref.read(appRouterProvider);
+        if (router.routerDelegate.currentConfiguration.uri.path
+            .startsWith('/subscriptions/')) {
+          router.go('/subscriptions');
+        }
         final prev = event.previousServerId;
         if (prev != null && prev.isNotEmpty) {
           unawaited(reconciler.clearForServer(prev));
@@ -46,6 +52,11 @@ SessionEffectsCallback buildSessionEffectsHandler(Ref ref) {
       case SessionEventKind.removed:
       case SessionEventKind.unauthorized:
         deepLinks.clearPending();
+        final logoutRouter = ref.read(appRouterProvider);
+        if (logoutRouter.routerDelegate.currentConfiguration.uri.path
+            .startsWith('/subscriptions/')) {
+          logoutRouter.go('/subscriptions');
+        }
         reconciler.setActiveSession(null, 0);
         if (event.previousServerId != null &&
             event.previousServerId!.isNotEmpty) {

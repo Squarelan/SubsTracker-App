@@ -6,9 +6,16 @@ import '../auth/auth_controller.dart';
 import 'subscription_detail_body.dart';
 
 class SubscriptionDetailScreen extends ConsumerStatefulWidget {
-  const SubscriptionDetailScreen({super.key, required this.subscriptionId});
+  const SubscriptionDetailScreen({
+    super.key,
+    required this.subscriptionId,
+    this.onDeleted,
+    this.onNotFoundBack,
+  });
 
   final String subscriptionId;
+  final VoidCallback? onDeleted;
+  final VoidCallback? onNotFoundBack;
 
   @override
   ConsumerState<SubscriptionDetailScreen> createState() =>
@@ -18,6 +25,18 @@ class SubscriptionDetailScreen extends ConsumerStatefulWidget {
 class _SubscriptionDetailScreenState
     extends ConsumerState<SubscriptionDetailScreen> {
   String? _resolvedTitle;
+
+  void _handleBack() {
+    if (widget.onNotFoundBack != null) {
+      widget.onNotFoundBack!();
+      return;
+    }
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    } else {
+      GoRouter.maybeOf(context)?.go('/subscriptions');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -34,6 +53,11 @@ class _SubscriptionDetailScreenState
 
     return Scaffold(
       appBar: AppBar(
+        leading: IconButton(
+          tooltip: '返回',
+          icon: const Icon(Icons.arrow_back_rounded),
+          onPressed: _handleBack,
+        ),
         title: Text(title),
         actions: [
           IconButton(
@@ -50,6 +74,8 @@ class _SubscriptionDetailScreenState
       body: SubscriptionDetailBody(
         subscriptionId: widget.subscriptionId,
         embedded: false,
+        onDeleted: widget.onDeleted,
+        onNotFoundBack: widget.onNotFoundBack ?? _handleBack,
         onTitleChanged: (name) {
           if (mounted && _resolvedTitle != name) {
             setState(() => _resolvedTitle = name);

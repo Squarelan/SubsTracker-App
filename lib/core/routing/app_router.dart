@@ -17,7 +17,6 @@ import '../../features/settings/mcp_api_settings_screen.dart';
 import '../../features/settings/schedule_settings_screen.dart';
 import '../../features/settings/settings_screen.dart';
 import '../../features/shell/main_shell.dart';
-import '../../features/subscriptions/subscription_detail_screen.dart';
 import '../../features/subscriptions/subscription_edit_loader.dart';
 import '../../features/subscriptions/subscription_form_screen.dart';
 import '../../features/subscriptions/subscription_workspace.dart';
@@ -74,6 +73,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 path: '/subscriptions',
                 builder: (_, state) => SubscriptionWorkspace(
                   initialQuick: state.uri.queryParameters['quick'],
+                  routeSelectedId: null,
+                  isDetailRoute: false,
                 ),
                 routes: [
                   GoRoute(
@@ -86,10 +87,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                     ),
                   ),
                   GoRoute(
-                    parentNavigatorKey: rootNavigatorKey,
                     path: ':id',
-                    builder: (_, state) => SubscriptionDetailScreen(
-                      subscriptionId: state.pathParameters['id']!,
+                    builder: (_, state) => SubscriptionWorkspace(
+                      routeSelectedId: state.pathParameters['id']!,
+                      isDetailRoute: true,
                     ),
                     routes: [
                       GoRoute(

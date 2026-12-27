@@ -11,6 +11,7 @@ import '../../data/models/subscription.dart';
 import '../auth/auth_controller.dart';
 import '../auth/session_scope.dart';
 import 'subscription_list_model.dart';
+import 'subscription_workspace.dart';
 import 'widgets/renew_sheet.dart';
 import 'widgets/subscription_actions_sheet.dart';
 import 'widgets/subscription_filter_sheet.dart';
@@ -44,18 +45,47 @@ class SubscriptionsScreen extends ConsumerStatefulWidget {
 class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
   final ScrollController _scrollCtrl = ScrollController();
-  late SubscriptionFilterState _filter;
   SessionStamp? _lastStamp;
+  bool _scrollRestored = false;
 
   @override
   void initState() {
     super.initState();
     _lastStamp = ref.read(activeSessionStampProvider);
-    _filter = SubscriptionFilterState(
-      tab: widget.initialQuick == 'due7'
-          ? SubscriptionQuickTab.dueSoon
-          : SubscriptionQuickTab.allActive,
-    );
+    final ws = ref.read(subscriptionWorkspaceControllerProvider);
+    _searchCtrl.text = ws.searchQuery;
+    _scrollCtrl.addListener(_onScrollChanged);
+
+    if (widget.initialQuick == 'due7') {
+      Future.microtask(() {
+        if (!mounted) return;
+        ref
+            .read(subscriptionWorkspaceControllerProvider.notifier)
+            .enterQuickDrilldown('due7');
+      });
+    }
+    _scheduleScrollRestore();
+  }
+
+  void _onScrollChanged() {
+    if (!_scrollCtrl.hasClients || !mounted) return;
+    ref
+        .read(subscriptionWorkspaceControllerProvider.notifier)
+        .setScrollOffset(_scrollCtrl.offset);
+  }
+
+  void _scheduleScrollRestore() {
+    if (_scrollRestored) return;
+    _scrollRestored = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollCtrl.hasClients) return;
+      final target =
+          ref.read(subscriptionWorkspaceControllerProvider).scrollOffset;
+      if (target > 0) {
+        final maxExtent = _scrollCtrl.position.maxScrollExtent;
+        _scrollCtrl.jumpTo(target.clamp(0.0, maxExtent));
+      }
+    });
   }
 
   @override
@@ -63,14 +93,18 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
     super.didUpdateWidget(oldWidget);
     if (widget.initialQuick != oldWidget.initialQuick &&
         widget.initialQuick == 'due7') {
-      setState(() {
-        _filter = _filter.copyWith(tab: SubscriptionQuickTab.dueSoon);
+      Future.microtask(() {
+        if (!mounted) return;
+        ref
+            .read(subscriptionWorkspaceControllerProvider.notifier)
+            .enterQuickDrilldown('due7');
       });
     }
   }
 
   @override
   void dispose() {
+    _scrollCtrl.removeListener(_onScrollChanged);
     _searchCtrl.dispose();
     _scrollCtrl.dispose();
     super.dispose();
@@ -78,7 +112,6 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
 
   void _resetForSessionSwitch() {
     _searchCtrl.clear();
-    _filter = const SubscriptionFilterState();
     if (_scrollCtrl.hasClients) {
       _scrollCtrl.jumpTo(0);
     }
@@ -90,24 +123,51 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
     return '${l.hour.toString().padLeft(2, '0')}:${l.minute.toString().padLeft(2, '0')}';
   }
 
-  Future<void> _openFilterSheet(SubscriptionListSnapshot snap) async {
+  Future<void> _openFilterSheet(
+    SubscriptionFilterState currentFilter,
+    SubscriptionListSnapshot snap,
+  ) async {
     final next = await showSubscriptionFilterSheet(
       context,
-      current: _filter,
+      current: currentFilter,
       categories: snap.categories,
       canSortByAmount: snap.canSortByAmount,
       singleCurrencyCode: snap.singleCurrencyCode,
     );
     if (next != null && mounted) {
-      setState(() => _filter = next);
+      ref
+          .read(subscriptionWorkspaceControllerProvider.notifier)
+          .setFilter(next);
     }
   }
 
   void _openItem(Subscription sub) {
+    ref
+        .read(subscriptionWorkspaceControllerProvider.notifier)
+        .setLastSelectedId(sub.id);
     if (widget.onSelect != null) {
       widget.onSelect!(sub.id);
     } else {
       context.push('/subscriptions/${Uri.encodeComponent(sub.id)}');
+    }
+  }
+
+  void _exitQuickDrilldown() {
+    final ctrl = ref.read(subscriptionWorkspaceControllerProvider.notifier);
+    ctrl.exitQuickDrilldown();
+    final restoredQuery =
+        ref.read(subscriptionWorkspaceControllerProvider).searchQuery;
+    if (_searchCtrl.text != restoredQuery) {
+      _searchCtrl.text = restoredQuery;
+    }
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      final selected = widget.selectedId;
+      if (widget.embeddedInWorkspace && selected != null) {
+        router.go('/subscriptions/${Uri.encodeComponent(selected)}');
+      } else {
+        router.go('/subscriptions');
+      }
     }
   }
 
@@ -117,6 +177,15 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
     if (stamp != _lastStamp) {
       _lastStamp = stamp;
       _resetForSessionSwitch();
+    }
+
+    final ws = ref.watch(subscriptionWorkspaceControllerProvider);
+    final filter = ws.filter;
+    if (_searchCtrl.text != ws.searchQuery) {
+      _searchCtrl.value = TextEditingValue(
+        text: ws.searchQuery,
+        selection: TextSelection.collapsed(offset: ws.searchQuery.length),
+      );
     }
 
     final view = ref.watch(bootstrapControllerProvider);
@@ -136,8 +205,8 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
       timezone: timezone,
     );
     final filtered = snapshot.filterAndSort(
-      filter: _filter,
-      query: _searchCtrl.text,
+      filter: filter,
+      query: ws.searchQuery,
     );
 
     final hPad = widget.embeddedInWorkspace ? 14.0 : context.contentHorizontalPadding;
@@ -167,11 +236,11 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
           IconButton(
             tooltip: '筛选与排序',
             icon: Badge(
-              isLabelVisible: _filter.activeExtraCount > 0,
-              label: Text('${_filter.activeExtraCount}'),
+              isLabelVisible: filter.activeExtraCount > 0,
+              label: Text('${filter.activeExtraCount}'),
               child: const Icon(Icons.tune_rounded),
             ),
-            onPressed: () => _openFilterSheet(snapshot),
+            onPressed: () => _openFilterSheet(filter, snapshot),
           ),
           if (view.isRefreshing)
             const Padding(
@@ -256,24 +325,41 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
                   margin: EdgeInsets.fromLTRB(hPad, 4, hPad, 8),
                 ),
               ),
+            if (ws.isQuickDrilldown)
+              SliverToBoxAdapter(
+                child: PageStatusBanner.warning(
+                  context,
+                  message: '临期钻取（7 天内到期）',
+                  actionLabel: '恢复原筛选',
+                  onAction: _exitQuickDrilldown,
+                  margin: EdgeInsets.fromLTRB(hPad, 4, hPad, 6),
+                ),
+              ),
             SliverToBoxAdapter(
               child: Padding(
                 padding: EdgeInsets.fromLTRB(hPad, 4, hPad, 8),
                 child: TextField(
                   key: const Key('subscriptions_search_field'),
                   controller: _searchCtrl,
-                  onChanged: (_) => setState(() {}),
+                  onChanged: (v) => ref
+                      .read(subscriptionWorkspaceControllerProvider.notifier)
+                      .setSearchQuery(v),
                   decoration: InputDecoration(
                     hintText: '搜索名称 / 分类 / 类型 / 备注',
                     isDense: true,
                     prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                    suffixIcon: _searchCtrl.text.isNotEmpty
+                    suffixIcon: ws.searchQuery.isNotEmpty
                         ? IconButton(
                             tooltip: '清空搜索',
                             icon: const Icon(Icons.clear_rounded, size: 18),
                             onPressed: () {
                               _searchCtrl.clear();
-                              setState(() {});
+                              ref
+                                  .read(
+                                    subscriptionWorkspaceControllerProvider
+                                        .notifier,
+                                  )
+                                  .setSearchQuery('');
                             },
                           )
                         : null,
@@ -291,53 +377,61 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
                     _FilterChipItem(
                       label: '活跃',
                       count: snapshot.activeCount,
-                      selected: _filter.tab == SubscriptionQuickTab.allActive,
-                      onTap: () => setState(
-                        () => _filter = _filter.copyWith(
-                          tab: SubscriptionQuickTab.allActive,
-                        ),
-                      ),
+                      selected: filter.tab == SubscriptionQuickTab.allActive,
+                      onTap: () => ref
+                          .read(
+                            subscriptionWorkspaceControllerProvider.notifier,
+                          )
+                          .setFilter(
+                            filter.copyWith(tab: SubscriptionQuickTab.allActive),
+                          ),
                     ),
                     const SizedBox(width: 8),
                     _FilterChipItem(
                       label: '7 天内',
                       count: snapshot.dueSoonCount,
                       accentColor: semantic.amber,
-                      selected: _filter.tab == SubscriptionQuickTab.dueSoon,
-                      onTap: () => setState(
-                        () => _filter = _filter.copyWith(
-                          tab: SubscriptionQuickTab.dueSoon,
-                        ),
-                      ),
+                      selected: filter.tab == SubscriptionQuickTab.dueSoon,
+                      onTap: () => ref
+                          .read(
+                            subscriptionWorkspaceControllerProvider.notifier,
+                          )
+                          .setFilter(
+                            filter.copyWith(tab: SubscriptionQuickTab.dueSoon),
+                          ),
                     ),
                     const SizedBox(width: 8),
                     _FilterChipItem(
                       label: '已逾期',
                       count: snapshot.overdueCount,
                       accentColor: semantic.danger,
-                      selected: _filter.tab == SubscriptionQuickTab.overdue,
-                      onTap: () => setState(
-                        () => _filter = _filter.copyWith(
-                          tab: SubscriptionQuickTab.overdue,
-                        ),
-                      ),
+                      selected: filter.tab == SubscriptionQuickTab.overdue,
+                      onTap: () => ref
+                          .read(
+                            subscriptionWorkspaceControllerProvider.notifier,
+                          )
+                          .setFilter(
+                            filter.copyWith(tab: SubscriptionQuickTab.overdue),
+                          ),
                     ),
                     const SizedBox(width: 8),
                     _FilterChipItem(
                       label: '已停用',
                       count: snapshot.inactiveCount,
-                      selected: _filter.tab == SubscriptionQuickTab.inactive,
-                      onTap: () => setState(
-                        () => _filter = _filter.copyWith(
-                          tab: SubscriptionQuickTab.inactive,
-                        ),
-                      ),
+                      selected: filter.tab == SubscriptionQuickTab.inactive,
+                      onTap: () => ref
+                          .read(
+                            subscriptionWorkspaceControllerProvider.notifier,
+                          )
+                          .setFilter(
+                            filter.copyWith(tab: SubscriptionQuickTab.inactive),
+                          ),
                     ),
                   ],
                 ),
               ),
             ),
-            if (_filter.activeExtraCount > 0)
+            if (filter.activeExtraCount > 0)
               SliverToBoxAdapter(
                 child: Padding(
                   padding: EdgeInsets.fromLTRB(hPad, 4, hPad, 2),
@@ -346,12 +440,12 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
                       Expanded(
                         child: Text(
                           [
-                            if (_filter.category != null) '分类：${_filter.category}',
-                            if (_filter.mode != null)
-                              '模式：${_filter.mode == 'cycle' ? '循环' : '重置'}',
-                            if (_filter.sortOrder == SubscriptionSortOrder.nameAsc)
+                            if (filter.category != null) '分类：${filter.category}',
+                            if (filter.mode != null)
+                              '模式：${filter.mode == 'cycle' ? '循环' : '重置'}',
+                            if (filter.sortOrder == SubscriptionSortOrder.nameAsc)
                               '按名称',
-                            if (_filter.sortOrder ==
+                            if (filter.sortOrder ==
                                 SubscriptionSortOrder.amountDesc)
                               '按金额',
                             '共 ${filtered.length} 项',
@@ -370,9 +464,11 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
                           padding: const EdgeInsets.symmetric(horizontal: 8),
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
-                        onPressed: () => setState(
-                          () => _filter = SubscriptionFilterState(tab: _filter.tab),
-                        ),
+                        onPressed: () => ref
+                            .read(
+                              subscriptionWorkspaceControllerProvider.notifier,
+                            )
+                            .setFilter(SubscriptionFilterState(tab: filter.tab)),
                         child: const Text('清除'),
                       ),
                     ],
@@ -412,7 +508,9 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
                   actionLabel: '清空筛选',
                   onAction: () {
                     _searchCtrl.clear();
-                    setState(() => _filter = const SubscriptionFilterState());
+                    ref
+                        .read(subscriptionWorkspaceControllerProvider.notifier)
+                        .clearFilterAndQuery();
                   },
                 ),
               )

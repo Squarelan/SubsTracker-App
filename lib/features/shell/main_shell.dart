@@ -29,6 +29,11 @@ class MainShell extends ConsumerWidget {
     final items = buildMainNavigationItems(hasUpdate: hasUpdate);
     final windowSize = MediaQuery.sizeOf(context);
     final showRail = useRailFor(windowSize);
+    final matchedLoc =
+        navigationShell.shellRouteContext.routerState.matchedLocation;
+    final isPhoneDetailRoute = !showRail &&
+        matchedLoc.startsWith('/subscriptions/') &&
+        matchedLoc != '/subscriptions';
 
     if (showRail) {
       final railW = railWidthFor(
@@ -64,28 +69,30 @@ class MainShell extends ConsumerWidget {
     final bottomPad = isCompactLand ? 6.0 : 10.0;
 
     return Scaffold(
-      extendBody: true,
+      extendBody: !isPhoneDetailRoute,
       body: navigationShell,
-      bottomNavigationBar: SafeArea(
-        top: false,
-        left: true,
-        right: true,
-        child: Align(
-          alignment: Alignment.bottomCenter,
-          heightFactor: 1.0,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(16, 0, 16, bottomPad),
-              child: FloatingLiquidBottomBar(
-                items: items,
-                selectedIndex: navigationShell.currentIndex,
-                onSelected: _onTap,
+      bottomNavigationBar: isPhoneDetailRoute
+          ? null
+          : SafeArea(
+              top: false,
+              left: true,
+              right: true,
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                heightFactor: 1.0,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 520),
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(16, 0, 16, bottomPad),
+                    child: FloatingLiquidBottomBar(
+                      items: items,
+                      selectedIndex: navigationShell.currentIndex,
+                      onSelected: _onTap,
+                    ),
+                  ),
+                ),
               ),
             ),
-          ),
-        ),
-      ),
     );
   }
 }
