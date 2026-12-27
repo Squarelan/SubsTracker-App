@@ -12,7 +12,7 @@ Built with **Flutter (Impeller)** as a full replacement for the Web admin consol
 [![Release Build](https://github.com/Squarelan/SubsTracker-App/actions/workflows/release.yml/badge.svg)](https://github.com/Squarelan/SubsTracker-App/actions/workflows/release.yml)
 ![Flutter](https://img.shields.io/badge/Flutter-3.50%2B-02569B?logo=flutter&logoColor=white)
 ![Dart](https://img.shields.io/badge/Dart-3.14%2B-0175C2?logo=dart&logoColor=white)
-![Platform](https://img.shields.io/badge/Platform-Android%206.0%2B%20%7C%20iOS%2015.0%2B-22C55E)
+![Platform](https://img.shields.io/badge/Platform-Android%207.0%2B%20%7C%20iOS%2015.0%2B-22C55E)
 ![License](https://img.shields.io/badge/License-MIT-blue.svg)
 
 Paired backend: **[Squarelan/SubsTracker](https://github.com/Squarelan/SubsTracker)**
@@ -132,12 +132,12 @@ In **Settings → Notification Channels → Bark**, enable **`BARK_DEEPLINK_ENAB
 ## Custom CI/CD & Fork Builds
 
 Two GitHub Actions workflows are included:
-- **[`.github/workflows/ci.yml`](.github/workflows/ci.yml)**: Runs `flutter analyze` and `flutter test` on every push and PR.
+- **[`.github/workflows/ci.yml`](.github/workflows/ci.yml)**: Runs `flutter analyze` and `flutter test` on pushes to main or master, on pull requests, and on manual dispatch.
 - **[`.github/workflows/release.yml`](.github/workflows/release.yml)**: Builds Android APKs (`arm64-v8a` + `universal`) and iOS IPAs on `v*` tags or manual `workflow_dispatch`. Automatically runs [`ios/scripts/setup_widget_extension.rb`](ios/scripts/setup_widget_extension.rb) to configure `SubsTrackerWidgetExtension`, asserts the embedded `.appex` exists, and generates `SHA256SUMS.txt` + GitHub Release assets on tags.
 
-### Optional Secrets (Signing)
+### Signing credentials
 
-Without secrets, Android falls back to debug signing and iOS outputs `unsigned.ipa`.
+Manual previews without signing credentials use the Android debug certificate and produce an unsigned IPA. Tag releases require all four Android signing credentials below and a trusted `ANDROID_RELEASE_CERT_SHA256` repository variable or secret. The build number must exceed the previous release’s highest version code.
 
 | Secret | Platform | Description |
 | --- | --- | --- |
@@ -162,8 +162,8 @@ Without secrets, Android falls back to debug signing and iOS outputs `unsigned.i
 ### Cutting a Release (Tag Push)
 
 ```bash
-git tag v1.0.0
-git push origin v1.0.0
+git tag v1.1.0
+git push origin v1.1.0
 ```
 
 ---

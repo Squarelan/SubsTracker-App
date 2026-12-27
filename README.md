@@ -12,7 +12,7 @@
 [![Release Build](https://github.com/Squarelan/SubsTracker-App/actions/workflows/release.yml/badge.svg)](https://github.com/Squarelan/SubsTracker-App/actions/workflows/release.yml)
 ![Flutter](https://img.shields.io/badge/Flutter-3.50%2B-02569B?logo=flutter&logoColor=white)
 ![Dart](https://img.shields.io/badge/Dart-3.14%2B-0175C2?logo=dart&logoColor=white)
-![Platform](https://img.shields.io/badge/Platform-Android%206.0%2B%20%7C%20iOS%2015.0%2B-22C55E)
+![Platform](https://img.shields.io/badge/Platform-Android%207.0%2B%20%7C%20iOS%2015.0%2B-22C55E)
 ![License](https://img.shields.io/badge/License-MIT-blue.svg)
 
 配套服务端：**[Squarelan/SubsTracker](https://github.com/Squarelan/SubsTracker)**
@@ -132,12 +132,12 @@ iOS 提供两种安装方式：
 ## 自定义 CI/CD 与 Fork 构建
 
 仓库内置两个 GitHub Actions 工作流：
-- **[`.github/workflows/ci.yml`](.github/workflows/ci.yml)**：推送或 PR 时自动运行 `flutter analyze` 与 `flutter test`。
+- **[`.github/workflows/ci.yml`](.github/workflows/ci.yml)**：向 main 或 master 推送、提交 PR 或手动触发时运行 `flutter analyze` 与 `flutter test`。
 - **[`.github/workflows/release.yml`](.github/workflows/release.yml)**：推送 `v*` 标签或手动触发 `workflow_dispatch` 时，并行构建 Android APK（`arm64-v8a` + `universal`）与 iOS IPA（自动通过 [`ios/scripts/setup_widget_extension.rb`](ios/scripts/setup_widget_extension.rb) 注入 `SubsTrackerWidgetExtension` 并校验 `.appex` 产物）；打标签发布时自动生成 `SHA256SUMS.txt` 与 GitHub Release。
 
-### 可选 Secrets（签名用）
+### 签名配置
 
-未配置任何 Secret 时，Android 默认回退 debug 签名，iOS 输出未签名 `unsigned.ipa`。
+手动预览构建未配置签名时，Android 使用调试证书，iOS 输出 `unsigned.ipa`。正式标签构建必须配置下列四项 Android 签名凭据和可信证书指纹 `ANDROID_RELEASE_CERT_SHA256`（仓库变量或 Secret）。构建编号必须高于上次发布的最高编号。
 
 | Secret 名称 | 平台 | 说明 |
 | --- | --- | --- |
@@ -162,8 +162,8 @@ iOS 提供两种安装方式：
 ### 发布新版本（Tag 触发）
 
 ```bash
-git tag v1.0.0
-git push origin v1.0.0
+git tag v1.1.0
+git push origin v1.1.0
 ```
 
 ---
