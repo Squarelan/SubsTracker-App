@@ -250,4 +250,110 @@ void main() {
     );
     expect(find.text('选择一条订阅查看详情'), findsOneWidget);
   });
+
+  testWidgets(
+      'scroll offset survives detail round-trip and resize, resets on switch, and deleting selected clears pane',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({'subs_glass_enabled': false});
+    final prefs = await SharedPreferences.getInstance();
+    final now = DateTime.now().toUtc();
+
+    final items = <Subscription>[
+      for (var i = 1; i <= 20; i++)
+        Subscription(
+          id: 'item-$i',
+          name: 'Sub Item $i',
+          category: 'Cloud',
+          expiryDate: now.add(Duration(days: i + 1)).toIso8601String(),
+          amount: 10.0 * i,
+          currency: 'CNY',
+          isActive: true,
+        ),
+    ];
+
+    final subRepo = _FakeSubRepo({for (final s in items) s.id: s});
+    final bootstrapCtrl = _MutableBootstrap(makeData(items));
+
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        authControllerProvider.overrideWith(_FakeAuth.new),
+        bootstrapControllerProvider.overrideWith(() => bootstrapCtrl),
+        subscriptionRepositoryProvider.overrideWithValue(subRepo),
+        sessionEffectsHandlerProvider.overrideWith(buildSessionEffectsHandler),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.read(activeSessionStampProvider.notifier).activate('srv-a');
+
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final router = container.read(appRouterProvider);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(
+          theme: AppTheme.build(
+            preset: AppThemePreset.vercelBlack,
+            brightness: Brightness.dark,
+          ),
+          routerConfig: router,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Scroll down on narrow list and verify offset recorded
+    final scrollable = find.byType(CustomScrollView).first;
+    await tester.drag(scrollable, const Offset(0, -400));
+    await tester.pumpAndSettle();
+    final offsetAfterDrag =
+        container.read(subscriptionWorkspaceControllerProvider).scrollOffset;
+    expect(offsetAfterDrag, greaterThan(100));
+
+    // Open a visible item -> resize wide -> verify scroll offset survives
+    final visibleText = find.text('Sub Item 5');
+    await tester.scrollUntilVisible(visibleText, 120, scrollable: find.byType(Scrollable).first);
+    await tester.tap(visibleText);
+    await tester.pumpAndSettle();
+    expect(
+      router.routerDelegate.currentConfiguration.uri.path,
+      '/subscriptions/item-5',
+    );
+    final offsetBeforeResize =
+        container.read(subscriptionWorkspaceControllerProvider).scrollOffset;
+    expect(offsetBeforeResize, greaterThan(0));
+
+    tester.view.physicalSize = const Size(1280, 800);
+    await tester.pumpAndSettle();
+    expect(
+      container.read(subscriptionWorkspaceControllerProvider).scrollOffset,
+      greaterThan(0),
+    );
+
+    // Delete selected item -> detail pane clears back to placeholder & route resets to /subscriptions
+    await tester.tap(find.text('删除'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '删除订阅'));
+    await tester.pumpAndSettle();
+    expect(router.routerDelegate.currentConfiguration.uri.path, '/subscriptions');
+    expect(find.text('选择一条订阅查看详情'), findsOneWidget);
+
+    // Switch server A -> B resets scrollOffset to 0
+    container.read(activeSessionStampProvider.notifier).activate('srv-b');
+    container.read(sessionEffectsHandlerProvider)(
+      const SessionEffectEvent(
+        kind: SessionEventKind.switched,
+        previousServerId: 'srv-a',
+        stamp: SessionStamp(serverId: 'srv-b', epoch: 2),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      container.read(subscriptionWorkspaceControllerProvider).scrollOffset,
+      0,
+    );
+  });
 }
