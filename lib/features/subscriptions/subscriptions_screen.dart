@@ -214,6 +214,7 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: !widget.embeddedInWorkspace,
         titleSpacing: hPad,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
