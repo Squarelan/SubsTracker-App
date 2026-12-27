@@ -87,6 +87,29 @@ String _plist({
 }
 
 void main() {
+  test('standalone checksums preserve release filename case', () async {
+    final dir = Directory.systemTemp.createTempSync('release-sums-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    const name = 'SubsTracker-v1.1.0-unsigned.ipa';
+    const emptyHash =
+        'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
+    final ipa = File('${dir.path}/$name')..createSync();
+    final sums = File('${dir.path}/SHA256SUMS.txt')
+      ..writeAsStringSync('$emptyHash  $name\n');
+    final errors = <String>[];
+    Future<void> verify() => checker.verifyChecksumsFile(
+      options: checker.CliOptions(checksumsPath: sums.path),
+      targetApks: const [],
+      targetIpas: const [],
+      errors: errors,
+    );
+    await verify();
+    expect(errors, isEmpty);
+    ipa.writeAsStringSync('changed');
+    await verify();
+    expect(errors.single, startsWith('SHA-256 mismatch for $name:'));
+  });
+
   test('CLI rejects unknown flags and invalid version codes', () {
     expect(checker.parseCliArgs(['--unknown-flag']).error, isNotNull);
     expect(checker.parseCliArgs(['--expect-version']).error, isNotNull);

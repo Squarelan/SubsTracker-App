@@ -1579,7 +1579,7 @@ Future<void> verifyChecksumsFile({
       continue;
     }
     final name = m.group(2)!.trim().split(RegExp(r'[/\\]')).last;
-    expected[name.toLowerCase()] = m.group(1)!.toLowerCase();
+    expected[name] = m.group(1)!.toLowerCase();
   }
 
   if (expected.isEmpty) {
@@ -1590,7 +1590,7 @@ Future<void> verifyChecksumsFile({
   final baseDir = sumsFile.parent;
   final filesToCheck = <String, File>{};
   for (final f in [...targetApks, ...targetIpas]) {
-    filesToCheck[f.uri.pathSegments.last.toLowerCase()] = f;
+    filesToCheck[f.uri.pathSegments.last] = f;
   }
   for (final entry in expected.entries) {
     if (!filesToCheck.containsKey(entry.key)) {
@@ -1600,7 +1600,7 @@ Future<void> verifyChecksumsFile({
 
   for (final f in filesToCheck.values) {
     final name = f.uri.pathSegments.last;
-    final want = expected[name.toLowerCase()];
+    final want = expected[name];
     if (want == null) {
       errors.add('Missing SHA256SUMS.txt entry for $name');
       continue;
