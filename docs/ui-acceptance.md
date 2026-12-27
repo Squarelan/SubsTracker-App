@@ -1,4 +1,4 @@
-# SubsTracker App — Miuix 交互重构 V2 · 首轮两段交互路径（批次 A + B + C）与验收报告
+# SubsTracker App — Miuix 交互重构 V2 · 批次 D 与复核修复验收报告
 
 - **重构分支**：`refactor/miuix-full-app`（基于 `a65e05c`）
 - **候选版本**：`1.1.0+2002`（`pubspec.yaml`，基线 `tools/release_baseline.json` 最高已发编号 `2001`）
@@ -82,7 +82,7 @@
 | `2a532af` | `fix(reminders): retain distant fixed-date reminders outside rolling horizon` |
 | `75d5dcf` | `docs(qa): record recheck-5 decoupled rule sync, distant exact reminders and debug apk` |
 
-### Miuix 交互重构 V2 · 首轮两段交互路径（批次 A + B + C，本轮）
+### Miuix 交互重构 V2 · 首轮两段交互路径（批次 A + B + C）
 
 | 提交 | 批次 | 说明 |
 | --- | --- | --- |
@@ -91,11 +91,62 @@
 | `b31ca38` | C | `feat(settings): unify collapsing headers, preference rows and Bark unsaved-back guard` |
 | `f5cc9a2` | A/B/C | `test(v2): add tablet script-4 test and real-device integration walkthroughs` |
 | `d15a28a` | 实机 | `test(integration): pace real-device walkthrough pauses in wall-clock time` |
-| *(本提交)* | QA | `docs(qa): record Miuix V2 milestone-1 slices, tests and Android device recordings` |
+| `66c1d0c` | QA | `docs(qa): record Miuix V2 milestone-1 slices, tests and Android device recordings` |
+
+### Miuix 交互重构 V2 · 第一阶段复核修复与批次 D（本轮）
+
+| 提交 | 批次 | 说明 |
+| --- | --- | --- |
+| `16ec5d4` | 复核 | `fix(v2): unify post-renew feedback, single search exit and detail action hierarchy` |
+| `1f7a5bf` | D | `feat(subscriptions): unify Batch D detail/form collapsing headers and AdaptiveSheet modals` |
+| `8d233da` | 实机 | `test(integration): add real-control Batch D walkthroughs without router skipping` |
+| *(本提交)* | QA | `docs(qa): record V2 Batch D review fixes, unified modals and trimmed device recordings` |
 
 ---
 
-## 二、Miuix 交互重构 V2 · 首轮交付与实机证据（批次 A + B + C）
+## 二之零、Miuix 交互重构 V2 · 批次 D 与复核修复交付证据
+
+### 1. 第一阶段复核条件闭环（`16ec5d4`）
+
+- **合并续订反馈，消除重叠**：`showRenewSheet` 新增 `showSuccessSnackBar`（默认 `true`）；详情页统一接管提示，续订离开临期时合并为单条 `「名称」已续订至 YYYY-MM-DD，已移出临期列表`，非临期仅提示 `续订成功，新到期日：YYYY-MM-DD`。返回列表前主动 `hideCurrentSnackBar()`，避免顶部横幅与底部 `SnackBar` 叠加。
+- **详情动作层级与搜索单退出**：移除详情页独立 `OutlinedButton('删除')` 与冗余 `_deleteSub`，仅保留 `续订`（主操作）、`编辑`、`更多操作`（内含「删除订阅」二次确认）。订阅搜索栏将 `Key('search_cancel_button')` 移至左侧返回箭头（`tooltip: '取消搜索'`），移除重复的右侧「取消」文字按钮，保留独立 `清空搜索` 按钮。
+- **仪表盘「7 天内」真实钻取往返**：`DashboardScreen` 在跳转 `/subscriptions?quick=due7` 前记录 `sourceRoute: '/dashboard'`；订阅列表显示 `来自仪表盘 · 临期钻取（7 天内到期）`，「恢复原筛选」原地恢复，系统返回则退出钻取并回到仪表盘，再次进入「订阅」确认原筛选条件与查询词完好恢复。
+- **补测纳入**：应用复核包 `v2-extra-tests.patch`（`test/features/subscriptions/subscriptions_v2_interaction_test.dart` 两项 `V2 ` 补测）全部通过。
+
+### 2. 批次 D 折叠头部与 `AdaptiveSheet` 统一（`1f7a5bf`）
+
+- **折叠头部升级**：`SubscriptionDetailBody` / `SubscriptionDetailScreen`（P05，支持 `showHeader` / `onBack` / ID 变更重置滚动 / `PopScope` 清除 `SnackBar`）、`SubscriptionFormScreen`（P04/P06，保留脏表单退出确认与 `Key('sub_form_save_button')`）改为 `CustomScrollView` + `MiuixCollapsingHeaderSliver`；`SubscriptionEditLoader` 绑定 `ValueKey('edit_form_${id}')` 确保旋转不丢草稿。
+- **五个弹层迁移至 `AdaptiveSheet`**：`subscription_actions_sheet.dart`（X04）、`payment_editor_sheet.dart`（X06）、`lunar_date_picker_sheet.dart`（X08）、`math_amount_field.dart`（X07，`MathKeypadSheet` 保留 `Esc`/`Enter` 快捷键）、`reminder_rules_editor.dart`（X09–X10，`_RuleEditorSheet` 与 `_openTemplatesSheet`）。
+- **1.5× 大字号溢出修复**：`MathAmountField` 算式预览角标改用 `Flexible` + 省略号防止窄屏挤压；`PaymentEditorSheet` 与 `SubscriptionFormScreen` 的币种与周期下拉框补齐 `isExpanded: true`，并在大字号（`textScaler.scale(14) >= 18`）下将金额与币种改为纵向排列。
+
+### 3. 全量验证与测试统计
+
+- `flutter analyze --no-pub`：**0 issues**（`FINAL_ANALYZE=0`）
+- `flutter test --no-pub -r expanded`：**197 / 197 全部通过**（`TEST=0`，新增 `batch_d_detail_form_test.dart` 6 项：单退出/无独立删除/合并反馈、仪表盘 7 天钻取往返、Form/PaymentEditor/MathKeypad/LunarDatePicker 1.5×+300px 键盘无溢出、RuleEditorSheet 1.5×+300px 无溢出、Detail 1.5×+300px 无溢出、平板 `1280×800 → 800×1280 → 390×844 → 1280×800` 旋转保持同一 ID 与编辑草稿；另有 `v2-extra-tests.patch` 2 项）
+- `dart run tools/check_release_artifacts.dart --check-project`：**PASSED**（`CHECK=0`）
+- 完整日志：`miuix-v2-batch-d-evidence/logs/test-and-analyze.txt`
+
+### 4. Android 13 真机零 `router.go` 连续录屏（FFmpeg 精剪）
+
+- **设备**：`22021211RC`（`34e2490d`，Android 13 / API 33，`1080×2400`）
+- **脚本**：`integration_test/miuix_v2_batch_d_test.dart`（**全程零 `router.go` 跳过**，仅在 `MainActivity` 启动后开始录屏，已通过 FFmpeg 裁剪去除白屏启动与手机桌面，日志 `miuix-v2-batch-d-evidence/logs/device-integration-34e2490d.txt`）：
+  1. `path1_search_filter_detail_renew_edit`（**PASSED，`EXIT=0`，44s**）：`miuix-v2-batch-d-evidence/recordings/batch_d_search_filter_renew_edit.mp4`（`39.87s`，`2,237,199` 字节）。已逐帧核验：折叠头 → 搜索单退出箭头 + 真实软键盘输入「云盘」 → 筛选 `AdaptiveSheet` 选「云服务」 → 键盘提交 → 打开详情（无独立删除按钮） → 续订弹层确认（单条 `续订成功，新到期日：2027-01-31`） → 编辑 → `MathKeypadSheet` 算式 `20+5=¥25.00` → `LunarDatePickerSheet` 切换农历/公历 → 保存返回详情（`¥25.00`） → 返回原搜索结果且底栏恢复。
+  2. `path2_dashboard_due7_renew_back`（**PASSED，`EXIT=0`，21s**）：`miuix-v2-batch-d-evidence/recordings/batch_d_dashboard_due7_renew_back.mp4`（`16.53s`，`1,282,079` 字节）。已逐帧核验：点击「仪表盘」 → 点击「7 天内到期」 → 显示「来自仪表盘 · 临期钻取（7 天内到期）」 → 打开详情续订（单条 `「云盘节点 3」已续订至 2027-01-31，已移出临期列表`） → 返回清空 `SnackBar`，仅留 1 条合并横幅与 1 条钻取横幅（无叠加） → 系统返回回到仪表盘 → 切换「订阅」确认原筛选恢复。
+- **当前版本 Android Debug APK（源提交 `8d233da`）**：
+  - `miuix-v2-batch-d-evidence/apks/debug/app-debug.apk`（`181,932,615` 字节）
+  - SHA-256：`d05b33bdd1a0eaa1390f9c20060ccdb60f4e86b1f16b95175796b0579f85b9bb`
+  - `aapt2`：`dev.sqdevs.substracker`、`1.1.0`（`versionCode=2002`）、`minSdk=24`、`targetSdk=36`、`compileSdk=37`
+  - `apksigner`：`Android Debug` 证书（SHA-256 `08afddd10f56ed60350dfb973508f7f430d7a812fb3c411ccdfb2c64fb49949b`）
+  - 校验清单与构建日志：`miuix-v2-batch-d-evidence/apks/debug/SHA256SUMS.txt`、`logs/android-debug-build.txt`
+
+### 5. 当前已知缺口（评审通过后再推进 E、F）
+
+- 批次 **E**（仪表盘、日志、设置其余子页、登录/应用锁、更新弹层推广统一规范）与 **F**（全量跨端连续验收与收尾）尚未启动。
+- **iOS 边缘返回手势与真机/模拟器录屏**、**物理平板旋转录屏**、**真机 1.5× 系统字体录屏** 以及 **连接真实生产服务端/系统闹钟回执验证** 仍列为待测（当前 `1.5×` 与平板旋转已通过自动化 Widget 测试，真机录屏仍使用内存替身数据）。
+
+---
+
+## 二、Miuix 交互重构 V2 · 首轮交付与实机证据（批次 A + B + C，摘要保留）
 
 ### 1. 前后交互差异摘要
 
