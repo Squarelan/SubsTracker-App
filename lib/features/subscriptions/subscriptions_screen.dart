@@ -117,10 +117,12 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
     }
   }
 
-  String _formatSyncTime(DateTime? dt) {
+  String _formatSyncStatus(DateTime? dt, {String prefix = '同步于 '}) {
     if (dt == null) return '未同步';
     final l = dt.toLocal();
-    return '${l.hour.toString().padLeft(2, '0')}:${l.minute.toString().padLeft(2, '0')}';
+    final hm =
+        '${l.hour.toString().padLeft(2, '0')}:${l.minute.toString().padLeft(2, '0')}';
+    return '$prefix$hm';
   }
 
   Future<void> _openFilterSheet(
@@ -210,7 +212,7 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
     );
 
     final hPad = widget.embeddedInWorkspace ? 14.0 : context.contentHorizontalPadding;
-    final bottomPad = context.useSideRail ? 92.0 : 148.0;
+    final bottomPad = context.useSideRail ? 92.0 : 160.0;
 
     return Scaffold(
       appBar: AppBar(
@@ -222,7 +224,7 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
             const Text('订阅'),
             if (activeProfile != null)
               Text(
-                '${activeProfile.name} · 同步于 ${_formatSyncTime(view.lastSyncedAt)}',
+                '${activeProfile.name} · ${_formatSyncStatus(view.lastSyncedAt)}',
                 style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w500,
@@ -319,7 +321,7 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
                 child: PageStatusBanner.offline(
                   context,
                   message:
-                      '离线 · 上次同步 ${_formatSyncTime(view.lastSyncedAt)}',
+                      '离线 · ${_formatSyncStatus(view.lastSyncedAt, prefix: '上次同步 ')}',
                   actionLabel: '重试',
                   onAction: () =>
                       ref.read(bootstrapControllerProvider.notifier).refresh(),
