@@ -77,4 +77,53 @@ void main() {
     expect(reloaded.search, DockSearch.detached);
     expect(reloaded.bottomGap, 14);
   });
+
+  testWidgets(
+      'V05 rename dialog owns TextEditingController lifecycle cleanly through exit animation',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({'subs_theme_glass': true});
+    final prefs = await SharedPreferences.getInstance();
+
+    final container = ProviderContainer(
+      overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+    );
+    addTearDown(container.dispose);
+
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.build(
+            preset: AppThemePreset.classicBlueBlack,
+            brightness: Brightness.dark,
+          ),
+          home: const NavigationSettingsScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('项目管理'));
+    await tester.pumpAndSettle();
+
+    final logsTile = find.byKey(const ValueKey('dock_item_logs'));
+    await tester.tap(
+      find.descendant(of: logsTile, matching: find.byTooltip('重命名')),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, '动态');
+    await tester.pump();
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(
+      find.descendant(of: logsTile, matching: find.text('动态')),
+      findsOneWidget,
+    );
+  });
 }

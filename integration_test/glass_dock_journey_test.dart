@@ -497,7 +497,7 @@ void main() {
 
     // 模拟冷启动重启：先卸载旧树，再销毁容器并用同一 SharedPreferences 重新构建
     await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
+    await tester.pumpAndSettle();
     container.dispose();
     final restarted = await _buildApp(tester, prefs: prefs, subs: _demoSubs());
     addTearDown(restarted.dispose);

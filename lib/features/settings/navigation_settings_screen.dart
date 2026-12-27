@@ -154,7 +154,6 @@ class _NavigationSettingsScreenState
 
   Future<void> _renameItem(DockId id) async {
     final current = _draft.labelsById[id] ?? '';
-    final ctrl = TextEditingController(text: current);
     final existingLower = _draft.order
         .where((e) => e != id)
         .map((e) => _draft.labelFor(e).toLowerCase())
@@ -162,40 +161,12 @@ class _NavigationSettingsScreenState
 
     final result = await showDialog<String>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlgState) {
-          final clean = sanitizeDockLabel(ctrl.text);
-          final isDup =
-              clean.isNotEmpty && existingLower.contains(clean.toLowerCase());
-          return AlertDialog(
-            title: Text('重命名「${defaultLabelForDockId(id)}」'),
-            content: TextField(
-              controller: ctrl,
-              autofocus: true,
-              decoration: InputDecoration(
-                labelText: '显示名称（1–4 个字符，留空恢复默认）',
-                hintText: defaultLabelForDockId(id),
-                errorText: isDup ? '与其他入口名称重复' : null,
-              ),
-              onChanged: (_) => setDlgState(() {}),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('取消'),
-              ),
-              FilledButton(
-                onPressed: isDup
-                    ? null
-                    : () => Navigator.of(ctx).pop(clean),
-                child: const Text('确定'),
-              ),
-            ],
-          );
-        },
+      builder: (_) => _RenameDockItemDialog(
+        defaultLabel: defaultLabelForDockId(id),
+        initialValue: current,
+        existingLower: existingLower,
       ),
     );
-    ctrl.dispose();
     if (result == null || !mounted) return;
     final nextLabels = Map<DockId, String>.from(_draft.labelsById);
     if (result.isEmpty) {
@@ -1077,6 +1048,67 @@ class _LabeledSlider extends StatelessWidget {
           max: max,
           divisions: divisions,
           onChanged: onChanged,
+        ),
+      ],
+    );
+  }
+}
+
+class _RenameDockItemDialog extends StatefulWidget {
+  const _RenameDockItemDialog({
+    required this.defaultLabel,
+    required this.initialValue,
+    required this.existingLower,
+  });
+
+  final String defaultLabel;
+  final String initialValue;
+  final Set<String> existingLower;
+
+  @override
+  State<_RenameDockItemDialog> createState() => _RenameDockItemDialogState();
+}
+
+class _RenameDockItemDialogState extends State<_RenameDockItemDialog> {
+  late final TextEditingController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = TextEditingController(text: widget.initialValue);
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final clean = sanitizeDockLabel(_ctrl.text);
+    final isDup =
+        clean.isNotEmpty && widget.existingLower.contains(clean.toLowerCase());
+    return AlertDialog(
+      title: Text('重命名「${widget.defaultLabel}」'),
+      content: TextField(
+        controller: _ctrl,
+        autofocus: true,
+        decoration: InputDecoration(
+          labelText: '显示名称（1–4 个字符，留空恢复默认）',
+          hintText: widget.defaultLabel,
+          errorText: isDup ? '与其他入口名称重复' : null,
+        ),
+        onChanged: (_) => setState(() {}),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: isDup ? null : () => Navigator.of(context).pop(clean),
+          child: const Text('确定'),
         ),
       ],
     );
