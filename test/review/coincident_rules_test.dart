@@ -103,17 +103,34 @@ void main() {
           gateway.pending.values.map((e) => e.scheduledAtUtc).toList()..sort();
       await sync();
       final first = DateTime.utc(2026, 12, 10, 9);
-      final initial = pending();
+      final expirySlot = DateTime.utc(2026, 12, 11, 9);
+      bool isSameDay(DateTime t) =>
+          t.year == 2026 && t.month == 12 && t.day == 10;
+      bool isExpiryDay(DateTime t) =>
+          t.year == 2026 && t.month == 12 && t.day == 11;
+      final initialAll = pending();
+      final initialSameDay = initialAll.where(isSameDay).toList();
+      final initialExpiryDay = initialAll.where(isExpiryDay).toList();
       gateway.pending.removeWhere(
         (_, r) => r.scheduledAtUtc.isAtSameMomentAs(first),
       );
       now = DateTime.utc(2026, 12, 10, 10);
       await sync();
+      final refreshedAll = pending();
+      final refreshedSameDay = refreshedAll.where(isSameDay).toList();
+      final refreshedExpiryDay = refreshedAll.where(isExpiryDay).toList();
       expect(
-        [initial, pending()],
+        [initialSameDay, refreshedSameDay],
         [
           [first],
           <DateTime>[],
+        ],
+      );
+      expect(
+        [initialExpiryDay, refreshedExpiryDay],
+        [
+          [expirySlot],
+          [expirySlot],
         ],
       );
     });

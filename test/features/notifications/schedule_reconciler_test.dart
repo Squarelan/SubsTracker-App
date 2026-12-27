@@ -717,7 +717,11 @@ void main() {
         timezone: 'UTC',
         notifyEveryAllowedHour: false,
       );
-      expect(pendingTimes(gw), [DateTime.utc(2026, 12, 10, 9)]);
+      // range 规则对齐 Web 语义包含到期日（12-11），同日 12-10 仅 09:00
+      expect(pendingTimes(gw), [
+        DateTime.utc(2026, 12, 10, 9),
+        DateTime.utc(2026, 12, 11, 9),
+      ]);
 
       gw.pending.clear();
       now = DateTime.utc(2026, 12, 10, 10);
@@ -729,7 +733,8 @@ void main() {
         timezone: 'UTC',
         notifyEveryAllowedHour: false,
       );
-      expect(pendingTimes(gw), isEmpty);
+      // 12-10 18:00 被 once 抑制，到期日 12-11 09:00 保留
+      expect(pendingTimes(gw), [DateTime.utc(2026, 12, 11, 9)]);
     });
 
     test('tighter rule window policy wins per local day without overriding other days',
@@ -775,11 +780,12 @@ void main() {
         timezone: 'UTC',
         notifyEveryAllowedHour: false,
       );
-      // 12-09 仅命中 r3(once) -> 1 条；12-10 命中 r1(every_hour) 胜出 -> 2 条
+      // 12-09 仅命中 r3(once) -> 1 条；12-10 命中 r1(every_hour) 胜出 -> 2 条；12-11 到期日命中 r3(once) -> 1 条
       expect(pendingTimes(gwA), [
         DateTime.utc(2026, 12, 9, 9),
         DateTime.utc(2026, 12, 10, 9),
         DateTime.utc(2026, 12, 10, 18),
+        DateTime.utc(2026, 12, 11, 9),
       ]);
 
       // 场景 B：更紧 r1 = once，更宽 r3 = every_hour
@@ -824,14 +830,16 @@ void main() {
         timezone: 'UTC',
         notifyEveryAllowedHour: false,
       );
-      // 12-09 仅命中 r3(every_hour) -> 2 条；12-10 命中 r1(once) 胜出 -> 1 条
+      // 12-09 仅命中 r3(every_hour) -> 2 条；12-10 命中 r1(once) 胜出 -> 1 条；12-11 到期日命中 r3(every_hour) -> 2 条
       expect(pendingTimes(gwB), [
         DateTime.utc(2026, 12, 9, 9),
         DateTime.utc(2026, 12, 9, 18),
         DateTime.utc(2026, 12, 10, 9),
+        DateTime.utc(2026, 12, 11, 9),
+        DateTime.utc(2026, 12, 11, 18),
       ]);
 
-      // 12-10 上午触发后刷新（模拟重启）：12-10 18:00 仍被 r1(once) 抑制
+      // 12-10 上午触发后刷新（模拟重启）：12-10 18:00 仍被 r1(once) 抑制，12-11 保留
       gwB.pending.clear();
       nowB = DateTime.utc(2026, 12, 10, 10);
       final rBRestart = ScheduleReconciler(
@@ -847,7 +855,10 @@ void main() {
         timezone: 'UTC',
         notifyEveryAllowedHour: false,
       );
-      expect(pendingTimes(gwB), isEmpty);
+      expect(pendingTimes(gwB), [
+        DateTime.utc(2026, 12, 11, 9),
+        DateTime.utc(2026, 12, 11, 18),
+      ]);
     });
 
     test('hour-level and independent overdue rules are NOT suppressed by day-level winner',
@@ -987,6 +998,7 @@ void main() {
       expect(pendingTimes(gw), [
         DateTime.utc(2026, 12, 10, 18),
         DateTime.utc(2026, 12, 11, 9),
+        DateTime.utc(2026, 12, 12, 9),
       ]);
     });
   });

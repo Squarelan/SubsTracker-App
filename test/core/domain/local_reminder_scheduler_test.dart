@@ -341,4 +341,152 @@ void main() {
       isNotEmpty,
     );
   });
+
+  test('day-level before_expiry range includes expiry day and yields to on_expiry', () {
+    final planRangeOnly = buildLocalReminderPlan(
+      subscriptions: const [
+        Subscription(
+          id: 'r-only',
+          name: 'RangeOnly',
+          expiryDate: '2026-12-10T12:00:00Z',
+          reminderRules: [
+            ReminderRule(
+              id: 'r3',
+              type: 'before_expiry',
+              value: 3,
+              unit: 'days',
+              matchMode: 'range',
+              repeatInWindow: 'once',
+            ),
+          ],
+        ),
+      ],
+      notificationHours: const ['09:00'],
+      timezone: 'UTC',
+      now: DateTime.utc(2026, 12, 10, 8),
+    );
+    expect(planRangeOnly.length, 1);
+    expect(planRangeOnly.single.scheduledAtUtc, DateTime.utc(2026, 12, 10, 9));
+    expect(planRangeOnly.single.title, '今日到期提醒');
+    expect(planRangeOnly.single.body, contains(' 今天到期'));
+
+    final planWithOnExpiry = buildLocalReminderPlan(
+      subscriptions: const [
+        Subscription(
+          id: 'r-both',
+          name: 'RangeAndOn',
+          expiryDate: '2026-12-10T12:00:00Z',
+          reminderRules: [
+            ReminderRule(
+              id: 'r3',
+              type: 'before_expiry',
+              value: 3,
+              unit: 'days',
+              matchMode: 'range',
+              repeatInWindow: 'once',
+            ),
+            ReminderRule(
+              id: 'r0',
+              type: 'on_expiry',
+              value: 0,
+              unit: 'days',
+              repeatInWindow: 'once',
+            ),
+          ],
+        ),
+      ],
+      notificationHours: const ['09:00'],
+      timezone: 'UTC',
+      now: DateTime.utc(2026, 12, 10, 8),
+    );
+    expect(planWithOnExpiry.length, 1);
+    expect(planWithOnExpiry.single.ruleId, 'r0');
+    expect(planWithOnExpiry.single.title, '今日到期提醒');
+    expect(planWithOnExpiry.single.body, contains(' 今天到期'));
+  });
+
+  test('huge day-level range (value 3650) is bounded to horizon and maxSlots', () {
+    final plan = buildLocalReminderPlan(
+      subscriptions: [
+        Subscription(
+          id: 'huge',
+          name: 'HugeRange',
+          expiryDate: DateTime.utc(2026, 12, 10, 9)
+              .add(const Duration(days: 1000))
+              .toIso8601String(),
+          reminderRules: const [
+            ReminderRule(
+              id: 'r-huge',
+              type: 'before_expiry',
+              value: 3650,
+              unit: 'days',
+              matchMode: 'range',
+              repeatInWindow: 'once',
+            ),
+          ],
+        ),
+      ],
+      notificationHours: const ['09:00'],
+      timezone: 'UTC',
+      now: DateTime.utc(2026, 12, 10, 8),
+      horizonDays: 30,
+      maxSlots: 20,
+    );
+    expect(plan.length, 20);
+    expect(plan.first.scheduledAtUtc, DateTime.utc(2026, 12, 10, 9));
+    expect(plan.last.scheduledAtUtc, DateTime.utc(2026, 12, 29, 9));
+  });
+
+  test('hour-level before_expiry range honors explicit slots vs wildcard', () {
+    final expiry = DateTime.utc(2026, 12, 12, 8);
+    final baseSub = Subscription(
+      id: 'h48',
+      name: 'HourRange48',
+      expiryDate: expiry.toIso8601String(),
+      reminderRules: const [
+        ReminderRule(
+          id: 'rh',
+          type: 'before_expiry',
+          value: 48,
+          unit: 'hours',
+          matchMode: 'range',
+        ),
+      ],
+    );
+
+    final explicitPlan = buildLocalReminderPlan(
+      subscriptions: [baseSub],
+      notificationHours: const ['09:00', '18:00'],
+      timezone: 'UTC',
+      now: DateTime.utc(2026, 12, 10, 8),
+      maxSlots: 60,
+    );
+    expect(
+      explicitPlan.map((e) => e.scheduledAtUtc).toList(),
+      [
+        DateTime.utc(2026, 12, 10, 9),
+        DateTime.utc(2026, 12, 10, 18),
+        DateTime.utc(2026, 12, 11, 9),
+        DateTime.utc(2026, 12, 11, 18),
+      ],
+    );
+
+    final wildcardPlan = buildLocalReminderPlan(
+      subscriptions: [baseSub],
+      notificationHours: const ['*'],
+      timezone: 'UTC',
+      now: DateTime.utc(2026, 12, 10, 8),
+      maxSlots: 5,
+    );
+    expect(
+      wildcardPlan.map((e) => e.scheduledAtUtc).toList(),
+      [
+        DateTime.utc(2026, 12, 10, 9),
+        DateTime.utc(2026, 12, 10, 10),
+        DateTime.utc(2026, 12, 10, 11),
+        DateTime.utc(2026, 12, 10, 12),
+        DateTime.utc(2026, 12, 10, 13),
+      ],
+    );
+  });
 }

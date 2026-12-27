@@ -77,6 +77,30 @@ tz.Location _resolveTzLocation(String timezone) {
   }
 }
 
+bool _hasExplicitSlots(List<String> rawHours) {
+  for (final raw in rawHours) {
+    final s = raw.trim().replaceAll('：', ':');
+    if (s.isEmpty || s == '*' || s.toLowerCase() == 'all') continue;
+    final hmMatch = RegExp(r'^(\d{1,2}):(\d{1,2})$').firstMatch(s);
+    if (hmMatch != null) {
+      final h = int.tryParse(hmMatch.group(1)!);
+      final m = int.tryParse(hmMatch.group(2)!);
+      if (h != null && m != null && h >= 0 && h <= 23 && m >= 0 && m <= 59) {
+        return true;
+      }
+      continue;
+    }
+    final hOnly = RegExp(r'^(\d{1,2})$').firstMatch(s);
+    if (hOnly != null) {
+      final h = int.tryParse(hOnly.group(1)!);
+      if (h != null && h >= 0 && h <= 23) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 List<_HourMinute> _parseSlots(List<String> rawHours) {
   final seen = <int>{};
   final slots = <_HourMinute>[];
@@ -148,6 +172,9 @@ String _localDayKey(DateTime dayUtc) =>
 /// 对齐服务端 `reminder-engine.js` 与 `scheduler.js` 语义：
 /// - 日级规则（`on_expiry` / `before_expiry` 且 `unit != 'hours'`）遵循 `repeatInWindow`
 ///   （`'once'` | `'every_hour'` | 跟随全局 `notifyEveryAllowedHour`，默认每天仅一次）；
+/// - 提前区间规则（`before_expiry` 且 `matchMode == 'range'`）与 `reminder-engine.js` 一致：
+///   按 `[0, value]`（含到期日 `d == 0` / 到期时刻 `h == 0`）与滚动规划窗口 `[now, now + horizonDays]`
+///   求交集，不再硬编码 30 天或 12 小时上限；
 /// - 逾期规则（`after_expiry`）的 `repeatInterval` 始终以**小时**为单位，并从当前时刻
 ///   向未来滚动 `horizonDays` 天窗口生成计划（不受到期后 7 天死上限限制）；
 /// - `maxSlots`: iOS 滚动窗口默认 60；Android 默认 120；
@@ -166,11 +193,14 @@ List<ScheduledLocalReminder> buildLocalReminderPlan({
 }) {
   if (maxSlots <= 0) return const [];
   final loc = _resolveTzLocation(timezone);
+  final hasExplicitSlots = _hasExplicitSlots(notificationHours);
   final slots = _parseSlots(notificationHours);
   final nowUtc = now.toUtc();
   final nowLocal = tz.TZDateTime.from(nowUtc, loc);
   final nowDay = DateTime.utc(nowLocal.year, nowLocal.month, nowLocal.day);
   final safeHorizon = horizonDays.clamp(1, 365);
+  final horizonEndDay = nowDay.add(Duration(days: safeHorizon));
+  final horizonEndUtc = nowUtc.add(Duration(days: safeHorizon));
   final scopeKey = serverId ?? '';
 
   final candidates = <ScheduledLocalReminder>[];
@@ -389,15 +419,84 @@ List<ScheduledLocalReminder> buildLocalReminderPlan({
         switch (rule.type) {
           case 'before_expiry':
             if (rule.matchMode == 'range' && value > 0) {
-              final startHour = value > 12 ? 12 : value;
-              for (var h = startHour; h >= 1; h--) {
-                addCandidate(
-                  sub: sub,
-                  rule: rule,
-                  whenUtc: expiryUtc.subtract(Duration(hours: h)),
-                  title: '即将到期提醒',
-                  body: _buildBody(sub, ' 将在 $h 小时后到期'),
+              final ruleStartUtc = expiryUtc.subtract(Duration(hours: value));
+              final effectiveEndUtc =
+                  expiryUtc.isBefore(horizonEndUtc) ? expiryUtc : horizonEndUtc;
+              if (!effectiveEndUtc.isAfter(nowUtc) ||
+                  effectiveEndUtc.isBefore(ruleStartUtc)) {
+                break;
+              }
+              if (hasExplicitSlots) {
+                final scanStartUtc =
+                    ruleStartUtc.isAfter(nowUtc) ? ruleStartUtc : nowUtc;
+                final scanStartLocal = tz.TZDateTime.from(scanStartUtc, loc);
+                final scanEndLocal = tz.TZDateTime.from(effectiveEndUtc, loc);
+                final startDay = DateTime.utc(
+                  scanStartLocal.year,
+                  scanStartLocal.month,
+                  scanStartLocal.day,
                 );
+                final endDay = DateTime.utc(
+                  scanEndLocal.year,
+                  scanEndLocal.month,
+                  scanEndLocal.day,
+                );
+                var emitted = 0;
+                for (var day = startDay;
+                    !day.isAfter(endDay) && emitted < maxSlots;
+                    day = day.add(const Duration(days: 1))) {
+                  for (final slot in slots) {
+                    final whenUtc = atLocalDaySlot(day, slot);
+                    if (!whenUtc.isAfter(nowUtc)) continue;
+                    if (whenUtc.isBefore(ruleStartUtc)) continue;
+                    if (whenUtc.isAfter(effectiveEndUtc)) continue;
+                    final remMinutes = expiryUtc.difference(whenUtc).inMinutes;
+                    final remHours = (remMinutes / 60.0).ceil();
+                    final label =
+                        remMinutes <= 0 ? ' 即将到期' : ' 将在 $remHours 小时后到期';
+                    final beforeCount = candidates.length;
+                    addCandidate(
+                      sub: sub,
+                      rule: rule,
+                      whenUtc: whenUtc,
+                      title: '即将到期提醒',
+                      body: _buildBody(sub, label),
+                    );
+                    if (candidates.length > beforeCount) {
+                      emitted++;
+                      if (emitted >= maxSlots) break;
+                    }
+                  }
+                }
+              } else {
+                var whenUtc = ruleStartUtc;
+                if (!whenUtc.isAfter(nowUtc)) {
+                  final elapsedMs =
+                      nowUtc.difference(ruleStartUtc).inMilliseconds;
+                  const stepMs = 3600 * 1000;
+                  final stepsNeeded = (elapsedMs ~/ stepMs) + 1;
+                  whenUtc = ruleStartUtc
+                      .add(Duration(milliseconds: stepsNeeded * stepMs));
+                }
+                var emitted = 0;
+                while (!whenUtc.isAfter(effectiveEndUtc) && emitted < maxSlots) {
+                  final remMinutes = expiryUtc.difference(whenUtc).inMinutes;
+                  final remHours = (remMinutes / 60.0).ceil();
+                  final label =
+                      remMinutes <= 0 ? ' 即将到期' : ' 将在 $remHours 小时后到期';
+                  final beforeCount = candidates.length;
+                  addCandidate(
+                    sub: sub,
+                    rule: rule,
+                    whenUtc: whenUtc,
+                    title: '即将到期提醒',
+                    body: _buildBody(sub, label),
+                  );
+                  if (candidates.length > beforeCount) {
+                    emitted++;
+                  }
+                  whenUtc = whenUtc.add(const Duration(hours: 1));
+                }
               }
             } else {
               final when = expiryUtc.subtract(Duration(hours: value));
@@ -423,41 +522,52 @@ List<ScheduledLocalReminder> buildLocalReminderPlan({
         switch (rule.type) {
           case 'before_expiry':
             if (rule.matchMode == 'range' && value > 0) {
-              final startDayOffset = value > 30 ? 30 : value;
-              for (var d = startDayOffset; d >= 1; d--) {
-                final day = expiryDay.subtract(Duration(days: d));
+              final rangeStartDay = expiryDay.subtract(Duration(days: value));
+              final clampedStartDay =
+                  rangeStartDay.isAfter(nowDay) ? rangeStartDay : nowDay;
+              final clampedEndDay =
+                  expiryDay.isBefore(horizonEndDay) ? expiryDay : horizonEndDay;
+              for (var day = clampedStartDay;
+                  !day.isAfter(clampedEndDay);
+                  day = day.add(const Duration(days: 1))) {
+                final d = expiryDay.difference(day).inDays;
                 dayNonOverdueMatches.putIfAbsent(day, () => []).add(
                       _DayRuleMatch(
                         rule: rule,
                         rank: value * 24,
                         exactPriority: 1,
-                        title: '即将到期提醒',
-                        label: ' 将在 $d 天后到期',
+                        title: d == 0 ? '今日到期提醒' : '即将到期提醒',
+                        label: d == 0 ? ' 今天到期' : ' 将在 $d 天后到期',
                       ),
                     );
               }
             } else {
               final day = expiryDay.subtract(Duration(days: value));
-              dayNonOverdueMatches.putIfAbsent(day, () => []).add(
+              if (!day.isBefore(nowDay) && !day.isAfter(horizonEndDay)) {
+                dayNonOverdueMatches.putIfAbsent(day, () => []).add(
+                      _DayRuleMatch(
+                        rule: rule,
+                        rank: value * 24,
+                        exactPriority: 0,
+                        title: value == 0 ? '今日到期提醒' : '即将到期提醒',
+                        label: value == 0 ? ' 今天到期' : ' 将在 $value 天后到期',
+                      ),
+                    );
+              }
+            }
+          case 'on_expiry':
+            if (!expiryDay.isBefore(nowDay) &&
+                !expiryDay.isAfter(horizonEndDay)) {
+              dayNonOverdueMatches.putIfAbsent(expiryDay, () => []).add(
                     _DayRuleMatch(
                       rule: rule,
-                      rank: value * 24,
+                      rank: 0,
                       exactPriority: 0,
-                      title: value == 0 ? '今日到期提醒' : '即将到期提醒',
-                      label: value == 0 ? ' 今天到期' : ' 将在 $value 天后到期',
+                      title: '今日到期提醒',
+                      label: ' 今天到期',
                     ),
                   );
             }
-          case 'on_expiry':
-            dayNonOverdueMatches.putIfAbsent(expiryDay, () => []).add(
-                  _DayRuleMatch(
-                    rule: rule,
-                    rank: 0,
-                    exactPriority: 0,
-                    title: '今日到期提醒',
-                    label: ' 今天到期',
-                  ),
-                );
         }
       }
     }
