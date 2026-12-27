@@ -22,6 +22,7 @@ class MiuixCollapsingHeaderSliver extends StatelessWidget {
     this.expandedBottomHeight = 56.0,
     this.horizontalPadding = 16.0,
     this.forceCompact = false,
+    this.actionsReservedWidth,
   });
 
   final String title;
@@ -34,6 +35,7 @@ class MiuixCollapsingHeaderSliver extends StatelessWidget {
   final double expandedBottomHeight;
   final double horizontalPadding;
   final bool forceCompact;
+  final double? actionsReservedWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -57,6 +59,7 @@ class MiuixCollapsingHeaderSliver extends StatelessWidget {
         horizontalPadding: horizontalPadding,
         topPadding: topPadding,
         forceCompact: forceCompact,
+        actionsReservedWidth: actionsReservedWidth,
         backgroundColor: theme.scaffoldBackgroundColor,
         titleColor: theme.colorScheme.onSurface,
         subtitleColor: semantic.tertiaryText,
@@ -79,6 +82,7 @@ class _MiuixHeaderDelegate extends SliverPersistentHeaderDelegate {
     required this.horizontalPadding,
     required this.topPadding,
     required this.forceCompact,
+    required this.actionsReservedWidth,
     required this.backgroundColor,
     required this.titleColor,
     required this.subtitleColor,
@@ -98,6 +102,7 @@ class _MiuixHeaderDelegate extends SliverPersistentHeaderDelegate {
   final double horizontalPadding;
   final double topPadding;
   final bool forceCompact;
+  final double? actionsReservedWidth;
   final Color backgroundColor;
   final Color titleColor;
   final Color subtitleColor;
@@ -204,8 +209,11 @@ class _MiuixHeaderDelegate extends SliverPersistentHeaderDelegate {
               top: titleTop,
               left: horizontalPadding + (t * leadingReserve),
               right: horizontalPadding +
-                  (actions.length * 44.0) +
-                  (compactInteractive ? compactOnlyActions.length * 44.0 : 0.0),
+                  (actionsReservedWidth ??
+                      ((actions.length * 48.0) +
+                          (compactInteractive
+                              ? compactOnlyActions.length * 48.0
+                              : 0.0))),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 mainAxisSize: MainAxisSize.min,
@@ -315,6 +323,7 @@ class _MiuixHeaderDelegate extends SliverPersistentHeaderDelegate {
         horizontalPadding != oldDelegate.horizontalPadding ||
         topPadding != oldDelegate.topPadding ||
         forceCompact != oldDelegate.forceCompact ||
+        actionsReservedWidth != oldDelegate.actionsReservedWidth ||
         backgroundColor != oldDelegate.backgroundColor ||
         titleColor != oldDelegate.titleColor ||
         subtitleColor != oldDelegate.subtitleColor ||
