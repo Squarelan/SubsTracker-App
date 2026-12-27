@@ -82,11 +82,11 @@ class _NoopWidgets extends Fake implements WidgetSyncService {
 class _ServerBackend extends Fake
     implements SubscriptionRepository, BootstrapRepository {
   _ServerBackend({
-    required Map<String, Subscription> subs,
+    required this.subs,
     required this.onBootstrap,
-  }) : _subs = subs;
+  });
 
-  final Map<String, Subscription> _subs;
+  final Map<String, Subscription> subs;
   final Future<BootstrapData> Function(Map<String, Subscription> subs) onBootstrap;
   int writeCalls = 0;
   int bootstrapCalls = 0;
@@ -99,15 +99,15 @@ class _ServerBackend extends Fake
   @override
   Future<BootstrapData> fetchAndCache({CancelToken? cancelToken}) {
     bootstrapCalls++;
-    return onBootstrap(_subs);
+    return onBootstrap(subs);
   }
 
   @override
-  Future<Subscription> getById(String id) async => _subs[id]!;
+  Future<Subscription> getById(String id) async => subs[id]!;
 
   @override
   Future<List<ReminderRule>> getReminders(String subId) async =>
-      List<ReminderRule>.from(_subs[subId]!.reminderRules);
+      List<ReminderRule>.from(subs[subId]!.reminderRules);
 
   @override
   Future<ReminderRule> updateReminderRule(
@@ -125,7 +125,7 @@ class _ServerBackend extends Fake
       failNextWrite = false;
       throw const ApiException(statusCode: 500, message: 'write failed');
     }
-    final sub = _subs[subId]!;
+    final sub = subs[subId]!;
     final nextEnabled = payload['isEnabled'] as bool;
     late ReminderRule updatedRule;
     final nextRules = sub.reminderRules.map((r) {
@@ -145,7 +145,7 @@ class _ServerBackend extends Fake
       );
       return updatedRule;
     }).toList();
-    _subs[subId] = Subscription(
+    subs[subId] = Subscription(
       id: sub.id,
       name: sub.name,
       expiryDate: sub.expiryDate,
@@ -397,7 +397,7 @@ void main() {
 
     // Switch active session A -> B before A's write resolves.
     final stampB = c.read(activeSessionStampProvider.notifier).activate('B');
-    backend._subs['s1'] = _makeSub('s1', 'Server B Sub', ruleEnabled: true);
+    backend.subs['s1'] = _makeSub('s1', 'Server B Sub', ruleEnabled: true);
     c.read(sessionEffectsHandlerProvider)(
       SessionEffectEvent(
         kind: SessionEventKind.switched,

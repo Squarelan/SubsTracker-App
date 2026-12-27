@@ -1,4 +1,4 @@
-# SubsTracker App — 第三轮独立复核收尾与全量验收报告
+# SubsTracker App — 第四轮独立复核收尾（提醒逻辑专项）与全量验收报告
 
 - **重构分支**：`refactor/miuix-full-app`（基于 `a65e05c`）
 - **候选版本**：`1.1.0+2002`（`pubspec.yaml`，基线 `tools/release_baseline.json` 最高已发编号 `2001`）
@@ -55,7 +55,7 @@
 | `3c82535` | `fix(channels): wrap secret status and clear button at 1.5x text scale` |
 | `1a3b823` | `docs(qa): update 97-row matrix, recheck-2 fixes and retained artifact index` |
 
-### 第三轮复核收尾（本轮）
+### 第三轮复核收尾（5 提交）
 
 | 提交 | 说明 |
 | --- | --- |
@@ -63,11 +63,60 @@
 | `fb18ddb` | `fix(subscriptions): clean unsynced label and verify short-landscape bottom reachability` |
 | `c248e2c` | `fix(release): validate baseline versionCode strictly and automate post-release updates` |
 | `eecf4b5` | `test(journeys): add real UI control journey for J07 and X09-A and auto-reload detail rules after edit` |
-| *(本提交)* | `docs(qa): record recheck-3 fixes, coincident rule alignment and J07/X09-A UI evidence` |
+| `255317d` | `docs(qa): record recheck-3 fixes, coincident rule alignment and J07/X09-A UI evidence` |
+
+### 第四轮复核修复（本轮，提醒逻辑专项，4 提交）
+
+| 提交 | 说明 |
+| --- | --- |
+| `b103188` | `fix(reminders): auto-sync local schedule after detail rule toggle and acknowledge` |
+| `dd6f951` | `fix(reminders): align range reminder boundaries and expiry-day matching with web` |
+| `8da90de` | `test(journeys): verify automatic schedule reconciliation in J07 and X09-A` |
+| *(本提交)* | `docs(qa): record recheck-4 reminder auto-sync and web-aligned range fixes`（另含 `detail_rule_sync_test.dart` `_subs`→`subs` 兼容稳定版 Dart SDK 的 `prefer_initializing_formals` 修复） |
 
 ---
 
-## 二、第三轮复核修复与证据（保留第二轮全部成果）
+## 二、第四轮独立复核修复与证据（提醒逻辑专项）
+
+### 0. 修复前基线探针与 Web 语义对照
+
+- 从 `SubsTracker-App-Recheck-4.zip` 原样导入 `test/review/detail_toggle_schedule_test.dart` 与 `test/review/range_boundary_test.dart`，完整输出保留至 `recheck4-evidence/logs/baseline-probes.txt`，精确复现 **4 项预期失败**：
+  - `detail_toggle_schedule_test.dart`：关闭详情页唯一规则后仍残留 `[1807277302]`（未自动撤销）。
+  - `range_boundary_test.dart`：`3 days / 0d`、`45 days / 40d`、`24 hours / 20h` 均漏掉首个可触发时段（分别为 `null`、`12-20 09:00`、`12-10 17:00`）。
+- 在 `E:\Tools\SubsTracker` 执行 `web-reference.mjs`，输出保留至 `recheck4-evidence/logs/web-parity.txt`：`days 3`、`days 45`、`hours 24` 全部返回 `{ fire: true }`。
+
+### 1. 详情页规则开关与确认后自动重排本地通知（`b103188`）
+
+- `lib/features/subscriptions/subscription_detail_body.dart`：新增 `_ruleSyncFailed`、`_syncAfterRuleMutation(targetSubId, stamp, successMessage)` 与只读 `_retryRuleSyncOnly()`。
+- `_toggleRule` 与 `_acknowledgeRule` 在写入前捕获 `(targetSubId, stamp)`，忽略切服或切换订阅后的迟到响应；写入成功后触发 `_loadReminders()` 与完整 `bootstrapControllerProvider.notifier.refresh()`（通过真实 `SessionEffects` 自动触发全量 `ScheduleReconciler.reconcile(...)`，而非单订阅局部重排）。
+- 若远端写入成功但本地重排/刷新失败，展示 `PageStatusBanner.warning` 与 `SnackBarAction`（「`已保存，提醒同步失败`」/「`重试同步`」），重试仅执行只读同步，不重复写入。
+- 验证：`test/review/detail_toggle_schedule_test.dart`（原样回归）、`test/features/notifications/detail_rule_sync_test.dart`（5 场景：开→关→开、写入失败、同步失败与只读重试、A→B 切换迟到响应丢弃、保留其他订阅待发通知）与 `test/features/subscriptions/subscription_detail_test.dart`，**8/8 全部通过**。
+
+### 2. 提前区间规则边界与到期日语义对齐 Web（`dd6f951`）
+
+- `lib/core/domain/local_reminder_scheduler.dart`：
+  - 新增 `_hasExplicitSlots(List<String> rawHours)` 区分显式配置时段与空/通配符时段。
+  - **日级 `before_expiry` `range`**：移除 30 天硬编码上限与 `d >= 1` 遗漏，改为 `[expiryDay - value, expiryDay]`（含到期日 `d == 0`，标题 `'今日到期提醒'` / 文案 `' 今天到期'`）与 `[nowDay, nowDay + safeHorizon]` 求交集；同日同时命中 `on_expiry`（rank `0`）与 `range`（rank `value * 24`）时自动仅保留 `on_expiry` 一次。
+  - **日级 `exact` / `on_expiry`**：仅在 `[nowDay, horizonEndDay]` 窗口内写入 `dayNonOverdueMatches`。
+  - **小时级 `before_expiry` `range`**：移除 12 小时硬编码上限，改为 `[expiryUtc - value*h, expiryUtc]` 与 `(nowUtc, horizonEndUtc]` 求交集；显式时段按当地日遍历配置 `slots`，空/通配符时段通过整数除法快速跳过过去时刻并按小时步进（受 `maxSlots` 约束）。
+- 同步更新受到期日语义修正影响的测试预期：`test/review/coincident_rules_test.dart`（保留正反序同日去重并显式断言次日 `12-11` 到期日保留）与 `test/features/notifications/schedule_reconciler_test.dart`（3 项同日规则对齐测试），并在 `test/core/domain/local_reminder_scheduler_test.dart` 补充到期日、`on_expiry` 优先级、`value: 3650` 边界与 `48h` 显式/通配时段测试。
+- 验证：上述 7 个测试文件共 **34/34 全部通过**（`test/review/range_boundary_test.dart` 原样保留未修改）。
+
+### 3. J07 / X09-A 升级为真实业务自动触发排程验证（`8da90de`）
+
+- `test/features/journeys/chained_journeys_test.dart`：移除手写 `reconcileFor` 与假 `BootstrapController`，接入真实 `BootstrapController`、`buildSessionEffectsHandler`、`appScheduleReconcilerProvider` 与 `_LiveBootstrapRepo` / `_NoopWidgetSync`；清理夹具默认注入的 `sub-1` 后仅通过只读 `pendingFor(subId)` 断言结果。
+- 覆盖完整 UI 动作自动联动：初始为空 → 添加 `on_expiry once`（自动 `[12-10 09:00]`）→ 改为 `every_hour`（自动 `[12-10 09:00, 12-10 18:00]`）→ 为 `sub-overdue` 添加 `after_expiry 24h`（自动 ≥2 条且间隔 24h，`sub-due-today` 不受影响）→ 点击「确认逾期不再催促」（`sub-overdue` 自动清空，`sub-due-today` 保留）→ 跳转 `sub-due-today` 详情关闭规则开关（`sub-due-today` 自动清空）。
+- 验证：`chained_journeys_test.dart` **3/3 全部通过**。
+
+### 4. 范围说明与下一阶段准入
+
+- **构建产物说明**：`recheck2-evidence/` 中保留的 5 个 APK 构建自 `3c82535`，**未**针对第四轮提醒修复重新打包；本地代码已满足提交草稿 PR 并进入双平台 CI 验证的条件。
+- **发布基准提醒**：在 `pubspec.yaml` 尚未递增 `buildNumber`（当前仍为 `2002`）前，**禁止**单独执行 `--update-baseline`，否则 `--check-project` 会因 `buildNumber <= lastPublishedMaxVersionCode` 失败。
+- **待真机/CI 项保持诚实**：数据源与通知网关仍为自动化测试替身，不等同物理真机系统闹钟送达回执或 macOS Xcode 签名 IPA 校验。
+
+---
+
+## 二之二、第三轮复核修复与证据（摘要保留）
 
 ### 0. 修复前基线探针复现（2 项预期失败）
 
@@ -104,7 +153,7 @@
 
 ---
 
-## 二之二、第二轮复核缺陷修复与证据（摘要保留）
+## 二之三、第二轮复核缺陷修复与证据（摘要保留）
 
 ### 0. 修复前基线探针复现（3 项预期失败）
 
@@ -191,15 +240,16 @@
 ## 四、自动化检查汇总
 
 - **Flutter / Dart**：Flutter `3.50.4` / Dart `3.14.4`
-- **静态分析**：`flutter analyze --no-pub` — **0 issues**
-- **全量测试**：`flutter test --no-pub -r expanded` — **154 / 154 全部通过**（原 143 项 + 第三轮新增 11 项回归与控件测试）
-- **发布工程校验**：`dart run tools/check_release_artifacts.dart --check-project` — **PASSED**
-- **第三轮证据目录**：`C:\Users\70436\.gemini\antigravity\brain\3d1ccf40-9d2a-4c48-8ac9-17e86296fe3e\recheck3-evidence\`
-  - `logs/baseline-coincident-probe.txt`（修复前 2 项失败原始输出）
-  - `logs/release-baseline-checks.txt`（基准解析 CLI 正负例与 `--check-project`）
-  - `logs/test-and-analyze.txt`（全量 `flutter analyze` / `flutter test` 154/154 / `--check-project`）
-  - `screenshots/P03_subscriptions_short_landscape.png`、`screenshots/P03_subscriptions_short_landscape_scrolled.png`
-  - （注：第二轮 `recheck2-evidence/` 中 5 个 APK、校验清单、日志与 12 张专项截图保持原样未改动。）
+- **静态分析**：`flutter analyze --no-pub` — **0 issues**（`ANALYZE_EXIT=0`）
+- **全量测试**：`flutter test --no-pub -r expanded` — **166 / 166 全部通过**（`TEST_EXIT=0`，原 154 项 + 第四轮新增 12 项回归与自动排程测试）
+- **发布工程校验**：`dart run tools/check_release_artifacts.dart --check-project` — **PASSED**（`PROJECT_CHECK_EXIT=0`）
+- **第四轮证据目录**：`C:\Users\70436\.gemini\antigravity\brain\3d1ccf40-9d2a-4c48-8ac9-17e86296fe3e\recheck4-evidence\`
+  - `logs/baseline-probes.txt`（修复前 4 项预期失败原始输出）
+  - `logs/web-parity.txt`（Web 端 `reminder-engine.js` 对照输出：`days 3` / `days 45` / `hours 24` 均为 `fire: true`）
+  - `logs/test-and-analyze.txt`（全量 `flutter analyze` 0 issues / `flutter test` 166/166 / `--check-project` PASSED）
+- **保留的历史证据目录**（均完整未改动）：
+  - `recheck3-evidence/`：`logs/baseline-coincident-probe.txt`、`logs/release-baseline-checks.txt`、`logs/test-and-analyze.txt`（154/154）、`screenshots/P03_subscriptions_short_landscape*.png`
+  - `recheck2-evidence/`：源提交 `3c82535` 的 5 个 APK、校验清单、日志与 12 张无障碍专项截图
 - **Windows 跨盘构建说明**：`E:\` 跨盘仍受 Kotlin 增量缓存问题影响；同盘 `C:\`（或 Linux CI）下 `compileSdk 37` 干净构建 5/5 成功，`home_widget` 仍有 KGP 迁移提示。
 - **CI 触发说明**：`ci.yml` 监听 `main`/`master` 的 push、`pull_request` 及 `workflow_dispatch`；获得推送授权后请先开草稿 PR 至 `main` 或手动触发 CI，再验证 Release Build。
 - **私有域名泄漏扫描**：**0 处匹配**
@@ -268,7 +318,7 @@
 | X07-B | F | 金额算式键盘 | 边界与失败 | 局部自动化通过 | `math_amount_field_test.dart` + `expr_parser_test.dart` |
 | X08-A | F | 公历与农历日期选择 | 主流程 | 局部自动化通过 | `lunar_test.dart` |
 | X08-B | F | 公历与农历日期选择 | 边界与失败 | 局部自动化通过 | `lunar_test.dart` |
-| X09-A | F | 提醒规则编辑 | 主流程 | 完整链路自动化通过 | `chained_journeys_test.dart` J07/X09-A 真实控件编辑与确认 + `coincident_rules_test.dart` + `once_refresh_test.dart` + `overdue_interval_refresh_test.dart` + `schedule_reconciler_test.dart`（含 720h 保留） |
+| X09-A | F | 提醒规则编辑 | 主流程 | 完整链路自动化通过 | `chained_journeys_test.dart` J07/X09-A 自动排程（无手调 `reconcile`）+ `detail_toggle_schedule_test.dart` + `detail_rule_sync_test.dart` + `range_boundary_test.dart` + `coincident_rules_test.dart` + `once_refresh_test.dart` + `overdue_interval_refresh_test.dart` + `schedule_reconciler_test.dart`（含 720h 保留） |
 | X09-B | F | 提醒规则编辑 | 边界与失败 | 局部自动化通过 | `substracker_regression_test.dart`（逾期 2 天仍有未来 24h） |
 | X10-A | F | 模板、预设与确认 | 主流程 | 局部自动化通过 | `reminder_rules_editor_test.dart` |
 | X10-B | F | 模板、预设与确认 | 边界与失败 | 局部自动化通过 | `reminder_rules_editor_test.dart` |
@@ -309,7 +359,7 @@
 | J04 | Q | 新建带农历、备注与规则 → 克隆 → 编辑副本 → 停用 | 端到端 | 局部自动化通过 | `subscription_form_test.dart` + `reminder_rules_editor_test.dart` |
 | J05 | Q | 临期筛选 → 续费 → 编辑支付 → 删除支付 → 仪表盘 | 端到端 | 完整链路自动化通过 | `chained_journeys_test.dart`（100% 真实控件驱动，仪表盘自动更新 ¥50→¥100→¥130→¥50） |
 | J06 | Q | 7 天内 → 同名跨币种 → 横竖切换 → 修改选中项 → 返回 | 端到端 | 完整链路自动化通过 | `subscription_workspace_test.dart`（真实禁排断言、宽窄屏、真实表单 PUT、返回恢复 `due7`） |
-| J07 | Q | 每天一次 → 每时段 → 逾期 24 小时 → 确认 → 重排 | 端到端 | 完整链路自动化通过 | `chained_journeys_test.dart`（真实控件编辑/保存/确认→重排归零，数据源与通知网关为测试替身）+ `coincident_rules_test.dart` + `once_refresh_test.dart` + `overdue_interval_refresh_test.dart` + `schedule_reconciler_test.dart` |
+| J07 | Q | 每天一次 → 每时段 → 逾期 24 小时 → 确认 → 重排 | 端到端 | 完整链路自动化通过 | `chained_journeys_test.dart`（真实控件编辑/保存/确认/关闭开关自动重排，无手调 `reconcile`，数据源与网关为测试替身）+ `detail_toggle_schedule_test.dart` + `detail_rule_sync_test.dart` + `range_boundary_test.dart` + `coincident_rules_test.dart` + `once_refresh_test.dart` + `overdue_interval_refresh_test.dart` + `schedule_reconciler_test.dart` |
 | J08 | Q | 拒绝权限 → 去设置授权 → 重排期间关闭 → 重启 | 端到端 | 待实机/CI 验证 | 并发关闭零待发已单测；系统权限页往返需真机实测 |
 | J09 | Q | 配置 11 个模拟渠道 → 测试 → 清除单个密钥 → 重进 | 端到端 | 局部自动化通过 | `channel_payload_test.dart` + `channels_settings_test.dart`（未连真实 HTTP 后端） |
 | J10 | Q | MCP 模板复制 → 导出无敏感备份 → 预检 → 取消覆盖 → 模拟合并 | 端到端 | 完整链路自动化通过 | `chained_journeys_test.dart`（真实剪贴板、导出、选文件预检、取消 X18、合并 5 项 UI 统计） |
