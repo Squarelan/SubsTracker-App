@@ -117,54 +117,61 @@ class ChannelFieldWidget extends StatelessWidget {
               onChanged: onSecretTextChanged,
             ),
             const SizedBox(height: 6),
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: markedClear
-                        ? semantic.dangerSoft
-                        : configured
-                            ? semantic.onlineSoft
-                            : semantic.fill2,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    markedClear
-                        ? '保存时将清除此密钥'
-                        : configured
-                            ? '已保存（留空保持不变）'
-                            : '未配置',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
                       color: markedClear
-                          ? semantic.danger
+                          ? semantic.dangerSoft
                           : configured
-                              ? semantic.online
-                              : semantic.tertiaryText,
+                              ? semantic.onlineSoft
+                              : semantic.fill2,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      markedClear
+                          ? '保存时将清除此密钥'
+                          : configured
+                              ? '已保存（留空保持不变）'
+                              : '未配置',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: markedClear
+                            ? semantic.danger
+                            : configured
+                                ? semantic.online
+                                : semantic.tertiaryText,
+                      ),
                     ),
                   ),
-                ),
-                const Spacer(),
-                if (configured)
-                  TextButton(
-                    key: Key('clear_${f.key}'),
-                    style: TextButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      foregroundColor:
-                          markedClear ? semantic.secondaryText : semantic.danger,
+                  if (configured)
+                    TextButton(
+                      key: Key('clear_${f.key}'),
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        foregroundColor: markedClear
+                            ? semantic.secondaryText
+                            : semantic.danger,
+                      ),
+                      onPressed: () {
+                        HapticFeedback.selectionClick();
+                        onToggleClearSecret?.call();
+                      },
+                      child: Text(markedClear ? '撤销清除' : '清除此密钥'),
                     ),
-                    onPressed: () {
-                      HapticFeedback.selectionClick();
-                      onToggleClearSecret?.call();
-                    },
-                    child: Text(markedClear ? '撤销清除' : '清除此密钥'),
-                  ),
-              ],
+                ],
+              ),
             ),
           ],
         ),
