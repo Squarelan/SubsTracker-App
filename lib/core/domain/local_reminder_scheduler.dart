@@ -40,6 +40,22 @@ class _HourMinute {
   final int minute;
 }
 
+class _DayRuleMatch {
+  const _DayRuleMatch({
+    required this.rule,
+    required this.rank,
+    required this.exactPriority,
+    required this.title,
+    required this.label,
+  });
+
+  final ReminderRule rule;
+  final int rank; // 与服务端 scheduler.js 一致：on_expiry=0，before_expiry=value*24
+  final int exactPriority; // 相同 rank 时 exact 优先于 range
+  final String title;
+  final String label;
+}
+
 tz.Location _resolveTzLocation(String timezone) {
   ensureTimeZonesInitialized();
   final trimmed = timezone.trim();
@@ -253,6 +269,10 @@ List<ScheduledLocalReminder> buildLocalReminderPlan({
       ).toUtc();
     }
 
+    // 收集同一订阅、同一到期周期内各当地日的「日级非逾期」命中规则；
+    // 与服务端 scheduler.js 一致：同日命中多条时仅选取最紧的一条，再按其窗口策略生成计划。
+    final dayNonOverdueMatches = <DateTime, List<_DayRuleMatch>>{};
+
     for (final rule in effectiveRules) {
       final isAcked =
           rule.acknowledgedAt != null && rule.acknowledgedAt!.trim().isNotEmpty;
@@ -406,52 +426,73 @@ List<ScheduledLocalReminder> buildLocalReminderPlan({
               final startDayOffset = value > 30 ? 30 : value;
               for (var d = startDayOffset; d >= 1; d--) {
                 final day = expiryDay.subtract(Duration(days: d));
-                final dayKey = _localDayKey(day);
-                for (final slot in slots) {
-                  addCandidate(
-                    sub: sub,
-                    rule: rule,
-                    whenUtc: atLocalDaySlot(day, slot),
-                    title: '即将到期提醒',
-                    body: _buildBody(sub, ' 将在 $d 天后到期'),
-                    localDayOnceKey: emitOncePerDay
-                        ? makeOnceKey(dayKey)
-                        : null,
-                  );
-                }
+                dayNonOverdueMatches.putIfAbsent(day, () => []).add(
+                      _DayRuleMatch(
+                        rule: rule,
+                        rank: value * 24,
+                        exactPriority: 1,
+                        title: '即将到期提醒',
+                        label: ' 将在 $d 天后到期',
+                      ),
+                    );
               }
             } else {
               final day = expiryDay.subtract(Duration(days: value));
-              final dayKey = _localDayKey(day);
-              final label = value == 0 ? ' 今天到期' : ' 将在 $value 天后到期';
-              for (final slot in slots) {
-                addCandidate(
-                  sub: sub,
-                  rule: rule,
-                  whenUtc: atLocalDaySlot(day, slot),
-                  title: value == 0 ? '今日到期提醒' : '即将到期提醒',
-                  body: _buildBody(sub, label),
-                  localDayOnceKey: emitOncePerDay
-                      ? makeOnceKey(dayKey)
-                      : null,
-                );
-              }
+              dayNonOverdueMatches.putIfAbsent(day, () => []).add(
+                    _DayRuleMatch(
+                      rule: rule,
+                      rank: value * 24,
+                      exactPriority: 0,
+                      title: value == 0 ? '今日到期提醒' : '即将到期提醒',
+                      label: value == 0 ? ' 今天到期' : ' 将在 $value 天后到期',
+                    ),
+                  );
             }
           case 'on_expiry':
-            final dayKey = _localDayKey(expiryDay);
-            for (final slot in slots) {
-              addCandidate(
-                sub: sub,
-                rule: rule,
-                whenUtc: atLocalDaySlot(expiryDay, slot),
-                title: '今日到期提醒',
-                body: _buildBody(sub, ' 今天到期'),
-                localDayOnceKey: emitOncePerDay
-                    ? makeOnceKey(dayKey)
-                    : null,
-              );
-            }
+            dayNonOverdueMatches.putIfAbsent(expiryDay, () => []).add(
+                  _DayRuleMatch(
+                    rule: rule,
+                    rank: 0,
+                    exactPriority: 0,
+                    title: '今日到期提醒',
+                    label: ' 今天到期',
+                  ),
+                );
         }
+      }
+    }
+
+    // 对每个当地日仅保留优先级最高的一条日级非逾期规则，按该规则窗口策略排程。
+    final matchedDays = dayNonOverdueMatches.keys.toList()..sort();
+    for (final day in matchedDays) {
+      final matches = dayNonOverdueMatches[day]!
+        ..sort((a, b) {
+          final byRank = a.rank.compareTo(b.rank);
+          if (byRank != 0) return byRank;
+          final byExact = a.exactPriority.compareTo(b.exactPriority);
+          if (byExact != 0) return byExact;
+          return a.rule.id.compareTo(b.rule.id);
+        });
+      final winner = matches.first;
+      final rule = winner.rule;
+      final effectiveWindowMode = rule.repeatInWindow == 'once' ||
+              rule.repeatInWindow == 'every_hour'
+          ? rule.repeatInWindow!
+          : (notifyEveryAllowedHour ? 'every_hour' : 'once');
+      final emitOncePerDay = effectiveWindowMode == 'once';
+      final dayKey = _localDayKey(day);
+      final onceKey =
+          '$scopeKey|${sub.id}|${rule.id}|${sub.expiryDate}|${loc.name}|$dayKey|${rule.type}:${rule.value}:${rule.unit}:${rule.matchMode ?? ''}:$effectiveWindowMode';
+
+      for (final slot in slots) {
+        addCandidate(
+          sub: sub,
+          rule: rule,
+          whenUtc: atLocalDaySlot(day, slot),
+          title: winner.title,
+          body: _buildBody(sub, winner.label),
+          localDayOnceKey: emitOncePerDay ? onceKey : null,
+        );
       }
     }
   }

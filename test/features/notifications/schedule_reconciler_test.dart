@@ -664,4 +664,330 @@ void main() {
       expect(firstPending(gw.pending), DateTime.utc(2026, 12, 10, 11));
     });
   });
+
+  group('coincident day-level rules alignment', () {
+    List<DateTime> pendingTimes(_FakeGateway gw) =>
+        gw.pending.values.map((e) => e.scheduledAtUtc).toList()..sort();
+
+    test('disabling tightest rule falls back cleanly to remaining range rule',
+        () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final gw = _FakeGateway();
+      var now = DateTime.utc(2026, 12, 10, 8);
+      final r = ScheduleReconciler(
+        prefs: prefs,
+        gateway: gw,
+        nowProvider: () => now,
+      )..setActiveSession('A', 1);
+
+      List<Subscription> subs() => [
+            const Subscription(
+              id: 's1',
+              name: 'Demo',
+              expiryDate: '2026-12-11T00:00:00Z',
+              reminderRules: [
+                ReminderRule(
+                  id: 'r3',
+                  type: 'before_expiry',
+                  value: 3,
+                  unit: 'days',
+                  matchMode: 'range',
+                  repeatInWindow: 'once',
+                  isEnabled: true,
+                ),
+                ReminderRule(
+                  id: 'r1',
+                  type: 'before_expiry',
+                  value: 1,
+                  unit: 'days',
+                  matchMode: 'exact',
+                  repeatInWindow: 'every_hour',
+                  isEnabled: false,
+                ),
+              ],
+            ),
+          ];
+
+      await r.reconcile(
+        serverId: 'A',
+        epoch: 1,
+        subscriptions: subs(),
+        notificationHours: const ['09:00', '18:00'],
+        timezone: 'UTC',
+        notifyEveryAllowedHour: false,
+      );
+      expect(pendingTimes(gw), [DateTime.utc(2026, 12, 10, 9)]);
+
+      gw.pending.clear();
+      now = DateTime.utc(2026, 12, 10, 10);
+      await r.reconcile(
+        serverId: 'A',
+        epoch: 1,
+        subscriptions: subs(),
+        notificationHours: const ['09:00', '18:00'],
+        timezone: 'UTC',
+        notifyEveryAllowedHour: false,
+      );
+      expect(pendingTimes(gw), isEmpty);
+    });
+
+    test('tighter rule window policy wins per local day without overriding other days',
+        () async {
+      // 场景 A：更紧 r1 = every_hour，更宽 r3 = once
+      SharedPreferences.setMockInitialValues({});
+      final prefsA = await SharedPreferences.getInstance();
+      final gwA = _FakeGateway();
+      final rA = ScheduleReconciler(
+        prefs: prefsA,
+        gateway: gwA,
+        nowProvider: () => DateTime.utc(2026, 12, 9, 8),
+      )..setActiveSession('A', 1);
+      await rA.reconcile(
+        serverId: 'A',
+        epoch: 1,
+        subscriptions: const [
+          Subscription(
+            id: 's1',
+            name: 'Demo',
+            expiryDate: '2026-12-11T00:00:00Z',
+            reminderRules: [
+              ReminderRule(
+                id: 'r3',
+                type: 'before_expiry',
+                value: 3,
+                unit: 'days',
+                matchMode: 'range',
+                repeatInWindow: 'once',
+              ),
+              ReminderRule(
+                id: 'r1',
+                type: 'before_expiry',
+                value: 1,
+                unit: 'days',
+                matchMode: 'exact',
+                repeatInWindow: 'every_hour',
+              ),
+            ],
+          ),
+        ],
+        notificationHours: const ['09:00', '18:00'],
+        timezone: 'UTC',
+        notifyEveryAllowedHour: false,
+      );
+      // 12-09 仅命中 r3(once) -> 1 条；12-10 命中 r1(every_hour) 胜出 -> 2 条
+      expect(pendingTimes(gwA), [
+        DateTime.utc(2026, 12, 9, 9),
+        DateTime.utc(2026, 12, 10, 9),
+        DateTime.utc(2026, 12, 10, 18),
+      ]);
+
+      // 场景 B：更紧 r1 = once，更宽 r3 = every_hour
+      await prefsA.clear();
+      final gwB = _FakeGateway();
+      var nowB = DateTime.utc(2026, 12, 9, 8);
+      final rB = ScheduleReconciler(
+        prefs: prefsA,
+        gateway: gwB,
+        nowProvider: () => nowB,
+      )..setActiveSession('A', 1);
+      List<Subscription> subsB() => const [
+            Subscription(
+              id: 's1',
+              name: 'Demo',
+              expiryDate: '2026-12-11T00:00:00Z',
+              reminderRules: [
+                ReminderRule(
+                  id: 'r3',
+                  type: 'before_expiry',
+                  value: 3,
+                  unit: 'days',
+                  matchMode: 'range',
+                  repeatInWindow: 'every_hour',
+                ),
+                ReminderRule(
+                  id: 'r1',
+                  type: 'before_expiry',
+                  value: 1,
+                  unit: 'days',
+                  matchMode: 'exact',
+                  repeatInWindow: 'once',
+                ),
+              ],
+            ),
+          ];
+      await rB.reconcile(
+        serverId: 'A',
+        epoch: 1,
+        subscriptions: subsB(),
+        notificationHours: const ['09:00', '18:00'],
+        timezone: 'UTC',
+        notifyEveryAllowedHour: false,
+      );
+      // 12-09 仅命中 r3(every_hour) -> 2 条；12-10 命中 r1(once) 胜出 -> 1 条
+      expect(pendingTimes(gwB), [
+        DateTime.utc(2026, 12, 9, 9),
+        DateTime.utc(2026, 12, 9, 18),
+        DateTime.utc(2026, 12, 10, 9),
+      ]);
+
+      // 12-10 上午触发后刷新（模拟重启）：12-10 18:00 仍被 r1(once) 抑制
+      gwB.pending.clear();
+      nowB = DateTime.utc(2026, 12, 10, 10);
+      final rBRestart = ScheduleReconciler(
+        prefs: prefsA,
+        gateway: gwB,
+        nowProvider: () => nowB,
+      )..setActiveSession('A', 2);
+      await rBRestart.reconcile(
+        serverId: 'A',
+        epoch: 2,
+        subscriptions: subsB(),
+        notificationHours: const ['09:00', '18:00'],
+        timezone: 'UTC',
+        notifyEveryAllowedHour: false,
+      );
+      expect(pendingTimes(gwB), isEmpty);
+    });
+
+    test('hour-level and independent overdue rules are NOT suppressed by day-level winner',
+        () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final gw = _FakeGateway();
+      final r = ScheduleReconciler(
+        prefs: prefs,
+        gateway: gw,
+        nowProvider: () => DateTime.utc(2026, 12, 10, 8),
+      )..setActiveSession('A', 1);
+
+      await r.reconcile(
+        serverId: 'A',
+        epoch: 1,
+        subscriptions: const [
+          Subscription(
+            id: 's1',
+            name: 'Demo',
+            expiryDate: '2026-12-10T14:00:00Z',
+            reminderRules: [
+              ReminderRule(
+                id: 'rDay',
+                type: 'on_expiry',
+                value: 0,
+                unit: 'days',
+                repeatInWindow: 'once',
+              ),
+              ReminderRule(
+                id: 'rHour',
+                type: 'before_expiry',
+                value: 2,
+                unit: 'hours',
+                matchMode: 'exact',
+              ),
+              ReminderRule(
+                id: 'rOverdue',
+                type: 'after_expiry',
+                value: 0,
+                unit: 'days',
+                repeatInterval: 24,
+              ),
+            ],
+          ),
+        ],
+        notificationHours: const ['09:00', '18:00'],
+        timezone: 'UTC',
+        notifyEveryAllowedHour: false,
+      );
+
+      final byRule = <String, List<DateTime>>{};
+      for (final item in gw.pending.values) {
+        byRule.putIfAbsent(item.ruleId ?? '', () => []).add(item.scheduledAtUtc.toUtc());
+      }
+      for (final list in byRule.values) {
+        list.sort();
+      }
+      // 日级 on_expiry(once)：仅 12-10 09:00，不含 18:00
+      expect(byRule['rDay'], [DateTime.utc(2026, 12, 10, 9)]);
+      // 小时级 before_expiry 2h：12-10 12:00，未被日级 once 压制
+      expect(byRule['rHour'], [DateTime.utc(2026, 12, 10, 12)]);
+      // 独立逾期规则（expiry=14:00Z，18:00 已逾期 4h）：未被压制
+      expect(byRule['rOverdue'], isNotEmpty);
+      expect(byRule['rOverdue']!.first, DateTime.utc(2026, 12, 10, 18));
+      expect(
+        byRule['rOverdue']!.any((t) => t.isAtSameMomentAs(DateTime.utc(2026, 12, 11, 18))),
+        isTrue,
+      );
+    });
+
+    test('renewal (changed expiryDate) resets coincident rule suppression',
+        () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final gw = _FakeGateway();
+      var now = DateTime.utc(2026, 12, 10, 8);
+      final r = ScheduleReconciler(
+        prefs: prefs,
+        gateway: gw,
+        nowProvider: () => now,
+      )..setActiveSession('A', 1);
+
+      const rules = [
+        ReminderRule(
+          id: 'r3',
+          type: 'before_expiry',
+          value: 3,
+          unit: 'days',
+          matchMode: 'range',
+          repeatInWindow: 'once',
+        ),
+        ReminderRule(
+          id: 'r1',
+          type: 'before_expiry',
+          value: 1,
+          unit: 'days',
+          matchMode: 'exact',
+          repeatInWindow: 'once',
+        ),
+      ];
+
+      await r.reconcile(
+        serverId: 'A',
+        epoch: 1,
+        subscriptions: const [
+          Subscription(
+            id: 's1',
+            name: 'Demo',
+            expiryDate: '2026-12-11T00:00:00Z',
+            reminderRules: rules,
+          ),
+        ],
+        notificationHours: const ['09:00', '18:00'],
+        timezone: 'UTC',
+        notifyEveryAllowedHour: false,
+      );
+
+      // 续费改为 12-12 到期：12-10 命中新周期 r3(once)，不应被旧周期 12-10 consumed 抑制
+      gw.pending.clear();
+      now = DateTime.utc(2026, 12, 10, 10);
+      await r.reconcile(
+        serverId: 'A',
+        epoch: 1,
+        subscriptions: const [
+          Subscription(
+            id: 's1',
+            name: 'Demo',
+            expiryDate: '2026-12-12T00:00:00Z',
+            reminderRules: rules,
+          ),
+        ],
+        notificationHours: const ['09:00', '18:00'],
+        timezone: 'UTC',
+        notifyEveryAllowedHour: false,
+      );
+      expect(pendingTimes(gw), [
+        DateTime.utc(2026, 12, 10, 18),
+        DateTime.utc(2026, 12, 11, 9),
+      ]);
+    });
+  });
 }
