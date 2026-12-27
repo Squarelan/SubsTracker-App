@@ -177,7 +177,7 @@ class _MiuixHeaderDelegate extends SliverPersistentHeaderDelegate {
                 ),
                 child: Row(
                   children: [
-                    if (leading != null) leading!,
+                    ?leading,
                     const Spacer(),
                     if (compactOnlyActions.isNotEmpty)
                       ExcludeSemantics(

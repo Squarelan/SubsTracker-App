@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,7 +9,6 @@ import 'package:substracker_app/core/routing/session_bindings.dart';
 import 'package:substracker_app/core/theme/app_theme.dart';
 import 'package:substracker_app/core/theme/theme_controller.dart';
 import 'package:substracker_app/data/models/bootstrap_data.dart';
-import 'package:substracker_app/data/models/dashboard_stats.dart';
 import 'package:substracker_app/data/models/reminder_rule.dart';
 import 'package:substracker_app/data/models/safe_config.dart';
 import 'package:substracker_app/data/models/server_profile.dart';
@@ -461,5 +459,131 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.byKey(const Key('search_cancel_button')), findsOneWidget);
+  });
+
+  testWidgets(
+      'Script 4: wide 1280x800 same-name cross-currency selection, no stacked history, resize round-trip, clear filter',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({'subs_glass_enabled': false});
+    final prefs = await SharedPreferences.getInstance();
+    final now = DateTime.now().toUtc();
+    final subs = [
+      Subscription(
+        id: 'sub-cny',
+        name: 'Cloud Storage',
+        category: '云服务',
+        expiryDate: now.add(const Duration(days: 3)).toIso8601String(),
+        amount: 68,
+        currency: 'CNY',
+        isActive: true,
+      ),
+      Subscription(
+        id: 'sub-usd',
+        name: 'Cloud Storage',
+        category: '云服务',
+        expiryDate: now.add(const Duration(days: 5)).toIso8601String(),
+        amount: 12,
+        currency: 'USD',
+        isActive: true,
+      ),
+      Subscription(
+        id: 'sub-other',
+        name: 'Music Plus',
+        category: '流媒体',
+        expiryDate: now.add(const Duration(days: 12)).toIso8601String(),
+        amount: 18,
+        currency: 'CNY',
+        isActive: true,
+      ),
+    ];
+    final subMap = {for (final s in subs) s.id: s};
+    final bootstrap = _LiveBootstrap(_makeData(subs));
+    final repo = _FakeSubRepo(
+      subMap,
+      () => bootstrap.setSubs(subMap.values.toList()),
+    );
+
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        authControllerProvider.overrideWith(_FakeAuth.new),
+        bootstrapControllerProvider.overrideWith(() => bootstrap),
+        dashboardControllerProvider.overrideWith(_LiveDashboard.new),
+        subscriptionRepositoryProvider.overrideWithValue(repo),
+        sessionEffectsHandlerProvider.overrideWith(buildSessionEffectsHandler),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.read(activeSessionStampProvider.notifier).activate('srv-a');
+
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final router = container.read(appRouterProvider);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(
+          theme: AppTheme.build(
+            preset: AppThemePreset.vercelBlack,
+            brightness: Brightness.light,
+          ),
+          routerConfig: router,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Select 2nd same-name cross-currency row (USD), then tap another row -> no stacked history
+    await tester.tap(find.textContaining(r'$12.00'));
+    await tester.pumpAndSettle();
+    expect(
+      router.routerDelegate.currentConfiguration.uri.path,
+      '/subscriptions/sub-usd',
+    );
+    await tester.tap(find.text('Music Plus'));
+    await tester.pumpAndSettle();
+    expect(
+      router.routerDelegate.currentConfiguration.uri.path,
+      '/subscriptions/sub-other',
+    );
+
+    // Narrow to 390 -> single back goes straight to /subscriptions
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    expect(
+      router.routerDelegate.currentConfiguration.uri.path,
+      '/subscriptions',
+    );
+
+    // Re-select sub-usd -> widen to 1280 -> keeps sub-usd -> search hides it -> clear filter restores
+    await tester.tap(find.textContaining(r'$12.00'));
+    await tester.pumpAndSettle();
+    tester.view.physicalSize = const Size(1280, 800);
+    await tester.pumpAndSettle();
+    expect(
+      router.routerDelegate.currentConfiguration.uri.path,
+      '/subscriptions/sub-usd',
+    );
+
+    await tester.tap(find.byKey(const Key('subscriptions_search_field')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('subscriptions_search_field')),
+      'Music',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('当前订阅不在筛选结果中'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(TextButton, '清除筛选'));
+    await tester.pumpAndSettle();
+    expect(find.text('当前订阅不在筛选结果中'), findsNothing);
+    expect(
+      router.routerDelegate.currentConfiguration.uri.path,
+      '/subscriptions/sub-usd',
+    );
   });
 }
