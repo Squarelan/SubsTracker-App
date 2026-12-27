@@ -164,13 +164,16 @@ void main() {
     expect(find.text('Talkatone'), findsOneWidget);
     expect(find.text('iCloud+'), findsNothing);
 
-    // 切回活跃并搜索
+    // 切回活跃并进入搜索模式
     await tester.tap(find.text('活跃 3'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('subscriptions_search_field')));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const Key('subscriptions_search_field')),
       'iCloud',
     );
+    await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
     expect(find.text('iCloud+'), findsOneWidget);
     expect(find.text('Netflix'), findsNothing);

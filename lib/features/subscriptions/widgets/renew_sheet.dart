@@ -6,7 +6,7 @@ import '../../../core/domain/date_utils.dart';
 import '../../../core/domain/expr_parser.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/widgets/liquid_glass.dart';
+import '../../../core/widgets/adaptive_sheet.dart';
 import '../../../data/models/subscription.dart';
 import '../../auth/auth_controller.dart';
 import '../../auth/session_scope.dart';
@@ -195,158 +195,135 @@ class _RenewSheetState extends ConsumerState<_RenewSheet> {
   @override
   Widget build(BuildContext context) {
     final semantic = context.semantic;
-    final theme = Theme.of(context);
     final sub = widget.subscription;
     final isReset = sub.subscriptionMode == 'reset';
     final curExp = sub.parsedExpiryDate;
     final curExpStr =
         curExp != null ? formatDateInTimezone(curExp, widget.timezone) : '-';
 
-    return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom,
-      ),
-      child: SafeArea(
-        top: false,
-        child: LiquidGlassSheet(
-          maxWidth: 520,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  '续订：${sub.name}',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '当前到期：$curExpStr · ${isReset ? '到期重置（从支付日起算）' : '循环订阅（从到期日接续）'}'
-                  ' · 最终日期以服务端返回为准',
-                  style: TextStyle(fontSize: 12.5, color: semantic.tertiaryText),
-                ),
-                const SizedBox(height: 16),
-                InkWell(
-                  borderRadius: BorderRadius.circular(14),
-                  onTap: _savedPendingSync ? null : _pickPaymentDate,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 14,
-                    ),
-                    decoration: BoxDecoration(
-                      color: semantic.fill1,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: semantic.border),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(Icons.calendar_today_outlined,
-                            size: 18, color: semantic.secondaryText),
-                        const SizedBox(width: 10),
-                        Text(
-                          '支付日期',
-                          style: TextStyle(color: semantic.secondaryText),
-                        ),
-                        const Spacer(),
-                        Text(
-                          formatDateInTimezone(_paymentDate, 'UTC'),
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        Icon(Icons.chevron_right_rounded,
-                            size: 18, color: semantic.tertiaryText),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                MathAmountField(
-                  controller: _amountCtrl,
-                  currency: sub.currency,
-                  labelText: '实付金额（${sub.currency}）',
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  '续订周期倍数（单次 ${sub.periodLabel}）',
-                  style: TextStyle(fontSize: 12.5, color: semantic.secondaryText),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [1, 2, 3, 6, 12].map((m) {
-                    return ChoiceChip(
-                      label: Text('$m×'),
-                      selected: _multiplier == m,
-                      onSelected: _savedPendingSync
-                          ? null
-                          : (_) {
-                              HapticFeedback.selectionClick();
-                              setState(() => _multiplier = m);
-                            },
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _noteCtrl,
-                  enabled: !_savedPendingSync,
-                  decoration: const InputDecoration(
-                    labelText: '备注',
-                    hintText: '手动续订',
-                  ),
-                ),
-                if (_error != null) ...[
-                  const SizedBox(height: 12),
+    return AdaptiveSheet(
+      title: '续订：${sub.name}',
+      subtitle:
+          '当前到期：$curExpStr · ${isReset ? '到期重置（从支付日起算）' : '循环订阅（从到期日接续）'} · 最终日期以服务端返回为准',
+      body: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: _savedPendingSync ? null : _pickPaymentDate,
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 14,
+              ),
+              decoration: BoxDecoration(
+                color: semantic.fill1,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: semantic.border),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.calendar_today_outlined,
+                      size: 18, color: semantic.secondaryText),
+                  const SizedBox(width: 10),
                   Text(
-                    _error!,
-                    style: TextStyle(
-                      color: _savedPendingSync ? semantic.amber : semantic.danger,
-                      fontSize: 13,
+                    '支付日期',
+                    style: TextStyle(color: semantic.secondaryText),
+                  ),
+                  const Spacer(),
+                  Text(
+                    formatDateInTimezone(_paymentDate, 'UTC'),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: [FontFeature.tabularFigures()],
                     ),
                   ),
+                  const SizedBox(width: 4),
+                  Icon(Icons.chevron_right_rounded,
+                      size: 18, color: semantic.tertiaryText),
                 ],
-                const SizedBox(height: 18),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: _submitting
-                            ? null
-                            : () => Navigator.of(context).pop(_savedSub),
-                        child: Text(_savedPendingSync ? '关闭' : '取消'),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      flex: 2,
-                      child: FilledButton(
-                        key: const Key('renew_confirm_button'),
-                        onPressed: _submitting ? null : _submit,
-                        child: _submitting
-                            ? const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : Text(_savedPendingSync ? '仅重试同步' : '确认续订'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+              ),
             ),
           ),
-        ),
+          const SizedBox(height: 12),
+          MathAmountField(
+            controller: _amountCtrl,
+            currency: sub.currency,
+            labelText: '实付金额（${sub.currency}）',
+          ),
+          const SizedBox(height: 12),
+          Text(
+            '续订周期倍数（单次 ${sub.periodLabel}）',
+            style: TextStyle(fontSize: 12.5, color: semantic.secondaryText),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [1, 2, 3, 6, 12].map((m) {
+              return ChoiceChip(
+                label: Text('$m×'),
+                selected: _multiplier == m,
+                onSelected: _savedPendingSync
+                    ? null
+                    : (_) {
+                        HapticFeedback.selectionClick();
+                        setState(() => _multiplier = m);
+                      },
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _noteCtrl,
+            enabled: !_savedPendingSync,
+            decoration: const InputDecoration(
+              labelText: '备注',
+              hintText: '手动续订',
+            ),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              _error!,
+              style: TextStyle(
+                color: _savedPendingSync ? semantic.amber : semantic.danger,
+                fontSize: 13,
+              ),
+            ),
+          ],
+        ],
+      ),
+      footer: Row(
+        children: [
+          Expanded(
+            child: OutlinedButton(
+              onPressed: _submitting
+                  ? null
+                  : () => Navigator.of(context).pop(_savedSub),
+              child: Text(_savedPendingSync ? '关闭' : '取消'),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            flex: 2,
+            child: FilledButton(
+              key: const Key('renew_confirm_button'),
+              onPressed: _submitting ? null : _submit,
+              child: _submitting
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Text(_savedPendingSync ? '仅重试同步' : '确认续订'),
+            ),
+          ),
+        ],
       ),
     );
   }

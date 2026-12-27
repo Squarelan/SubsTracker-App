@@ -200,17 +200,20 @@ void main() {
     expect(find.text('属性信息'), findsOneWidget);
 
     // 2. Search hides selected sub-1 -> accurate outOfFilterHint appears
+    await tester.tap(find.byKey(const Key('subscriptions_search_field')));
+    await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const Key('subscriptions_search_field')),
       'Beta',
     );
+    await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
-    expect(find.text('该条目不在当前筛选中'), findsOneWidget);
+    expect(find.text('当前订阅不在筛选结果中'), findsOneWidget);
 
     // Clear search -> hint disappears
     await tester.tap(find.byTooltip('清空搜索'));
     await tester.pumpAndSettle();
-    expect(find.text('该条目不在当前筛选中'), findsNothing);
+    expect(find.text('当前订阅不在筛选结果中'), findsNothing);
 
     // 3. Resize wide -> narrow (390x844) while viewing sub-1 -> phone detail with no bottom bar
     tester.view.physicalSize = const Size(390, 844);
@@ -226,6 +229,8 @@ void main() {
     expect(find.byType(FloatingLiquidBottomBar), findsOneWidget);
 
     // 4. Filter/search on narrow -> tap sub-2 -> widen back to 1280x800 -> preserves sub-2 & search!
+    await tester.tap(find.byKey(const Key('subscriptions_search_field')));
+    await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const Key('subscriptions_search_field')),
       'Beta',

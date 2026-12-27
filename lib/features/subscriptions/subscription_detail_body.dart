@@ -19,6 +19,8 @@ import '../../data/models/subscription.dart';
 import '../auth/auth_controller.dart';
 import '../auth/session_scope.dart';
 import 'reminder_rule_actions.dart';
+import 'subscription_list_model.dart';
+import 'subscription_workspace.dart';
 import 'widgets/payment_editor_sheet.dart';
 import 'widgets/reminder_rules_editor.dart';
 import 'widgets/renew_sheet.dart';
@@ -37,6 +39,7 @@ class SubscriptionDetailBody extends ConsumerStatefulWidget {
     this.onNotFoundBack,
     this.onTitleChanged,
     this.outOfFilterHint = false,
+    this.onClearFilter,
   });
 
   final String subscriptionId;
@@ -45,6 +48,7 @@ class SubscriptionDetailBody extends ConsumerStatefulWidget {
   final VoidCallback? onNotFoundBack;
   final ValueChanged<String>? onTitleChanged;
   final bool outOfFilterHint;
+  final VoidCallback? onClearFilter;
 
   @override
   ConsumerState<SubscriptionDetailBody> createState() =>
@@ -575,7 +579,9 @@ class _SubscriptionDetailBodyState
             if (widget.outOfFilterHint)
               PageStatusBanner.warning(
                 context,
-                message: '该条目不在当前筛选中',
+                message: '当前订阅不在筛选结果中',
+                actionLabel: widget.onClearFilter != null ? '清除筛选' : null,
+                onAction: widget.onClearFilter,
                 margin: const EdgeInsets.only(bottom: 12),
               ),
             if (widget.embedded) ...[
@@ -742,6 +748,29 @@ class _SubscriptionDetailBodyState
                     final updated =
                         await showRenewSheet(context, ref, sub, timezone);
                     if (updated != null && mounted) {
+                      final ws =
+                          ref.read(subscriptionWorkspaceControllerProvider);
+                      if (ws.isQuickDrilldown) {
+                        final exp = updated.parsedExpiryDate;
+                        final daysLeft = exp != null
+                            ? daysBetweenInTimezone(
+                                DateTime.now().toUtc(),
+                                exp,
+                                timezone,
+                              )
+                            : null;
+                        if (!isDueSoon(
+                          active: updated.isActive,
+                          daysLeft: daysLeft,
+                        )) {
+                          ref
+                              .read(subscriptionWorkspaceControllerProvider
+                                  .notifier)
+                              .setReturnFeedback(
+                                '「${updated.name}」已续订，已移出临期列表',
+                              );
+                        }
+                      }
                       setState(() => _fetched = updated);
                       await _loadReminders();
                     }

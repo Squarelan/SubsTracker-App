@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/adaptive_page_scaffold.dart';
 import '../../core/widgets/page_state_view.dart';
 import '../../core/widgets/responsive_layout.dart';
 import '../auth/auth_controller.dart';
@@ -18,44 +19,109 @@ class SubscriptionWorkspaceState {
   const SubscriptionWorkspaceState({
     this.filter = const SubscriptionFilterState(),
     this.searchQuery = '',
+    this.searchDraft = '',
+    this.isSearching = false,
     this.scrollOffset = 0,
+    this.anchorSubscriptionId,
+    this.anchorRelativeOffset = 0,
+    this.savedFilterBeforeSearch,
+    this.savedQueryBeforeSearch,
+    this.savedScrollBeforeSearch,
+    this.savedAnchorIdBeforeSearch,
+    this.savedAnchorOffsetBeforeSearch,
     this.isQuickDrilldown = false,
+    this.drilldownSourceRoute,
     this.savedFilterBeforeQuick,
     this.savedQueryBeforeQuick,
+    this.returnFeedbackMessage,
     this.lastSelectedId,
   });
 
   final SubscriptionFilterState filter;
   final String searchQuery;
+  final String searchDraft;
+  final bool isSearching;
   final double scrollOffset;
+  final String? anchorSubscriptionId;
+  final double anchorRelativeOffset;
+  final SubscriptionFilterState? savedFilterBeforeSearch;
+  final String? savedQueryBeforeSearch;
+  final double? savedScrollBeforeSearch;
+  final String? savedAnchorIdBeforeSearch;
+  final double? savedAnchorOffsetBeforeSearch;
   final bool isQuickDrilldown;
+  final String? drilldownSourceRoute;
   final SubscriptionFilterState? savedFilterBeforeQuick;
   final String? savedQueryBeforeQuick;
+  final String? returnFeedbackMessage;
   final String? lastSelectedId;
 
   SubscriptionWorkspaceState copyWith({
     SubscriptionFilterState? filter,
     String? searchQuery,
+    String? searchDraft,
+    bool? isSearching,
     double? scrollOffset,
+    String? anchorSubscriptionId,
+    bool clearAnchor = false,
+    double? anchorRelativeOffset,
+    SubscriptionFilterState? savedFilterBeforeSearch,
+    String? savedQueryBeforeSearch,
+    double? savedScrollBeforeSearch,
+    String? savedAnchorIdBeforeSearch,
+    double? savedAnchorOffsetBeforeSearch,
+    bool clearSearchSnapshot = false,
     bool? isQuickDrilldown,
+    String? drilldownSourceRoute,
+    bool clearDrilldownSource = false,
     SubscriptionFilterState? savedFilterBeforeQuick,
     bool clearSavedFilter = false,
     String? savedQueryBeforeQuick,
     bool clearSavedQuery = false,
+    String? returnFeedbackMessage,
+    bool clearReturnFeedback = false,
     String? lastSelectedId,
     bool clearLastSelectedId = false,
   }) {
     return SubscriptionWorkspaceState(
       filter: filter ?? this.filter,
       searchQuery: searchQuery ?? this.searchQuery,
+      searchDraft: searchDraft ?? this.searchDraft,
+      isSearching: isSearching ?? this.isSearching,
       scrollOffset: scrollOffset ?? this.scrollOffset,
+      anchorSubscriptionId: clearAnchor
+          ? null
+          : (anchorSubscriptionId ?? this.anchorSubscriptionId),
+      anchorRelativeOffset: anchorRelativeOffset ?? this.anchorRelativeOffset,
+      savedFilterBeforeSearch: clearSearchSnapshot
+          ? null
+          : (savedFilterBeforeSearch ?? this.savedFilterBeforeSearch),
+      savedQueryBeforeSearch: clearSearchSnapshot
+          ? null
+          : (savedQueryBeforeSearch ?? this.savedQueryBeforeSearch),
+      savedScrollBeforeSearch: clearSearchSnapshot
+          ? null
+          : (savedScrollBeforeSearch ?? this.savedScrollBeforeSearch),
+      savedAnchorIdBeforeSearch: clearSearchSnapshot
+          ? null
+          : (savedAnchorIdBeforeSearch ?? this.savedAnchorIdBeforeSearch),
+      savedAnchorOffsetBeforeSearch: clearSearchSnapshot
+          ? null
+          : (savedAnchorOffsetBeforeSearch ??
+              this.savedAnchorOffsetBeforeSearch),
       isQuickDrilldown: isQuickDrilldown ?? this.isQuickDrilldown,
+      drilldownSourceRoute: clearDrilldownSource
+          ? null
+          : (drilldownSourceRoute ?? this.drilldownSourceRoute),
       savedFilterBeforeQuick: clearSavedFilter
           ? null
           : (savedFilterBeforeQuick ?? this.savedFilterBeforeQuick),
       savedQueryBeforeQuick: clearSavedQuery
           ? null
           : (savedQueryBeforeQuick ?? this.savedQueryBeforeQuick),
+      returnFeedbackMessage: clearReturnFeedback
+          ? null
+          : (returnFeedbackMessage ?? this.returnFeedbackMessage),
       lastSelectedId: clearLastSelectedId
           ? null
           : (lastSelectedId ?? this.lastSelectedId),
@@ -76,14 +142,87 @@ class SubscriptionWorkspaceController
     state = state.copyWith(filter: filter);
   }
 
+  /// 兼容旧直接查询更新：非搜索编辑态下同时更新草稿与已提交查询。
   void setSearchQuery(String query) {
-    state = state.copyWith(searchQuery: query);
+    state = state.copyWith(
+      searchQuery: query,
+      searchDraft: query,
+    );
+  }
+
+  void enterSearch({
+    String? anchorId,
+    double anchorOffset = 0,
+    double? currentScroll,
+  }) {
+    if (state.isSearching) return;
+    state = state.copyWith(
+      isSearching: true,
+      searchDraft: state.searchQuery,
+      savedFilterBeforeSearch: state.filter,
+      savedQueryBeforeSearch: state.searchQuery,
+      savedScrollBeforeSearch: currentScroll ?? state.scrollOffset,
+      savedAnchorIdBeforeSearch: anchorId ?? state.anchorSubscriptionId,
+      savedAnchorOffsetBeforeSearch:
+          anchorId != null ? anchorOffset : state.anchorRelativeOffset,
+    );
+  }
+
+  void updateSearchDraft(String value) {
+    state = state.copyWith(
+      searchDraft: value,
+      searchQuery: state.isSearching ? state.searchQuery : value,
+    );
+  }
+
+  void clearSearchInput() {
+    state = state.copyWith(
+      searchDraft: '',
+      searchQuery: state.isSearching ? state.searchQuery : '',
+    );
+  }
+
+  void submitSearch() {
+    final committed = state.searchDraft.trim();
+    state = state.copyWith(
+      searchQuery: committed,
+      searchDraft: committed,
+      isSearching: false,
+      clearSearchSnapshot: true,
+    );
+  }
+
+  void cancelSearch() {
+    final restoredQuery = state.savedQueryBeforeSearch ?? '';
+    final restoredFilter = state.savedFilterBeforeSearch ?? state.filter;
+    final restoredScroll = state.savedScrollBeforeSearch ?? state.scrollOffset;
+    final restoredAnchorId = state.savedAnchorIdBeforeSearch;
+    final restoredAnchorOffset = state.savedAnchorOffsetBeforeSearch ?? 0.0;
+    state = state.copyWith(
+      isSearching: false,
+      filter: restoredFilter,
+      searchQuery: restoredQuery,
+      searchDraft: restoredQuery,
+      scrollOffset: restoredScroll,
+      anchorSubscriptionId: restoredAnchorId,
+      clearAnchor: restoredAnchorId == null,
+      anchorRelativeOffset: restoredAnchorOffset,
+      clearSearchSnapshot: true,
+    );
   }
 
   void setScrollOffset(double offset) {
     final safe = offset < 0 ? 0.0 : offset;
     if ((state.scrollOffset - safe).abs() < 0.5) return;
     state = state.copyWith(scrollOffset: safe);
+  }
+
+  void setAnchor(String? id, double relativeOffset) {
+    state = state.copyWith(
+      anchorSubscriptionId: id,
+      clearAnchor: id == null,
+      anchorRelativeOffset: relativeOffset,
+    );
   }
 
   void setLastSelectedId(String? id) {
@@ -93,17 +232,33 @@ class SubscriptionWorkspaceController
     );
   }
 
+  void setReturnFeedback(String? message) {
+    state = state.copyWith(
+      returnFeedbackMessage: message,
+      clearReturnFeedback: message == null,
+    );
+  }
+
+  void consumeReturnFeedback() {
+    if (state.returnFeedbackMessage == null) return;
+    state = state.copyWith(clearReturnFeedback: true);
+  }
+
   void clearFilterAndQuery() {
     state = state.copyWith(
       filter: const SubscriptionFilterState(),
       searchQuery: '',
+      searchDraft: '',
+      isSearching: false,
       isQuickDrilldown: false,
+      clearSearchSnapshot: true,
+      clearDrilldownSource: true,
       clearSavedFilter: true,
       clearSavedQuery: true,
     );
   }
 
-  void enterQuickDrilldown(String quick) {
+  void enterQuickDrilldown(String quick, {String? sourceRoute}) {
     if (quick != 'due7') return;
     final savedFilter = state.isQuickDrilldown
         ? state.savedFilterBeforeQuick
@@ -112,21 +267,31 @@ class SubscriptionWorkspaceController
         ? state.savedQueryBeforeQuick
         : state.searchQuery;
     state = state.copyWith(
-      filter: state.filter.copyWith(tab: SubscriptionQuickTab.dueSoon),
+      filter: const SubscriptionFilterState(tab: SubscriptionQuickTab.dueSoon),
+      searchQuery: '',
+      searchDraft: '',
+      isSearching: false,
       isQuickDrilldown: true,
+      drilldownSourceRoute: sourceRoute ?? state.drilldownSourceRoute,
       savedFilterBeforeQuick: savedFilter,
       savedQueryBeforeQuick: savedQuery,
+      clearSearchSnapshot: true,
     );
   }
 
   void exitQuickDrilldown() {
     if (!state.isQuickDrilldown) return;
+    final restoredQuery = state.savedQueryBeforeQuick ?? '';
     state = state.copyWith(
       filter: state.savedFilterBeforeQuick ?? const SubscriptionFilterState(),
-      searchQuery: state.savedQueryBeforeQuick ?? '',
+      searchQuery: restoredQuery,
+      searchDraft: restoredQuery,
+      isSearching: false,
       isQuickDrilldown: false,
+      clearDrilldownSource: true,
       clearSavedFilter: true,
       clearSavedQuery: true,
+      clearSearchSnapshot: true,
     );
   }
 }
@@ -220,6 +385,12 @@ class _SubscriptionWorkspaceState extends ConsumerState<SubscriptionWorkspace> {
     }
   }
 
+  void _clearFilterAndQuery() {
+    ref
+        .read(subscriptionWorkspaceControllerProvider.notifier)
+        .clearFilterAndQuery();
+  }
+
   @override
   Widget build(BuildContext context) {
     final stamp = ref.watch(activeSessionStampProvider);
@@ -236,7 +407,7 @@ class _SubscriptionWorkspaceState extends ConsumerState<SubscriptionWorkspace> {
     );
     final filtered = snapshot.filterAndSort(
       filter: ws.filter,
-      query: ws.searchQuery,
+      query: ws.isSearching ? ws.searchDraft : ws.searchQuery,
     );
 
     final selectedId = widget.routeSelectedId;
@@ -270,6 +441,19 @@ class _SubscriptionWorkspaceState extends ConsumerState<SubscriptionWorkspace> {
             filtered.any((item) => item.subscription.id == selectedId);
         final outOfFilterHint = existsInAll && !visibleInFiltered;
 
+        final existingMetrics = ShellLayoutScope.maybeOf(context);
+        final list = SubscriptionsScreen(
+          initialQuick: widget.initialQuick,
+          selectedId: selectedId,
+          embeddedInWorkspace: true,
+          onSelect: _navigateToDetail,
+          onDeleted: () {
+            if (selectedId != null) {
+              _navigateToList();
+            }
+          },
+        );
+
         return Scaffold(
           backgroundColor: Theme.of(context).scaffoldBackgroundColor,
           body: Row(
@@ -282,17 +466,9 @@ class _SubscriptionWorkspaceState extends ConsumerState<SubscriptionWorkspace> {
                       right: BorderSide(color: semantic.border, width: 0.8),
                     ),
                   ),
-                  child: SubscriptionsScreen(
-                    initialQuick: widget.initialQuick,
-                    selectedId: selectedId,
-                    embeddedInWorkspace: true,
-                    onSelect: _navigateToDetail,
-                    onDeleted: () {
-                      if (selectedId != null) {
-                        _navigateToList();
-                      }
-                    },
-                  ),
+                  child: existingMetrics != null
+                      ? ShellLayoutScope(metrics: existingMetrics, child: list)
+                      : list,
                 ),
               ),
               Expanded(
@@ -311,6 +487,9 @@ class _SubscriptionWorkspaceState extends ConsumerState<SubscriptionWorkspace> {
                           subscriptionId: selectedId,
                           embedded: true,
                           outOfFilterHint: outOfFilterHint,
+                          onClearFilter: outOfFilterHint
+                              ? _clearFilterAndQuery
+                              : null,
                           onDeleted: _navigateToList,
                           onNotFoundBack: _navigateToList,
                         ),

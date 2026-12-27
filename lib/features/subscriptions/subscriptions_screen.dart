@@ -4,7 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
-import '../../core/widgets/liquid_glass.dart';
+import '../../core/widgets/adaptive_page_scaffold.dart';
 import '../../core/widgets/page_state_view.dart';
 import '../../core/widgets/responsive_layout.dart';
 import '../../data/models/subscription.dart';
@@ -16,11 +16,13 @@ import 'widgets/renew_sheet.dart';
 import 'widgets/subscription_actions_sheet.dart';
 import 'widgets/subscription_filter_sheet.dart';
 import 'widgets/subscription_row.dart';
+import 'widgets/subscription_search_header.dart';
 
-/// P03 订阅首页：
-/// - 单次计算剩余天数与计数，支持 `due7` 临期钻取与 `X03` 草稿筛选/排序；
-/// - 切服时自动清空查询、筛选与滚动位置，避免旧实例状态残留；
-/// - 可被平板主从工作区嵌入（`selectedId` / `onSelect`）。
+/// P03 订阅首页（Miuix V2）：
+/// - 单一折叠头部在「浏览顶部 / 紧凑态 / 搜索编辑态」之间连续切换；
+/// - 共享一份已提交查询与独立搜索草稿、筛选草稿、进入前锚点快照；
+/// - 底部留白严格消费 [ShellLayoutScope]，不再各自硬编码 160 / 92 / 78；
+/// - 切服时自动清空查询、筛选、锚点与滚动位置。
 class SubscriptionsScreen extends ConsumerStatefulWidget {
   const SubscriptionsScreen({
     super.key,
@@ -44,16 +46,23 @@ class SubscriptionsScreen extends ConsumerStatefulWidget {
 
 class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
+  final FocusNode _searchFocus = FocusNode();
   final ScrollController _scrollCtrl = ScrollController();
+  final Map<String, GlobalKey> _rowKeys = {};
   SessionStamp? _lastStamp;
   bool _scrollRestored = false;
+  bool _pendingAnchorRestore = false;
+  bool _suppressSyncScheduled = false;
+  bool? _lastSuppressedValue;
+  ShellChromeController? _shellChromeNotifier;
 
   @override
   void initState() {
     super.initState();
     _lastStamp = ref.read(activeSessionStampProvider);
+    _shellChromeNotifier = ref.read(shellChromeProvider.notifier);
     final ws = ref.read(subscriptionWorkspaceControllerProvider);
-    _searchCtrl.text = ws.searchQuery;
+    _searchCtrl.text = ws.isSearching ? ws.searchDraft : ws.searchQuery;
     _scrollCtrl.addListener(_onScrollChanged);
 
     if (widget.initialQuick == 'due7') {
@@ -67,11 +76,51 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
     _scheduleScrollRestore();
   }
 
+  GlobalKey _keyForRow(String id) =>
+      _rowKeys.putIfAbsent(id, () => GlobalKey(debugLabel: 'sub_row_$id'));
+
   void _onScrollChanged() {
     if (!_scrollCtrl.hasClients || !mounted) return;
+    final ws = ref.read(subscriptionWorkspaceControllerProvider);
+    // 搜索编辑态下的临时滚动不覆盖进入搜索前的原浏览位置。
+    if (ws.isSearching) return;
     ref
         .read(subscriptionWorkspaceControllerProvider.notifier)
         .setScrollOffset(_scrollCtrl.offset);
+  }
+
+  (String?, double) _captureTopVisibleAnchor(
+    List<SubscriptionListItem> items,
+  ) {
+    if (!_scrollCtrl.hasClients) return (null, 0.0);
+    final scrollBox = context.findRenderObject() as RenderBox?;
+    if (scrollBox == null || !scrollBox.hasSize) return (null, 0.0);
+    final topEdge = scrollBox.localToGlobal(Offset.zero).dy +
+        MediaQuery.paddingOf(context).top +
+        56.0;
+
+    String? bestId;
+    double bestOffset = 0.0;
+    double bestDelta = double.infinity;
+
+    for (final item in items) {
+      final id = item.subscription.id;
+      final key = _rowKeys[id];
+      final ctx = key?.currentContext;
+      if (ctx == null) continue;
+      final box = ctx.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) continue;
+      final dy = box.localToGlobal(Offset.zero).dy;
+      final bottom = dy + box.size.height;
+      if (bottom <= topEdge) continue;
+      final delta = (dy - topEdge).abs();
+      if (delta < bestDelta) {
+        bestDelta = delta;
+        bestId = id;
+        bestOffset = dy - topEdge;
+      }
+    }
+    return (bestId, bestOffset);
   }
 
   void _scheduleScrollRestore() {
@@ -79,12 +128,63 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
     _scrollRestored = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scrollCtrl.hasClients) return;
-      final target =
-          ref.read(subscriptionWorkspaceControllerProvider).scrollOffset;
-      if (target > 0) {
+      final ws = ref.read(subscriptionWorkspaceControllerProvider);
+      if (ws.scrollOffset > 0) {
         final maxExtent = _scrollCtrl.position.maxScrollExtent;
-        _scrollCtrl.jumpTo(target.clamp(0.0, maxExtent));
+        _scrollCtrl.jumpTo(ws.scrollOffset.clamp(0.0, maxExtent));
       }
+    });
+  }
+
+  void _scheduleAnchorOrOffsetRestore(List<SubscriptionListItem> items) {
+    if (_pendingAnchorRestore) return;
+    _pendingAnchorRestore = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _pendingAnchorRestore = false;
+      if (!mounted || !_scrollCtrl.hasClients) return;
+      final ws = ref.read(subscriptionWorkspaceControllerProvider);
+      final targetOffset = ws.scrollOffset;
+      final maxExtent = _scrollCtrl.position.maxScrollExtent;
+      _scrollCtrl.jumpTo(targetOffset.clamp(0.0, maxExtent));
+
+      // 若有锚点 ID，再次微调使其相对顶部误差 <= 4 逻辑像素。
+      final anchorId = ws.anchorSubscriptionId;
+      if (anchorId == null) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_scrollCtrl.hasClients) return;
+        final key = _rowKeys[anchorId];
+        final ctx = key?.currentContext;
+        final scrollBox = context.findRenderObject() as RenderBox?;
+        if (ctx == null || scrollBox == null || !scrollBox.hasSize) return;
+        final box = ctx.findRenderObject() as RenderBox?;
+        if (box == null || !box.hasSize) return;
+        final topEdge = scrollBox.localToGlobal(Offset.zero).dy +
+            MediaQuery.paddingOf(context).top +
+            56.0;
+        final actualRel = box.localToGlobal(Offset.zero).dy - topEdge;
+        final diff = actualRel - ws.anchorRelativeOffset;
+        if (diff.abs() > 1.0) {
+          final next = (_scrollCtrl.offset + diff)
+              .clamp(0.0, _scrollCtrl.position.maxScrollExtent);
+          _scrollCtrl.jumpTo(next);
+        }
+      });
+    });
+  }
+
+  void _syncBottomNavSuppression(bool shouldSuppress) {
+    if (widget.embeddedInWorkspace) return;
+    if (_lastSuppressedValue == shouldSuppress || _suppressSyncScheduled) {
+      return;
+    }
+    _lastSuppressedValue = shouldSuppress;
+    _suppressSyncScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _suppressSyncScheduled = false;
+      if (!mounted || widget.embeddedInWorkspace) return;
+      ref
+          .read(shellChromeProvider.notifier)
+          .setSuppressBottomNav(shouldSuppress);
     });
   }
 
@@ -104,14 +204,25 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
 
   @override
   void dispose() {
+    final chrome = _shellChromeNotifier;
+    if (!widget.embeddedInWorkspace && _lastSuppressedValue == true && chrome != null) {
+      // 离开订阅分支时恢复底栏可见（仅使用 initState 捕获的 notifier 引用，不在 dispose 中调用 ref）。
+      Future.microtask(() {
+        try {
+          chrome.setSuppressBottomNav(false);
+        } catch (_) {}
+      });
+    }
     _scrollCtrl.removeListener(_onScrollChanged);
     _searchCtrl.dispose();
+    _searchFocus.dispose();
     _scrollCtrl.dispose();
     super.dispose();
   }
 
   void _resetForSessionSwitch() {
     _searchCtrl.clear();
+    _rowKeys.clear();
     if (_scrollCtrl.hasClients) {
       _scrollCtrl.jumpTo(0);
     }
@@ -125,16 +236,51 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
     return '$prefix$hm';
   }
 
+  void _enterSearchMode(List<SubscriptionListItem> currentItems) {
+    final (anchorId, anchorOffset) = _captureTopVisibleAnchor(currentItems);
+    final currentScroll = _scrollCtrl.hasClients ? _scrollCtrl.offset : 0.0;
+    ref.read(subscriptionWorkspaceControllerProvider.notifier).enterSearch(
+          anchorId: anchorId,
+          anchorOffset: anchorOffset,
+          currentScroll: currentScroll,
+        );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _searchFocus.requestFocus();
+    });
+  }
+
+  void _cancelSearchMode(List<SubscriptionListItem> allItems) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final ctrl = ref.read(subscriptionWorkspaceControllerProvider.notifier);
+    ctrl.cancelSearch();
+    final restored = ref.read(subscriptionWorkspaceControllerProvider);
+    _searchCtrl.value = TextEditingValue(
+      text: restored.searchQuery,
+      selection: TextSelection.collapsed(offset: restored.searchQuery.length),
+    );
+    _scheduleAnchorOrOffsetRestore(allItems);
+  }
+
+  void _submitSearchMode() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    ref.read(subscriptionWorkspaceControllerProvider.notifier).submitSearch();
+  }
+
   Future<void> _openFilterSheet(
     SubscriptionFilterState currentFilter,
     SubscriptionListSnapshot snap,
+    String activeQuery,
   ) async {
+    FocusManager.instance.primaryFocus?.unfocus();
     final next = await showSubscriptionFilterSheet(
       context,
       current: currentFilter,
       categories: snap.categories,
       canSortByAmount: snap.canSortByAmount,
       singleCurrencyCode: snap.singleCurrencyCode,
+      snapshot: snap,
+      activeQuery: activeQuery,
     );
     if (next != null && mounted) {
       ref
@@ -143,10 +289,19 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
     }
   }
 
-  void _openItem(Subscription sub) {
-    ref
-        .read(subscriptionWorkspaceControllerProvider.notifier)
-        .setLastSelectedId(sub.id);
+  void _openItem(Subscription sub, List<SubscriptionListItem> currentItems) {
+    final wsCtrl = ref.read(subscriptionWorkspaceControllerProvider.notifier);
+    final ws = ref.read(subscriptionWorkspaceControllerProvider);
+    if (ws.isSearching) {
+      wsCtrl.submitSearch();
+      FocusManager.instance.primaryFocus?.unfocus();
+    } else {
+      final (anchorId, anchorOffset) = _captureTopVisibleAnchor(currentItems);
+      if (anchorId != null) {
+        wsCtrl.setAnchor(anchorId, anchorOffset);
+      }
+    }
+    wsCtrl.setLastSelectedId(sub.id);
     if (widget.onSelect != null) {
       widget.onSelect!(sub.id);
     } else {
@@ -155,6 +310,8 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
   }
 
   void _exitQuickDrilldown() {
+    final ws = ref.read(subscriptionWorkspaceControllerProvider);
+    final sourceRoute = ws.drilldownSourceRoute;
     final ctrl = ref.read(subscriptionWorkspaceControllerProvider.notifier);
     ctrl.exitQuickDrilldown();
     final restoredQuery =
@@ -165,7 +322,9 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
     final router = GoRouter.maybeOf(context);
     if (router != null) {
       final selected = widget.selectedId;
-      if (widget.embeddedInWorkspace && selected != null) {
+      if (sourceRoute != null && sourceRoute.isNotEmpty) {
+        router.go(sourceRoute);
+      } else if (widget.embeddedInWorkspace && selected != null) {
         router.go('/subscriptions/${Uri.encodeComponent(selected)}');
       } else {
         router.go('/subscriptions');
@@ -173,8 +332,32 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
     }
   }
 
+  void _scrollToTopAndExpand() {
+    if (!_scrollCtrl.hasClients) return;
+    if (_scrollCtrl.offset <= 0.5) return;
+    _scrollCtrl.animateTo(
+      0,
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    ref.listen<int>(
+      shellChromeProvider.select((s) => s.reselectCounts[0] ?? 0),
+      (prev, next) {
+        if (next > (prev ?? 0)) {
+          final ws = ref.read(subscriptionWorkspaceControllerProvider);
+          if (ws.isSearching) {
+            _cancelSearchMode(const []);
+          } else {
+            _scrollToTopAndExpand();
+          }
+        }
+      },
+    );
+
     final stamp = ref.watch(activeSessionStampProvider);
     if (stamp != _lastStamp) {
       _lastStamp = stamp;
@@ -183,19 +366,21 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
 
     final ws = ref.watch(subscriptionWorkspaceControllerProvider);
     final filter = ws.filter;
-    if (_searchCtrl.text != ws.searchQuery) {
+    final activeText = ws.isSearching ? ws.searchDraft : ws.searchQuery;
+    if (_searchCtrl.text != activeText) {
       _searchCtrl.value = TextEditingValue(
-        text: ws.searchQuery,
-        selection: TextSelection.collapsed(offset: ws.searchQuery.length),
+        text: activeText,
+        selection: TextSelection.collapsed(offset: activeText.length),
       );
     }
+
+    _syncBottomNavSuppression(ws.isSearching);
 
     final view = ref.watch(bootstrapControllerProvider);
     final activeProfile = ref.watch(
       authControllerProvider.select((s) => s.activeProfile),
     );
     final semantic = context.semantic;
-    final theme = Theme.of(context);
     final data = view.data;
     final timezone = data?.timezone ?? 'Asia/Shanghai';
     final showLunarGlobal = data?.config.showLunar ?? false;
@@ -208,168 +393,87 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
     );
     final filtered = snapshot.filterAndSort(
       filter: filter,
-      query: ws.searchQuery,
+      query: activeText,
     );
 
-    final hPad = widget.embeddedInWorkspace ? 14.0 : context.contentHorizontalPadding;
-    final bottomPad = context.useSideRail ? 92.0 : 160.0;
+    final hPad =
+        widget.embeddedInWorkspace ? 14.0 : context.contentHorizontalPadding;
+    final bottomPad = ShellLayoutScope.maybeOf(context)?.contentBottomPadding ??
+        context.contentBottomPadding;
 
-    return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: !widget.embeddedInWorkspace,
-        titleSpacing: hPad,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('订阅'),
-            if (activeProfile != null)
-              Text(
-                '${activeProfile.name} · ${_formatSyncStatus(view.lastSyncedAt)}',
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w500,
-                  color: semantic.tertiaryText,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-          ],
-        ),
-        actions: [
-          IconButton(
-            tooltip: '筛选与排序',
-            icon: Badge(
-              isLabelVisible: filter.activeExtraCount > 0,
-              label: Text('${filter.activeExtraCount}'),
-              child: const Icon(Icons.tune_rounded),
-            ),
-            onPressed: () => _openFilterSheet(filter, snapshot),
-          ),
-          if (view.isRefreshing)
-            const Padding(
-              padding: EdgeInsets.only(right: 16, left: 6),
-              child: SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            )
-          else
-            IconButton(
-              icon: const Icon(Icons.refresh_rounded),
-              tooltip: '刷新',
-              onPressed: () =>
+    // 同步/离线/失败文案互斥，绝不拼接出「同步于 未同步」等冲突表达。
+    final String? headerSubtitle;
+    if (activeProfile == null) {
+      headerSubtitle = null;
+    } else if (view.offlineError != null && data != null) {
+      headerSubtitle = '${activeProfile.name} · 离线';
+    } else {
+      headerSubtitle =
+          '${activeProfile.name} · ${_formatSyncStatus(view.lastSyncedAt)}';
+    }
+
+    final scrollBody = RefreshIndicator(
+      onRefresh: () =>
+          ref.read(bootstrapControllerProvider.notifier).refresh(),
+      child: CustomScrollView(
+        controller: _scrollCtrl,
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          if (!ws.isSearching)
+            SubscriptionBrowseHeaderSliver(
+              subtitle: headerSubtitle,
+              filteredCount: filtered.length,
+              filter: filter,
+              isRefreshing: view.isRefreshing,
+              horizontalPadding: hPad,
+              forceCompact: context.isCompactLandscape,
+              onEnterSearch: () => _enterSearchMode(filtered),
+              onOpenFilter: () => _openFilterSheet(filter, snapshot, activeText),
+              onAdd: () {
+                HapticFeedback.lightImpact();
+                context.push('/subscriptions/new');
+              },
+              onRefresh: () =>
                   ref.read(bootstrapControllerProvider.notifier).refresh(),
             ),
-        ],
-      ),
-      floatingActionButton: Padding(
-        padding: EdgeInsets.only(bottom: context.useSideRail ? 12 : 78),
-        child: Tooltip(
-          message: '新建订阅',
-          child: LiquidGlassSurface(
-            borderRadius: null,
-            interactive: true,
-            tintColor: theme.colorScheme.primary,
-            tintAlpha: theme.brightness == Brightness.dark ? 0.56 : 0.85,
-            child: Material(
-              key: const Key('add_subscription_fab'),
-              color: Colors.transparent,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(999),
-                onTap: () {
-                  HapticFeedback.lightImpact();
-                  context.push('/subscriptions/new');
-                },
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.add_rounded,
-                        color: theme.colorScheme.onPrimary,
-                        size: 22,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        '新建',
-                        style: TextStyle(
-                          color: theme.colorScheme.onPrimary,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-      body: RefreshIndicator(
-        onRefresh: () =>
-            ref.read(bootstrapControllerProvider.notifier).refresh(),
-        child: CustomScrollView(
-          controller: _scrollCtrl,
-          physics: const AlwaysScrollableScrollPhysics(),
-          slivers: [
-            if (view.offlineError != null && data != null)
-              SliverToBoxAdapter(
-                child: PageStatusBanner.offline(
-                  context,
-                  message:
-                      '离线 · ${_formatSyncStatus(view.lastSyncedAt, prefix: '上次同步 ')}',
-                  actionLabel: '重试',
-                  onAction: () =>
-                      ref.read(bootstrapControllerProvider.notifier).refresh(),
-                  margin: EdgeInsets.fromLTRB(hPad, 4, hPad, 8),
-                ),
-              ),
-            if (ws.isQuickDrilldown)
-              SliverToBoxAdapter(
-                child: PageStatusBanner.warning(
-                  context,
-                  message: '临期钻取（7 天内到期）',
-                  actionLabel: '恢复原筛选',
-                  onAction: _exitQuickDrilldown,
-                  margin: EdgeInsets.fromLTRB(hPad, 4, hPad, 6),
-                ),
-              ),
+          if (view.offlineError != null && data != null)
             SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(hPad, 4, hPad, 8),
-                child: TextField(
-                  key: const Key('subscriptions_search_field'),
-                  controller: _searchCtrl,
-                  onChanged: (v) => ref
-                      .read(subscriptionWorkspaceControllerProvider.notifier)
-                      .setSearchQuery(v),
-                  decoration: InputDecoration(
-                    hintText: '搜索名称 / 分类 / 类型 / 备注',
-                    isDense: true,
-                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                    suffixIcon: ws.searchQuery.isNotEmpty
-                        ? IconButton(
-                            tooltip: '清空搜索',
-                            icon: const Icon(Icons.clear_rounded, size: 18),
-                            onPressed: () {
-                              _searchCtrl.clear();
-                              ref
-                                  .read(
-                                    subscriptionWorkspaceControllerProvider
-                                        .notifier,
-                                  )
-                                  .setSearchQuery('');
-                            },
-                          )
-                        : null,
-                  ),
-                ),
+              child: PageStatusBanner.offline(
+                context,
+                message: view.lastSyncedAt != null
+                    ? '离线 · ${_formatSyncStatus(view.lastSyncedAt, prefix: '上次同步 ')}'
+                    : '离线 · 暂未同步',
+                actionLabel: '重试',
+                onAction: () =>
+                    ref.read(bootstrapControllerProvider.notifier).refresh(),
+                margin: EdgeInsets.fromLTRB(hPad, 4, hPad, 8),
               ),
             ),
+          if (ws.returnFeedbackMessage != null)
+            SliverToBoxAdapter(
+              child: PageStatusBanner(
+                icon: Icons.check_circle_outline_rounded,
+                message: ws.returnFeedbackMessage!,
+                color: semantic.online,
+                backgroundColor: semantic.onlineSoft,
+                actionLabel: '知道了',
+                onAction: () => ref
+                    .read(subscriptionWorkspaceControllerProvider.notifier)
+                    .consumeReturnFeedback(),
+                margin: EdgeInsets.fromLTRB(hPad, 4, hPad, 6),
+              ),
+            ),
+          if (ws.isQuickDrilldown)
+            SliverToBoxAdapter(
+              child: PageStatusBanner.warning(
+                context,
+                message: '临期钻取（7 天内到期）',
+                actionLabel: '恢复原筛选',
+                onAction: _exitQuickDrilldown,
+                margin: EdgeInsets.fromLTRB(hPad, 4, hPad, 6),
+              ),
+            ),
+          if (!ws.isSearching)
             SliverToBoxAdapter(
               child: SizedBox(
                 height: 44,
@@ -434,33 +538,50 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
                 ),
               ),
             ),
-            if (filter.activeExtraCount > 0)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(hPad, 4, hPad, 2),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          [
-                            if (filter.category != null) '分类：${filter.category}',
-                            if (filter.mode != null)
-                              '模式：${filter.mode == 'cycle' ? '循环' : '重置'}',
-                            if (filter.sortOrder == SubscriptionSortOrder.nameAsc)
-                              '按名称',
-                            if (filter.sortOrder ==
-                                SubscriptionSortOrder.amountDesc)
-                              '按金额',
-                            '共 ${filtered.length} 项',
-                          ].join(' · '),
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: semantic.secondaryText,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+          if (!ws.isSearching &&
+              (ws.searchQuery.isNotEmpty || filter.activeExtraCount > 0))
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(hPad, 4, hPad, 2),
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (ws.searchQuery.isNotEmpty)
+                      InputChip(
+                        key: const Key('submitted_query_chip'),
+                        label: Text('搜索：${ws.searchQuery}'),
+                        deleteButtonTooltipMessage: '清空搜索',
+                        onDeleted: () {
+                          _searchCtrl.clear();
+                          ref
+                              .read(
+                                subscriptionWorkspaceControllerProvider.notifier,
+                              )
+                              .setSearchQuery('');
+                        },
+                        onPressed: () => _enterSearchMode(filtered),
+                      ),
+                    if (filter.activeExtraCount > 0)
+                      Text(
+                        [
+                          if (filter.category != null) '分类：${filter.category}',
+                          if (filter.mode != null)
+                            '模式：${filter.mode == 'cycle' ? '循环' : '重置'}',
+                          if (filter.sortOrder == SubscriptionSortOrder.nameAsc)
+                            '按名称',
+                          if (filter.sortOrder ==
+                              SubscriptionSortOrder.amountDesc)
+                            '按金额',
+                          '共 ${filtered.length} 项',
+                        ].join(' · '),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: semantic.secondaryText,
                         ),
                       ),
+                    if (filter.activeExtraCount > 0)
                       TextButton(
                         style: TextButton.styleFrom(
                           minimumSize: const Size(0, 32),
@@ -474,76 +595,78 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
                             .setFilter(SubscriptionFilterState(tab: filter.tab)),
                         child: const Text('清除'),
                       ),
-                    ],
-                  ),
+                  ],
                 ),
               ),
-            const SliverToBoxAdapter(child: SizedBox(height: 8)),
-            if (data == null && view.isRefreshing)
-              const SliverToBoxAdapter(child: PageSkeletonList(itemCount: 5))
-            else if (data == null && view.offlineError != null)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: PageStateView.error(
-                  title: '加载订阅列表失败',
-                  description: view.offlineError!,
-                  onAction: () =>
-                      ref.read(bootstrapControllerProvider.notifier).refresh(),
-                ),
-              )
-            else if (subs.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: PageStateView.empty(
-                  title: '还没有订阅',
-                  description: '添加你的第一项订阅，开启精准到期提醒',
-                  actionLabel: '添加第一项订阅',
-                  onAction: () => context.push('/subscriptions/new'),
-                ),
-              )
-            else if (filtered.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: PageStateView.empty(
-                  icon: Icons.filter_alt_off_outlined,
-                  title: '没有符合条件的订阅',
-                  description: '尝试清空搜索词或筛选条件',
-                  actionLabel: '清空筛选',
-                  onAction: () {
-                    _searchCtrl.clear();
-                    ref
-                        .read(subscriptionWorkspaceControllerProvider.notifier)
-                        .clearFilterAndQuery();
-                  },
-                ),
-              )
-            else
-              SliverLayoutBuilder(
-                builder: (context, sliverConstraints) {
-                  final availW = sliverConstraints.crossAxisExtent;
-                  final innerW = availW - hPad * 2;
+            ),
+          const SliverToBoxAdapter(child: SizedBox(height: 8)),
+          if (data == null && view.isRefreshing)
+            const SliverToBoxAdapter(child: PageSkeletonList(itemCount: 5))
+          else if (data == null && view.offlineError != null)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: PageStateView.error(
+                title: '加载订阅列表失败',
+                description: view.offlineError!,
+                onAction: () =>
+                    ref.read(bootstrapControllerProvider.notifier).refresh(),
+              ),
+            )
+          else if (subs.isEmpty)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: PageStateView.empty(
+                title: '还没有订阅',
+                description: '添加你的第一项订阅，开启精准到期提醒',
+                actionLabel: '新建订阅',
+                onAction: () => context.push('/subscriptions/new'),
+              ),
+            )
+          else if (filtered.isEmpty)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: PageStateView.empty(
+                icon: Icons.filter_alt_off_outlined,
+                title: '没有符合条件的订阅',
+                description: '尝试清空搜索词或筛选条件',
+                actionLabel: '清除筛选',
+                onAction: () {
+                  _searchCtrl.clear();
+                  ref
+                      .read(subscriptionWorkspaceControllerProvider.notifier)
+                      .clearFilterAndQuery();
+                },
+              ),
+            )
+          else
+            SliverLayoutBuilder(
+              builder: (context, sliverConstraints) {
+                final availW = sliverConstraints.crossAxisExtent;
+                final innerW = availW - hPad * 2;
 
-                  if (!widget.embeddedInWorkspace && innerW >= 680) {
-                    final cols = innerW >= 1040 ? 3 : 2;
-                    return SliverPadding(
-                      padding: EdgeInsets.fromLTRB(hPad, 0, hPad, bottomPad),
-                      sliver: SliverGrid(
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: cols,
-                          mainAxisExtent: 86,
-                          crossAxisSpacing: 12,
-                          mainAxisSpacing: 12,
-                        ),
-                        delegate: SliverChildBuilderDelegate(
-                          (context, index) {
-                            final item = filtered[index];
-                            final sub = item.subscription;
-                            return SubscriptionRow(
+                if (!widget.embeddedInWorkspace && innerW >= 680) {
+                  final cols = innerW >= 1040 ? 3 : 2;
+                  return SliverPadding(
+                    padding: EdgeInsets.fromLTRB(hPad, 0, hPad, bottomPad),
+                    sliver: SliverGrid(
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: cols,
+                        mainAxisExtent: 86,
+                        crossAxisSpacing: 12,
+                        mainAxisSpacing: 12,
+                      ),
+                      delegate: SliverChildBuilderDelegate(
+                        (context, index) {
+                          final item = filtered[index];
+                          final sub = item.subscription;
+                          return KeyedSubtree(
+                            key: _keyForRow(sub.id),
+                            child: SubscriptionRow(
                               item: item,
                               timezone: timezone,
                               showLunar: sub.useLunar || showLunarGlobal,
                               selected: widget.selectedId == sub.id,
-                              onTap: () => _openItem(sub),
+                              onTap: () => _openItem(sub, filtered),
                               onMoreActions: () => showSubscriptionActionsSheet(
                                 context,
                                 ref,
@@ -551,23 +674,26 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
                                 timezone: timezone,
                                 onDeleted: widget.onDeleted,
                               ),
-                            );
-                          },
-                          childCount: filtered.length,
-                        ),
+                            ),
+                          );
+                        },
+                        childCount: filtered.length,
                       ),
-                    );
-                  }
+                    ),
+                  );
+                }
 
-                  return SliverPadding(
-                    padding: EdgeInsets.fromLTRB(hPad, 0, hPad, bottomPad),
-                    sliver: SliverList.separated(
-                      itemCount: filtered.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 10),
-                      itemBuilder: (context, index) {
-                        final item = filtered[index];
-                        final sub = item.subscription;
-                        return Dismissible(
+                return SliverPadding(
+                  padding: EdgeInsets.fromLTRB(hPad, 0, hPad, bottomPad),
+                  sliver: SliverList.separated(
+                    itemCount: filtered.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    itemBuilder: (context, index) {
+                      final item = filtered[index];
+                      final sub = item.subscription;
+                      return KeyedSubtree(
+                        key: _keyForRow(sub.id),
+                        child: Dismissible(
                           key: ValueKey('sub-${sub.id}'),
                           background: Container(
                             alignment: Alignment.centerLeft,
@@ -634,7 +760,7 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
                             timezone: timezone,
                             showLunar: sub.useLunar || showLunarGlobal,
                             selected: widget.selectedId == sub.id,
-                            onTap: () => _openItem(sub),
+                            onTap: () => _openItem(sub, filtered),
                             onMoreActions: () => showSubscriptionActionsSheet(
                               context,
                               ref,
@@ -643,14 +769,59 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
                               onDeleted: widget.onDeleted,
                             ),
                           ),
-                        );
-                      },
-                    ),
-                  );
-                },
-              ),
-          ],
-        ),
+                        ),
+                      );
+                    },
+                  ),
+                );
+              },
+            ),
+        ],
+      ),
+    );
+
+    final canPopDirect = widget.embeddedInWorkspace ||
+        (!ws.isSearching && !ws.isQuickDrilldown);
+
+    return PopScope(
+      canPop: canPopDirect,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (ws.isSearching) {
+          _cancelSearchMode(filtered);
+        } else if (ws.isQuickDrilldown) {
+          _exitQuickDrilldown();
+        }
+      },
+      child: Scaffold(
+        body: ws.isSearching
+            ? Column(
+                children: [
+                  SubscriptionSearchActiveHeader(
+                    controller: _searchCtrl,
+                    focusNode: _searchFocus,
+                    draftQuery: ws.searchDraft,
+                    resultCount: filtered.length,
+                    filter: filter,
+                    horizontalPadding: hPad,
+                    onDraftChanged: (v) => ref
+                        .read(subscriptionWorkspaceControllerProvider.notifier)
+                        .updateSearchDraft(v),
+                    onClearInput: () {
+                      _searchCtrl.clear();
+                      ref
+                          .read(subscriptionWorkspaceControllerProvider.notifier)
+                          .clearSearchInput();
+                    },
+                    onSubmit: _submitSearchMode,
+                    onCancel: () => _cancelSearchMode(filtered),
+                    onOpenFilter: () =>
+                        _openFilterSheet(filter, snapshot, ws.searchDraft),
+                  ),
+                  Expanded(child: scrollBody),
+                ],
+              )
+            : scrollBody,
       ),
     );
   }
