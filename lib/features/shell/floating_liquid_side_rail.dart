@@ -3,24 +3,32 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/glass_spec.dart';
+import '../../core/theme/navigation_preferences.dart';
 import '../../core/theme/surface_policy.dart';
+import '../../core/theme/theme_controller.dart';
 import '../../core/widgets/brand_icon.dart';
 import '../../core/widgets/liquid_glass.dart';
 import 'navigation_items.dart';
 
 /// 平板 / iPad 左侧悬浮液态玻璃 Side Rail（竖屏折叠 80dp，横屏展开 196dp）。
+/// Always exposes all 4 business branches ordered per user preferences and routes by [DockId].
 class FloatingLiquidSideRail extends ConsumerWidget {
   const FloatingLiquidSideRail({
     super.key,
     required this.items,
-    required this.selectedIndex,
-    required this.onSelected,
+    this.selectedId,
+    this.onSelectedId,
+    this.selectedIndex,
+    this.onSelected,
     required this.expanded,
   });
 
   final List<FloatingDockItem> items;
-  final int selectedIndex;
-  final ValueChanged<int> onSelected;
+  final DockId? selectedId;
+  final ValueChanged<DockId>? onSelectedId;
+  final int? selectedIndex;
+  final ValueChanged<int>? onSelected;
   final bool expanded;
 
   @override
@@ -30,30 +38,39 @@ class FloatingLiquidSideRail extends ConsumerWidget {
     final isDark = theme.brightness == Brightness.dark;
     final accent = theme.colorScheme.primary;
     final width = expanded ? 196.0 : 80.0;
-    final allowMotion = SurfacePolicy.allowMotion(context);
+    final globalGlass =
+        ref.watch(themeControllerProvider.select((s) => s.glassEnabled));
+    final prefs = ref.watch(navigationPreferencesProvider);
+    final allowMotion = SurfacePolicy.allowMotionWith(context, prefs.motion);
+    final spec = GlassSpecResolver.resolve(
+      role: GlassSurfaceRole.dockBase,
+      isDark: isDark,
+      prefs: prefs,
+      globalGlassEnabled: globalGlass,
+      disableAnimations: MediaQuery.disableAnimationsOf(context),
+    );
 
     return AnimatedContainer(
-      duration: allowMotion
-          ? SurfacePolicy.transitionDuration
-          : Duration.zero,
+      duration: allowMotion ? SurfacePolicy.transitionDuration : Duration.zero,
       curve: Curves.easeOutCubic,
       width: width,
       child: LiquidGlassSurface(
         borderRadius: 28,
+        forceSolid: spec.forceSolid,
         interactive: true,
-        refractionHeightDp: 16,
-        refractionAmountDp: 14,
-        blurRadiusDp: 3,
-        vibrancy: 1.5,
-        highlightAlpha: 0.6,
+        refractionHeightDp: spec.refractionHeightDp,
+        refractionAmountDp: spec.refractionAmountDp,
+        blurRadiusDp: spec.blurRadiusDp,
+        vibrancy: spec.vibrancy,
+        highlightAlpha: spec.highlightAlpha,
+        readabilityScrimAlpha: spec.readabilityScrimAlpha,
         tintColor: semantic.cardSurface,
-        tintAlpha: isDark ? 0.28 : 0.48,
+        tintAlpha: spec.tintAlpha,
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // 顶部品牌标识
               Padding(
                 padding: EdgeInsets.symmetric(
                   horizontal: expanded ? 6 : 0,
@@ -81,20 +98,25 @@ class FloatingLiquidSideRail extends ConsumerWidget {
                     : const Center(child: BrandIcon(size: 34)),
               ),
               const SizedBox(height: 18),
-              // 胶囊导航项
               for (var i = 0; i < items.length; i++) ...[
                 if (i > 0) const SizedBox(height: 6),
                 _RailItemButton(
                   item: items[i],
-                  selected: i == selectedIndex,
+                  selected: selectedId != null
+                      ? items[i].id == selectedId
+                      : i == selectedIndex,
                   expanded: expanded,
                   accent: accent,
                   inactiveColor: semantic.secondaryText,
                   isDark: isDark,
                   allowMotion: allowMotion,
                   onTap: () {
-                    HapticFeedback.selectionClick();
-                    onSelected(i);
+                    if (prefs.haptics) HapticFeedback.selectionClick();
+                    if (onSelectedId != null) {
+                      onSelectedId!(items[i].id);
+                    } else if (onSelected != null) {
+                      onSelected!(i);
+                    }
                   },
                 ),
               ],
@@ -133,9 +155,14 @@ class _RailItemButton extends StatelessWidget {
     final pillColor = selected
         ? accent.withValues(alpha: isDark ? 0.22 : 0.14)
         : Colors.transparent;
-    final semanticLabel = item.showBadge && item.badgeSemanticHint != null
-        ? '${item.label}，${item.badgeSemanticHint}'
-        : item.label;
+    final parts = <String>[item.label];
+    if (item.semanticPurpose != null) {
+      parts.add('原用途：${item.semanticPurpose}');
+    }
+    if (item.showBadge && item.badgeSemanticHint != null) {
+      parts.add(item.badgeSemanticHint!);
+    }
+    final semanticLabel = parts.join('，');
 
     final iconWidget = Stack(
       clipBehavior: Clip.none,
@@ -165,67 +192,66 @@ class _RailItemButton extends StatelessWidget {
       button: true,
       selected: selected,
       label: semanticLabel,
+      onTap: onTap,
+      excludeSemantics: true,
       child: Material(
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(999),
           onTap: onTap,
-          child: ExcludeSemantics(
-            child: AnimatedContainer(
-              duration: allowMotion
-                  ? const Duration(milliseconds: 200)
-                  : Duration.zero,
-              curve: Curves.easeOutCubic,
-              constraints: BoxConstraints(
-                minHeight: expanded ? 48 : 54,
-              ),
-              padding: EdgeInsets.symmetric(
-                horizontal: expanded ? 14 : 4,
-                vertical: expanded ? 10 : 8,
-              ),
-              decoration: BoxDecoration(
-                color: pillColor,
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: expanded
-                  ? Row(
-                      children: [
-                        iconWidget,
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            item.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight:
-                                  selected ? FontWeight.w700 : FontWeight.w500,
-                              color: fg,
-                            ),
-                          ),
-                        ),
-                      ],
-                    )
-                  : Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        iconWidget,
-                        const SizedBox(height: 3),
-                        Text(
+          child: AnimatedContainer(
+            duration:
+                allowMotion ? const Duration(milliseconds: 200) : Duration.zero,
+            curve: Curves.easeOutCubic,
+            constraints: BoxConstraints(
+              minHeight: expanded ? 48 : 54,
+            ),
+            padding: EdgeInsets.symmetric(
+              horizontal: expanded ? 14 : 4,
+              vertical: expanded ? 10 : 8,
+            ),
+            decoration: BoxDecoration(
+              color: pillColor,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: expanded
+                ? Row(
+                    children: [
+                      iconWidget,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
                           item.label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 10.5,
+                            fontSize: 14,
                             fontWeight:
                                 selected ? FontWeight.w700 : FontWeight.w500,
                             color: fg,
                           ),
                         ),
-                      ],
-                    ),
-            ),
+                      ),
+                    ],
+                  )
+                : Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      iconWidget,
+                      const SizedBox(height: 3),
+                      Text(
+                        item.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight:
+                              selected ? FontWeight.w700 : FontWeight.w500,
+                          color: fg,
+                        ),
+                      ),
+                    ],
+                  ),
           ),
         ),
       ),

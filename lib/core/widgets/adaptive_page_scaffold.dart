@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../features/auth/session_scope.dart';
+import '../theme/navigation_preferences.dart';
 
 /// 由 [MainShell] 统一计算并下发的导航形态与遮挡区度量。
 /// 页面只消费最终结果，不再各自硬编码 160 / 92 / 78 等底栏补偿。
@@ -12,12 +13,16 @@ class ShellLayoutMetrics {
     required this.showBottomBar,
     required this.bottomBarOccupiedHeight,
     required this.contentBottomPadding,
+    this.effectiveSearch = DockSearch.top,
+    this.hiddenIds = const {},
   });
 
   final bool useSideRail;
   final bool showBottomBar;
   final double bottomBarOccupiedHeight;
   final double contentBottomPadding;
+  final DockSearch effectiveSearch;
+  final Set<DockId> hiddenIds;
 
   @override
   bool operator ==(Object other) =>
@@ -26,7 +31,10 @@ class ShellLayoutMetrics {
           useSideRail == other.useSideRail &&
           showBottomBar == other.showBottomBar &&
           bottomBarOccupiedHeight == other.bottomBarOccupiedHeight &&
-          contentBottomPadding == other.contentBottomPadding;
+          contentBottomPadding == other.contentBottomPadding &&
+          effectiveSearch == other.effectiveSearch &&
+          hiddenIds.length == other.hiddenIds.length &&
+          hiddenIds.containsAll(other.hiddenIds);
 
   @override
   int get hashCode => Object.hash(
@@ -34,6 +42,8 @@ class ShellLayoutMetrics {
         showBottomBar,
         bottomBarOccupiedHeight,
         contentBottomPadding,
+        effectiveSearch,
+        Object.hashAll(canonicalDockOrder.where(hiddenIds.contains)),
       );
 }
 
@@ -64,24 +74,37 @@ class ShellLayoutScope extends InheritedWidget {
       metrics != oldWidget.metrics;
 }
 
-/// 跨分支共享的主导航显隐与重复点按回顶信号（按 SessionStamp 自动重置）。
+/// 跨分支共享的主导航显隐、重复点按回顶与跨标签搜索来源（按 SessionStamp 自动重置）。
 @immutable
 class ShellChromeState {
   const ShellChromeState({
     this.suppressBottomNav = false,
     this.reselectCounts = const {},
+    this.searchSourceBranch,
+    this.pendingOpenSearch = false,
   });
 
   final bool suppressBottomNav;
   final Map<int, int> reselectCounts;
 
+  /// Originating branch index when search was opened from dock detached/inline button.
+  final int? searchSourceBranch;
+  final bool pendingOpenSearch;
+
   ShellChromeState copyWith({
     bool? suppressBottomNav,
     Map<int, int>? reselectCounts,
+    int? searchSourceBranch,
+    bool clearSearchSource = false,
+    bool? pendingOpenSearch,
   }) {
     return ShellChromeState(
       suppressBottomNav: suppressBottomNav ?? this.suppressBottomNav,
       reselectCounts: reselectCounts ?? this.reselectCounts,
+      searchSourceBranch: clearSearchSource
+          ? null
+          : (searchSourceBranch ?? this.searchSourceBranch),
+      pendingOpenSearch: pendingOpenSearch ?? this.pendingOpenSearch,
     );
   }
 }
@@ -102,6 +125,27 @@ class ShellChromeController extends Notifier<ShellChromeState> {
     final next = Map<int, int>.from(state.reselectCounts);
     next[branchIndex] = (next[branchIndex] ?? 0) + 1;
     state = state.copyWith(reselectCounts: next);
+  }
+
+  void requestOpenSearchFromBranch(int? sourceBranch) {
+    state = state.copyWith(
+      searchSourceBranch: sourceBranch,
+      clearSearchSource: sourceBranch == null,
+      pendingOpenSearch: true,
+    );
+  }
+
+  void consumePendingOpenSearch() {
+    if (!state.pendingOpenSearch) return;
+    state = state.copyWith(pendingOpenSearch: false);
+  }
+
+  int? consumeSearchSourceBranch() {
+    final src = state.searchSourceBranch;
+    if (src != null) {
+      state = state.copyWith(clearSearchSource: true);
+    }
+    return src;
   }
 }
 
