@@ -4,20 +4,31 @@
 
 **简体中文** | [English](README_EN.md)
 
-**SubsTracker 原生跨平台客户端（Android & iOS）**
+**在手机和平板上管理 SubsTracker 订阅**
 
-基于 **Flutter (Impeller)** 构建，完整覆盖 Web 管理端全部功能，并带来本机精准定时提醒、桌面/锁屏小组件、生物识别应用锁与 `substracker://` 深链直达。
+查看即将到期的服务、记录续费、对比每月支出。连接自己的 SubsTracker 服务端后，还可以设置本机提醒和桌面小组件。
 
 [![CI](https://github.com/Squarelan/SubsTracker-App/actions/workflows/ci.yml/badge.svg)](https://github.com/Squarelan/SubsTracker-App/actions/workflows/ci.yml)
-[![Release Build](https://github.com/Squarelan/SubsTracker-App/actions/workflows/release.yml/badge.svg)](https://github.com/Squarelan/SubsTracker-App/actions/workflows/release.yml)
+[![最新版本](https://img.shields.io/github/v/release/Squarelan/SubsTracker-App)](https://github.com/Squarelan/SubsTracker-App/releases/latest)
+[![累计下载](https://img.shields.io/github/downloads/Squarelan/SubsTracker-App/total)](https://github.com/Squarelan/SubsTracker-App/releases)
 ![Flutter](https://img.shields.io/badge/Flutter-3.50%2B-02569B?logo=flutter&logoColor=white)
 ![Dart](https://img.shields.io/badge/Dart-3.14%2B-0175C2?logo=dart&logoColor=white)
 ![Platform](https://img.shields.io/badge/Platform-Android%207.0%2B%20%7C%20iOS%2015.0%2B-22C55E)
 ![License](https://img.shields.io/badge/License-MIT-blue.svg)
 
-配套服务端：**[Squarelan/SubsTracker](https://github.com/Squarelan/SubsTracker)**
+**[下载最新版](https://github.com/Squarelan/SubsTracker-App/releases/latest) · [部署服务端](https://github.com/Squarelan/SubsTracker) · [更新日志](CHANGELOG.md) · [反馈问题](https://github.com/Squarelan/SubsTracker-App/issues)**
 
 </div>
+
+## 界面预览
+
+| 浅色 · 订阅 | 深色 · 订阅 | 底栏与液态玻璃 |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/subscriptions.png" width="260" alt="浅色 · 订阅"> | <img src="docs/screenshots/dark.png" width="260" alt="深色 · 订阅"> | <img src="docs/screenshots/navigation.png" width="260" alt="底栏与液态玻璃"> |
+
+![平板 · 订阅列表与详情](docs/screenshots/tablet.png)
+
+截图使用 v1.1.0 的 Flutter 页面和示例数据，在测试环境中渲染。真机字体、系统栏和 iOS 原生玻璃效果可能不同。
 
 ---
 
@@ -36,7 +47,7 @@
 
 ## 项目定位与后端要求
 
-**SubsTracker App** 并非 WebView 套壳，而是使用 **Flutter + Riverpod + GoRouter** 开发的 100% 原生移动端客户端：
+客户端使用 **Flutter、Riverpod 和 GoRouter**，通过移动端 API 连接自托管服务端。
 
 - **完整替代 Web 管理台**：订阅增删改查、数据仪表盘、通知与调度日志、全部 **11 种远程通知渠道**（含 14 个脱敏密钥字段）、分钟级发送时段、MCP / 第三方 API 令牌、管理员改密与 JSON 备份恢复全部原生化。
 - **原生移动端体验**：离线快照缓存、滑动续费/管理手势、震动反馈、算式金额键盘、农历日期选择器、Face ID / 指纹应用锁、本机定时提醒、桌面/锁屏小组件与深链直达。
@@ -58,7 +69,7 @@
 
 ### 1. 订阅全生命周期管理
 - **高效检索与筛选**：支持关键字实时搜索、紧急度（逾期 / 临期 / 正常）与分类多维过滤，列表可切换显示农历日期。
-- **原生手势交互**：右滑快速续费，左滑编辑 / 克隆 / 启停 / 删除，底部悬浮按钮新建订阅。
+- **原生手势交互**：右滑快速续费，左滑编辑 / 克隆 / 启停 / 删除，点击右上角 **＋** 新建订阅。
 - **详尽详情页**：到期倒计时环、快捷操作、多条提醒规则独立启停与逾期已读确认（acknowledge）、扣费记录编辑与删除回滚。
 - **录入增强**：
   - 内置 **四则运算金额键盘**（支持全角符号归一化、实时预览并保留两位小数）。
@@ -90,11 +101,19 @@
 | **权限与保活自检** | 通知权限、精确闹钟、忽略电池优化三项状态检查 + 一键跳转系统设置 | 通知权限状态检查 + 一键跳转系统设置 |
 | **桌面 / 锁屏小组件** | `2×2` 概览与 `4×2` 即将到期（`AppWidgetProvider`，点击直达详情/仪表盘） | `systemSmall`、`systemMedium` 与 iOS 16+ 锁屏 `accessoryRectangular`（WidgetKit，预生成 7 天零点 Timeline，iOS 17+ 锁屏透明背景） |
 | **多实例与安全锁** | 多服务器配置切换、安全存储 Token、指纹解锁（默认关闭，后台超 5 秒重锁） | 多服务器配置切换、Keychain 存储 Token、Face ID 解锁（默认关闭，后台超 5 秒重锁） |
-| **视觉与主题** | 与 Web 端严格对齐的 5 套主题预设（Vercel 纯黑 / 石墨深灰 / 经典蓝黑 / 暖黑 / 冷黑）+ 浅/深/跟随系统 + **EhViewer-Miuix 分组卡片设计语言** + **统一椭圆胶囊按钮** + **Android 专用 Impeller 液态玻璃折射着色器（尊重减少动态效果回退实底）** | 同左 + **iOS 原生 `UIGlassEffect` 液态玻璃材质**（iOS 26+，15–18 自动回退 `UIBlurEffect`） |
-| **平板与宽屏适配** | 手机使用底部悬浮液态玻璃胶囊栏；Android 平板 / 折叠屏（`≥ 720dp` 且高 `≥ 600dp`）自动切换左侧悬浮 Side Rail（竖屏 `80dp` / 横屏 `196dp`），宽屏内容区自动开启**订阅主从双栏工作区**（`SubscriptionWorkspace`），仪表盘/日志/设置自适应多栏排版 | 同左，完整适配 iPad 竖屏与横屏分栏布局，详情/表单/底部抽屉自动居中限宽 |
+| **主题与按钮** | 5 套主题，支持浅色、深色和跟随系统。新增、保存和更多操作可使用液态玻璃或实色按钮 | 支持的 iOS 26 设备上可用原生玻璃按钮和菜单。选择实色时关闭原生玻璃 |
+| **平板与宽屏** | 窗口宽度至少 720 dp 且高度至少 600 dp 时切换侧栏。空间充足时并排显示订阅列表和详情 | iPad 根据分屏后的可用空间切换布局 |
 | **会话隔离与安全** | 多实例 `SessionStamp` 严格隔离（防迟到响应/旧 401 串服）、日志敏感信息脱敏、备份 5MB 字节前置预检与目标实例绑定、更新包流式 SHA-256 与签名校验 | 同左 + 锁屏小组件隐私脱敏与动态跨日倒计时 |
 | **验收与质量门禁** | 全页面重构验收记录与 97 项 QA 状态矩阵见 [`docs/ui-acceptance.md`](docs/ui-acceptance.md)，CI 集成 `flutter analyze`、`flutter test` 与 `tools/check_release_artifacts.dart --check-project` | 同左 |
-| **应用内更新检查** | 启动静默检查 + 设置页「检查更新」读取 GitHub Latest Release，支持**应用内自动下载 APK + SHA-256 校验 + 调用系统安装器**（`FileProvider`） | 同左；受 iOS 沙盒限制支持 **TrollStore 一键唤起安装**（`apple-magnifier://`）或应用内下载 IPA 后系统分享安装 |
+
+### 自定义底栏
+
+打开 **设置 → 底栏与液态玻璃**，在顶部预览调整效果，点 **应用设置** 保存。
+
+- **布局与行为** 可切换悬浮胶囊和贴底导航，调整高度、图标与文字、搜索位置和滚动时的行为。
+- **项目管理** 支持拖动排序、改名和隐藏非核心入口。隐藏后可从右上角 **⋯** 进入。
+- **玻璃与按钮** 可调整材质。常用配置可以保存为组合，方便切换。
+
 
 ---
 
@@ -105,8 +124,13 @@
 
 ### 第二步：安装客户端
 
+从 **[最新正式版](https://github.com/Squarelan/SubsTracker-App/releases/latest)** 的 Assets 下载。可将下载文件的 SHA-256 与同一版本的 `SHA256SUMS.txt` 对照。Actions 产物主要用于构建验证。
+
 #### Android（APK）
-1. 前往本仓库 **Actions → Release Build** 下载最新的 `android-apks` 产物（或从 Releases 页面下载对应版本）：
+> **从 v1.0.0 或预览版升级**
+> v1.1.0 起使用固定发布证书。请先确认数据已同步，备份必要数据并记下实例地址和本机提醒设置。若提示签名冲突，再卸载旧版并安装新版。重新登录后检查提醒权限和小组件。
+
+1. Android 7.0 及以上按设备选择安装包。
    - `SubsTracker-<tag>-arm64-v8a.apk`：主流 64 位 Android 手机推荐（体积更小）。
    - `SubsTracker-<tag>-universal.apk`：兼容 `arm64-v8a` 与 `armeabi-v7a` 设备。
 2. 安装并打开 App，填写服务端地址（如 `https://sub.example.com`）、用户名与密码登录。
@@ -116,13 +140,9 @@
    - 点击「发送本地测试通知」确认可正常弹出并点击跳转至日志中心。
 
 #### iOS（IPA）
-iOS 提供两种安装方式：
-- **方式 A：TrollStore（巨魔商店，推荐）**
-  - 下载 `ios-ipas` 产物中的 `SubsTracker-<tag>-unsigned.ipa` 直接安装。
-  - 无需 7 天重签，无 3 个 App ID 限制，完整保留 **App Group**、**WidgetKit 桌面/锁屏小组件** 与 **后台刷新** 权限。
-- **方式 B：个人证书 / 自签工具重签**
-  - 若使用 SideStore / AltStore / Sideloadly / 个人开发者证书安装，请 Fork 本仓库后按下方「自定义 CI/CD」配置专属 `IOS_BUNDLE_ID`、`IOS_APP_GROUP`（以及可选的 `.p12` 与 `.mobileprovision` Secrets），由 Actions 自动打包 `SubsTracker-<tag>-signed.ipa`。
-  - 注意：若重签工具修改了 Bundle ID 但未同步配置 App Group，桌面小组件可能无法读取主应用共享快照。
+iOS 15 及以上请下载 `SubsTracker-<tag>-unsigned.ipa`。v1.1.0 提供的是**未签名包**，普通设备需要先使用自己的证书签名才能安装。
+
+小组件需要 iOS 16 及以上。重签时请保留 Widget 扩展，为主应用和扩展分别配置匹配的描述文件，并确保两者使用同一个 App Group，否则小组件可能无法读取订阅数据。自行构建可参考下方签名配置。
 
 ### 第三步：可选启用 Bark 深链
 在 App 内进入 **设置 → 通知渠道 → Bark**，开启 **`BARK_DEEPLINK_ENABLED`** 并保存。此后远程 Bark 推送点击即可直接拉起 App 并定位到对应订阅详情、仪表盘或日志页面。
@@ -132,7 +152,7 @@ iOS 提供两种安装方式：
 ## 自定义 CI/CD 与 Fork 构建
 
 仓库内置两个 GitHub Actions 工作流：
-- **[`.github/workflows/ci.yml`](.github/workflows/ci.yml)**：向 main 或 master 推送、提交 PR 或手动触发时运行 `flutter analyze` 与 `flutter test`。
+- **[`.github/workflows/ci.yml`](.github/workflows/ci.yml)**：向 main 或 master 推送、提交 PR 或手动触发时运行 `flutter analyze` 与 `flutter test`，并检查发布工程元数据。
 - **[`.github/workflows/release.yml`](.github/workflows/release.yml)**：推送 `v*` 标签或手动触发 `workflow_dispatch` 时，并行构建 Android APK（`arm64-v8a` + `universal`）与 iOS IPA（自动通过 [`ios/scripts/setup_widget_extension.rb`](ios/scripts/setup_widget_extension.rb) 注入 `SubsTrackerWidgetExtension` 并校验 `.appex` 产物）；打标签发布时自动生成 `SHA256SUMS.txt` 与 GitHub Release。
 
 ### 签名配置
@@ -141,7 +161,7 @@ iOS 提供两种安装方式：
 
 | Secret 名称 | 平台 | 说明 |
 | --- | --- | --- |
-| `ANDROID_KEYSTORE_BASE64` | Android | Release `.jks` 签名文件的 Base64 编码 |
+| `ANDROID_KEYSTORE_BASE64` | Android | 发布密钥库（`.jks` 或 `.p12`）的 Base64 编码 |
 | `ANDROID_KEYSTORE_PASSWORD` | Android | Keystore 密码 |
 | `ANDROID_KEY_ALIAS` | Android | Key 别名 |
 | `ANDROID_KEY_PASSWORD` | Android | Key 密码 |
@@ -156,15 +176,21 @@ iOS 提供两种安装方式：
 | --- | --- | --- |
 | `IOS_BUNDLE_ID` / `ios_bundle_id` | `dev.sqdevs.substracker` | 自定义 iOS 主应用 Bundle ID（扩展自动使用 `.widget` 后缀） |
 | `IOS_APP_GROUP` / `ios_app_group` | `group.dev.sqdevs.substracker` | 自定义 iOS App Group（同时写入 Entitlements、Widget Swift 与 `--dart-define`） |
+| `ANDROID_LAST_RELEASE_VERSION_CODE` | 2002 （本仓库 v1.1.0） | 上次发布的 Android 构建编号。Fork 请按自己的发行记录配置。 |
 | `ios_runner`（仅手动触发） | `macos-26-intel` | 可选 `macos-26-intel` / `macos-26` / `macos-15-intel` / `macos-latest` / `macos-15`（默认 Xcode 26 / iOS 26 SDK 以启用原生 `UIGlassEffect`，可用仓库变量 `IOS_RUNNER` 覆盖） |
 | `tag_name`（仅手动触发） | `dev` | 产物文件名中的版本标识 |
 
 ### 发布新版本（Tag 触发）
 
+先在 `pubspec.yaml` 中更新版本。标签必须与 `+` 前的版本一致，构建编号必须递增。例如本仓库已发布 `1.1.0+2002`，下一次构建至少使用 `2003`。请先确认 CI 和手动预览构建通过，再推送新标签。
+
 ```bash
-git tag v1.1.0
-git push origin v1.1.0
+version=$(awk '/^version:/ {print $2}' pubspec.yaml)
+tag="v${version%%+*}"
+git tag -a "$tag" -m "SubsTracker App $tag" && git push origin "refs/tags/$tag"
 ```
+
+发布成功后，将仓库变量 `ANDROID_LAST_RELEASE_VERSION_CODE` 更新为本次构建编号。配置有变量写入权限的 `RELEASE_VARS_TOKEN` 后，工作流可自动更新。
 
 ---
 

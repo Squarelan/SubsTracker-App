@@ -4,20 +4,31 @@
 
 [简体中文](README.md) | **English**
 
-**Native cross-platform client for SubsTracker (Android & iOS)**
+**Manage your SubsTracker subscriptions on Android and iOS**
 
-Built with **Flutter (Impeller)** as a full replacement for the Web admin console — adding precise local reminders, home & lock-screen widgets, biometric app lock, and `substracker://` deep linking.
+Track upcoming renewals, record payments and compare monthly spending. Connect your own SubsTracker server to set up local reminders and home screen widgets.
 
 [![CI](https://github.com/Squarelan/SubsTracker-App/actions/workflows/ci.yml/badge.svg)](https://github.com/Squarelan/SubsTracker-App/actions/workflows/ci.yml)
-[![Release Build](https://github.com/Squarelan/SubsTracker-App/actions/workflows/release.yml/badge.svg)](https://github.com/Squarelan/SubsTracker-App/actions/workflows/release.yml)
+[![Latest release](https://img.shields.io/github/v/release/Squarelan/SubsTracker-App)](https://github.com/Squarelan/SubsTracker-App/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Squarelan/SubsTracker-App/total)](https://github.com/Squarelan/SubsTracker-App/releases)
 ![Flutter](https://img.shields.io/badge/Flutter-3.50%2B-02569B?logo=flutter&logoColor=white)
 ![Dart](https://img.shields.io/badge/Dart-3.14%2B-0175C2?logo=dart&logoColor=white)
 ![Platform](https://img.shields.io/badge/Platform-Android%207.0%2B%20%7C%20iOS%2015.0%2B-22C55E)
 ![License](https://img.shields.io/badge/License-MIT-blue.svg)
 
-Paired backend: **[Squarelan/SubsTracker](https://github.com/Squarelan/SubsTracker)**
+**[Download latest](https://github.com/Squarelan/SubsTracker-App/releases/latest) · [Deploy the server](https://github.com/Squarelan/SubsTracker) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/Squarelan/SubsTracker-App/issues)**
 
 </div>
+
+## Screenshots
+
+| Light mode | Dark mode | Navigation and glass controls |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/subscriptions.png" width="260" alt="Light mode"> | <img src="docs/screenshots/dark.png" width="260" alt="Dark mode"> | <img src="docs/screenshots/navigation.png" width="260" alt="Navigation and glass controls"> |
+
+![Tablet · subscription list and details](docs/screenshots/tablet.png)
+
+These screenshots show the Chinese UI rendered from the v1.1.0 Flutter screens with sample data in a test environment. Fonts, system bars and native iOS glass effects may differ on devices.
 
 ---
 
@@ -36,7 +47,7 @@ Paired backend: **[Squarelan/SubsTracker](https://github.com/Squarelan/SubsTrack
 
 ## Overview & Backend Requirements
 
-**SubsTracker App** is not a WebView wrapper — it is a 100% native mobile client engineered with **Flutter + Riverpod + GoRouter**:
+The app uses **Flutter, Riverpod and GoRouter** to connect to your self-hosted server through its mobile API.
 
 - **Full Web Console Parity**: Manage subscriptions, dual-basis analytics dashboard, notification/scheduler logs, all **11 remote notification channels** (with 14 redacted secret fields), minute-level delivery windows, MCP / third-party API tokens, admin password rotation, and JSON backup/restore natively.
 - **Native Mobile Craft**: Offline snapshot caching, swipe-to-renew & management gestures, haptic feedback, built-in arithmetic keypad, lunar calendar picker, Face ID / fingerprint lock, precise local notifications, home/lock-screen widgets, and deep links.
@@ -58,7 +69,7 @@ Deploy the latest **[Squarelan/SubsTracker](https://github.com/Squarelan/SubsTra
 
 ### 1. Full Subscription Lifecycle
 - **Search & Filtering**: Real-time keyword search, urgency filter (overdue / expiring soon / active), category chips, and optional lunar date display.
-- **Native Gestures**: Swipe right to renew; swipe left to edit, clone, toggle active state, or delete; floating action button to add.
+- **Native Gestures**: Swipe right to renew; swipe left to edit, clone, toggle active state, or delete; tap **+** at the top right to add a subscription.
 - **Rich Detail View**: Countdown ring, quick actions, per-rule enable/disable and overdue acknowledgment (`acknowledgedAt`), plus payment history editing and rollback deletion.
 - **Smart Input**:
   - Built-in **arithmetic keypad** (normalizes full-width operators, live expression preview, rounded to 2 decimal places).
@@ -76,7 +87,7 @@ Deploy the latest **[Squarelan/SubsTracker](https://github.com/Squarelan/SubsTra
 - Dual tabs: **Notification History** and **Scheduler Logs**.
 - Status/keyword filters, cursor-based pagination, and expandable detail sheets for diagnosing sent or skipped reminders.
 
-### 4. Settings (100% Web Parity)
+### 4. Settings
 - **11 Remote Notification Channels**: Complete forms and test triggers protecting **14 redacted secret fields** (blank preserves existing secret; explicit toggle clears it), plus `BARK_DEEPLINK_ENABLED` on Bark.
 - **Timezone & Minute-Level Schedule**: IANA timezone selector, multiple `HH:mm` delivery slots, and next-trigger preview.
 - **Account & Security**: Updating admin username/password seamlessly rotates and persists the local Bearer JWT session.
@@ -90,11 +101,19 @@ Deploy the latest **[Squarelan/SubsTracker](https://github.com/Squarelan/SubsTra
 | **Health Self-Check** | Notifications, exact alarms, and battery optimization exemption checks + one-tap jump to system settings | Notification permission check + one-tap jump to system settings |
 | **Home / Lock Widgets** | `2×2` overview & `4×2` upcoming (`AppWidgetProvider`, deep links to detail/dashboard) | `systemSmall`, `systemMedium`, and iOS 16+ lock-screen `accessoryRectangular` (WidgetKit, 7-day midnight timeline, transparent iOS 17+ lock-screen background) |
 | **Multi-Server & Lock** | Multi-instance switching, encrypted token storage, fingerprint lock (off by default, locks after 5s in background) | Multi-instance switching, Keychain token storage, Face ID lock (off by default, locks after 5s in background) |
-| **Themes & Visuals** | 5 Web-aligned presets + light/dark/system + **EhViewer-Miuix grouped surface design** + **unified pill buttons** + **dedicated Android Impeller Liquid Glass shader (solid fallback for reduced motion)** | Same + **native iOS `UIGlassEffect` Liquid Glass** (iOS 26+, automatic `UIBlurEffect` fallback on iOS 15–18) |
-| **Tablet Adaptive Layout** | Bottom floating Liquid Glass dock on phones; Android tablets / foldables (`≥ 720dp` & height `≥ 600dp`) switch to a floating Side Rail (`80dp` compact / `196dp` expanded) with a **master-detail subscription workspace** (`SubscriptionWorkspace`) and multi-column layouts | Same, tuned for iPad portrait and landscape with centered max-width frames for sub-pages & sheets |
+| **Themes and controls** | Five presets with light, dark and system modes. Choose glass or solid controls for Add, Save and More | Native glass buttons and menus on supported iOS 26 devices. Solid mode disables native glass |
+| **Tablets and wide screens** | A side rail appears at 720 dp wide and 600 dp tall or more. Wider windows show the list and details side by side | iPad adapts to the available split-screen space |
 | **Session Isolation & Security** | Per-instance `SessionStamp` guards (no stale responses/401 cross-talk), log secret redaction, 5 MB raw-byte backup preflight bound to target server, streaming SHA-256 & APK signature verification | Same + lock-screen widget privacy masking and dynamic midnight countdown |
 | **QA & Release Gate** | Full 97-row QA status matrix and screenshot inventory in [`docs/ui-acceptance.md`](docs/ui-acceptance.md); CI runs `flutter analyze`, `flutter test`, and `tools/check_release_artifacts.dart --check-project` | Same |
-| **In-App Updates** | Silent startup check + Settings "Check for Updates" via GitHub Latest Release with **in-app APK download, SHA-256 verification & native installer launch** (`FileProvider`) | Same; due to iOS sandboxing, supports **one-tap TrollStore install** (`apple-magnifier://`) or in-app IPA download + Share Sheet |
+
+### Customize navigation
+
+Open **Settings → Navigation & Liquid Glass** (底栏与液态玻璃). Check the preview, then tap **Apply settings** (应用设置).
+
+- **Layout and behavior** lets you choose a floating or docked bar, height, labels, search placement and scrolling behavior.
+- **Items** lets you reorder and rename destinations. Hidden optional destinations stay accessible from **⋯** at the top right.
+- Under **Glass and buttons**, choose a material. Save a combination to switch between preferred setups.
+
 
 ---
 
@@ -105,8 +124,13 @@ Make sure **[Squarelan/SubsTracker](https://github.com/Squarelan/SubsTracker)** 
 
 ### 2. Install the Client
 
+Download from **[Latest release](https://github.com/Squarelan/SubsTracker-App/releases/latest)** under Assets. Compare the file’s SHA-256 with the matching entry in that release’s `SHA256SUMS.txt`. Actions artifacts are intended for build testing.
+
 #### Android (APK)
-1. Download the latest `android-apks` artifact from **Actions → Release Build** (or a tagged Release):
+> **Upgrading from v1.0.0 or a preview**
+> Starting with v1.1.0, Android releases use a stable signing certificate. Sync and back up your data first. Record your server URL and local reminder settings. If Android reports a signature conflict, uninstall the old app and install the new one. After signing in, check notification permissions and widgets.
+
+1. On Android 7.0 or later, choose the APK for your device.
    - `SubsTracker-<tag>-arm64-v8a.apk` — recommended for modern 64-bit phones (smaller footprint).
    - `SubsTracker-<tag>-universal.apk` — supports both `arm64-v8a` and `armeabi-v7a`.
 2. Install and sign in with your server URL (e.g., `https://sub.example.com`), username, and password.
@@ -116,13 +140,9 @@ Make sure **[Squarelan/SubsTracker](https://github.com/Squarelan/SubsTracker)** 
    - Tap **Send Local Test Notification** to verify alert delivery and tap-to-open navigation to Logs.
 
 #### iOS (IPA)
-Two installation paths are supported:
-- **Option A: TrollStore (Recommended)**
-  - Download `SubsTracker-<tag>-unsigned.ipa` from `ios-ipas` and install directly.
-  - No 7-day re-signing, no 3-App-ID limit, full **App Group**, **WidgetKit**, and **Background Refresh** support.
-- **Option B: Personal Certificate / Sideloading**
-  - Fork this repository, configure your own `IOS_BUNDLE_ID`, `IOS_APP_GROUP` (and optional `.p12` / `.mobileprovision` Secrets) under **Custom CI/CD**, and build `SubsTracker-<tag>-signed.ipa`.
-  - Note: If a sideloading tool rewrites the Bundle ID without a matching App Group entitlement, the WidgetKit extension cannot read shared snapshot data from the main app.
+For iOS 15 or later, download `SubsTracker-<tag>-unsigned.ipa`. The v1.1.0 IPA is **unsigned**. On a standard device, sign it with your own certificate before installation.
+
+Widgets require iOS 16 or later. Keep the Widget extension when signing. Use matching provisioning profiles for the app and extension and assign both to the same App Group so the widget can read subscription data. See the signing section below for custom builds.
 
 ### 3. Optional Bark Deep Links
 In **Settings → Notification Channels → Bark**, enable **`BARK_DEEPLINK_ENABLED`** and save. Tapping remote Bark pushes will then open the corresponding subscription detail, dashboard, or logs screen directly.
@@ -132,7 +152,7 @@ In **Settings → Notification Channels → Bark**, enable **`BARK_DEEPLINK_ENAB
 ## Custom CI/CD & Fork Builds
 
 Two GitHub Actions workflows are included:
-- **[`.github/workflows/ci.yml`](.github/workflows/ci.yml)**: Runs `flutter analyze` and `flutter test` on pushes to main or master, on pull requests, and on manual dispatch.
+- **[`.github/workflows/ci.yml`](.github/workflows/ci.yml)**: Runs static analysis, tests and release metadata checks on pushes to `main` or `master`, on pull requests and on manual runs.
 - **[`.github/workflows/release.yml`](.github/workflows/release.yml)**: Builds Android APKs (`arm64-v8a` + `universal`) and iOS IPAs on `v*` tags or manual `workflow_dispatch`. Automatically runs [`ios/scripts/setup_widget_extension.rb`](ios/scripts/setup_widget_extension.rb) to configure `SubsTrackerWidgetExtension`, asserts the embedded `.appex` exists, and generates `SHA256SUMS.txt` + GitHub Release assets on tags.
 
 ### Signing credentials
@@ -141,7 +161,7 @@ Without signing credentials, both Android preview APKs use one temporary debug c
 
 | Secret | Platform | Description |
 | --- | --- | --- |
-| `ANDROID_KEYSTORE_BASE64` | Android | Base64-encoded release `.jks` keystore |
+| `ANDROID_KEYSTORE_BASE64` | Android | Base64-encoded release (`.jks` / `.p12`) keystore |
 | `ANDROID_KEYSTORE_PASSWORD` | Android | Keystore password |
 | `ANDROID_KEY_ALIAS` | Android | Signing key alias |
 | `ANDROID_KEY_PASSWORD` | Android | Signing key password |
@@ -156,15 +176,21 @@ Without signing credentials, both Android preview APKs use one temporary debug c
 | --- | --- | --- |
 | `IOS_BUNDLE_ID` / `ios_bundle_id` | `dev.sqdevs.substracker` | Custom iOS Bundle ID (extension uses `.widget` suffix) |
 | `IOS_APP_GROUP` / `ios_app_group` | `group.dev.sqdevs.substracker` | Custom iOS App Group (applied to entitlements, Widget Swift, and `--dart-define`) |
+| `ANDROID_LAST_RELEASE_VERSION_CODE` | 2002 (upstream v1.1.0) | Last Android version code. Forks should use their own release history. |
 | `ios_runner` (manual dispatch) | `macos-26-intel` | Select `macos-26-intel`, `macos-26`, `macos-15-intel`, `macos-latest`, or `macos-15` (defaults to Xcode 26 / iOS 26 SDK for native `UIGlassEffect`; overridable via `IOS_RUNNER`) |
 | `tag_name` (manual dispatch) | `dev` | Version label used in output artifact filenames |
 
 ### Cutting a Release (Tag Push)
 
+Update `pubspec.yaml` first. Match the tag to the version before `+` and increment the build number. Upstream released `1.1.0+2002`, so the next build needs at least `2003`. Verify CI and a manual preview build before pushing a new tag.
+
 ```bash
-git tag v1.1.0
-git push origin v1.1.0
+version=$(awk '/^version:/ {print $2}' pubspec.yaml)
+tag="v${version%%+*}"
+git tag -a "$tag" -m "SubsTracker App $tag" && git push origin "refs/tags/$tag"
 ```
+
+After publication, set the repository variable `ANDROID_LAST_RELEASE_VERSION_CODE` to the released build number. The workflow can update it automatically with a `RELEASE_VARS_TOKEN` that has permission to write repository variables.
 
 ---
 
