@@ -13,7 +13,11 @@ const String kReminderLedgerPrefix = 'subs_reminder_ledger_v1_';
 const String kLastReconcileAtKey = 'subs_last_reminder_sync_at';
 const String kLastReconcileCountKey = 'subs_last_reminder_sync_count';
 
-/// 提醒投递状态台账（严格区分已排、已消费、已取消、失败）。
+/// 提醒投递状态台账（严格区分已排、已推定消费、已取消、失败）。
+///
+/// 说明：由于应用在后台被系统终止时无法观测操作系统级本地通知的真实送达回执，
+/// [consumed] 表示「计划触发时刻已到达且此前状态为 [scheduled]，按计划时间推定已消费」。
+/// [failed]、[cancelled] 与尚未到期的 [scheduled] 绝不会被视作已投递。
 enum ReminderDeliveryState {
   scheduled,
   consumed,
@@ -36,12 +40,18 @@ class ReminderLedgerEntry {
     required this.scheduledAtUtc,
     required this.status,
     this.onceKey,
+    this.intervalKey,
   });
 
   final int id;
   final DateTime scheduledAtUtc;
+
+  /// 当为 [ReminderDeliveryState.consumed] 时，代表按触发时刻推定的消费记录（非系统送达回执）。
   final ReminderDeliveryState status;
   final String? onceKey;
+
+  /// 逾期重复规则键（`serverId|subId|ruleId|expiryDate`），用于跨刷新保留最近有效时刻。
+  final String? intervalKey;
 
   ReminderLedgerEntry copyWith({ReminderDeliveryState? status}) =>
       ReminderLedgerEntry(
@@ -49,6 +59,7 @@ class ReminderLedgerEntry {
         scheduledAtUtc: scheduledAtUtc,
         status: status ?? this.status,
         onceKey: onceKey,
+        intervalKey: intervalKey,
       );
 
   factory ReminderLedgerEntry.fromJson(Map<String, dynamic> json) {
@@ -58,6 +69,7 @@ class ReminderLedgerEntry {
           DateTime.parse(json['scheduledAtUtc'] as String).toUtc(),
       status: ReminderDeliveryState.parse(json['status'] as String?),
       onceKey: json['onceKey'] as String?,
+      intervalKey: json['intervalKey'] as String?,
     );
   }
 
@@ -66,6 +78,7 @@ class ReminderLedgerEntry {
         'scheduledAtUtc': scheduledAtUtc.toUtc().toIso8601String(),
         'status': status.name,
         if (onceKey != null) 'onceKey': onceKey,
+        if (intervalKey != null) 'intervalKey': intervalKey,
       };
 }
 
@@ -181,8 +194,31 @@ class ScheduleReconciler {
     Map<int, ReminderLedgerEntry> ledger,
     DateTime nowUtc,
   ) async {
+    // 1) 为每条逾期规则仅保留最近一条已推定消费记录（最多 45 天，覆盖最长 720h=30d 间隔）。
+    final latestConsumedByInterval = <String, ReminderLedgerEntry>{};
+    for (final entry in ledger.values) {
+      if (entry.status != ReminderDeliveryState.consumed ||
+          entry.intervalKey == null) {
+        continue;
+      }
+      if (nowUtc.difference(entry.scheduledAtUtc).inDays > 45) continue;
+      final prev = latestConsumedByInterval[entry.intervalKey!];
+      if (prev == null || entry.scheduledAtUtc.isAfter(prev.scheduledAtUtc)) {
+        latestConsumedByInterval[entry.intervalKey!] = entry;
+      }
+    }
+    final keepIds = <int>{
+      for (final e in latestConsumedByInterval.values) e.id,
+    };
+
+    // 2) 常规记录保留未来计划与近 7 天历史，避免台账无限增长。
     final pruned = ledger.values
-        .where((e) => nowUtc.difference(e.scheduledAtUtc).inDays <= 7)
+        .where(
+          (e) =>
+              e.scheduledAtUtc.isAfter(nowUtc) ||
+              nowUtc.difference(e.scheduledAtUtc).inDays <= 7 ||
+              keepIds.contains(e.id),
+        )
         .map((e) => e.toJson())
         .toList();
     if (pruned.isEmpty) {
@@ -338,6 +374,17 @@ class ScheduleReconciler {
             entry.onceKey!,
       };
 
+      final lastEmittedByIntervalKey = <String, DateTime>{};
+      for (final entry in ledger.values) {
+        if (entry.status == ReminderDeliveryState.consumed &&
+            entry.intervalKey != null) {
+          final prev = lastEmittedByIntervalKey[entry.intervalKey!];
+          if (prev == null || entry.scheduledAtUtc.isAfter(prev)) {
+            lastEmittedByIntervalKey[entry.intervalKey!] = entry.scheduledAtUtc;
+          }
+        }
+      }
+
       final plan = buildLocalReminderPlan(
         subscriptions: subscriptions,
         notificationHours: notificationHours,
@@ -347,6 +394,7 @@ class ScheduleReconciler {
         notifyEveryAllowedHour: notifyEveryAllowedHour,
         serverId: serverId,
         consumedOnceKeys: consumedOnceKeys,
+        lastEmittedByIntervalKey: lastEmittedByIntervalKey,
       );
 
       final previousIds = _loadOwnedIds(serverId);
@@ -401,6 +449,7 @@ class ScheduleReconciler {
             scheduledAtUtc: item.scheduledAtUtc.toUtc(),
             status: ReminderDeliveryState.scheduled,
             onceKey: item.onceKey,
+            intervalKey: item.intervalKey,
           );
         } else {
           failedCount++;
@@ -409,6 +458,7 @@ class ScheduleReconciler {
             scheduledAtUtc: item.scheduledAtUtc.toUtc(),
             status: ReminderDeliveryState.failed,
             onceKey: item.onceKey,
+            intervalKey: item.intervalKey,
           );
         }
       }

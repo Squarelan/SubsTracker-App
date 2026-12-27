@@ -18,6 +18,7 @@ class ScheduledLocalReminder {
     this.serverId,
     this.ruleId,
     this.onceKey,
+    this.intervalKey,
   });
 
   final int id;
@@ -30,6 +31,7 @@ class ScheduledLocalReminder {
   final String? serverId;
   final String? ruleId;
   final String? onceKey;
+  final String? intervalKey;
 }
 
 class _HourMinute {
@@ -144,6 +146,7 @@ List<ScheduledLocalReminder> buildLocalReminderPlan({
   String? serverId,
   int horizonDays = 60,
   Set<String> consumedOnceKeys = const {},
+  Map<String, DateTime> lastEmittedByIntervalKey = const {},
 }) {
   if (maxSlots <= 0) return const [];
   final loc = _resolveTzLocation(timezone);
@@ -165,6 +168,7 @@ List<ScheduledLocalReminder> buildLocalReminderPlan({
     required String title,
     required String body,
     String? localDayOnceKey,
+    String? intervalKey,
   }) {
     if (!whenUtc.isAfter(nowUtc)) return;
     if (localDayOnceKey != null &&
@@ -190,6 +194,7 @@ List<ScheduledLocalReminder> buildLocalReminderPlan({
         serverId: serverId,
         ruleId: rule.id,
         onceKey: localDayOnceKey,
+        intervalKey: intervalKey,
       ),
     );
   }
@@ -271,18 +276,25 @@ List<ScheduledLocalReminder> buildLocalReminderPlan({
             (rule.repeatInterval != null && rule.repeatInterval! > 0)
                 ? rule.repeatInterval!
                 : 24;
+        final intervalKey = '$scopeKey|${sub.id}|${rule.id}|${sub.expiryDate}';
+        final persistedLastUtc = lastEmittedByIntervalKey[intervalKey]?.toUtc();
         final firstEligibleUtc = value > 0
             ? expiryUtc.add(Duration(hours: isHours ? value : value * 24))
             : expiryUtc;
 
         if (isHours && notificationHours.isEmpty) {
-          // 纯小时级且未限制窗口时段：从锚点按 repeatInterval 小时步进至未来窗口。
+          // 纯小时级且未限制窗口时段：从锚点按 repeatInterval 小时步进至未来窗口，
+          // 并遵守已持久化的最近有效投递时刻。
           var nextUtc = firstEligibleUtc;
+          final earliestAfterLast = persistedLastUtc?.add(Duration(hours: stepHours));
           if (!nextUtc.isAfter(nowUtc)) {
             final elapsedMs = nowUtc.difference(firstEligibleUtc).inMilliseconds;
             final stepMs = stepHours * 3600 * 1000;
             final stepsNeeded = (elapsedMs ~/ stepMs) + 1;
             nextUtc = firstEligibleUtc.add(Duration(milliseconds: stepsNeeded * stepMs));
+          }
+          while (earliestAfterLast != null && nextUtc.isBefore(earliestAfterLast)) {
+            nextUtc = nextUtc.add(Duration(hours: stepHours));
           }
           final maxEnd = nowUtc.add(Duration(days: safeHorizon));
           var emitted = 0;
@@ -299,16 +311,18 @@ List<ScheduledLocalReminder> buildLocalReminderPlan({
                     ? ' 已逾期 ${overdueHours ~/ 24} 天'
                     : ' 已逾期 $overdueHours 小时',
               ),
+              intervalKey: intervalKey,
             );
             emitted++;
             nextUtc = nextUtc.add(Duration(hours: stepHours));
           }
         } else {
           // 按实例时区与允许发送时段滚动检查（跨 DST 安全，不受 7 天限制）。
+          // 统一首轮规划与重排逻辑：若台账存在同周期最近已推定投递时刻，直接作为初始 lastEmittedUtc。
           final startDay = expiryDay.isAfter(nowDay) ? expiryDay : nowDay;
           final endDay = nowDay.add(Duration(days: safeHorizon));
           final minIntervalMinutes = stepHours * 60;
-          DateTime? lastEmittedUtc;
+          DateTime? lastEmittedUtc = persistedLastUtc;
           var emitted = 0;
 
           for (var day = startDay;
@@ -338,6 +352,7 @@ List<ScheduledLocalReminder> buildLocalReminderPlan({
                 localDayOnceKey: emitOncePerDay && stepHours >= 24
                     ? makeOnceKey(dayKey)
                     : null,
+                intervalKey: intervalKey,
               );
               if (candidates.length > beforeCount) {
                 lastEmittedUtc = whenUtc;

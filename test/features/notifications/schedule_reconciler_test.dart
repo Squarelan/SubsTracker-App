@@ -377,4 +377,291 @@ void main() {
       [DateTime.utc(2026, 12, 11, 9)],
     );
   });
+
+  group('overdue repeatInterval persistence', () {
+    List<Subscription> overdueSubs({
+      String expiry = '2026-12-08T00:00:00Z',
+      int repeatHours = 6,
+      String unit = 'days',
+    }) =>
+        [
+          Subscription(
+            id: 's1',
+            name: 'Overdue Demo',
+            expiryDate: expiry,
+            isActive: true,
+            reminderRules: [
+              ReminderRule(
+                id: 'r1',
+                type: 'after_expiry',
+                value: 0,
+                unit: unit,
+                repeatInterval: repeatHours,
+              ),
+            ],
+          ),
+        ];
+
+    DateTime firstPending(Map<int, ScheduledLocalReminder> pending) =>
+        (pending.values.map((e) => e.scheduledAtUtc).toList()..sort()).first;
+
+    test('survives restart for 6h and 48h intervals', () async {
+      for (final hours in [6, 48]) {
+        SharedPreferences.setMockInitialValues({});
+        final prefs = await SharedPreferences.getInstance();
+        final gw = _FakeGateway();
+        var now = DateTime.utc(2026, 12, 10, 8);
+
+        final r1 = ScheduleReconciler(
+          prefs: prefs,
+          gateway: gw,
+          nowProvider: () => now,
+        )..setActiveSession('A', 1);
+        await r1.reconcile(
+          serverId: 'A',
+          epoch: 1,
+          subscriptions: overdueSubs(repeatHours: hours),
+          notificationHours: const ['09:00', '11:00', '18:00'],
+          timezone: 'UTC',
+          notifyEveryAllowedHour: false,
+        );
+        expect(firstPending(gw.pending), DateTime.utc(2026, 12, 10, 9));
+
+        // 模拟进程重启 + 09:00 已触发
+        gw.pending.clear();
+        now = DateTime.utc(2026, 12, 10, 10);
+        final r2 = ScheduleReconciler(
+          prefs: prefs,
+          gateway: gw,
+          nowProvider: () => now,
+        )..setActiveSession('A', 2);
+        await r2.reconcile(
+          serverId: 'A',
+          epoch: 2,
+          subscriptions: overdueSubs(repeatHours: hours),
+          notificationHours: const ['09:00', '11:00', '18:00'],
+          timezone: 'UTC',
+          notifyEveryAllowedHour: false,
+        );
+        final next = firstPending(gw.pending);
+        expect(
+          next.difference(DateTime.utc(2026, 12, 10, 9)).inHours,
+          greaterThanOrEqualTo(hours),
+        );
+      }
+    });
+
+    test('retains latest consumed entry across 720h (30d) interval past 7-day prune',
+        () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final gw = _FakeGateway();
+      var now = DateTime.utc(2026, 12, 10, 8);
+      final r = ScheduleReconciler(
+        prefs: prefs,
+        gateway: gw,
+        nowProvider: () => now,
+      )..setActiveSession('A', 1);
+
+      await r.reconcile(
+        serverId: 'A',
+        epoch: 1,
+        subscriptions: overdueSubs(repeatHours: 720),
+        notificationHours: const ['09:00', '18:00'],
+        timezone: 'UTC',
+        notifyEveryAllowedHour: false,
+      );
+      expect(firstPending(gw.pending), DateTime.utc(2026, 12, 10, 9));
+
+      // 第 10 天与第 20 天刷新（远超旧 7 天清理窗口），仍必须遵守 720h 至 2027-01-09 09:00
+      for (final syncDay in [20, 30]) {
+        now = DateTime.utc(2026, 12, syncDay, 10);
+        gw.pending.clear();
+        await r.reconcile(
+          serverId: 'A',
+          epoch: 1,
+          subscriptions: overdueSubs(repeatHours: 720),
+          notificationHours: const ['09:00', '18:00'],
+          timezone: 'UTC',
+          notifyEveryAllowedHour: false,
+        );
+        expect(
+          firstPending(gw.pending),
+          DateTime.utc(2027, 1, 9, 9),
+          reason: 'day $syncDay sync dropped 720h lastEmitted',
+        );
+      }
+    });
+
+    test('failed, cancelled and un-due future schedules never act as delivered',
+        () async {
+      // 1) 失败排程不计为已投递
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final gwFail = _FakeGateway()..failAllSchedules = true;
+      var now = DateTime.utc(2026, 12, 10, 8);
+      final rFail = ScheduleReconciler(
+        prefs: prefs,
+        gateway: gwFail,
+        nowProvider: () => now,
+      )..setActiveSession('A', 1);
+      await rFail.reconcile(
+        serverId: 'A',
+        epoch: 1,
+        subscriptions: overdueSubs(repeatHours: 6),
+        notificationHours: const ['09:00', '11:00', '18:00'],
+        timezone: 'UTC',
+        notifyEveryAllowedHour: false,
+      );
+      gwFail.failAllSchedules = false;
+      now = DateTime.utc(2026, 12, 10, 10);
+      await rFail.reconcile(
+        serverId: 'A',
+        epoch: 1,
+        subscriptions: overdueSubs(repeatHours: 6),
+        notificationHours: const ['09:00', '11:00', '18:00'],
+        timezone: 'UTC',
+        notifyEveryAllowedHour: false,
+      );
+      expect(firstPending(gwFail.pending), DateTime.utc(2026, 12, 10, 11));
+
+      // 2) 触发前撤销不计为已投递
+      await prefs.clear();
+      final gwCancel = _FakeGateway();
+      now = DateTime.utc(2026, 12, 10, 8);
+      final rCancel = ScheduleReconciler(
+        prefs: prefs,
+        gateway: gwCancel,
+        nowProvider: () => now,
+      )..setActiveSession('A', 1);
+      await rCancel.reconcile(
+        serverId: 'A',
+        epoch: 1,
+        subscriptions: overdueSubs(repeatHours: 6),
+        notificationHours: const ['09:00', '11:00', '18:00'],
+        timezone: 'UTC',
+        notifyEveryAllowedHour: false,
+      );
+      now = DateTime.utc(2026, 12, 10, 8, 30);
+      await rCancel.disableAndClearAll();
+      gwCancel.enabled = true;
+      now = DateTime.utc(2026, 12, 10, 10);
+      await rCancel.reconcile(
+        serverId: 'A',
+        epoch: 1,
+        subscriptions: overdueSubs(repeatHours: 6),
+        notificationHours: const ['09:00', '11:00', '18:00'],
+        timezone: 'UTC',
+        notifyEveryAllowedHour: false,
+      );
+      expect(firstPending(gwCancel.pending), DateTime.utc(2026, 12, 10, 11));
+
+      // 3) 尚未到期的 scheduled（08:30 刷新 09:00）不计为已投递
+      await prefs.clear();
+      final gwFuture = _FakeGateway();
+      now = DateTime.utc(2026, 12, 10, 8);
+      final rFuture = ScheduleReconciler(
+        prefs: prefs,
+        gateway: gwFuture,
+        nowProvider: () => now,
+      )..setActiveSession('A', 1);
+      await rFuture.reconcile(
+        serverId: 'A',
+        epoch: 1,
+        subscriptions: overdueSubs(repeatHours: 6),
+        notificationHours: const ['09:00', '11:00', '18:00'],
+        timezone: 'UTC',
+        notifyEveryAllowedHour: false,
+      );
+      now = DateTime.utc(2026, 12, 10, 8, 30);
+      await rFuture.reconcile(
+        serverId: 'A',
+        epoch: 1,
+        subscriptions: overdueSubs(repeatHours: 6),
+        notificationHours: const ['09:00', '11:00', '18:00'],
+        timezone: 'UTC',
+        notifyEveryAllowedHour: false,
+      );
+      final sorted = gwFuture.pending.values
+          .map((e) => e.scheduledAtUtc)
+          .toList()
+        ..sort();
+      expect(sorted.take(2).toList(), [
+        DateTime.utc(2026, 12, 10, 9),
+        DateTime.utc(2026, 12, 10, 18),
+      ]);
+    });
+
+    test('isolates server switch, honors rule edits and resets on renewal',
+        () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final gw = _FakeGateway();
+      var now = DateTime.utc(2026, 12, 10, 8);
+      final r = ScheduleReconciler(
+        prefs: prefs,
+        gateway: gw,
+        nowProvider: () => now,
+      )..setActiveSession('A', 1);
+
+      await r.reconcile(
+        serverId: 'A',
+        epoch: 1,
+        subscriptions: overdueSubs(repeatHours: 48),
+        notificationHours: const ['09:00', '11:00', '18:00'],
+        timezone: 'UTC',
+        notifyEveryAllowedHour: false,
+      );
+      now = DateTime.utc(2026, 12, 10, 10);
+
+      // 切服 B：不受 A 已投递时刻影响，当天 11:00 正常排程
+      r.setActiveSession('B', 2);
+      await r.reconcile(
+        serverId: 'B',
+        epoch: 2,
+        subscriptions: overdueSubs(repeatHours: 48),
+        notificationHours: const ['09:00', '11:00', '18:00'],
+        timezone: 'UTC',
+        notifyEveryAllowedHour: false,
+      );
+      expect(firstPending(gw.pending), DateTime.utc(2026, 12, 10, 11));
+
+      // 切回 A，将间隔从 48h 改为 6h：基于 09:00 排 18:00
+      r.setActiveSession('A', 3);
+      await r.reconcile(
+        serverId: 'A',
+        epoch: 3,
+        subscriptions: overdueSubs(repeatHours: 6),
+        notificationHours: const ['09:00', '11:00', '18:00'],
+        timezone: 'UTC',
+        notifyEveryAllowedHour: false,
+      );
+      expect(firstPending(gw.pending), DateTime.utc(2026, 12, 10, 18));
+
+      // 再从 6h 改回 48h：基于 09:00 排 12-12 09:00
+      await r.reconcile(
+        serverId: 'A',
+        epoch: 3,
+        subscriptions: overdueSubs(repeatHours: 48),
+        notificationHours: const ['09:00', '11:00', '18:00'],
+        timezone: 'UTC',
+        notifyEveryAllowedHour: false,
+      );
+      expect(firstPending(gw.pending), DateTime.utc(2026, 12, 12, 9));
+
+      // 续费改变 expiryDate：旧周期已消费时刻不再抑制新周期
+      await r.reconcile(
+        serverId: 'A',
+        epoch: 3,
+        subscriptions: overdueSubs(
+          expiry: '2026-12-09T00:00:00Z',
+          repeatHours: 48,
+        ),
+        notificationHours: const ['09:00', '11:00', '18:00'],
+        timezone: 'UTC',
+        notifyEveryAllowedHour: false,
+      );
+      expect(firstPending(gw.pending), DateTime.utc(2026, 12, 10, 11));
+    });
+  });
 }
