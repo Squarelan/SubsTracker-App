@@ -42,6 +42,30 @@ class MainShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final router = GoRouter.maybeOf(context);
+    if (router == null) {
+      return _buildShell(
+        context,
+        ref,
+        navigationShell.shellRouteContext.routerState.matchedLocation,
+      );
+    }
+    return ListenableBuilder(
+      listenable: router.routerDelegate,
+      builder: (context, _) {
+        final loc = router.routerDelegate.currentConfiguration.uri.path;
+        return _buildShell(
+          context,
+          ref,
+          loc.isEmpty
+              ? navigationShell.shellRouteContext.routerState.matchedLocation
+              : loc,
+        );
+      },
+    );
+  }
+
+  Widget _buildShell(BuildContext context, WidgetRef ref, String matchedLoc) {
     final hasUpdate = ref.watch(
       updateControllerProvider.select((s) => s.hasUnignoredUpdate),
     );
@@ -54,8 +78,6 @@ class MainShell extends ConsumerWidget {
 
     final windowSize = MediaQuery.sizeOf(context);
     final showRail = useRailFor(windowSize);
-    final matchedLoc =
-        navigationShell.shellRouteContext.routerState.matchedLocation;
     final isRootMainRoute = matchedLoc == '/subscriptions' ||
         matchedLoc == '/dashboard' ||
         matchedLoc == '/logs' ||

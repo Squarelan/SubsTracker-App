@@ -214,7 +214,7 @@ class _MockSubRepo extends SubscriptionRepository {
       id: id,
       name: payload['name'] as String? ?? '新订阅',
       category: payload['category'] as String? ?? '云服务',
-      expiryDate: payload['expiryDate'] as String? ??
+      expiryDate:
           DateTime.now().toUtc().add(const Duration(hours: 12)).toIso8601String(),
       amount: (payload['amount'] as num?)?.toDouble() ?? 19.9,
       currency: payload['currency'] as String? ?? 'CNY',
@@ -434,23 +434,18 @@ void main() {
     await _pause(tester, 750);
 
     // 切换标签模式：仅图标 -> 仅文字 -> 图文
-    await tester.ensureVisible(find.text('仅图标'));
     await tester.tap(find.text('仅图标'));
     await _pause(tester, 450);
-    await tester.ensureVisible(find.text('仅文字'));
     await tester.tap(find.text('仅文字'));
     await _pause(tester, 450);
-    await tester.ensureVisible(find.text('图文'));
     await tester.tap(find.text('图文'));
     await _pause(tester, 450);
 
     // 点击「灵动」推荐方案
-    await tester.ensureVisible(find.byKey(const Key('nav_dynamic_preset_button')));
     await tester.tap(find.byKey(const Key('nav_dynamic_preset_button')));
     await _pause(tester, 600);
 
     // 切到「项目管理」标签：将日志上移到第一位，重命名为「动态」，隐藏仪表盘
-    await tester.ensureVisible(find.text('项目管理'));
     await tester.tap(find.text('项目管理'));
     await _pause(tester, 550);
     final logsTile = find.byKey(const ValueKey('dock_item_logs'));
