@@ -399,12 +399,18 @@ class ApkMetadata {
     required this.versionCode,
     required this.versionName,
     required this.nativeAbis,
+    this.flutterAbis = const {},
   });
 
   final String packageName;
   final int versionCode;
   final String versionName;
   final Set<String> nativeAbis;
+  final Set<String> flutterAbis;
+
+  /// ABIs containing Flutter's compiled runtime (`libapp.so` / `libflutter.so`).
+  /// Falls back to [nativeAbis] only when no Flutter runtime entries were inspected.
+  Set<String> get effectiveAbis => flutterAbis.isNotEmpty ? flutterAbis : nativeAbis;
 }
 
 ApkMetadata? parseAapt2BadgingAndList({
@@ -417,6 +423,7 @@ ApkMetadata? parseAapt2BadgingAndList({
   if (pkgMatch == null) return null;
 
   final abis = <String>{};
+  final flutterAbis = <String>{};
   final nativeLine =
       RegExp(r"native-code:\s*(.+)", multiLine: true).firstMatch(badgingOutput);
   if (nativeLine != null) {
@@ -425,9 +432,15 @@ ApkMetadata? parseAapt2BadgingAndList({
     }
   }
   for (final line in listOutput.split(RegExp(r'\r?\n'))) {
-    final m = RegExp(r'^lib/([^/]+)/').firstMatch(line.trim());
+    final trimmed = line.trim();
+    final m = RegExp(r'^lib/([^/]+)/([^/]+)$').firstMatch(trimmed);
     if (m != null) {
-      abis.add(m.group(1)!);
+      final abi = m.group(1)!;
+      final soName = m.group(2)!;
+      abis.add(abi);
+      if (soName == 'libapp.so' || soName == 'libflutter.so') {
+        flutterAbis.add(abi);
+      }
     }
   }
 
@@ -436,6 +449,7 @@ ApkMetadata? parseAapt2BadgingAndList({
     versionCode: int.parse(pkgMatch.group(2)!),
     versionName: pkgMatch.group(3)!,
     nativeAbis: abis,
+    flutterAbis: flutterAbis,
   );
 }
 
@@ -543,14 +557,14 @@ Future<void> verifyApks(
       errors.add('aapt2 dump badging failed for $name: ${badgingRes.stderr}');
       continue;
     }
-    final listRes = await Process.run(aapt2, ['list', apk.path]);
-    if (listRes.exitCode != 0) {
-      errors.add('aapt2 list failed for $name: ${listRes.stderr}');
+    final zipEntries = listZipEntryNames(await apk.readAsBytes());
+    if (zipEntries == null) {
+      errors.add('Could not read APK ZIP central directory for $name');
       continue;
     }
     final meta = parseAapt2BadgingAndList(
       badgingOutput: badgingRes.stdout.toString(),
-      listOutput: listRes.stdout.toString(),
+      listOutput: zipEntries.join('\n'),
     );
     if (meta == null) {
       errors.add('Could not parse package metadata from aapt2 output for $name');
@@ -612,23 +626,22 @@ void validateApkMetadata(
     );
   }
 
+  final abis = meta.effectiveAbis;
   final lower = fileName.toLowerCase();
   if (lower.contains('arm64-v8a')) {
-    if (!meta.nativeAbis.contains('arm64-v8a')) {
+    if (!abis.contains('arm64-v8a')) {
       errors.add('$fileName missing required arm64-v8a native libs');
     }
-    final extraAbis =
-        meta.nativeAbis.where((a) => a != 'arm64-v8a').toList()..sort();
+    final extraAbis = abis.where((a) => a != 'arm64-v8a').toList()..sort();
     if (extraAbis.isNotEmpty) {
       errors.add(
         '$fileName should contain only arm64-v8a, found extra ABIs: $extraAbis',
       );
     }
   } else if (lower.contains('universal')) {
-    if (!meta.nativeAbis.contains('arm64-v8a') ||
-        !meta.nativeAbis.contains('armeabi-v7a')) {
+    if (!abis.contains('arm64-v8a') || !abis.contains('armeabi-v7a')) {
       errors.add(
-        '$fileName must contain both arm64-v8a and armeabi-v7a, found: ${meta.nativeAbis}',
+        '$fileName must contain both arm64-v8a and armeabi-v7a, found: $abis',
       );
     }
   }
@@ -946,6 +959,38 @@ dynamic _parsePlistValue(_PlistCursor c) {
   final nextClose = c.src.indexOf('>', c.i);
   if (nextClose >= 0) c.i = nextClose + 1;
   return null;
+}
+
+/// Fast pure-Dart ZIP central-directory listing (no decompression).
+List<String>? listZipEntryNames(Uint8List bytes) {
+  final bd = ByteData.sublistView(bytes);
+  var eocd = -1;
+  final minOff = (bytes.length - 65557).clamp(0, bytes.length);
+  for (var i = bytes.length - 22; i >= minOff; i--) {
+    if (bd.getUint32(i, Endian.little) == 0x06054b50) {
+      eocd = i;
+      break;
+    }
+  }
+  if (eocd < 0) return null;
+
+  final totalEntries = bd.getUint16(eocd + 10, Endian.little);
+  final cdOffset = bd.getUint32(eocd + 16, Endian.little);
+  var pos = cdOffset;
+  final names = <String>[];
+
+  for (var n = 0; n < totalEntries; n++) {
+    if (pos + 46 > bytes.length || bd.getUint32(pos, Endian.little) != 0x02014b50) {
+      return null;
+    }
+    final nameLen = bd.getUint16(pos + 28, Endian.little);
+    final extraLen = bd.getUint16(pos + 30, Endian.little);
+    final commentLen = bd.getUint16(pos + 32, Endian.little);
+    if (pos + 46 + nameLen > bytes.length) return null;
+    names.add(utf8.decode(bytes.sublist(pos + 46, pos + 46 + nameLen)));
+    pos += 46 + nameLen + extraLen + commentLen;
+  }
+  return names;
 }
 
 /// Pure-Dart ZIP reader supporting stored (0) and deflated (8) entries.

@@ -194,6 +194,45 @@ void main() {
     expect(certErrors.any((e) => e.contains('!= expected')), isTrue);
   });
 
+  test('arm64 ABI check inspects Flutter runtime libs rather than transitive AAR libs', () {
+    final opts = checker.parseCliArgs([
+      '--expect-version',
+      '1.1.0',
+      '--expect-version-code',
+      '2002',
+    ]).options!;
+
+    final meta = checker.parseAapt2BadgingAndList(
+      badgingOutput:
+          "package: name='dev.sqdevs.substracker' versionCode='2002' versionName='1.1.0'\nnative-code: 'arm64-v8a' 'armeabi-v7a' 'x86_64'\n",
+      listOutput: [
+        'lib/arm64-v8a/libapp.so',
+        'lib/arm64-v8a/libflutter.so',
+        'lib/arm64-v8a/libdartjni.so',
+        'lib/armeabi-v7a/libdartjni.so',
+        'lib/x86_64/libdartjni.so',
+      ].join('\n'),
+    )!;
+    final arm64Errors = <String>[];
+    checker.validateApkMetadata(
+      'SubsTracker-v1.1.0-arm64-v8a.apk',
+      meta,
+      opts,
+      arm64Errors,
+    );
+    expect(arm64Errors, isEmpty);
+
+    // Same lib list packaged as universal must fail because libapp/libflutter lack armeabi-v7a
+    final uniErrors = <String>[];
+    checker.validateApkMetadata(
+      'SubsTracker-v1.1.0-universal.apk',
+      meta,
+      opts,
+      uniErrors,
+    );
+    expect(uniErrors.any((e) => e.contains('armeabi-v7a')), isTrue);
+  });
+
   test('missing aapt2/apksigner fails loudly rather than silently passing', () async {
     final dir = Directory.systemTemp.createTempSync('check_apk_missing_tool_');
     addTearDown(() => dir.deleteSync(recursive: true));
