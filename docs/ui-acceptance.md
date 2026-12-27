@@ -1,7 +1,7 @@
-# SubsTracker App — 独立复核修复与全量验收报告
+# SubsTracker App — 第二轮独立复核修复与全量验收报告
 
 - **重构分支**：`refactor/miuix-full-app`（基于 `a65e05c`）
-- **候选版本**：`1.1.0+2002`（`pubspec.yaml`）
+- **候选版本**：`1.1.0+2002`（`pubspec.yaml`，基线 `tools/release_baseline.json` 最高已发编号 `2001`）
 - **设计参考**：EhViewer-Miuix / HyperOS 分组卡片、高对比度浅/深语义配色、统一胶囊主操作与自适应平板主从工作区
 - **发布约束**：仅本地提交候选变更；**未合并 `main`、未 `git push`、未打 Tag、未发布 GitHub Release、未触碰生产服务器**
 
@@ -31,7 +31,7 @@
 | `2ce6210` | S | `feat(shell): integrate session-scoped navigation and adaptive detail` |
 | `0e1b8df` | Q | `test(release): enforce regression and artifact checks` |
 
-### 独立复核修复（本轮）
+### 第一轮复核修复（8 提交）
 
 | 提交 | 说明 |
 | --- | --- |
@@ -41,86 +41,103 @@
 | `4c6d4de` | `test(e2e): add 11-channel widget round-trips and chained mock journeys` |
 | `90ddbc8` | `fix(workspace): hide redundant back arrow in wide master-detail list pane` |
 | `02c77e5` | `test(workspace): assert scroll restoration and selected-item deletion` |
-| *(本提交)* | `fix(release): inspect APK ABIs via ZIP central directory` + `docs(qa): record strict 5-tier 97-row matrix, build checks and full screenshots` |
+| `bf9024c` | `fix(release): inspect APK ABIs via ZIP central directory` |
+| `a3c0553` | `docs(qa): record strict 5-tier 97-row matrix, build checks and full screenshots` |
+
+### 第二轮复核修复（本轮）
+
+| 提交 | 说明 |
+| --- | --- |
+| `4f2958b` | `fix(reminders): persist overdue repeat interval delivery timestamps across refreshes` |
+| `f4c192a` | `fix(release): verify real iOS App Group entitlements and distinguish unsigned checks` |
+| `ba09bf8` | `fix(release): enforce trusted cert pin and strictly monotonic versionCode` |
+| `fdbc47a` | `test(journeys): drive J05, J06 and J10 through real UI controls and forms` |
+| `3c82535` | `fix(channels): wrap secret status and clear button at 1.5x text scale` |
+| *(本提交)* | `docs(qa): update 97-row matrix, recheck-2 fixes and retained artifact index` |
 
 ---
 
-## 二、复核缺陷修复与真实证据
+## 二、第二轮复核缺陷修复与证据
 
-### 1. 发布校验脚本、单调 `versionCode` 与双版本签名 APK 实测
+### 0. 修复前基线探针复现（3 项预期失败）
 
-- **修复内容**：
-  - `tools/check_release_artifacts.dart`：未知参数直接报错退出（exit 2）；缺失 `aapt2`/`apksigner` 强失败（exit 1）；校验包名、`versionName`、`versionCode`/`minVersionCode`/`expectVersionCode`、证书 SHA-256 一致性与 `--expect-cert-sha256`、`--disallow-debug-signing`；纯 Dart 解析 IPA ZIP 与 XML plist（校验主应用与 `SubsTrackerWidgetExtension.appex`）；严格校验 `SHA256SUMS.txt`。
-  - `.github/workflows/release.yml`：移除 `--split-per-abi`（避免 Flutter 附加 `+2000` ABI 偏移，统一 `arm64-v8a` 与 `universal` 的 `versionCode = BUILD_NUMBER`）；移除 `|| true` 吞错；元数据校验与 `SHA256SUMS.txt` 校验分离至对应 job；移除重复禁用的 `Setup Java 17` 步骤。
-  - `.github/workflows/ci.yml`：新增 `workflow_dispatch:` 触发器。
-- **本轮真实 APK 构建中捕获并修复的两个脚本/构建问题**：
-  1. `flutter build apk --debug` 后紧跟 `flutter build apk --release --no-pub` 会沿用含 `integration_test` 的 `GeneratedPluginRegistrant.java`，导致 `compileReleaseJavaWithJavac` 找不到 `dev.flutter.plugins.integration_test.IntegrationTestPlugin`。在干净 Release 流程（先不带 `--no-pub` 构建，匹配 `release.yml`）中，`GEN_HAS_INTEGRATION_TEST=False`，全部 4 个签名 Release APK 构建成功。
-  2. `aapt2` 不支持 `list` 子命令（报 `error: unknown subcommand 'list'`），已改为纯 Dart 读取 APK ZIP 中央目录（`listZipEntryNames`，零解压开销）。同时实测发现 `--target-platform=android-arm64` 产出的 APK 中 `libapp.so`/`libflutter.so` 仅含 `arm64-v8a`，但传递依赖 AAR（`jni` / `androidx.datastore`）仍带有 `armeabi-v7a` 与 `x86_64` 的小型辅助 `.so`；已将 ABI 校验收敛为检查 Flutter 运行时库所在 ABI（`effectiveAbis`），并补齐对应回归单测。
-- **隔离目录 `C:\` 真实 Android 构建结果**（测试自签证书 SHA-256：`d90508964e602bda62a4fee99eae76ef32bd72200e6e94fbda737542618f587d`，构建与校验完成后临时目录已清理）：
-  - Debug APK：`flutter build apk --debug --no-pub` — **成功**（`DEBUG_APK_EXIT=0`，`package='dev.sqdevs.substracker' versionCode='2002' versionName='1.1.0' compileSdkVersion='37'`）。
-  - 签名 Release APK（4 个，均由 `aapt2 dump badging` 与 `apksigner verify --print-certs` 验证通过）：
-    - `SubsTracker-v1.1.0-arm64-v8a.apk`（22,832,600 bytes）：`versionCode='2002' versionName='1.1.0'`，Flutter 运行时 ABI=`arm64-v8a`（另含传递 AAR `libdartjni.so`/`libdatastore_shared_counter.so`）。
-    - `SubsTracker-v1.1.0-universal.apk`（40,314,474 bytes）：`versionCode='2002' versionName='1.1.0'`，Flutter 运行时 ABI=`arm64-v8a`, `armeabi-v7a`。
-    - `SubsTracker-v1.1.1-arm64-v8a.apk`（22,832,600 bytes）：`versionCode='2003' versionName='1.1.1'`，Flutter 运行时 ABI=`arm64-v8a`。
-    - `SubsTracker-v1.1.1-universal.apk`（40,314,474 bytes）：`versionCode='2003' versionName='1.1.1'`，Flutter 运行时 ABI=`arm64-v8a`, `armeabi-v7a`。
-  - `tools/check_release_artifacts.dart` 正负例实测输出：
-    - 正例 `v1.1.0+2002`：**`EXIT_V110=0`** (`Release artifact check PASSED.`)
-    - 正例 `v1.1.1+2003`：**`EXIT_V111=0`** (`Release artifact check PASSED.`)
-    - 正例 `v1.1.1+2003` + `SHA256SUMS.txt`：**`EXIT_V111_SUMS=0`** (`Release artifact check PASSED.`)
-    - 负例 1（`v1.1.0` 对 `--min-version-code 2003`）：**`EXIT_NEG1_MIN_VC=1`**（拒绝 `2002 < min 2003`）
-    - 负例 2（错误 `--expect-cert-sha256`）：**`EXIT_NEG2_WRONG_CERT=1`**（拒绝证书指纹不匹配）
-    - 负例 3（混装 `v1.1.0` 与 `v1.1.1`）：**`EXIT_NEG3_MIXED=1`**（拒绝 `versionName` 与 `versionCode` 不一致）
-- **Windows 跨盘构建说明**：在 `E:\Tools\SubsTracker-App` 直接执行 Gradle 构建时，因 pub 缓存位于 `C:\` 而 `build/` 位于 `E:\`，Kotlin 增量编译器会报 6 个插件的 `Could not close incremental caches ... class-fq-name-to-source.tab` 错误；导出至同盘 `C:\`（或 Linux CI）后 `compileSdk 37` 原样通过，无需降级。另 Flutter 提示 `home_widget` 仍应用 KGP 插件，后续需关注上游升级。
-- **CI 触发提示**：`ci.yml` 监听 `main`/`master` 的 push、`pull_request` 及 `workflow_dispatch`；后续仅推送 `refactor/miuix-full-app` 不会自动触发 push CI，需开 draft PR 至 `main` 或手动触发 `workflow_dispatch`。
-- **旧版 APK 签名迁移提示**：早期无固定 Release Keystore / Debug 签名的 `1.0.x` APK 无法直接覆盖升级至正式 Release 签名的 `1.1.0+2002`，需先备份服务端数据后卸载旧包重装一次；此后同 Keystore + 单调递增 `versionCode`（`2002` → `2003` → …）可平滑覆盖升级。
+从 `SubsTracker-App-Recheck-2.zip` 原样导入两份探针并保存完整输出至 `recheck2-evidence/logs/baseline-probes.txt`：
+- `overdue_interval_refresh_test.dart`（6h）：投递 `12-10 09:00` 后，刷新前下一条为 `18:00`，刷新后变成 `11:00`（实际间隔 **2h < 6h**）。
+- `overdue_interval_refresh_test.dart`（48h）：刷新前下一条为 `12-12 09:00`，刷新后变成 `12-11 09:00`（实际间隔 **24h < 48h**）。
+- `app_group_evidence_test.dart`：缺失 App Group 权限证据时错误列表为 `[]`（假通过）。
 
-### 2. 「每天一次」跨刷新重复提醒修复（`once_refresh_test.dart`）
+### 1. 逾期重复间隔跨刷新持久化（`4f2958b`）
 
-- **基线复现**：原样纳入 `test/review/once_refresh_test.dart`，修复前稳定失败（`Expected: empty, Actual: [TZDateTime:2026-12-10 18:00:00.000Z]`）。
-- **修复实现**：
-  - `lib/core/domain/local_reminder_scheduler.dart`：新增 `ScheduledLocalReminder.onceKey` 与 `buildLocalReminderPlan(..., consumedOnceKeys)`，键包含 `serverId|subId|ruleId|expiryDate|tzName|localDay|ruleType:value:unit:matchMode:windowMode`。
-  - `lib/features/notifications/schedule_reconciler.dart`：新增按服务器隔离的持久化投递账本（`kReminderLedgerPrefix = 'subs_reminder_ledger_v1_'`），区分 `scheduled` / `consumed` / `cancelled` / `failed` 四态，仅将 `scheduledAtUtc <= nowUtc` 的 `scheduled` 项推进为 `consumed`，取消与失败项不会误抑制同日后续时段，过期 7 天自动清理。
-- **回归验证**：`once_refresh_test.dart` + `schedule_reconciler_test.dart`（覆盖首时段后首次同步、失败重试、触发前取消、重启抑制、切换 `every_hour`/改到期日/换时区不误抑制、跨日）+ `substracker_regression_test.dart`（5/5）全部通过。
+- `lib/core/domain/local_reminder_scheduler.dart`：新增 `ScheduledLocalReminder.intervalKey` 与 `buildLocalReminderPlan(..., lastEmittedByIntervalKey)`，统一首轮规划与重排逻辑（键为 `serverId|subId|ruleId|expiryDate`），纯小时分支与时段窗口分支均遵守已持久化最近有效时刻。
+- `lib/features/notifications/schedule_reconciler.dart`：`ReminderLedgerEntry` 持久化 `intervalKey`；明确说明 `consumed` 为**基于 `scheduledAtUtc <= nowUtc` 的推定消费**（应用被系统终止时无法观测操作系统级真实送达回执），而 `failed`、`cancelled` 与未来 `scheduled` 绝不视作已投递。
+- **720h 长间隔保留策略**：常规记录保留未来计划与近 7 天历史；同时为每个非空 `intervalKey` 额外保留**单条最近** `consumed` 记录最长 **45 天**（覆盖最长 720h = 30 天间隔），避免台账无限膨胀且不被 7 天清理误删。
+- **验证**：`overdue_interval_refresh_test.dart`（6h/48h）、`once_refresh_test.dart`、`substracker_regression_test.dart`（5/5）及 `schedule_reconciler_test.dart`（重启、720h 第 20/30 天刷新、失败/撤销/未到期不计入、切服隔离、改间隔 48h↔6h、续费换 `expiryDate`）全部通过。
 
-### 3. 单一活路由树主从布局、深链与状态恢复
+### 2. iOS App Group 权限校验修复（`f4c192a`）
 
-- `subscriptionWorkspaceControllerProvider` 统一管理会话内 `filter`、`searchQuery`、`scrollOffset`、`isQuickDrilldown`、`savedFilterBeforeQuick`、`savedQueryBeforeQuick`、`lastSelectedId`。
-- `/subscriptions/:id` 留在 `/subscriptions` 分支内，通过 `SubscriptionWorkspace(routeSelectedId: ..., isDetailRoute: true)` 在同一活 `GoRouter` 树上渲染。
-- 窄屏详情隐藏底部栏，宽屏保留左侧 `FloatingLiquidSideRail`；宽屏双栏左列表关闭多余返回箭头（`90ddbc8`）。
-- 精确 `outOfFilterHint` 基于筛选后列表对比选中 ID；删除选中项自动清空详情并回到 `/subscriptions`；切服/登出自动重置查询、滚动与选中状态。
-- `test/features/subscriptions/subscription_workspace_test.dart`（2/2 通过）已验证上述全部行为。
+- 移除 `validateIpaPlists` 中依赖自定义 `Info.plist['AppGroup']` 字段的假检查（未向 `Info.plist` 添加任何伪字段）。
+- 区分签名与未签名：
+  - **已签名（`--ipa-signing-mode signed`）**：在 macOS 上解压 `.app` 与 `SubsTrackerWidgetExtension.appex`，通过 `codesign -d --entitlements :-` 校验双方 `com.apple.security.application-groups` 非空、一致且包含期望 App Group；在非 macOS 主机上**强失败**（不静默放行）。
+  - **未签名（`--ipa-signing-mode unsigned`）**：严格解析 `ios/Runner/Runner.entitlements`、`ios/SubsTrackerWidget/SubsTrackerWidget.entitlements` 与 `SubsTrackerWidget.swift` 中 `kAppGroupId`，并显式输出 `code-signed entitlements UNVERIFIED`。
+- `test/tools/app_group_evidence_test.dart`（6/6 通过）：覆盖缺失、宿主/扩展不一致、错误期望、正确匹配、未签名拒错期望及非 macOS 签名模式强失败。
+- `.github/workflows/release.yml` 已按 `*-unsigned.ipa` / `*-signed.ipa` 传递对应 `--ipa-signing-mode` 与 `--ios-project-root .`。
+
+### 3. Android 正式发布门槛补强（`ba09bf8`）
+
+- 新增 `tools/release_baseline.json`（记录 `v1.0.0` 最高已发 `versionCode = 2001`）。
+- `tools/check_release_artifacts.dart` 新增 `--require-cert-pin`（无 `--expect-cert-sha256` 即失败）与 `--previous-version-code <int>`（严格要求 `versionCode > previous`，拒绝重复与回退），并输出结构化 `APK_VERIFIED` 摘要（文件名、字节数、SHA-256、包名、版本、编号、`flutterAbis`、证书 SHA-256 与 DN）。
+- `.github/workflows/release.yml` 在正式 Tag 发版时强制校验全部 4 个 Keystore Secret 与可信证书指纹 `ANDROID_RELEASE_CERT_SHA256`，构建前先用 `keytool -list -v` 核对指纹，并校验 `BUILD_NUMBER > max(baseline, ANDROID_LAST_RELEASE_VERSION_CODE)`。
+- **旧调试签名迁移说明**：安装过 `v1.0.0`（`arm64: 2001` / `universal: 1`，签名不一致）的设备无法直接覆盖升级至正式 Release Keystore 签名的 `v1.1.0+2002`，需先备份服务端数据后卸载旧包重装一次；此后同 Keystore + 严格递增编号可平滑覆盖升级。
+
+### 4. J05 / X06-A / J06 / J10 升级为真实控件驱动（`fdbc47a`）
+
+- `lib/features/settings/backup_restore_screen.dart` 仅新增两个最小 Riverpod 注入点（`backupFilePickerProvider` / `backupFileSharerProvider`），默认仍调用真实 `FilePicker` 与 `SharePlus`。
+- `test/features/journeys/chained_journeys_test.dart`：
+  - **J05 + X06-A**：零手动调用仓库或 `refresh()`，全程点击仪表盘临期胶囊 → 打开详情 → 弹真实续订表确认续订 → 验证离开临期钻取后点「恢复原筛选」→ 弹真实编辑支付表改 ¥50→¥80 → 删除支付先取消（0 写入）再确认 → 每次返回仪表盘自动验证 ¥50 → ¥100 → ¥130 → ¥50。
+  - **J10**：真实点击「复制占位模板」并拦截平台剪贴板校验 JSON（无明文令牌）→ 默认关闭敏感开关点击「导出文件」→ 点击选文件执行真实 `preflightBackupFile` → 切覆盖导入并取消 X18 弹窗（0 写入）→ 切合并导入提交并在 `restore_result_card` 验证全部 5 项统计。
+- `test/features/subscriptions/subscription_workspace_test.dart`：
+  - **J06**：使用同名跨币种夹具（`Cloud Drive` CNY 100 / USD 20，`due7`）→ 打开筛选面板确认「金额高到低」按钮禁用及提示文案 → 打开 USD 条目 → 窄切宽保留 `sub-usd` → 点击「编辑」进入真实 `SubscriptionFormScreen` 修改备注并保存（`PUT` 1 次、`POST` 0 次）→ 宽切窄返回保留「临期钻取」横幅 → 点击「恢复原筛选」。
+
+### 5. 补充 12 张无障碍 / 矮横屏 / 键盘专项截图并修复真实溢出（`3c82535`）
+
+- 在捕获 `P13_channel_bark_1.5x.png` 时捕获并修复了 `lib/features/settings/widgets/channel_field.dart` 中「已保存（留空保持不变）」标签与「清除此密钥」按钮在 1.5× 大字号下的 **2.6 px 水平 `RenderFlex` 溢出**（`Row` 改为 `SizedBox(width: double.infinity, child: Wrap(...))`）。
+- 重截 `P13_channel_bark_1.5x.png` 通过（exit 0，零溢出）并人工视觉复查确认换行正常、无缺字方块。
 
 ---
 
-## 三、UI 截图清单（50 张，无头真实渲染）
+## 三、保留构建产物与独立复核证据目录
 
-- 存放目录：`C:\Users\70436\.gemini\antigravity\brain\3d1ccf40-9d2a-4c48-8ac9-17e86296fe3e\screenshots\`
-- 字体修复：在无头测试封装中为 `textTheme`、`primaryTextTheme` 及 `appBarTheme`/`filledButtonTheme`/`outlinedButtonTheme`/`textButtonTheme`/`elevatedButtonTheme`/`snackBarTheme` 加载 `MaterialIcons-Regular.otf` + `C:\Windows\Fonts\NotoSansSC-VF.ttf`，已消除全部中文缺字方块。
-- 包含真实 `MainShell` 导航栏（手机 `FloatingLiquidBottomBar`、平板 `FloatingLiquidSideRail`），已人工抽查 6 张 PNG（`P03_subscriptions_phone_light`、`P07_dashboard_phone_dark`、`P05_detail_tablet_wide`、`P09_settings_tablet_wide`、`a11y_P04_form_large_text_1.5x`、`a11y_P04_form_with_keyboard`），均无方块乱码、无多余返回箭头、无布局溢出。
-- **范围声明**：以下截图均为无头 Flutter 测试渲染（合成数据），**不等同于真机验收**。
+为方便独立复核，本轮构建的全部 5 个 APK、校验和与日志均**完整保留**在仓库外证据目录：
+`C:\Users\70436\.gemini\antigravity\brain\3d1ccf40-9d2a-4c48-8ac9-17e86296fe3e\recheck2-evidence\`
+（源提交：`3c82535e7bd1b5f77b0f29af2460a4f768df2d77`；临时私钥 `.jks` 与源码构建目录已删除，仅保留公钥证书信息与产物。）
 
-| 页面 / 场景 | `phone_light` (390×844) | `phone_dark` (390×844) | `tablet_wide` (1280×800) |
-| --- | --- | --- | --- |
-| P01 启动与锁 | `P01_splash_phone_light.png` | `P01_splash_phone_dark.png` | `P01_splash_tablet_wide.png` |
-| P02 登录 | `P02_login_phone_light.png` | `P02_login_phone_dark.png` | `P02_login_tablet_wide.png` |
-| P03 订阅首页 | `P03_subscriptions_phone_light.png` | `P03_subscriptions_phone_dark.png` | `P03_subscriptions_tablet_wide.png` |
-| P04 新建订阅 | `P04_new_phone_light.png` | `P04_new_phone_dark.png` | `P04_new_tablet_wide.png` |
-| P05 订阅详情 | `P05_detail_phone_light.png` | `P05_detail_phone_dark.png` | `P05_detail_tablet_wide.png` |
-| P06 编辑订阅 | `P06_edit_phone_light.png` | `P06_edit_phone_dark.png` | `P06_edit_tablet_wide.png` |
-| P07 仪表盘 | `P07_dashboard_phone_light.png` | `P07_dashboard_phone_dark.png` | `P07_dashboard_tablet_wide.png` |
-| P08 日志中心 | `P08_logs_phone_light.png` | `P08_logs_phone_dark.png` | `P08_logs_tablet_wide.png` |
-| P09 设置首页 | `P09_settings_phone_light.png` | `P09_settings_phone_dark.png` | `P09_settings_tablet_wide.png` |
-| P10 账号与密码 | `P10_account_phone_light.png` | `P10_account_phone_dark.png` | `P10_account_tablet_wide.png` |
-| P11 时区与调度 | `P11_schedule_phone_light.png` | `P11_schedule_phone_dark.png` | `P11_schedule_tablet_wide.png` |
-| P12 通知渠道总览 | `P12_channels_phone_light.png` | `P12_channels_phone_dark.png` | `P12_channels_tablet_wide.png` |
-| P13 渠道详情（Bark） | `P13_channel_bark_phone_light.png` | `P13_channel_bark_phone_dark.png` | `P13_channel_bark_tablet_wide.png` |
-| P14 MCP 与第三方 API | `P14_mcp_phone_light.png` | `P14_mcp_phone_dark.png` | `P14_mcp_tablet_wide.png` |
-| P15 备份与恢复 | `P15_backup_phone_light.png` | `P15_backup_phone_dark.png` | `P15_backup_tablet_wide.png` |
-| P16 本地通知与小组件 | `P16_local_notify_phone_light.png` | `P16_local_notify_phone_dark.png` | `P16_local_notify_tablet_wide.png` |
+### 1. 构建产物（测试自签证书 SHA-256：`fdfafb4f87033b63f7f972d42d98bfb9cce3f84bdd293f5204f353997cf834f1`）
 
-无障碍与键盘专项（2 张）：
-- `a11y_P04_form_large_text_1.5x.png`
-- `a11y_P04_form_with_keyboard.png`
+| 文件（相对 `recheck2-evidence/`） | 字节数 | 版本 / 编号 | Flutter 运行时 ABI | 文件 SHA-256 |
+| --- | --- | --- | --- | --- |
+| `apks/v1.1.0+2002/SubsTracker-v1.1.0-arm64-v8a.apk` | 22,832,600 | `1.1.0` / `2002` | `arm64-v8a` | `31cc89ac4a762879bbc95840e9e5fa0f161b0472cc611a193f8796eef01b4f3a` |
+| `apks/v1.1.0+2002/SubsTracker-v1.1.0-universal.apk` | 40,314,474 | `1.1.0` / `2002` | `arm64-v8a,armeabi-v7a` | `e8a0671a9f04eb104f25022dbeb84e145eae24bb9b6b78c2be3835c3e98c1672` |
+| `apks/v1.1.1+2003/SubsTracker-v1.1.1-arm64-v8a.apk` | 22,832,600 | `1.1.1` / `2003` | `arm64-v8a` | `d560db5e41077691b7dd776551e35a5e58a46acfb4d9b2acde9d108462638ee7` |
+| `apks/v1.1.1+2003/SubsTracker-v1.1.1-universal.apk` | 40,314,474 | `1.1.1` / `2003` | `arm64-v8a,armeabi-v7a` | `1646d2c96a4fd56293dca557dacfc06e43a916914f5b4cbd27176c70abc8f1ad` |
+| `apks/debug/app-debug.apk` | 181,870,867 | `1.1.0` / `2002` | debug（Android Debug 签名） | `f3273e5fb5f35215980a66213cbd0e4fa9b8cbf4e735a4c89336e000143b0a10` |
+
+另附校验和文件：`apks/v1.1.0+2002/SHA256SUMS.txt`、`apks/v1.1.1+2003/SHA256SUMS.txt`。
+
+### 2. 日志文件（`recheck2-evidence/logs/`）
+
+- `baseline-probes.txt` — 修复前 3 项探针失败原始输出
+- `test-signing-cert-info.txt` — 源提交 SHA、本地测试签名公钥指纹与 DN
+- `aapt2-apksigner-v110-v111.txt` — 全部 5 个 APK 的 `aapt2 dump badging`、`apksigner verify --print-certs` 与 SHA-256
+- `checker-positive-negative.txt` — `POS_V110=0`、`POS_V111=0`、`NEG1_DUP_VC=1`、`NEG2_NO_CERT_PIN=1`、`NEG3_WRONG_CERT=1`、`NEG4_MIXED_VERSIONS=1`、`PROJECT_CHECK=0`
+- `test-and-analyze.txt` — 全量 `flutter analyze --no-pub`、`flutter test --no-pub -r expanded` 与 `--check-project`
+
+### 3. 截图资产（共 62 张无头渲染 PNG，不等同真机验收）
+
+- 原 50 张全路由截图：`screenshots/`（`P01–P16` × `phone_light` / `phone_dark` / `tablet_wide` + 2 张 `P04` 专项）
+- 本轮新增 12 张关键页专项截图：`recheck2-evidence/screenshots-a11y/`
+  - 1.5× 大字号：`P03_subscriptions_1.5x.png`、`P05_detail_1.5x.png`、`P06_edit_1.5x.png`、`P09_settings_1.5x.png`、`P13_channel_bark_1.5x.png`（已修复 2.6px 溢出并重截）、`P15_backup_1.5x.png`
+  - 矮横屏（844×390）：`P03_subscriptions_short_landscape.png`、`P05_detail_short_landscape.png`、`P09_settings_short_landscape.png`
+  - 软键盘弹出（300px）：`P03_subscriptions_keyboard.png`、`P06_edit_keyboard.png`、`P13_channel_bark_keyboard.png`
 
 ---
 
@@ -128,9 +145,10 @@
 
 - **Flutter / Dart**：Flutter `3.50.4` / Dart `3.14.4`
 - **静态分析**：`flutter analyze --no-pub` — **0 issues**
-- **全量测试**：`flutter test --no-pub` — **129 / 129 全部通过**（含 `substracker_regression_test.dart` 5/5、`once_refresh_test.dart` 1/1、`check_release_artifacts_test.dart` 6/6、`subscription_workspace_test.dart` 2/2、`chained_journeys_test.dart` 2/2、11 渠道 Widget 往返测试）
+- **全量测试**：`flutter test --no-pub -r expanded` — **143 / 143 全部通过**
 - **发布工程校验**：`dart run tools/check_release_artifacts.dart --check-project` — **PASSED**
-- **真实签名 APK 校验**：`v1.1.0+2002`、`v1.1.1+2003`、`SHA256SUMS.txt` 正例全部 exit 0；3 类负例全部 exit 1
+- **Windows 跨盘构建说明**：`E:\` 跨盘仍受 Kotlin 增量缓存问题影响；同盘 `C:\`（或 Linux CI）下 `compileSdk 37` 干净构建 5/5 成功，`home_widget` 仍有 KGP 迁移提示。
+- **CI 触发说明**：`ci.yml` 监听 `main`/`master` 的 push、`pull_request` 及 `workflow_dispatch`；获得推送授权后请先开草稿 PR 至 `main` 或手动触发 CI，再验证 Release Build。
 - **私有域名泄漏扫描**：**0 处匹配**
 - **补丁空白检查**：`git diff --check` — **clean（exit 0）**
 
@@ -138,15 +156,13 @@
 
 ## 五、97 项 QA 验收五级状态矩阵（严格对齐 `SubsTracker-App-QA.csv`）
 
-分级口径（严禁将静态检查或局部单测标记为端到端通过，严禁将未执行真机项标为通过）：
-
 | 状态分级 | 数量 | 说明 |
 | --- | --- | --- |
-| `完整链路自动化通过` | **11** | 在单一活 `GoRouter` / 串联状态机上完成的跨页面或跨步骤模拟链路验证（非真机） |
+| `完整链路自动化通过` | **11** | 在单一活 `GoRouter`（真实控件操作）或完整调度+持久化台账上验证的链路（非真机） |
 | `局部自动化通过` | **75** | 由单元、仓库、Widget 或回归测试覆盖单一模块/接口契约（未串联真实后端或全壳真机） |
-| `静态核对` | **0** | 工程配置静态检查已于第四节单列，不计入行为用例通过数 |
+| `静态核对` | **0** | 工程配置静态检查已单列于第四节，不计入行为用例通过数 |
 | `真机验证通过` | **0** | 本机无 Android/iOS 物理真机环境 |
-| `待实机/CI 验证` | **11** | 依赖真实硬件、系统权限、WidgetKit、后台任务、生物识别、安装器、macOS CI 或读屏 |
+| `待实机/CI 验证` | **11** | 依赖真实硬件、系统权限、WidgetKit、后台任务、生物识别、安装器与覆盖升级、macOS CI 或读屏 |
 | **合计** | **97** | 与 `SubsTracker-App-QA.csv` 逐行对齐 |
 
 | 用例 | 责任卡 | 页面或路径 | 场景 | 状态分级 | 证据 / 未验证原因 |
@@ -155,74 +171,74 @@
 | P01-B | B | 启动与会话恢复 | 边界与失败 | 局部自动化通过 | `deep_link_parser_test.dart` + `route_matrix_test.dart`（冷启动去重） |
 | P02-A | B | 登录与实例选择 | 主流程 | 局部自动化通过 | `session_isolation_test.dart` + `app_smoke_test.dart`；截图 `P02_login_*` |
 | P02-B | B | 登录与实例选择 | 边界与失败 | 局部自动化通过 | `api_client_test.dart`（429/断网不新增无效实例） |
-| P03-A | E | 订阅首页 | 主流程 | 完整链路自动化通过 | `subscription_workspace_test.dart` 单活路由树筛选/搜索/滚动恢复；截图 `P03_subscriptions_*` |
+| P03-A | E | 订阅首页 | 主流程 | 完整链路自动化通过 | `subscription_workspace_test.dart` 单活路由树筛选/搜索/滚动恢复；专项截图 `P03_subscriptions_*` |
 | P03-B | E | 订阅首页 | 边界与失败 | 完整链路自动化通过 | `subscription_workspace_test.dart` + `session_isolation_test.dart` + `substracker_regression_test.dart` |
 | P04-A | F | 新建与克隆 | 主流程 | 局部自动化通过 | `subscription_form_test.dart`；截图 `P04_new_*` |
 | P04-B | F | 新建与克隆 | 边界与失败 | 局部自动化通过 | `subscription_form_test.dart` + `math_amount_field_test.dart` + `reminder_rules_editor_test.dart` |
-| P05-A | G | 订阅详情 | 主流程 | 完整链路自动化通过 | `subscription_workspace_test.dart` + `subscription_detail_test.dart`；截图 `P05_detail_*` |
+| P05-A | G | 订阅详情 | 主流程 | 完整链路自动化通过 | `subscription_workspace_test.dart` + `subscription_detail_test.dart`；专项截图 `P05_detail_*` |
 | P05-B | G | 订阅详情 | 边界与失败 | 完整链路自动化通过 | `subscription_workspace_test.dart`（删除选中清空详情并复位路由）+ `subscription_detail_test.dart` |
-| P06-A | F | 编辑订阅 | 主流程 | 局部自动化通过 | `subscription_form_test.dart`（无 extra 加载与 PUT）；截图 `P06_edit_*` |
+| P06-A | F | 编辑订阅 | 主流程 | 局部自动化通过 | `subscription_form_test.dart` + J06 真实表单 PUT 验证；专项截图 `P06_edit_*` |
 | P06-B | F | 编辑订阅 | 边界与失败 | 局部自动化通过 | `subscription_form_test.dart`（失败保留草稿） |
 | P07-A | H | 仪表盘 | 主流程 | 局部自动化通过 | `dashboard_ui_test.dart` + `dashboard_drilldown_test.dart`（`210.50` / `188.20`）；截图 `P07_dashboard_*` |
-| P07-B | H | 仪表盘 | 边界与失败 | 局部自动化通过 | `dashboard_ui_test.dart` + `dashboard_drilldown_test.dart`（空态/过期汇率/部分失败） |
+| P07-B | H | 仪表盘 | 边界与失败 | 局部自动化通过 | `dashboard_ui_test.dart` + `dashboard_drilldown_test.dart` |
 | P08-A | I | 日志中心 | 主流程 | 局部自动化通过 | `logs_screen_test.dart`；截图 `P08_logs_*` |
-| P08-B | I | 日志中心 | 边界与失败 | 局部自动化通过 | `logs_screen_test.dart` + `log_redactor_test.dart`（切服清分页与错误） |
-| P09-A | J | 设置首页 | 主流程 | 局部自动化通过 | `settings_home_test.dart`（5 组与红点）；截图 `P09_settings_*` |
-| P09-B | J | 设置首页 | 边界与失败 | 局部自动化通过 | `settings_home_test.dart`（离线本地主题与禁服务端写） |
-| P10-A | J | 账号与密码 | 主流程 | 局部自动化通过 | `account_security_test.dart`（留空省密码字段）；截图 `P10_account_*` |
-| P10-B | J | 账号与密码 | 边界与失败 | 局部自动化通过 | `account_security_test.dart` + `substracker_regression_test.dart`（防旧 401 覆盖） |
-| P11-A | K | 时区与调度 | 主流程 | 局部自动化通过 | `schedule_settings_test.dart`（`09:05`/`18:30` 去重排序）；截图 `P11_schedule_*` |
-| P11-B | K | 时区与调度 | 边界与失败 | 局部自动化通过 | `schedule_settings_test.dart` + `local_reminder_scheduler_test.dart`（阻止 `9`/`1001`） |
-| P12-A | L | 通知渠道总览 | 主流程 | 局部自动化通过 | `channels_settings_test.dart`（11 项打开与开关分离）；截图 `P12_channels_*` |
-| P12-B | L | 通知渠道总览 | 边界与失败 | 局部自动化通过 | `channel_payload_test.dart` + `channels_settings_test.dart`（串行队列保留未知 ID） |
-| P13-A | L | 渠道详情 | 主流程 | 局部自动化通过 | `channel_payload_test.dart`（11 渠道 32 字段 Widget 模拟往返，未连真实 HTTP 服务）；截图 `P13_channel_bark_*` |
+| P08-B | I | 日志中心 | 边界与失败 | 局部自动化通过 | `logs_screen_test.dart` + `log_redactor_test.dart` |
+| P09-A | J | 设置首页 | 主流程 | 局部自动化通过 | `settings_home_test.dart`；专项截图 `P09_settings_*` |
+| P09-B | J | 设置首页 | 边界与失败 | 局部自动化通过 | `settings_home_test.dart` |
+| P10-A | J | 账号与密码 | 主流程 | 局部自动化通过 | `account_security_test.dart`；截图 `P10_account_*` |
+| P10-B | J | 账号与密码 | 边界与失败 | 局部自动化通过 | `account_security_test.dart` + `substracker_regression_test.dart` |
+| P11-A | K | 时区与调度 | 主流程 | 局部自动化通过 | `schedule_settings_test.dart`；截图 `P11_schedule_*` |
+| P11-B | K | 时区与调度 | 边界与失败 | 局部自动化通过 | `schedule_settings_test.dart` + `local_reminder_scheduler_test.dart` |
+| P12-A | L | 通知渠道总览 | 主流程 | 局部自动化通过 | `channels_settings_test.dart`；截图 `P12_channels_*` |
+| P12-B | L | 通知渠道总览 | 边界与失败 | 局部自动化通过 | `channel_payload_test.dart` + `channels_settings_test.dart` |
+| P13-A | L | 渠道详情 | 主流程 | 局部自动化通过 | `channel_payload_test.dart`（11 渠道 32 字段 Widget 模拟往返，未连真实 HTTP）；专项截图 `P13_channel_bark_*` |
 | P13-B | L | 渠道详情 | 边界与失败 | 局部自动化通过 | `channel_payload_test.dart`（三态密钥与测试省略 `CLEAR_SECRET_FIELDS`） |
-| P14-A | M | MCP 与第三方 API | 主流程 | 局部自动化通过 | `mcp_api_test.dart`（子路径 `/mcp` JSON 合法）；截图 `P14_mcp_*` |
-| P14-B | M | MCP 与第三方 API | 边界与失败 | 局部自动化通过 | `mcp_api_test.dart`（清除独立与失败回滚） |
-| P15-A | M | 备份与恢复 | 主流程 | 局部自动化通过 | `backup_restore_test.dart`（预检数量与单次恢复）；截图 `P15_backup_*` |
-| P15-B | M | 备份与恢复 | 边界与失败 | 局部自动化通过 | `backup_restore_test.dart`（`>5MB`/坏 JSON/取消覆盖/切服失效） |
-| P16-A | K | 本地通知与小组件 | 主流程 | 局部自动化通过 | `local_notify_settings_test.dart` + `schedule_reconciler_test.dart`（120/60 上限）；截图 `P16_local_notify_*` |
+| P14-A | M | MCP 与第三方 API | 主流程 | 局部自动化通过 | `mcp_api_test.dart` + J10 剪贴板占位模板实测；截图 `P14_mcp_*` |
+| P14-B | M | MCP 与第三方 API | 边界与失败 | 局部自动化通过 | `mcp_api_test.dart` |
+| P15-A | M | 备份与恢复 | 主流程 | 局部自动化通过 | `backup_restore_test.dart` + J10 真实控件导出/选文件/合并；专项截图 `P15_backup_*` |
+| P15-B | M | 备份与恢复 | 边界与失败 | 局部自动化通过 | `backup_restore_test.dart` |
+| P16-A | K | 本地通知与小组件 | 主流程 | 局部自动化通过 | `local_notify_settings_test.dart` + `schedule_reconciler_test.dart`；截图 `P16_local_notify_*` |
 | P16-B | K | 本地通知与小组件 | 边界与失败 | 待实机/CI 验证 | 并发关闭零待发已单测；系统权限拒绝与设置页恢复需真机实测 |
 | X01-A | B | 应用锁与隐私遮罩 | 主流程 | 局部自动化通过 | `app_lock_gate_test.dart`（4s/5s 边界与模拟时钟） |
 | X01-B | B | 应用锁与隐私遮罩 | 边界与失败 | 待实机/CI 验证 | 隐私遮罩已单测；真机慢退出与生物识别回调竞态需真机实测 |
-| X02-A | A | 导航壳与深链 | 主流程 | 完整链路自动化通过 | `subscription_workspace_test.dart`（宽窄屏实时切换保持分支/筛选/滚动）+ `layout_policy_test.dart` + `tablet_adaptive_test.dart` |
-| X02-B | A | 导航壳与深链 | 边界与失败 | 局部自动化通过 | `deep_link_parser_test.dart` + `route_matrix_test.dart` + 无头截图 `a11y_P04_form_*` |
+| X02-A | A | 导航壳与深链 | 主流程 | 完整链路自动化通过 | `subscription_workspace_test.dart`（宽窄屏切换保持分支/筛选/滚动）+ `layout_policy_test.dart` + `tablet_adaptive_test.dart` |
+| X02-B | A | 导航壳与深链 | 边界与失败 | 局部自动化通过 | `deep_link_parser_test.dart` + `route_matrix_test.dart` + 12 张专项截图 |
 | X03-A | E | 搜索、筛选和排序 | 主流程 | 局部自动化通过 | `subscription_list_model_test.dart` + `subscriptions_ui_test.dart` |
-| X03-B | E | 搜索、筛选和排序 | 边界与失败 | 局部自动化通过 | `subscription_list_model_test.dart`（无效日期/未定价置后） |
+| X03-B | E | 搜索、筛选和排序 | 边界与失败 | 局部自动化通过 | `subscription_list_model_test.dart` + J06 跨币种禁金额排序 UI 断言 |
 | X04-A | G | 单项操作与危险确认 | 主流程 | 局部自动化通过 | `subscription_detail_test.dart` |
-| X04-B | G | 单项操作与危险确认 | 边界与失败 | 局部自动化通过 | `subscription_detail_test.dart`（取消零写入） |
-| X05-A | G | 续费确认 | 主流程 | 局部自动化通过 | `renew_sheet_test.dart`（3 倍与指定日期） |
+| X04-B | G | 单项操作与危险确认 | 边界与失败 | 局部自动化通过 | `subscription_detail_test.dart` |
+| X05-A | G | 续费确认 | 主流程 | 局部自动化通过 | `renew_sheet_test.dart` + J05 真实续订表 UI 操作 |
 | X05-B | G | 续费确认 | 边界与失败 | 局部自动化通过 | `renew_sheet_test.dart` + `currency_date_test.dart` + `lunar_test.dart` |
-| X06-A | G | 支付记录编辑和删除 | 主流程 | 完整链路自动化通过 | `chained_journeys_test.dart` J05（续费→改支付→删支付→仪表盘统计同步） |
-| X06-B | G | 支付记录编辑和删除 | 边界与失败 | 局部自动化通过 | `subscription_detail_test.dart`（取消无请求） |
+| X06-A | G | 支付记录编辑和删除 | 主流程 | 完整链路自动化通过 | `chained_journeys_test.dart` J05（真实点击 `PaymentEditorSheet`、删除确认弹窗取消/确认，仪表盘自动更新） |
+| X06-B | G | 支付记录编辑和删除 | 边界与失败 | 局部自动化通过 | `subscription_detail_test.dart` + J05 删除取消零写入 |
 | X07-A | F | 金额算式键盘 | 主流程 | 局部自动化通过 | `math_amount_field_test.dart` + `expr_parser_test.dart` |
-| X07-B | F | 金额算式键盘 | 边界与失败 | 局部自动化通过 | `math_amount_field_test.dart` + `expr_parser_test.dart`（除零保护） |
-| X08-A | F | 公历与农历日期选择 | 主流程 | 局部自动化通过 | `lunar_test.dart`（闰月与月末往返） |
-| X08-B | F | 公历与农历日期选择 | 边界与失败 | 局部自动化通过 | `lunar_test.dart`（跨时区与取消不改值） |
-| X09-A | F | 提醒规则编辑 | 主流程 | 完整链路自动化通过 | `once_refresh_test.dart` + `schedule_reconciler_test.dart`（7 场景账本）+ `local_reminder_scheduler_test.dart` |
+| X07-B | F | 金额算式键盘 | 边界与失败 | 局部自动化通过 | `math_amount_field_test.dart` + `expr_parser_test.dart` |
+| X08-A | F | 公历与农历日期选择 | 主流程 | 局部自动化通过 | `lunar_test.dart` |
+| X08-B | F | 公历与农历日期选择 | 边界与失败 | 局部自动化通过 | `lunar_test.dart` |
+| X09-A | F | 提醒规则编辑 | 主流程 | 完整链路自动化通过 | `once_refresh_test.dart` + `overdue_interval_refresh_test.dart` + `schedule_reconciler_test.dart`（含 720h 保留） |
 | X09-B | F | 提醒规则编辑 | 边界与失败 | 局部自动化通过 | `substracker_regression_test.dart`（逾期 2 天仍有未来 24h） |
-| X10-A | F | 模板、预设与确认 | 主流程 | 局部自动化通过 | `reminder_rules_editor_test.dart`（深拷贝与重置确认时间） |
-| X10-B | F | 模板、预设与确认 | 边界与失败 | 局部自动化通过 | `reminder_rules_editor_test.dart`（取消保持与严格范围校验） |
-| X11-A | H | 图表与近期动态 | 主流程 | 局部自动化通过 | `dashboard_drilldown_test.dart`（图例高亮与返回） |
-| X11-B | H | 图表与近期动态 | 边界与失败 | 局部自动化通过 | `dashboard_ui_test.dart` + `dashboard_drilldown_test.dart`（零总额无 NaN） |
-| X12-A | I | 日志筛选与详情 | 主流程 | 局部自动化通过 | `logs_screen_test.dart`（脱敏摘要复制） |
-| X12-B | I | 日志筛选与详情 | 边界与失败 | 局部自动化通过 | `log_redactor_test.dart`（嵌套 Authorization 与 URL 令牌脱敏） |
+| X10-A | F | 模板、预设与确认 | 主流程 | 局部自动化通过 | `reminder_rules_editor_test.dart` |
+| X10-B | F | 模板、预设与确认 | 边界与失败 | 局部自动化通过 | `reminder_rules_editor_test.dart` |
+| X11-A | H | 图表与近期动态 | 主流程 | 局部自动化通过 | `dashboard_drilldown_test.dart` |
+| X11-B | H | 图表与近期动态 | 边界与失败 | 局部自动化通过 | `dashboard_ui_test.dart` + `dashboard_drilldown_test.dart` |
+| X12-A | I | 日志筛选与详情 | 主流程 | 局部自动化通过 | `logs_screen_test.dart` |
+| X12-B | I | 日志筛选与详情 | 边界与失败 | 局部自动化通过 | `log_redactor_test.dart` |
 | X13-A | J | 服务器管理与移除 | 主流程 | 局部自动化通过 | `session_isolation_test.dart` + `settings_home_test.dart` |
 | X13-B | J | 服务器管理与移除 | 边界与失败 | 局部自动化通过 | `session_isolation_test.dart` + `substracker_regression_test.dart` |
 | X14-A | J | 外观与无障碍 | 主流程 | 局部自动化通过 | `liquid_glass_test.dart` + `settings_home_test.dart` |
-| X14-B | J | 外观与无障碍 | 边界与失败 | 局部自动化通过 | 实底回退单测 + `a11y_P04_form_large_text_1.5x.png`；真机滚帧待测 |
+| X14-B | J | 外观与无障碍 | 边界与失败 | 局部自动化通过 | 实底回退单测 + `3c82535` 修复 P13 1.5x 溢出；真机滚帧待测 |
 | X15-A | D | 关于与更新提示 | 主流程 | 局部自动化通过 | `settings_home_test.dart` + `update_service_test.dart` |
-| X15-B | D | 关于与更新提示 | 边界与失败 | 局部自动化通过 | `update_service_test.dart`（单飞与发布页回退） |
-| X16-A | D | 下载、校验、安装与分享 | 主流程 | 待实机/CI 验证 | `update_download_controller_test.dart` 仅覆盖控制器；系统安装器与分享面板需真机实测 |
+| X15-B | D | 关于与更新提示 | 边界与失败 | 局部自动化通过 | `update_service_test.dart` |
+| X16-A | D | 下载、校验、安装与分享 | 主流程 | 待实机/CI 验证 | 控制器已测；系统安装器与分享面板需真机实测 |
 | X16-B | D | 下载、校验、安装与分享 | 边界与失败 | 局部自动化通过 | `substracker_regression_test.dart` + `update_download_controller_test.dart` |
-| X17-A | K | 时区与时段选择 | 主流程 | 局部自动化通过 | `schedule_settings_test.dart`（分钟精度保真） |
-| X17-B | K | 时区与时段选择 | 边界与失败 | 局部自动化通过 | `schedule_settings_test.dart`（自定义时区保留） |
-| X18-A | M | 覆盖恢复与敏感导出确认 | 主流程 | 局部自动化通过 | `backup_restore_test.dart` + `chained_journeys_test.dart` J10 |
-| X18-B | M | 覆盖恢复与敏感导出确认 | 边界与失败 | 局部自动化通过 | `backup_restore_test.dart`（切服/换文件确认失效） |
-| X19-A | N | Android 桌面组件 | 主流程 | 待实机/CI 验证 | 代码已更新；Android Launcher 渲染与冷启动点击需真机实测 |
-| X19-B | N | Android 桌面组件 | 边界与失败 | 局部自动化通过 | `widget_privacy_test.dart`（脱敏与 `clear()` 清空） |
-| X20-A | N | iOS 桌面与锁屏组件 | 主流程 | 待实机/CI 验证 | Swift 代码已更新；需 macOS Xcode 打包与 iOS WidgetKit 实测 |
-| X20-B | N | iOS 桌面与锁屏组件 | 边界与失败 | 局部自动化通过 | `widget_privacy_test.dart`（无数据不显示演示订阅） |
+| X17-A | K | 时区与时段选择 | 主流程 | 局部自动化通过 | `schedule_settings_test.dart` |
+| X17-B | K | 时区与时段选择 | 边界与失败 | 局部自动化通过 | `schedule_settings_test.dart` |
+| X18-A | M | 覆盖恢复与敏感导出确认 | 主流程 | 局部自动化通过 | `backup_restore_test.dart` + J10 UI 弹窗取消与合并恢复 |
+| X18-B | M | 覆盖恢复与敏感导出确认 | 边界与失败 | 局部自动化通过 | `backup_restore_test.dart` |
+| X19-A | N | Android 桌面组件 | 主流程 | 待实机/CI 验证 | Android Launcher 渲染与冷启动点击需真机实测 |
+| X19-B | N | Android 桌面组件 | 边界与失败 | 局部自动化通过 | `widget_privacy_test.dart` |
+| X20-A | N | iOS 桌面与锁屏组件 | 主流程 | 待实机/CI 验证 | 需 macOS Xcode 打包与 iOS WidgetKit 实测 |
+| X20-B | N | iOS 桌面与锁屏组件 | 边界与失败 | 局部自动化通过 | `widget_privacy_test.dart` |
 | C01 | L | NotifyX | 渠道 | 局部自动化通过 | `channel_payload_test.dart` Widget 模拟往返（未连真实 HTTP） |
 | C02 | L | Telegram | 渠道 | 局部自动化通过 | `channel_payload_test.dart` Widget 模拟往返（未连真实 HTTP） |
 | C03 | L | Bark（iOS） | 渠道 | 局部自动化通过 | `channel_payload_test.dart` + `channels_settings_test.dart` |
@@ -234,26 +250,26 @@
 | C09 | L | Server酱 | 渠道 | 局部自动化通过 | `channel_payload_test.dart` Widget 模拟往返（未连真实 HTTP） |
 | C10 | L | PushPlus | 渠道 | 局部自动化通过 | `channel_payload_test.dart` Widget 模拟往返（未连真实 HTTP） |
 | C11 | L | 自定义 Webhook | 渠道 | 局部自动化通过 | `channel_payload_test.dart` Widget 模拟往返 + 错误不回显密钥 |
-| J01 | Q | 冷启动带深链 → 登录 → 解锁 → 详情 → 返回 | 端到端 | 待实机/CI 验证 | 各子环节已单测；OS 冷启动唤起与生物识别串联需真机实测 |
-| J02 | Q | A 首屏慢 → 切 B → B 完成 → A 回来 → 再切 A | 端到端 | 局部自动化通过 | `session_isolation_test.dart` + `substracker_regression_test.dart`；未在真机全壳+组件并发实测 |
-| J03 | Q | 凭据即将过期 → 刷新中退出 → 原响应返回 → 冷启动 | 端到端 | 局部自动化通过 | `substracker_regression_test.dart`；真机冷启动+小组件清除待实测 |
-| J04 | Q | 新建带农历、备注与规则 → 克隆 → 编辑副本 → 停用 | 端到端 | 局部自动化通过 | `subscription_form_test.dart` + `reminder_rules_editor_test.dart`（分模块覆盖） |
-| J05 | Q | 临期筛选 → 续费 → 编辑支付 → 删除支付 → 仪表盘 | 端到端 | 完整链路自动化通过 | `chained_journeys_test.dart`（单一活 `GoRouter`：¥50 → ¥100 → ¥130 → ¥50） |
-| J06 | Q | 7 天内 → 同名跨币种 → 横竖切换 → 修改选中项 → 返回 | 端到端 | 完整链路自动化通过 | `subscription_workspace_test.dart`（宽窄屏/筛选/滚动/删除/切服全链路） |
-| J07 | Q | 每天一次 → 每时段 → 逾期 24 小时 → 确认 → 重排 | 端到端 | 完整链路自动化通过 | `once_refresh_test.dart` + `schedule_reconciler_test.dart` + `substracker_regression_test.dart` |
+| J01 | Q | 冷启动带深链 → 登录 → 解锁 → 详情 → 返回 | 端到端 | 待实机/CI 验证 | OS 冷启动唤起与生物识别串联需真机实测 |
+| J02 | Q | A 首屏慢 → 切 B → B 完成 → A 回来 → 再切 A | 端到端 | 局部自动化通过 | `session_isolation_test.dart` + `substracker_regression_test.dart` |
+| J03 | Q | 凭据即将过期 → 刷新中退出 → 原响应返回 → 冷启动 | 端到端 | 局部自动化通过 | `substracker_regression_test.dart` |
+| J04 | Q | 新建带农历、备注与规则 → 克隆 → 编辑副本 → 停用 | 端到端 | 局部自动化通过 | `subscription_form_test.dart` + `reminder_rules_editor_test.dart` |
+| J05 | Q | 临期筛选 → 续费 → 编辑支付 → 删除支付 → 仪表盘 | 端到端 | 完整链路自动化通过 | `chained_journeys_test.dart`（100% 真实控件驱动，仪表盘自动更新 ¥50→¥100→¥130→¥50） |
+| J06 | Q | 7 天内 → 同名跨币种 → 横竖切换 → 修改选中项 → 返回 | 端到端 | 完整链路自动化通过 | `subscription_workspace_test.dart`（真实禁排断言、宽窄屏、真实表单 PUT、返回恢复 `due7`） |
+| J07 | Q | 每天一次 → 每时段 → 逾期 24 小时 → 确认 → 重排 | 端到端 | 完整链路自动化通过 | `once_refresh_test.dart` + `overdue_interval_refresh_test.dart` + `schedule_reconciler_test.dart`（含 720h） |
 | J08 | Q | 拒绝权限 → 去设置授权 → 重排期间关闭 → 重启 | 端到端 | 待实机/CI 验证 | 并发关闭零待发已单测；系统权限页往返需真机实测 |
 | J09 | Q | 配置 11 个模拟渠道 → 测试 → 清除单个密钥 → 重进 | 端到端 | 局部自动化通过 | `channel_payload_test.dart` + `channels_settings_test.dart`（未连真实 HTTP 后端） |
-| J10 | Q | MCP 模板复制 → 导出无敏感备份 → 预检 → 取消覆盖 → 模拟合并 | 端到端 | 完整链路自动化通过 | `chained_journeys_test.dart`（模板占位符→预检→取消 X18 零写入→合并恢复 5 项统计） |
+| J10 | Q | MCP 模板复制 → 导出无敏感备份 → 预检 → 取消覆盖 → 模拟合并 | 端到端 | 完整链路自动化通过 | `chained_journeys_test.dart`（真实剪贴板、导出、选文件预检、取消 X18、合并 5 项 UI 统计） |
 | J11 | Q | 正常下载、超时、取消、错误签名、错误摘要、授权返回 | 端到端 | 待实机/CI 验证 | 取消/摘要/错签逻辑已测；真机安装器与授权往返需实测 |
-| J12 | Q | 新旧 APK 元数据比较 → 两次候选包升级 → iOS 打包与扩展校验 | 端到端 | 待实机/CI 验证 | 已在 `C:\` 实测双版本签名 APK 构建与校验正负例；**真机覆盖升级**与 **macOS CI 签名 IPA/WidgetKit 扩展**待实测 |
-| J13 | Q | 锁屏跨日 → 设备与服务器时区不同 → 刷新同一快照 | 端到端 | 待实机/CI 验证 | `widget_privacy_test.dart` 仅覆盖快照模型；真机锁屏跨日刷新待实测 |
-| J14 | Q | 大字号、读屏、系统返回、键盘、减少动态效果 | 端到端 | 待实机/CI 验证 | 已补 `1.5x` 大字号与键盘无头截图；TalkBack/VoiceOver 真机待实测 |
+| J12 | Q | 新旧 APK 元数据比较 → 两次候选包升级 → iOS 打包与扩展校验 | 端到端 | 待实机/CI 验证 | 5 个 APK 与正负例日志已保留于 `recheck2-evidence/`；**真机覆盖升级**与 **macOS CI 签名 IPA / `codesign` 权限读取**待实测 |
+| J13 | Q | 锁屏跨日 → 设备与服务器时区不同 → 刷新同一快照 | 端到端 | 待实机/CI 验证 | 快照模型已测；真机锁屏跨日刷新待实测 |
+| J14 | Q | 大字号、读屏、系统返回、键盘、减少动态效果 | 端到端 | 待实机/CI 验证 | 已补 12 张关键页专项截图并修复 P13 溢出；TalkBack/VoiceOver 真机待实测 |
 
 ---
 
 ## 六、待真机或 CI 环境补齐项
 
-1. **Android 真机**：精确闹钟权限撤销/恢复、开机自启 `BOOT_COMPLETED`、`AppWidgetProvider` 桌面渲染与冷启动点击、指纹应用锁、系统 APK 安装器唤起及从 `v1.1.0+2002` 到 `v1.1.1+2003` 的实际覆盖升级、100/1000/5000 条 Profile 帧率压测。
-2. **iOS 真机 & macOS CI**：Xcode 构建 `SubsTrackerWidgetExtension.appex` 与签名 IPA、运行 `--ipa` 真实产物校验、`BGAppRefreshTask` 后台续排、WidgetKit 桌面与锁屏跨日倒计时及异时区对齐、Face ID、原生 `UIGlassEffect` 材质。
+1. **Android 真机**：精确闹钟权限撤销/恢复、开机自启 `BOOT_COMPLETED`、`AppWidgetProvider` 桌面渲染与冷启动点击、指纹应用锁、系统 APK 安装器唤起及 `v1.1.0+2002` → `v1.1.1+2003` 真机覆盖安装、100/1000/5000 条 Profile 帧率压测。
+2. **iOS 真机 & macOS CI**：Xcode 构建 `SubsTrackerWidgetExtension.appex` 与签名 IPA、在 macOS 上实测 `codesign -d --entitlements :-` 权限校验、`BGAppRefreshTask` 后台续排、WidgetKit 桌面与锁屏跨日倒计时及异时区对齐、Face ID、原生 `UIGlassEffect`。
 3. **无障碍真机**：TalkBack / VoiceOver 完整遍历、系统返回手势、1.5x 系统字号与键盘弹出交互、减少动态效果。
-4. **远端发布**：本分支未推送、未打 Tag；后续获授权后需先配置 GitHub Secrets（固定 Android Release Keystore）并通过 draft PR 或 `workflow_dispatch` 跑通 CI。
+4. **远端发布**：本分支未推送、未打 Tag；后续获授权后需先配置正式 Android Release Keystore 及 `ANDROID_RELEASE_CERT_SHA256`、开草稿 PR 触发 CI，再验证 Release Build。
