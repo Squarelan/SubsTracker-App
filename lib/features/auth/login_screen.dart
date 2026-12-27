@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/brand_icon.dart';
+import '../../core/widgets/glass_action.dart';
 import '../../core/widgets/section_group.dart';
 import '../../data/models/server_profile.dart';
 import 'auth_controller.dart';
@@ -256,18 +257,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             ),
                           ],
                           const SizedBox(height: 20),
-                          FilledButton(
+                          GlassCapsuleButton(
+                            label: '登录并同步',
+                            tone: GlassActionTone.accent,
+                            size: GlassCapsuleSize.primary,
+                            expand: true,
+                            loading: auth.isSubmitting,
                             onPressed: auth.isSubmitting ? null : _submit,
-                            child: auth.isSubmitting
-                                ? const SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: Colors.white,
-                                    ),
-                                  )
-                                : const Text('登录并同步'),
                           ),
                         ],
                       ),

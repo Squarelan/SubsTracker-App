@@ -3,6 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/navigation_preferences.dart';
+import '../../core/widgets/adaptive_page_scaffold.dart';
+import '../../core/widgets/collapsing_header.dart';
+import '../../core/widgets/glass_action.dart';
+import '../../core/widgets/glass_action_menu.dart';
 import '../../core/widgets/page_state_view.dart';
 import '../../core/widgets/responsive_layout.dart';
 import '../../core/widgets/section_group.dart';
@@ -58,76 +63,123 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   Widget build(BuildContext context) {
     final view = ref.watch(dashboardControllerProvider);
     final stats = view.stats;
+    final metrics = ShellLayoutScope.maybeOf(context);
+    final isHiddenTab =
+        metrics?.hiddenIds.contains(DockId.dashboard) ?? false;
+    final hiddenIds = metrics?.hiddenIds ?? const <DockId>{};
+    final router = GoRouter.maybeOf(context);
+    final hPad = context.contentHorizontalPadding;
+    final bottomPad =
+        metrics?.contentBottomPadding ?? context.contentBottomPadding;
+    final menuActions = <GlassMenuAction>[
+      if (router != null)
+        GlassMenuAction(
+          id: 'nav_settings',
+          label: '底栏与液态玻璃',
+          icon: Icons.auto_awesome_mosaic_outlined,
+          onSelected: () => router.push('/settings/navigation'),
+        ),
+      if (router != null)
+        for (final id in hiddenIds)
+          if (id != DockId.dashboard)
+            GlassMenuAction(
+              id: 'hidden_${id.name}',
+              label: defaultLabelForDockId(id),
+              icon: id == DockId.logs
+                  ? Icons.receipt_long_outlined
+                  : Icons.layers_outlined,
+              badgeText: '已隐藏',
+              onSelected: () => router.go(routeForDockId(id)),
+            ),
+    ];
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('仪表盘'),
-        actions: [
-          if (view.isRefreshing)
-            const Padding(
-              padding: EdgeInsets.only(right: 16),
-              child: SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            )
-          else
-            IconButton(
-              icon: const Icon(Icons.refresh_rounded),
-              tooltip: '刷新',
-              onPressed: () =>
-                  ref.read(dashboardControllerProvider.notifier).refresh(),
-            ),
-        ],
-      ),
       body: RefreshIndicator(
         onRefresh: () =>
             ref.read(dashboardControllerProvider.notifier).refresh(),
-        child: AdaptiveContentFrame(
-          maxWidth: 1180,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final hPad = context.contentHorizontalPadding;
-              final isWide = constraints.maxWidth - hPad * 2 >= 820;
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final contentPad = hPad;
+            final effectiveW = constraints.maxWidth > 1180
+                ? 1180.0
+                : constraints.maxWidth;
+            final sidePad = constraints.maxWidth > 1180
+                ? (constraints.maxWidth - 1180.0) / 2.0 + contentPad
+                : contentPad;
+            final isWide = effectiveW - contentPad * 2 >= 820;
 
-              if (stats == null && view.isRefreshing) {
-                return ListView(
-                  padding: EdgeInsets.fromLTRB(
-                    hPad,
-                    8,
-                    hPad,
-                    context.contentBottomPadding,
+            final headerSliver = MiuixCollapsingHeaderSliver(
+              title: '仪表盘',
+              horizontalPadding: sidePad,
+              forceCompact: context.isCompactLandscape,
+              leading: isHiddenTab && router != null
+                  ? GlassIconButton(
+                      tooltip: '返回订阅',
+                      icon: Icons.arrow_back_rounded,
+                      onPressed: () => router.go('/subscriptions'),
+                    )
+                  : null,
+              actions: [
+                GlassIconButton(
+                  tooltip: '刷新',
+                  icon: Icons.refresh_rounded,
+                  loading: view.isRefreshing,
+                  onPressed: view.isRefreshing
+                      ? null
+                      : () => ref
+                          .read(dashboardControllerProvider.notifier)
+                          .refresh(),
+                ),
+                if (menuActions.isNotEmpty)
+                  GlassActionMenuButton(
+                    tooltip: '更多操作',
+                    actions: menuActions,
                   ),
-                  children: const [PageSkeletonList(itemCount: 4)],
-                );
-              }
+              ],
+            );
 
-              if (stats == null) {
-                return ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  children: [
-                    const SizedBox(height: 80),
-                    PageStateView.error(
+            if (stats == null && view.isRefreshing) {
+              return CustomScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  headerSliver,
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(sidePad, 8, sidePad, bottomPad),
+                    sliver: const SliverToBoxAdapter(
+                      child: PageSkeletonList(itemCount: 4),
+                    ),
+                  ),
+                ],
+              );
+            }
+
+            if (stats == null) {
+              return CustomScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  headerSliver,
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: PageStateView.error(
                       title: '暂无仪表盘数据',
                       description: view.error ?? '请下拉或点击重试以加载统计信息。',
                       onAction: () => ref
                           .read(dashboardControllerProvider.notifier)
                           .refresh(),
                     ),
-                  ],
-                );
-              }
+                  ),
+                ],
+              );
+            }
 
-              return ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: EdgeInsets.fromLTRB(
-                  hPad,
-                  8,
-                  hPad,
-                  context.contentBottomPadding,
-                ),
-                children: [
+            return CustomScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                headerSliver,
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(sidePad, 8, sidePad, bottomPad),
+                  sliver: SliverList.list(
+                    children: [
                   if (stats.schedulerStatus != null) ...[
                     SchedulerHealthBanner(
                       status: stats.schedulerStatus!,
@@ -246,10 +298,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       ],
                     ),
                   ],
-                ],
-              );
-            },
-          ),
+                  ],
+                ),
+              ),
+            ],
+            );
+          },
         ),
       ),
     );

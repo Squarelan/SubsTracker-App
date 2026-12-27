@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/collapsing_header.dart';
+import '../../core/widgets/glass_action.dart';
 import '../../core/widgets/responsive_layout.dart';
 import '../../core/widgets/section_group.dart';
 import '../auth/auth_controller.dart';
@@ -199,9 +200,9 @@ class _ChannelsListScreenState extends ConsumerState<ChannelsListScreen> {
             subtitle: '已启用 $knownEnabledCount / ${notificationChannelDescriptors.length} · 已配置 $configuredCount / ${notificationChannelDescriptors.length}',
             horizontalPadding: hPad,
             forceCompact: context.isCompactLandscape,
-            leading: IconButton(
+            leading: GlassIconButton(
               tooltip: '返回',
-              icon: const Icon(Icons.arrow_back_rounded),
+              icon: Icons.arrow_back_rounded,
               onPressed: () {
                 if (Navigator.of(context).canPop()) {
                   Navigator.of(context).pop();

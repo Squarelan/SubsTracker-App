@@ -1,5 +1,4 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
@@ -7,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/domain/app_update.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/glass_action.dart';
 import '../../core/widgets/liquid_glass.dart';
 import 'update_download_controller.dart';
 import 'update_service.dart';
@@ -345,93 +345,85 @@ class _AppUpdateSheetState extends ConsumerState<_AppUpdateSheet> {
               ],
               const SizedBox(height: 16),
               if (dl.isBusy)
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: dlCtrl.cancel,
-                    icon: const Icon(Icons.close_rounded, size: 18),
-                    label: const Text('取消下载'),
-                  ),
+                GlassCapsuleButton(
+                  icon: Icons.close_rounded,
+                  label: '取消下载',
+                  tone: GlassActionTone.neutral,
+                  size: GlassCapsuleSize.primary,
+                  expand: true,
+                  onPressed: dlCtrl.cancel,
                 )
               else if (_isAndroid && asset != null)
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: () {
-                      HapticFeedback.lightImpact();
-                      if (dl.filePath != null &&
-                          (dl.phase == UpdateDownloadPhase.permissionRequired ||
-                              dl.phase == UpdateDownloadPhase.readyToInstall ||
-                              dl.phase == UpdateDownloadPhase.launched)) {
-                        dlCtrl.invokeAndroidInstall();
-                      } else {
-                        dlCtrl.startDownload(
-                          asset: asset,
-                          checksumAsset: info.checksumAsset,
-                          isAndroid: true,
-                          requireChecksum: info.checksumAsset != null,
-                        );
-                      }
-                    },
-                    icon: const Icon(Icons.download_rounded, size: 19),
-                    label: Text(
-                      dl.phase == UpdateDownloadPhase.permissionRequired
-                          ? '立即安装'
-                          : (dl.phase == UpdateDownloadPhase.launched
-                              ? '重新调起安装'
-                              : '下载并安装'),
-                    ),
-                  ),
-                )
-              else if (_isIOS && asset != null) ...[
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: () {
-                      HapticFeedback.lightImpact();
-                      _openTrollStore(asset);
-                    },
-                    icon: const Icon(Icons.install_mobile_rounded, size: 19),
-                    label: const Text('TrollStore 外部链接安装（不经本机校验）'),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      HapticFeedback.lightImpact();
+                GlassCapsuleButton(
+                  icon: Icons.download_rounded,
+                  label: dl.phase == UpdateDownloadPhase.permissionRequired
+                      ? '立即安装'
+                      : (dl.phase == UpdateDownloadPhase.launched
+                          ? '重新调起安装'
+                          : '下载并安装'),
+                  tone: GlassActionTone.accent,
+                  size: GlassCapsuleSize.primary,
+                  expand: true,
+                  onPressed: () {
+                    if (dl.filePath != null &&
+                        (dl.phase == UpdateDownloadPhase.permissionRequired ||
+                            dl.phase == UpdateDownloadPhase.readyToInstall ||
+                            dl.phase == UpdateDownloadPhase.launched)) {
+                      dlCtrl.invokeAndroidInstall();
+                    } else {
                       dlCtrl.startDownload(
                         asset: asset,
                         checksumAsset: info.checksumAsset,
-                        isAndroid: false,
+                        isAndroid: true,
                         requireChecksum: info.checksumAsset != null,
-                        onShare: (path, name) => SharePlus.instance.share(
-                          ShareParams(files: [XFile(path)], subject: name),
-                        ),
                       );
-                    },
-                    icon: const Icon(Icons.ios_share_rounded, size: 18),
-                    label: const Text('下载并校验 IPA 后分享'),
-                  ),
+                    }
+                  },
+                )
+              else if (_isIOS && asset != null) ...[
+                GlassCapsuleButton(
+                  icon: Icons.install_mobile_rounded,
+                  label: 'TrollStore 外部链接安装（不经本机校验）',
+                  tone: GlassActionTone.accent,
+                  size: GlassCapsuleSize.primary,
+                  expand: true,
+                  onPressed: () => _openTrollStore(asset),
+                ),
+                const SizedBox(height: 8),
+                GlassCapsuleButton(
+                  icon: Icons.ios_share_rounded,
+                  label: '下载并校验 IPA 后分享',
+                  tone: GlassActionTone.neutral,
+                  size: GlassCapsuleSize.primary,
+                  expand: true,
+                  onPressed: () {
+                    dlCtrl.startDownload(
+                      asset: asset,
+                      checksumAsset: info.checksumAsset,
+                      isAndroid: false,
+                      requireChecksum: info.checksumAsset != null,
+                      onShare: (path, name) => SharePlus.instance.share(
+                        ShareParams(files: [XFile(path)], subject: name),
+                      ),
+                    );
+                  },
                 ),
               ] else
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: () {
-                      HapticFeedback.lightImpact();
-                      openExternalUrl(
-                        context,
-                        asset?.downloadUrl ??
-                            (info.releaseUrl.isNotEmpty
-                                ? info.releaseUrl
-                                : kReleasesPageUrl),
-                      );
-                    },
-                    icon: const Icon(Icons.download_rounded, size: 19),
-                    label: Text(asset != null ? '打开下载链接' : '前往 Releases 页面'),
-                  ),
+                GlassCapsuleButton(
+                  icon: Icons.download_rounded,
+                  label: asset != null ? '打开下载链接' : '前往 Releases 页面',
+                  tone: GlassActionTone.accent,
+                  size: GlassCapsuleSize.primary,
+                  expand: true,
+                  onPressed: () {
+                    openExternalUrl(
+                      context,
+                      asset?.downloadUrl ??
+                          (info.releaseUrl.isNotEmpty
+                              ? info.releaseUrl
+                              : kReleasesPageUrl),
+                    );
+                  },
                 ),
               const SizedBox(height: 8),
               Row(

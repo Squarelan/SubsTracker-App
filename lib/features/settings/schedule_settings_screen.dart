@@ -5,7 +5,9 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../../core/domain/date_utils.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/widgets/liquid_glass.dart';
+import '../../core/widgets/adaptive_sheet.dart';
+import '../../core/widgets/collapsing_header.dart';
+import '../../core/widgets/glass_action.dart';
 import '../../core/widgets/responsive_layout.dart';
 import '../../core/widgets/section_group.dart';
 import '../auth/auth_controller.dart';
@@ -114,44 +116,41 @@ class _ScheduleSettingsScreenState
                   ...allZones.where((z) => !orderedPopular.contains(z)),
                 ]
               : allZones.where((z) => z.toLowerCase().contains(q)).toList();
-          final maxH = MediaQuery.sizeOf(ctx).height * 0.78;
-          return SafeArea(
-            top: false,
-            child: LiquidGlassSheet(
-              maxWidth: 520,
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-              child: SizedBox(
-                height: maxH,
-                child: Column(
-                  children: [
-                    TextField(
-                      controller: searchCtrl,
-                      decoration: const InputDecoration(
-                        hintText: '搜索 IANA 时区（如 Asia/Shanghai）',
-                        prefixIcon: Icon(Icons.search_rounded),
-                        isDense: true,
-                      ),
-                      onChanged: (_) => setSheet(() {}),
-                    ),
-                    const SizedBox(height: 8),
-                    Expanded(
-                      child: ListView.builder(
-                        itemCount: filtered.length,
-                        itemBuilder: (_, idx) {
-                          final zone = filtered[idx];
-                          return ListTile(
-                            title: Text(zone),
-                            trailing: zone == _timezone
-                                ? const Icon(Icons.check_rounded)
-                                : null,
-                            onTap: () => Navigator.of(ctx).pop(zone),
-                          );
-                        },
-                      ),
-                    ),
-                  ],
+          final maxH = (MediaQuery.sizeOf(ctx).height * 0.56).clamp(220.0, 480.0);
+          return AdaptiveSheet(
+            title: '选择时区',
+            maxWidth: 520,
+            contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+            body: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: searchCtrl,
+                  decoration: const InputDecoration(
+                    hintText: '搜索 IANA 时区（如 Asia/Shanghai）',
+                    prefixIcon: Icon(Icons.search_rounded),
+                    isDense: true,
+                  ),
+                  onChanged: (_) => setSheet(() {}),
                 ),
-              ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: maxH,
+                  child: ListView.builder(
+                    itemCount: filtered.length,
+                    itemBuilder: (_, idx) {
+                      final zone = filtered[idx];
+                      return ListTile(
+                        title: Text(zone),
+                        trailing: zone == _timezone
+                            ? const Icon(Icons.check_rounded)
+                            : null,
+                        onTap: () => Navigator.of(ctx).pop(zone),
+                      );
+                    },
+                  ),
+                ),
+              ],
             ),
           );
         },
@@ -332,92 +331,99 @@ class _ScheduleSettingsScreenState
       ],
     );
 
-    final saveButton = FilledButton(
+    final saveButton = GlassCapsuleButton(
       key: const Key('schedule_save_button'),
+      label: '保存调度设置',
+      tone: GlassActionTone.accent,
+      size: GlassCapsuleSize.primary,
+      expand: true,
+      loading: _saving,
       onPressed: _saving ? null : _save,
-      child: _saving
-          ? const SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: Colors.white,
-              ),
-            )
-          : const Text('保存调度设置'),
     );
 
+    final hPad = context.contentHorizontalPadding;
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('时区与调度'),
-        actions: [
-          TextButton(
-            onPressed: _saving ? null : _save,
-            child: _saving
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Text('保存', style: TextStyle(fontWeight: FontWeight.w700)),
+      body: CustomScrollView(
+        slivers: [
+          MiuixCollapsingHeaderSliver(
+            title: '时区与调度',
+            horizontalPadding: hPad,
+            forceCompact: context.isCompactLandscape,
+            actionsReservedWidth: 108,
+            leading: GlassIconButton(
+              tooltip: '返回',
+              icon: Icons.arrow_back_rounded,
+              onPressed: () => Navigator.of(context).maybePop(),
+            ),
+            actions: [
+              GlassCapsuleButton(
+                label: '保存',
+                size: GlassCapsuleSize.toolbar,
+                tone: GlassActionTone.accent,
+                loading: _saving,
+                onPressed: _saving ? null : _save,
+              ),
+            ],
+          ),
+          SliverToBoxAdapter(
+            child: AdaptiveContentFrame(
+              maxWidth: 1020,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final isWide = constraints.maxWidth - hPad * 2 >= 760;
+                  if (isWide) {
+                    return Padding(
+                      padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 36),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            flex: 3,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                timezoneGroup,
+                                const SizedBox(height: 16),
+                                advancedGroup,
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 18),
+                          Expanded(
+                            flex: 2,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                previewGroup,
+                                const SizedBox(height: 16),
+                                saveButton,
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }
+                  return Padding(
+                    padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 36),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        timezoneGroup,
+                        const SizedBox(height: 16),
+                        advancedGroup,
+                        const SizedBox(height: 16),
+                        previewGroup,
+                        const SizedBox(height: 18),
+                        saveButton,
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
           ),
         ],
-      ),
-      body: AdaptiveContentFrame(
-        maxWidth: 1020,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final hPad = context.contentHorizontalPadding;
-            final isWide = constraints.maxWidth - hPad * 2 >= 760;
-            if (isWide) {
-              return ListView(
-                padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 36),
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        flex: 3,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            timezoneGroup,
-                            const SizedBox(height: 16),
-                            advancedGroup,
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 18),
-                      Expanded(
-                        flex: 2,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            previewGroup,
-                            const SizedBox(height: 16),
-                            saveButton,
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              );
-            }
-            return ListView(
-              padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 36),
-              children: [
-                timezoneGroup,
-                const SizedBox(height: 16),
-                advancedGroup,
-                const SizedBox(height: 16),
-                previewGroup,
-                const SizedBox(height: 18),
-                saveButton,
-              ],
-            );
-          },
-        ),
       ),
     );
   }

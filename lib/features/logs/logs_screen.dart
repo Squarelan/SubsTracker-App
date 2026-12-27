@@ -1,10 +1,15 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/domain/date_utils.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/widgets/liquid_glass.dart';
+import '../../core/theme/navigation_preferences.dart';
+import '../../core/widgets/adaptive_page_scaffold.dart';
+import '../../core/widgets/adaptive_sheet.dart';
+import '../../core/widgets/collapsing_header.dart';
+import '../../core/widgets/glass_action.dart';
 import '../../core/widgets/page_state_view.dart';
 import '../../core/widgets/responsive_layout.dart';
 import '../../core/widgets/section_group.dart';
@@ -92,63 +97,55 @@ class _LogsScreenState extends ConsumerState<LogsScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => SafeArea(
-        top: false,
-        child: LiquidGlassSheet(
-          maxWidth: 560,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
+      builder: (ctx) => AdaptiveSheet(
+        title: title,
+        maxWidth: 560,
+        trailing: GlassCapsuleButton(
+          icon: Icons.copy_rounded,
+          label: '复制',
+          tone: GlassActionTone.neutral,
+          size: GlassCapsuleSize.toolbar,
+          onPressed: () {
+            Clipboard.setData(ClipboardData(text: safeText));
+            ScaffoldMessenger.of(ctx).showSnackBar(
+              const SnackBar(content: Text('已复制脱敏摘要')),
+            );
+          },
+        ),
+        body: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ...rows.map(
+              (pair) => Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Text(
-                        title,
-                        style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
+                    Text(
+                      pair.$1,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: ctx.semantic.tertiaryText,
                       ),
                     ),
-                    TextButton.icon(
-                      onPressed: () {
-                        Clipboard.setData(ClipboardData(text: safeText));
-                        ScaffoldMessenger.of(ctx).showSnackBar(
-                          const SnackBar(content: Text('已复制脱敏摘要')),
-                        );
-                      },
-                      icon: const Icon(Icons.copy_rounded, size: 15),
-                      label: const Text('复制'),
+                    const SizedBox(height: 2),
+                    SelectableText(
+                      pair.$2,
+                      style: const TextStyle(fontSize: 13.5),
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
-                ...rows.map(
-                  (pair) => Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          pair.$1,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: ctx.semantic.tertiaryText,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        SelectableText(
-                          pair.$2,
-                          style: const TextStyle(fontSize: 13.5),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
-          ),
+          ],
+        ),
+        footer: GlassCapsuleButton(
+          label: '关闭',
+          tone: GlassActionTone.neutral,
+          size: GlassCapsuleSize.primary,
+          expand: true,
+          onPressed: () => Navigator.of(ctx).pop(),
         ),
       ),
     );
@@ -158,33 +155,28 @@ class _LogsScreenState extends ConsumerState<LogsScreen> {
     final chosen = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => SafeArea(
-        top: false,
-        child: LiquidGlassSheet(
-          maxWidth: 480,
-          padding: const EdgeInsets.fromLTRB(8, 12, 8, 12),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ListTile(
-                  title: const Text('全部渠道'),
-                  trailing:
-                      current == null ? const Icon(Icons.check_rounded) : null,
-                  onTap: () => Navigator.of(ctx).pop(''),
-                ),
-                ...notificationChannelDescriptors.map(
-                  (ch) => ListTile(
-                    title: Text(ch.label),
-                    trailing: current == ch.id
-                        ? const Icon(Icons.check_rounded)
-                        : null,
-                    onTap: () => Navigator.of(ctx).pop(ch.id),
-                  ),
-                ),
-              ],
+      builder: (ctx) => AdaptiveSheet(
+        title: '按渠道筛选',
+        maxWidth: 480,
+        contentPadding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+        body: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: const Text('全部渠道'),
+              trailing:
+                  current == null ? const Icon(Icons.check_rounded) : null,
+              onTap: () => Navigator.of(ctx).pop(''),
             ),
-          ),
+            ...notificationChannelDescriptors.map(
+              (ch) => ListTile(
+                title: Text(ch.label),
+                trailing:
+                    current == ch.id ? const Icon(Icons.check_rounded) : null,
+                onTap: () => Navigator.of(ctx).pop(ch.id),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -199,33 +191,28 @@ class _LogsScreenState extends ConsumerState<LogsScreen> {
     final chosen = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => SafeArea(
-        top: false,
-        child: LiquidGlassSheet(
-          maxWidth: 480,
-          padding: const EdgeInsets.fromLTRB(8, 12, 8, 12),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ListTile(
-                  title: const Text('全部订阅'),
-                  trailing:
-                      current == null ? const Icon(Icons.check_rounded) : null,
-                  onTap: () => Navigator.of(ctx).pop(''),
-                ),
-                ...subs.map(
-                  (s) => ListTile(
-                    title: Text(s.name),
-                    trailing: current == s.id
-                        ? const Icon(Icons.check_rounded)
-                        : null,
-                    onTap: () => Navigator.of(ctx).pop(s.id),
-                  ),
-                ),
-              ],
+      builder: (ctx) => AdaptiveSheet(
+        title: '按订阅筛选',
+        maxWidth: 480,
+        contentPadding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+        body: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: const Text('全部订阅'),
+              trailing:
+                  current == null ? const Icon(Icons.check_rounded) : null,
+              onTap: () => Navigator.of(ctx).pop(''),
             ),
-          ),
+            ...subs.map(
+              (s) => ListTile(
+                title: Text(s.name),
+                trailing:
+                    current == s.id ? const Icon(Icons.check_rounded) : null,
+                onTap: () => Navigator.of(ctx).pop(s.id),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -244,24 +231,41 @@ class _LogsScreenState extends ConsumerState<LogsScreen> {
     final semantic = context.semantic;
     final hPad = context.contentHorizontalPadding;
 
+    final isHiddenTab =
+        ShellLayoutScope.maybeOf(context)?.hiddenIds.contains(DockId.logs) ??
+            false;
+    final router = GoRouter.maybeOf(context);
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('日志'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded),
-            tooltip: '刷新',
-            onPressed: () {
-              if (_tab == 0) {
-                ctrl.loadNotifyLogs(reset: true);
-              } else {
-                ctrl.loadSchedulerLogs();
-              }
-            },
+      body: NestedScrollView(
+        headerSliverBuilder: (_, _) => [
+          MiuixCollapsingHeaderSliver(
+            title: '日志',
+            horizontalPadding: hPad,
+            forceCompact: context.isCompactLandscape,
+            leading: isHiddenTab && router != null
+                ? GlassIconButton(
+                    tooltip: '返回订阅',
+                    icon: Icons.arrow_back_rounded,
+                    onPressed: () => router.go('/subscriptions'),
+                  )
+                : null,
+            actions: [
+              GlassIconButton(
+                tooltip: '刷新',
+                icon: Icons.refresh_rounded,
+                onPressed: () {
+                  if (_tab == 0) {
+                    ctrl.loadNotifyLogs(reset: true);
+                  } else {
+                    ctrl.loadSchedulerLogs();
+                  }
+                },
+              ),
+            ],
           ),
         ],
-      ),
-      body: AdaptiveContentFrame(
+        body: AdaptiveContentFrame(
         maxWidth: 1200,
         child: Column(
           children: [
@@ -342,6 +346,7 @@ class _LogsScreenState extends ConsumerState<LogsScreen> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

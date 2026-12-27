@@ -6,6 +6,8 @@ import '../../core/domain/date_utils.dart';
 import '../../core/domain/local_reminder_scheduler.dart';
 import '../../core/domain/widget_snapshot.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/collapsing_header.dart';
+import '../../core/widgets/glass_action.dart';
 import '../../core/widgets/responsive_layout.dart';
 import '../../core/widgets/section_group.dart';
 import '../auth/app_lock_controller.dart';
@@ -214,27 +216,35 @@ class _LocalNotifySettingsScreenState
         : '${lastSync.month.toString().padLeft(2, '0')}-${lastSync.day.toString().padLeft(2, '0')} '
             '${lastSync.hour.toString().padLeft(2, '0')}:${lastSync.minute.toString().padLeft(2, '0')}';
 
+    final hPad = context.contentHorizontalPadding;
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('本地通知与小组件'),
-        actions: [
-          IconButton(
-            tooltip: '刷新健康状态',
-            onPressed: _checkingHealth ? null : _refreshHealth,
-            icon: const Icon(Icons.refresh_rounded),
+      body: CustomScrollView(
+        slivers: [
+          MiuixCollapsingHeaderSliver(
+            title: '本地通知与小组件',
+            horizontalPadding: hPad,
+            forceCompact: context.isCompactLandscape,
+            leading: GlassIconButton(
+              tooltip: '返回',
+              icon: Icons.arrow_back_rounded,
+              onPressed: () => Navigator.of(context).maybePop(),
+            ),
+            actions: [
+              GlassIconButton(
+                tooltip: '刷新健康状态',
+                icon: Icons.refresh_rounded,
+                onPressed: _checkingHealth ? null : _refreshHealth,
+              ),
+            ],
           ),
-        ],
-      ),
-      body: AdaptiveContentFrame(
-        maxWidth: 860,
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(
-            context.contentHorizontalPadding,
-            8,
-            context.contentHorizontalPadding,
-            36,
-          ),
-          children: [
+          SliverToBoxAdapter(
+            child: AdaptiveContentFrame(
+              maxWidth: 860,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 36),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
             SectionGroup(
               title: '提醒控制',
               children: [
@@ -362,8 +372,12 @@ class _LocalNotifySettingsScreenState
                     ),
               ],
             ),
-          ],
-        ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -8,6 +8,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/collapsing_header.dart';
+import '../../core/widgets/glass_action.dart';
 import '../../core/widgets/responsive_layout.dart';
 import '../../core/widgets/section_group.dart';
 import '../../data/repositories/config_repository.dart';
@@ -330,20 +332,15 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: FilledButton.icon(
+                    child: GlassCapsuleButton(
+                      icon: Icons.share_outlined,
+                      label: '导出文件',
+                      tone: GlassActionTone.accent,
+                      size: GlassCapsuleSize.primary,
+                      expand: true,
+                      loading: _exporting,
                       onPressed:
                           _exporting ? null : () => _export(copyOnly: false),
-                      icon: _exporting
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : const Icon(Icons.share_outlined, size: 17),
-                      label: const Text('导出文件'),
                     ),
                   ),
                 ],
@@ -390,22 +387,16 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
                 onChanged: (v) => setState(() => _importIncludeSecrets = v),
               ),
               const SizedBox(height: 10),
-              FilledButton(
+              GlassCapsuleButton(
                 key: const Key('restore_submit_button'),
-                style: _importMode == 'replace'
-                    ? FilledButton.styleFrom(backgroundColor: semantic.danger)
-                    : null,
+                label: _importMode == 'replace' ? '执行覆盖恢复' : '执行合并恢复',
+                tone: _importMode == 'replace'
+                    ? GlassActionTone.danger
+                    : GlassActionTone.accent,
+                size: GlassCapsuleSize.primary,
+                expand: true,
+                loading: _importing,
                 onPressed: (_importing || !preflightValid) ? null : _restore,
-                child: _importing
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : Text(_importMode == 'replace' ? '执行覆盖恢复' : '执行合并恢复'),
               ),
             ],
           ),
@@ -500,43 +491,64 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
       ],
     );
 
+    final hPad = context.contentHorizontalPadding;
     return Scaffold(
-      appBar: AppBar(title: const Text('备份与恢复')),
-      body: AdaptiveContentFrame(
-        maxWidth: 1020,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final hPad = context.contentHorizontalPadding;
-            final isWide = constraints.maxWidth - hPad * 2 >= 780;
-            if (isWide) {
-              return ListView(
-                padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 36),
-                children: [
-                  exportGroup,
-                  const SizedBox(height: 16),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: importSelectGroup),
-                      const SizedBox(width: 16),
-                      Expanded(child: preflightGroup),
-                    ],
-                  ),
-                ],
-              );
-            }
-            return ListView(
-              padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 36),
-              children: [
-                exportGroup,
-                const SizedBox(height: 16),
-                importSelectGroup,
-                const SizedBox(height: 16),
-                preflightGroup,
-              ],
-            );
-          },
-        ),
+      body: CustomScrollView(
+        slivers: [
+          MiuixCollapsingHeaderSliver(
+            title: '备份与恢复',
+            horizontalPadding: hPad,
+            forceCompact: context.isCompactLandscape,
+            leading: GlassIconButton(
+              tooltip: '返回',
+              icon: Icons.arrow_back_rounded,
+              onPressed: () => Navigator.of(context).maybePop(),
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: AdaptiveContentFrame(
+              maxWidth: 1020,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final isWide = constraints.maxWidth - hPad * 2 >= 780;
+                  if (isWide) {
+                    return Padding(
+                      padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 36),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          exportGroup,
+                          const SizedBox(height: 16),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: importSelectGroup),
+                              const SizedBox(width: 16),
+                              Expanded(child: preflightGroup),
+                            ],
+                          ),
+                        ],
+                      ),
+                    );
+                  }
+                  return Padding(
+                    padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 36),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        exportGroup,
+                        const SizedBox(height: 16),
+                        importSelectGroup,
+                        const SizedBox(height: 16),
+                        preflightGroup,
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

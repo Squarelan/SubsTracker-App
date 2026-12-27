@@ -100,21 +100,21 @@ void main() {
     expect(find.text('18:30'), findsOneWidget);
 
     await tester.enterText(find.byKey(const Key('history_limit_field')), '9');
-    await tester.pump();
+    await tester.pumpAndSettle();
     await tester.tap(find.text('保存'));
     await tester.pumpAndSettle();
     expect(find.text('请输入 10–1000 之间的整数'), findsOneWidget);
     expect(repo.saved, isNull);
 
     await tester.enterText(find.byKey(const Key('history_limit_field')), '1001');
-    await tester.pump();
+    await tester.pumpAndSettle();
     await tester.tap(find.text('保存'));
     await tester.pumpAndSettle();
     expect(find.text('请输入 10–1000 之间的整数'), findsOneWidget);
     expect(repo.saved, isNull);
 
     await tester.enterText(find.byKey(const Key('history_limit_field')), '250');
-    await tester.pump();
+    await tester.pumpAndSettle();
     await tester.tap(find.text('保存'));
     await tester.pumpAndSettle();
     expect(repo.saved, isNotNull);

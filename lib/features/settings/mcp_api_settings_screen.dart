@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/domain/schedule_preview.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/collapsing_header.dart';
+import '../../core/widgets/glass_action.dart';
 import '../../core/widgets/responsive_layout.dart';
 import '../../core/widgets/section_group.dart';
 import '../../data/models/safe_config.dart';
@@ -432,43 +434,64 @@ class _McpApiSettingsScreenState extends ConsumerState<McpApiSettingsScreen> {
       ],
     );
 
+    final hPad = context.contentHorizontalPadding;
     return Scaffold(
-      appBar: AppBar(title: const Text('MCP 与第三方 API')),
-      body: AdaptiveContentFrame(
-        maxWidth: 1020,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final hPad = context.contentHorizontalPadding;
-            final isWide = constraints.maxWidth - hPad * 2 >= 780;
-            if (isWide) {
-              return ListView(
-                padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 36),
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: mcpControlGroup),
-                      const SizedBox(width: 16),
-                      Expanded(child: snippetGroup),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  thirdPartyGroup,
-                ],
-              );
-            }
-            return ListView(
-              padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 36),
-              children: [
-                mcpControlGroup,
-                const SizedBox(height: 16),
-                snippetGroup,
-                const SizedBox(height: 16),
-                thirdPartyGroup,
-              ],
-            );
-          },
-        ),
+      body: CustomScrollView(
+        slivers: [
+          MiuixCollapsingHeaderSliver(
+            title: 'MCP 与第三方 API',
+            horizontalPadding: hPad,
+            forceCompact: context.isCompactLandscape,
+            leading: GlassIconButton(
+              tooltip: '返回',
+              icon: Icons.arrow_back_rounded,
+              onPressed: () => Navigator.of(context).maybePop(),
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: AdaptiveContentFrame(
+              maxWidth: 1020,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final isWide = constraints.maxWidth - hPad * 2 >= 780;
+                  if (isWide) {
+                    return Padding(
+                      padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 36),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: mcpControlGroup),
+                              const SizedBox(width: 16),
+                              Expanded(child: snippetGroup),
+                            ],
+                          ),
+                          const SizedBox(height: 18),
+                          thirdPartyGroup,
+                        ],
+                      ),
+                    );
+                  }
+                  return Padding(
+                    padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 36),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        mcpControlGroup,
+                        const SizedBox(height: 16),
+                        snippetGroup,
+                        const SizedBox(height: 16),
+                        thirdPartyGroup,
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

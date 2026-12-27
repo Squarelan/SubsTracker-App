@@ -5,6 +5,7 @@ import 'package:timezone/timezone.dart' as tz;
 import '../../../core/domain/date_utils.dart';
 import '../../../core/domain/schedule_preview.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/glass_action.dart';
 
 /// 规范化允许发送时段：
 /// - 保留 `*` / `ALL` 通配符不擅自展开；
@@ -80,11 +81,13 @@ class TimeSlotEditor extends StatelessWidget {
                 ),
               ),
             ),
-            TextButton.icon(
+            GlassCapsuleButton(
               key: const Key('add_time_slot_button'),
+              icon: Icons.add_rounded,
+              label: '添加',
+              tone: GlassActionTone.neutral,
+              size: GlassCapsuleSize.toolbar,
               onPressed: onAddSlot,
-              icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('添加'),
             ),
           ],
         ),

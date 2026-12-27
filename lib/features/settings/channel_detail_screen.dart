@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/glass_action.dart';
 import '../../core/widgets/liquid_glass.dart';
 import '../../core/widgets/page_state_view.dart';
 import '../../core/widgets/responsive_layout.dart';
@@ -366,9 +367,9 @@ class _ChannelDetailScreenState extends ConsumerState<ChannelDetailScreen> {
       },
       child: Scaffold(
         appBar: AppBar(
-          leading: IconButton(
+          leading: GlassIconButton(
             tooltip: '返回',
-            icon: const Icon(Icons.arrow_back_rounded),
+            icon: Icons.arrow_back_rounded,
             onPressed: () => Navigator.of(context).maybePop(),
           ),
           title: Text(desc.label),
@@ -498,36 +499,27 @@ class _ChannelDetailScreenState extends ConsumerState<ChannelDetailScreen> {
                     child: Row(
                       children: [
                         Expanded(
-                          child: OutlinedButton.icon(
+                          child: GlassCapsuleButton(
                             key: const Key('channel_test_button'),
+                            icon: Icons.send_outlined,
+                            label: '测试通知',
+                            tone: GlassActionTone.neutral,
+                            size: GlassCapsuleSize.primary,
+                            expand: true,
+                            loading: _testing,
                             onPressed: _testing ? null : _test,
-                            icon: _testing
-                                ? const SizedBox(
-                                    width: 16,
-                                    height: 16,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : const Icon(Icons.send_outlined, size: 18),
-                            label: const Text('测试通知'),
                           ),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
-                          child: FilledButton(
+                          child: GlassCapsuleButton(
                             key: const Key('channel_save_button'),
+                            label: '保存配置',
+                            tone: GlassActionTone.accent,
+                            size: GlassCapsuleSize.primary,
+                            expand: true,
+                            loading: _saving,
                             onPressed: _saving ? null : _save,
-                            child: _saving
-                                ? const SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: Colors.white,
-                                    ),
-                                  )
-                                : const Text('保存配置'),
                           ),
                         ),
                       ],

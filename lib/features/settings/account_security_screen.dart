@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/collapsing_header.dart';
+import '../../core/widgets/glass_action.dart';
 import '../../core/widgets/responsive_layout.dart';
 import '../../core/widgets/section_group.dart';
 import '../auth/auth_controller.dart';
@@ -124,18 +126,28 @@ class _AccountSecurityScreenState extends ConsumerState<AccountSecurityScreen> {
             false;
     final semantic = context.semantic;
 
+    final hPad = context.contentHorizontalPadding;
     return Scaffold(
-      appBar: AppBar(title: const Text('账号与密码')),
-      body: AdaptiveContentFrame(
-        maxWidth: 560,
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(
-            context.contentHorizontalPadding,
-            8,
-            context.contentHorizontalPadding,
-            36,
+      body: CustomScrollView(
+        slivers: [
+          MiuixCollapsingHeaderSliver(
+            title: '账号与密码',
+            horizontalPadding: hPad,
+            forceCompact: context.isCompactLandscape,
+            leading: GlassIconButton(
+              tooltip: '返回',
+              icon: Icons.arrow_back_rounded,
+              onPressed: () => Navigator.of(context).maybePop(),
+            ),
           ),
-          children: [
+          SliverToBoxAdapter(
+            child: AdaptiveContentFrame(
+              maxWidth: 560,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 36),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
             if (isDefault) ...[
               Container(
                 margin: const EdgeInsets.only(bottom: 14),
@@ -239,27 +251,26 @@ class _AccountSecurityScreenState extends ConsumerState<AccountSecurityScreen> {
                         ),
                       ],
                       const SizedBox(height: 18),
-                      FilledButton(
+                      GlassCapsuleButton(
                         key: const Key('account_save_button'),
+                        label: '保存并刷新会话',
+                        tone: GlassActionTone.accent,
+                        size: GlassCapsuleSize.primary,
+                        expand: true,
+                        loading: _saving,
                         onPressed: _saving ? null : _submit,
-                        child: _saving
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : const Text('保存并刷新会话'),
                       ),
                     ],
                   ),
                 ),
               ],
             ),
-          ],
-        ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

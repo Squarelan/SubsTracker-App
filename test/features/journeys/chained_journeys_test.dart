@@ -712,7 +712,7 @@ void main() {
       find.byKey(const Key('export_include_secrets_switch')),
     );
     expect(secretSwitch.value, isFalse);
-    await tester.tap(find.widgetWithText(FilledButton, '导出文件'));
+    await tester.tap(find.widgetWithText(GlassCapsuleButton, '导出文件'));
     await tester.pumpAndSettle();
     expect(backend.exportCalls, [false]);
     expect(exportedJson, isNotNull);

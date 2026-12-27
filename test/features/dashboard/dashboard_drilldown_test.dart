@@ -100,11 +100,19 @@ void main() {
     expect(find.text('¥188.20'), findsOneWidget);
     expect(find.text('过期缓存'), findsOneWidget);
 
+    await tester.ensureVisible(find.byKey(const Key('pie_legend_0')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('pie_legend_0')));
     await tester.pump();
+    await tester.ensureVisible(find.byKey(const Key('pie_legend_0')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('pie_legend_0')));
     await tester.pump();
 
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 500));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('dashboard_due_soon_pill')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('dashboard_due_soon_pill')));
     await tester.pumpAndSettle();
     expect(navigatedTo, '/subscriptions?quick=due7');

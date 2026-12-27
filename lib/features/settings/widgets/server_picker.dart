@@ -2,7 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_theme.dart';
-import '../../../core/widgets/liquid_glass.dart';
+import '../../../core/widgets/adaptive_sheet.dart';
 import '../../../data/models/server_profile.dart';
 
 /// X13：服务器实例切换与管理弹窗（LiquidGlassSheet）。
@@ -77,111 +77,100 @@ class _ServerPickerSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final semantic = context.semantic;
     final primary = Theme.of(context).colorScheme.primary;
-    return SafeArea(
-      top: false,
-      child: LiquidGlassSheet(
-        maxWidth: 480,
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                '切换服务器实例',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+    return AdaptiveSheet(
+      title: '切换服务器实例',
+      maxWidth: 480,
+      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+      body: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (profiles.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Text(
+                '暂无已保存的实例',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: semantic.tertiaryText),
               ),
-              const SizedBox(height: 10),
-              if (profiles.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  child: Text(
-                    '暂无已保存的实例',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: semantic.tertiaryText),
-                  ),
-                )
-              else
-                ...profiles.map((p) {
-                  final isCurrent = p.id == activeProfile?.id;
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Material(
+            )
+          else
+            ...profiles.map((p) {
+              final isCurrent = p.id == activeProfile?.id;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Material(
+                  color: isCurrent
+                      ? primary.withValues(alpha: 0.10)
+                      : semantic.fill1,
+                  clipBehavior: Clip.antiAlias,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(
                       color: isCurrent
-                          ? primary.withValues(alpha: 0.10)
-                          : semantic.fill1,
-                      clipBehavior: Clip.antiAlias,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        side: BorderSide(
-                          color: isCurrent
-                              ? primary.withValues(alpha: 0.4)
-                              : semantic.border,
-                        ),
-                      ),
-                      child: ListTile(
-                        minVerticalPadding: 10,
-                        leading: Icon(
-                          isCurrent
-                              ? Icons.check_circle_rounded
-                              : Icons.dns_outlined,
-                          color: isCurrent ? primary : semantic.secondaryText,
-                        ),
-                        title: Text(
-                          p.name,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        subtitle: Text(
-                          '${p.baseUrl} · ${p.username}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: semantic.tertiaryText,
-                          ),
-                        ),
-                        onTap: (isCurrent || busy)
-                            ? null
-                            : () {
-                                HapticFeedback.selectionClick();
-                                Navigator.of(context).pop();
-                                onSelect(p);
-                              },
-                        trailing: IconButton(
-                          tooltip: '移除实例',
-                          constraints: const BoxConstraints(
-                            minWidth: 48,
-                            minHeight: 48,
-                          ),
-                          icon: Icon(
-                            Icons.delete_outline_rounded,
-                            color: busy
-                                ? semantic.tertiaryText
-                                : semantic.danger,
-                            size: 20,
-                          ),
-                          onPressed: busy
-                              ? null
-                              : () async {
-                                  final ok = await confirmRemoveServerDialog(
-                                    context,
-                                    p,
-                                  );
-                                  if (ok && context.mounted) {
-                                    Navigator.of(context).pop();
-                                    await onRemove(p);
-                                  }
-                                },
-                        ),
+                          ? primary.withValues(alpha: 0.4)
+                          : semantic.border,
+                    ),
+                  ),
+                  child: ListTile(
+                    minVerticalPadding: 10,
+                    leading: Icon(
+                      isCurrent
+                          ? Icons.check_circle_rounded
+                          : Icons.dns_outlined,
+                      color: isCurrent ? primary : semantic.secondaryText,
+                    ),
+                    title: Text(
+                      p.name,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text(
+                      '${p.baseUrl} · ${p.username}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: semantic.tertiaryText,
                       ),
                     ),
-                  );
-                }),
-            ],
-          ),
-        ),
+                    onTap: (isCurrent || busy)
+                        ? null
+                        : () {
+                            HapticFeedback.selectionClick();
+                            Navigator.of(context).pop();
+                            onSelect(p);
+                          },
+                    trailing: IconButton(
+                      tooltip: '移除实例',
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      icon: Icon(
+                        Icons.delete_outline_rounded,
+                        color: busy
+                            ? semantic.tertiaryText
+                            : semantic.danger,
+                        size: 20,
+                      ),
+                      onPressed: busy
+                          ? null
+                          : () async {
+                              final ok = await confirmRemoveServerDialog(
+                                context,
+                                p,
+                              );
+                              if (ok && context.mounted) {
+                                Navigator.of(context).pop();
+                                await onRemove(p);
+                              }
+                            },
+                    ),
+                  ),
+                ),
+              );
+            }),
+        ],
       ),
     );
   }

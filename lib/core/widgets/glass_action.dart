@@ -645,28 +645,35 @@ class _GlassCapsuleButtonState extends ConsumerState<GlassCapsuleButton> {
           : (widget.tone == GlassActionTone.neutral
               ? semantic.borderHover
               : Colors.white.withValues(alpha: isDark ? 0.22 : 0.34));
-      pill = Container(
+      pill = ConstrainedBox(
         constraints: BoxConstraints(
           minWidth: minW,
           minHeight: minH,
         ),
-        padding: pad,
-        decoration: BoxDecoration(
-          color: !_enabled ? semantic.fill2 : effectiveBg,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: borderColor, width: 0.9),
-          boxShadow: (!_enabled || widget.tone == GlassActionTone.neutral)
-              ? null
-              : [
-                  BoxShadow(
-                    color: baseTint.withValues(alpha: isDark ? 0.28 : 0.22),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: !_enabled ? semantic.fill2 : effectiveBg,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: borderColor, width: 0.9),
+            boxShadow: (!_enabled || widget.tone == GlassActionTone.neutral)
+                ? null
+                : [
+                    BoxShadow(
+                      color: baseTint.withValues(alpha: isDark ? 0.28 : 0.22),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+          ),
+          child: Padding(
+            padding: pad,
+            child: Center(
+              widthFactor: widget.expand ? null : 1.0,
+              heightFactor: 1.0,
+              child: content,
+            ),
+          ),
         ),
-        alignment: Alignment.center,
-        child: content,
       );
     } else {
       pill = ConstrainedBox(
@@ -691,7 +698,11 @@ class _GlassCapsuleButtonState extends ConsumerState<GlassCapsuleButton> {
           readabilityScrimAlpha: spec.readabilityScrimAlpha,
           touchOffsetNormalized: _visuallyPressed ? _touchNormalized : null,
           padding: pad,
-          child: Center(widthFactor: widget.expand ? null : 1.0, child: content),
+          child: Center(
+            widthFactor: widget.expand ? null : 1.0,
+            heightFactor: 1.0,
+            child: content,
+          ),
         ),
       );
     }
