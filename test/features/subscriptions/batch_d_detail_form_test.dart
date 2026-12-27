@@ -170,6 +170,37 @@ BootstrapData _makeData(List<Subscription> subs) => BootstrapData(
     );
 
 void main() {
+  testWidgets('公历农历往返后，滚轮高亮与返回日期相同', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+      child: MaterialApp(
+        theme: AppTheme.build(preset: AppThemePreset.vercelBlack, brightness: Brightness.light),
+        home: const Scaffold(body: Text('open')),
+      ),
+    ));
+    final initial = DateTime.utc(2027, 1, 31);
+    final result = showLunarDatePickerSheet(tester.element(find.text('open')), initialDate: initial);
+    await tester.pumpAndSettle();
+    int highlightedDay() {
+      final dayWheel = tester.widget<ListWheelScrollView>(find.byType(ListWheelScrollView).last);
+      return (dayWheel.controller! as FixedExtentScrollController).selectedItem + 1;
+    }
+    expect(highlightedDay(), 31);
+    await tester.tap(find.text('农历'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('公历'));
+    await tester.pumpAndSettle();
+    final day = highlightedDay();
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+    final confirmed = await result;
+    expect([day, confirmed], [31, initial]);
+  });
   setUpAll(ensureTimeZonesInitialized);
 
   testWidgets(
@@ -386,6 +417,8 @@ void main() {
     expect(ws.searchQuery, 'VPS');
     expect(ws.filter.category, '云服务');
     expect(ws.filter.tab, SubscriptionQuickTab.allActive);
+    expect(find.textContaining('已移出临期列表'), findsNothing,
+        reason: '临期钻取已经退出，普通订阅列表应清除本次临期反馈');
   });
 
   testWidgets(

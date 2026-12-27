@@ -229,6 +229,7 @@ class _LunarDatePickerSheetState extends State<_LunarDatePickerSheet> {
                   ),
                 ),
                 Row(
+                  key: ObjectKey(_yearCtrl),
                   children: [
                     Expanded(
                       flex: 3,
