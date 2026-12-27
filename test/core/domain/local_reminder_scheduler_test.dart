@@ -489,4 +489,224 @@ void main() {
       ],
     );
   });
+
+  test('day 60 and day 61 fixed-date rules schedule while range stays bounded to horizon', () {
+    final anchor = DateTime.utc(2026, 12, 10, 8);
+    final day60 = DateTime.utc(2026, 12, 10).add(const Duration(days: 60));
+    final day61 = DateTime.utc(2026, 12, 10).add(const Duration(days: 61));
+    final day90 = DateTime.utc(2026, 12, 10).add(const Duration(days: 90));
+
+    final plan = buildLocalReminderPlan(
+      subscriptions: [
+        Subscription(
+          id: 'd60-exact',
+          name: 'D60',
+          expiryDate: day60.add(const Duration(days: 3)).toIso8601String(),
+          reminderRules: const [
+            ReminderRule(
+              id: 'r60',
+              type: 'before_expiry',
+              value: 3,
+              unit: 'days',
+              matchMode: 'exact',
+              repeatInWindow: 'once',
+            ),
+          ],
+        ),
+        Subscription(
+          id: 'd61-on',
+          name: 'D61',
+          expiryDate: day61.toIso8601String(),
+          reminderRules: const [
+            ReminderRule(
+              id: 'r61',
+              type: 'on_expiry',
+              value: 0,
+              unit: 'days',
+              repeatInWindow: 'once',
+            ),
+          ],
+        ),
+        Subscription(
+          id: 'd90-range',
+          name: 'D90Range',
+          expiryDate: day90.toIso8601String(),
+          reminderRules: const [
+            ReminderRule(
+              id: 'rr',
+              type: 'before_expiry',
+              value: 100,
+              unit: 'days',
+              matchMode: 'range',
+              repeatInWindow: 'once',
+            ),
+          ],
+        ),
+      ],
+      notificationHours: const ['09:00'],
+      timezone: 'UTC',
+      now: anchor,
+      horizonDays: 60,
+      maxSlots: 120,
+    );
+
+    expect(
+      plan
+          .where((e) => e.subscriptionId == 'd60-exact')
+          .map((e) => e.scheduledAtUtc)
+          .toList(),
+      [day60.add(const Duration(hours: 9))],
+    );
+    expect(
+      plan
+          .where((e) => e.subscriptionId == 'd61-on')
+          .map((e) => e.scheduledAtUtc)
+          .toList(),
+      [day61.add(const Duration(hours: 9))],
+    );
+    final rangeDates = plan
+        .where((e) => e.subscriptionId == 'd90-range')
+        .map((e) => e.scheduledAtUtc)
+        .toList();
+    expect(rangeDates, isNotEmpty);
+    expect(rangeDates.last, day60.add(const Duration(hours: 9)));
+  });
+
+  test('annual fixed-date reminders, non-UTC DST timezones, and distant coincident dedupe', () {
+    final anchor = DateTime.utc(2026, 12, 10, 8);
+    final annualExpiry = DateTime.utc(2027, 12, 10);
+
+    final annualPlan = buildLocalReminderPlan(
+      subscriptions: [
+        Subscription(
+          id: 'annual',
+          name: 'Annual',
+          expiryDate: annualExpiry.toIso8601String(),
+          reminderRules: const [
+            ReminderRule(
+              id: 'r7',
+              type: 'before_expiry',
+              value: 7,
+              unit: 'days',
+              matchMode: 'exact',
+              repeatInWindow: 'once',
+            ),
+            ReminderRule(
+              id: 'r0',
+              type: 'on_expiry',
+              value: 0,
+              unit: 'days',
+              repeatInWindow: 'once',
+            ),
+          ],
+        ),
+      ],
+      notificationHours: const ['09:00'],
+      timezone: 'Asia/Shanghai',
+      now: anchor,
+      maxSlots: 60,
+    );
+    // Asia/Shanghai is UTC+8: 09:00 local == 01:00 UTC
+    expect(
+      annualPlan.map((e) => e.scheduledAtUtc).toList(),
+      [
+        DateTime.utc(2027, 12, 3, 1),
+        DateTime.utc(2027, 12, 10, 1),
+      ],
+    );
+
+    // 2027-03-15 America/New_York is EDT (UTC-4) after spring-forward on 2027-03-14.
+    final dstDistantPlan = buildLocalReminderPlan(
+      subscriptions: const [
+        Subscription(
+          id: 'ny',
+          name: 'NY Distant',
+          expiryDate: '2027-03-15T12:00:00Z',
+          reminderRules: [
+            ReminderRule(
+              id: 'r-on',
+              type: 'on_expiry',
+              value: 0,
+              unit: 'days',
+              repeatInWindow: 'once',
+            ),
+            ReminderRule(
+              id: 'r-ex0',
+              type: 'before_expiry',
+              value: 0,
+              unit: 'days',
+              matchMode: 'exact',
+              repeatInWindow: 'once',
+            ),
+          ],
+        ),
+      ],
+      notificationHours: const ['09:00'],
+      timezone: 'America/New_York',
+      now: anchor,
+      maxSlots: 60,
+    );
+    expect(dstDistantPlan.length, 1);
+    // rank=0 与 exactPriority=0 平局时按 rule.id 字典序稳定选出 r-ex0
+    expect(dstDistantPlan.single.ruleId, 'r-ex0');
+    expect(dstDistantPlan.single.scheduledAtUtc, DateTime.utc(2027, 3, 15, 13));
+  });
+
+  test('distant fixed-date reminder yields to nearer items when maxSlots is full', () {
+    final anchor = DateTime.utc(2026, 12, 10, 8);
+    final day90 = DateTime.utc(2026, 12, 10).add(const Duration(days: 90));
+    final distant = Subscription(
+      id: 'distant',
+      name: 'Distant',
+      expiryDate: day90.toIso8601String(),
+      reminderRules: const [
+        ReminderRule(
+          id: 'r-far',
+          type: 'on_expiry',
+          value: 0,
+          unit: 'days',
+          repeatInWindow: 'once',
+        ),
+      ],
+    );
+
+    List<Subscription> makeNearSubs(int count) => List.generate(
+          count,
+          (i) => Subscription(
+            id: 'near-$i',
+            name: 'Near $i',
+            expiryDate: DateTime.utc(2026, 12, 11 + i).toIso8601String(),
+            reminderRules: const [
+              ReminderRule(
+                id: 'r-near',
+                type: 'on_expiry',
+                value: 0,
+                unit: 'days',
+                repeatInWindow: 'once',
+              ),
+            ],
+          ),
+        );
+
+    final fullPlan = buildLocalReminderPlan(
+      subscriptions: [...makeNearSubs(5), distant],
+      notificationHours: const ['09:00'],
+      timezone: 'UTC',
+      now: anchor,
+      maxSlots: 5,
+    );
+    expect(fullPlan.length, 5);
+    expect(fullPlan.any((e) => e.subscriptionId == 'distant'), isFalse);
+
+    final roomPlan = buildLocalReminderPlan(
+      subscriptions: [...makeNearSubs(3), distant],
+      notificationHours: const ['09:00'],
+      timezone: 'UTC',
+      now: anchor,
+      maxSlots: 5,
+    );
+    expect(roomPlan.length, 4);
+    expect(roomPlan.last.subscriptionId, 'distant');
+    expect(roomPlan.last.scheduledAtUtc, day90.add(const Duration(hours: 9)));
+  });
 }

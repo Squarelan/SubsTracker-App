@@ -174,7 +174,9 @@ String _localDayKey(DateTime dayUtc) =>
 ///   （`'once'` | `'every_hour'` | 跟随全局 `notifyEveryAllowedHour`，默认每天仅一次）；
 /// - 提前区间规则（`before_expiry` 且 `matchMode == 'range'`）与 `reminder-engine.js` 一致：
 ///   按 `[0, value]`（含到期日 `d == 0` / 到期时刻 `h == 0`）与滚动规划窗口 `[now, now + horizonDays]`
-///   求交集，不再硬编码 30 天或 12 小时上限；
+///   求交集，限制重复区间枚举成本，不再硬编码 30 天或 12 小时上限；
+/// - 固定单日规则（`on_expiry` 及非 `range` 的日级 `before_expiry`）不受 `horizonDays` 截断，
+///   保留所有将来候选并按时间与其他计划合并、去重后再受 `maxSlots` 条数上限约束；
 /// - 逾期规则（`after_expiry`）的 `repeatInterval` 始终以**小时**为单位，并从当前时刻
 ///   向未来滚动 `horizonDays` 天窗口生成计划（不受到期后 7 天死上限限制）；
 /// - `maxSlots`: iOS 滚动窗口默认 60；Android 默认 120；
@@ -543,7 +545,7 @@ List<ScheduledLocalReminder> buildLocalReminderPlan({
               }
             } else {
               final day = expiryDay.subtract(Duration(days: value));
-              if (!day.isBefore(nowDay) && !day.isAfter(horizonEndDay)) {
+              if (!day.isBefore(nowDay)) {
                 dayNonOverdueMatches.putIfAbsent(day, () => []).add(
                       _DayRuleMatch(
                         rule: rule,
@@ -556,8 +558,7 @@ List<ScheduledLocalReminder> buildLocalReminderPlan({
               }
             }
           case 'on_expiry':
-            if (!expiryDay.isBefore(nowDay) &&
-                !expiryDay.isAfter(horizonEndDay)) {
+            if (!expiryDay.isBefore(nowDay)) {
               dayNonOverdueMatches.putIfAbsent(expiryDay, () => []).add(
                     _DayRuleMatch(
                       rule: rule,
