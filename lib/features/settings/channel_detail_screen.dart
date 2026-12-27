@@ -89,17 +89,64 @@ class _ChannelDetailScreenState extends ConsumerState<ChannelDetailScreen> {
   final Map<String, TextEditingController> _textCtrls = {};
   final Map<String, bool> _boolValues = {};
   final Map<String, String> _selectValues = {};
+  final Map<String, String> _initialTextValues = {};
+  final Map<String, bool> _initialBoolValues = {};
+  final Map<String, String> _initialSelectValues = {};
   final Map<String, String?> _fieldErrors = {};
   final Set<String> _clearedSecrets = {};
   bool _initialized = false;
   bool _saving = false;
   bool _testing = false;
+  bool _allowPop = false;
+  bool _wasDirty = false;
 
   ChannelDescriptor? get _descriptor => findChannelDescriptor(widget.channelId);
+
+  bool get _isDirty {
+    if (!_initialized) return false;
+    if (_clearedSecrets.isNotEmpty) return true;
+    for (final entry in _textCtrls.entries) {
+      if (entry.value.text != (_initialTextValues[entry.key] ?? '')) {
+        return true;
+      }
+    }
+    for (final entry in _boolValues.entries) {
+      if (entry.value != (_initialBoolValues[entry.key] ?? false)) {
+        return true;
+      }
+    }
+    for (final entry in _selectValues.entries) {
+      if (entry.value != (_initialSelectValues[entry.key] ?? '')) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void _onFieldMutated() {
+    final dirty = _isDirty;
+    if (dirty != _wasDirty && mounted) {
+      setState(() => _wasDirty = dirty);
+    }
+  }
+
+  void _captureBaseline() {
+    _initialTextValues
+      ..clear()
+      ..addAll(_snapshotTextValues());
+    _initialBoolValues
+      ..clear()
+      ..addAll(_boolValues);
+    _initialSelectValues
+      ..clear()
+      ..addAll(_selectValues);
+    _wasDirty = false;
+  }
 
   @override
   void dispose() {
     for (final c in _textCtrls.values) {
+      c.removeListener(_onFieldMutated);
       c.dispose();
     }
     super.dispose();
@@ -120,21 +167,50 @@ class _ChannelDetailScreenState extends ConsumerState<ChannelDetailScreen> {
               ? rawVal
               : (f.defaultValue.isNotEmpty ? f.defaultValue : f.options.first);
         case ChannelFieldKind.secret:
-          _textCtrls[f.key] = TextEditingController();
+          final ctrl = TextEditingController();
+          ctrl.addListener(_onFieldMutated);
+          _textCtrls[f.key] = ctrl;
         case ChannelFieldKind.text:
         case ChannelFieldKind.multiline:
           final rawVal = cfg.raw[f.key]?.toString() ?? '';
-          _textCtrls[f.key] = TextEditingController(
+          final ctrl = TextEditingController(
             text: rawVal.isNotEmpty ? rawVal : f.defaultValue,
           );
+          ctrl.addListener(_onFieldMutated);
+          _textCtrls[f.key] = ctrl;
       }
     }
     _initialized = true;
+    _captureBaseline();
   }
 
   Map<String, String> _snapshotTextValues() => {
         for (final entry in _textCtrls.entries) entry.key: entry.value.text,
       };
+
+  Future<bool> _confirmDiscard() async {
+    final semantic = context.semantic;
+    final res = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('放弃未保存的更改？'),
+        content: const Text('当前渠道配置有未保存的修改，离开后将丢失这些输入。'),
+        actions: [
+          TextButton(
+            autofocus: true,
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('继续编辑'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: semantic.danger),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('放弃'),
+          ),
+        ],
+      ),
+    );
+    return res == true;
+  }
 
   bool _validateBeforeSubmit() {
     final desc = _descriptor!;
@@ -182,6 +258,7 @@ class _ChannelDetailScreenState extends ConsumerState<ChannelDetailScreen> {
         for (final f in _descriptor!.fields) {
           if (f.isSecret) _textCtrls[f.key]?.clear();
         }
+        _captureBaseline();
       });
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('渠道配置已保存')));
@@ -275,147 +352,187 @@ class _ChannelDetailScreenState extends ConsumerState<ChannelDetailScreen> {
     _initFromConfig(cfg);
     final isEnabled = cfg.enabledNotifiers.contains(desc.id);
     final semantic = context.semantic;
+    final viewInsetBottom = MediaQuery.viewInsetsOf(context).bottom;
 
-    return Scaffold(
-      appBar: AppBar(title: Text(desc.label)),
-      body: AdaptiveContentFrame(
-        maxWidth: 720,
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(
-            context.contentHorizontalPadding,
-            8,
-            context.contentHorizontalPadding,
-            116,
+    return PopScope(
+      canPop: _allowPop || !_isDirty,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final discard = await _confirmDiscard();
+        if (discard && context.mounted) {
+          setState(() => _allowPop = true);
+          Navigator.of(context).pop();
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          leading: IconButton(
+            tooltip: '返回',
+            icon: const Icon(Icons.arrow_back_rounded),
+            onPressed: () => Navigator.of(context).maybePop(),
           ),
-          children: [
-            SectionGroup(
-              title: '渠道状态',
-              children: [
-                ListTile(
-                  title: Text(desc.label),
-                  subtitle: Text(
-                    desc.description,
-                    style:
-                        TextStyle(fontSize: 12.5, color: semantic.tertiaryText),
-                  ),
-                  trailing: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: isEnabled ? semantic.onlineSoft : semantic.fill2,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      isEnabled ? '已启用' : '未启用',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color:
-                            isEnabled ? semantic.online : semantic.tertiaryText,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            SectionGroup(
-              title: '渠道参数',
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final f in desc.fields)
-                        ChannelFieldWidget(
-                          descriptor: f,
-                          configured: f.isSecret && cfg.isSecretConfigured(f.key),
-                          markedClear: _clearedSecrets.contains(f.key),
-                          textController: _textCtrls[f.key],
-                          boolValue: _boolValues[f.key] ?? f.boolDefault,
-                          selectValue: _selectValues[f.key] ?? f.defaultValue,
-                          errorText: _fieldErrors[f.key],
-                          onBoolChanged: (v) =>
-                              setState(() => _boolValues[f.key] = v),
-                          onSelectChanged: (v) =>
-                              setState(() => _selectValues[f.key] = v),
-                          onSecretTextChanged: (v) {
-                            setState(() {
-                              if (v.trim().isNotEmpty &&
-                                  _clearedSecrets.contains(f.key)) {
-                                _clearedSecrets.remove(f.key);
-                              }
-                              _fieldErrors.remove(f.key);
-                            });
-                          },
-                          onToggleClearSecret: () {
-                            setState(() {
-                              if (_clearedSecrets.contains(f.key)) {
-                                _clearedSecrets.remove(f.key);
-                              } else {
-                                _clearedSecrets.add(f.key);
-                                _textCtrls[f.key]?.clear();
-                                _fieldErrors.remove(f.key);
-                              }
-                            });
-                          },
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ],
+          title: Text(desc.label),
         ),
-      ),
-      bottomNavigationBar: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            heightFactor: 1.0,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
-              child: LiquidGlassSurface(
-                borderRadius: null,
-                interactive: true,
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        key: const Key('channel_test_button'),
-                        onPressed: _testing ? null : _test,
-                        icon: _testing
-                            ? const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(strokeWidth: 2),
-                              )
-                            : const Icon(Icons.send_outlined, size: 18),
-                        label: const Text('测试通知'),
+        body: AdaptiveContentFrame(
+          maxWidth: 720,
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(
+              context.contentHorizontalPadding,
+              8,
+              context.contentHorizontalPadding,
+              96,
+            ),
+            children: [
+              SectionGroup(
+                title: '渠道状态',
+                children: [
+                  ListTile(
+                    title: Text(desc.label),
+                    subtitle: Text(
+                      desc.description,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: semantic.tertiaryText,
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: FilledButton(
-                        key: const Key('channel_save_button'),
-                        onPressed: _saving ? null : _save,
-                        child: _saving
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : const Text('保存配置'),
+                    trailing: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isEnabled ? semantic.onlineSoft : semantic.fill2,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        isEnabled ? '已启用' : '未启用',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: isEnabled
+                              ? semantic.online
+                              : semantic.tertiaryText,
+                        ),
                       ),
                     ),
-                  ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              SectionGroup(
+                title: '渠道参数',
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final f in desc.fields)
+                          ChannelFieldWidget(
+                            descriptor: f,
+                            configured:
+                                f.isSecret && cfg.isSecretConfigured(f.key),
+                            markedClear: _clearedSecrets.contains(f.key),
+                            textController: _textCtrls[f.key],
+                            boolValue: _boolValues[f.key] ?? f.boolDefault,
+                            selectValue: _selectValues[f.key] ?? f.defaultValue,
+                            errorText: _fieldErrors[f.key],
+                            onBoolChanged: (v) {
+                              setState(() {
+                                _boolValues[f.key] = v;
+                                _wasDirty = _isDirty;
+                              });
+                            },
+                            onSelectChanged: (v) {
+                              setState(() {
+                                _selectValues[f.key] = v;
+                                _wasDirty = _isDirty;
+                              });
+                            },
+                            onSecretTextChanged: (v) {
+                              setState(() {
+                                if (v.trim().isNotEmpty &&
+                                    _clearedSecrets.contains(f.key)) {
+                                  _clearedSecrets.remove(f.key);
+                                }
+                                _fieldErrors.remove(f.key);
+                                _wasDirty = _isDirty;
+                              });
+                            },
+                            onToggleClearSecret: () {
+                              setState(() {
+                                if (_clearedSecrets.contains(f.key)) {
+                                  _clearedSecrets.remove(f.key);
+                                } else {
+                                  _clearedSecrets.add(f.key);
+                                  _textCtrls[f.key]?.clear();
+                                  _fieldErrors.remove(f.key);
+                                }
+                                _wasDirty = _isDirty;
+                              });
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        bottomNavigationBar: Padding(
+          padding: EdgeInsets.only(bottom: viewInsetBottom),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                heightFactor: 1.0,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 560),
+                  child: LiquidGlassSurface(
+                    borderRadius: null,
+                    interactive: true,
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            key: const Key('channel_test_button'),
+                            onPressed: _testing ? null : _test,
+                            icon: _testing
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(Icons.send_outlined, size: 18),
+                            label: const Text('测试通知'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: FilledButton(
+                            key: const Key('channel_save_button'),
+                            onPressed: _saving ? null : _save,
+                            child: _saving
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Text('保存配置'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),

@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/collapsing_header.dart';
 import '../../core/widgets/responsive_layout.dart';
 import '../../core/widgets/section_group.dart';
 import '../auth/auth_controller.dart';
@@ -41,9 +42,16 @@ class ChannelsListScreen extends ConsumerStatefulWidget {
 }
 
 class _ChannelsListScreenState extends ConsumerState<ChannelsListScreen> {
+  final ScrollController _scrollCtrl = ScrollController();
   Set<String>? _pendingEnabled;
   Future<void> _toggleQueue = Future<void>.value();
   int _inFlight = 0;
+
+  @override
+  void dispose() {
+    _scrollCtrl.dispose();
+    super.dispose();
+  }
 
   void _enqueueToggle(String channelId, bool enabled) {
     final repo = ref.read(configRepositoryProvider);
@@ -172,132 +180,178 @@ class _ChannelsListScreenState extends ConsumerState<ChannelsListScreen> {
     final knownEnabledCount = activeSet.where(knownIds.contains).length;
     final unknownEnabledCount =
         activeSet.where((id) => !knownIds.contains(id)).length;
+    final configuredCount = cfg == null
+        ? 0
+        : notificationChannelDescriptors.where((ch) {
+            final keys = ch.secretKeys;
+            return keys.isNotEmpty && keys.every(cfg.isSecretConfigured);
+          }).length;
     final semantic = context.semantic;
+    final hPad = context.contentHorizontalPadding;
+    final safeBottom = MediaQuery.paddingOf(context).bottom;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('通知渠道'),
-        actions: [
-          if (_inFlight > 0)
-            const Padding(
-              padding: EdgeInsets.only(right: 16),
-              child: SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
+      body: CustomScrollView(
+        controller: _scrollCtrl,
+        slivers: [
+          MiuixCollapsingHeaderSliver(
+            title: '通知渠道',
+            subtitle: '已启用 $knownEnabledCount / ${notificationChannelDescriptors.length} · 已配置 $configuredCount / ${notificationChannelDescriptors.length}',
+            horizontalPadding: hPad,
+            forceCompact: context.isCompactLandscape,
+            leading: IconButton(
+              tooltip: '返回',
+              icon: const Icon(Icons.arrow_back_rounded),
+              onPressed: () {
+                if (Navigator.of(context).canPop()) {
+                  Navigator.of(context).pop();
+                } else {
+                  context.go('/settings');
+                }
+              },
+            ),
+            actions: [
+              if (_inFlight > 0)
+                const Padding(
+                  padding: EdgeInsets.only(right: 12),
+                  child: SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                ),
+            ],
+          ),
+          SliverToBoxAdapter(
+            child: AdaptiveContentFrame(
+              maxWidth: 1020,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final isWide = constraints.maxWidth - hPad * 2 >= 760;
+
+                  final headerBanner = Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          '已启用 $knownEnabledCount / ${notificationChannelDescriptors.length}'
+                          ' · 已配置 $configuredCount / ${notificationChannelDescriptors.length}'
+                          '${unknownEnabledCount > 0 ? '（另含 $unknownEnabledCount 个服务端扩展渠道）' : ''}',
+                          key: const Key('channels_enabled_summary'),
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: semantic.secondaryText,
+                          ),
+                        ),
+                        if (configLoaded && activeSet.isEmpty) ...[
+                          const SizedBox(height: 8),
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: semantic.amberSoft,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: semantic.amber.withValues(alpha: 0.35),
+                              ),
+                            ),
+                            child: Text(
+                              '当前未启用任何远端通知渠道，点击任一行配置并开启开关即可接收推送。',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: semantic.amber,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  );
+
+                  if (isWide) {
+                    final half = (notificationChannelDescriptors.length + 1) ~/ 2;
+                    final left = notificationChannelDescriptors.sublist(0, half);
+                    final right = notificationChannelDescriptors.sublist(half);
+                    return Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        hPad,
+                        8,
+                        hPad,
+                        safeBottom + 24,
+                      ),
+                      child: Column(
+                        children: [
+                          headerBanner,
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: SectionGroup(
+                                  children: [
+                                    for (final ch in left)
+                                      _buildChannelTile(
+                                        context,
+                                        ch,
+                                        configLoaded,
+                                        activeSet,
+                                        cfg,
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 16),
+                              Expanded(
+                                child: SectionGroup(
+                                  children: [
+                                    for (final ch in right)
+                                      _buildChannelTile(
+                                        context,
+                                        ch,
+                                        configLoaded,
+                                        activeSet,
+                                        cfg,
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    );
+                  }
+
+                  return Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      hPad,
+                      8,
+                      hPad,
+                      safeBottom + 24,
+                    ),
+                    child: Column(
+                      children: [
+                        headerBanner,
+                        SectionGroup(
+                          children: [
+                            for (final ch in notificationChannelDescriptors)
+                              _buildChannelTile(
+                                context,
+                                ch,
+                                configLoaded,
+                                activeSet,
+                                cfg,
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  );
+                },
               ),
             ),
+          ),
         ],
-      ),
-      body: AdaptiveContentFrame(
-        maxWidth: 1020,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final hPad = context.contentHorizontalPadding;
-            final isWide = constraints.maxWidth - hPad * 2 >= 760;
-
-            final headerBanner = Padding(
-              padding: const EdgeInsets.only(bottom: 14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    '已启用 $knownEnabledCount / ${notificationChannelDescriptors.length}'
-                    '${unknownEnabledCount > 0 ? '（另含 $unknownEnabledCount 个服务端扩展渠道）' : ''}',
-                    key: const Key('channels_enabled_summary'),
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                      color: semantic.secondaryText,
-                    ),
-                  ),
-                  if (configLoaded && activeSet.isEmpty) ...[
-                    const SizedBox(height: 8),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: semantic.amberSoft,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: semantic.amber.withValues(alpha: 0.35),
-                        ),
-                      ),
-                      child: Text(
-                        '当前未启用任何远端通知渠道，点击任一行配置并开启开关即可接收推送。',
-                        style: TextStyle(fontSize: 12.5, color: semantic.amber),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            );
-
-            if (isWide) {
-              final half = (notificationChannelDescriptors.length + 1) ~/ 2;
-              final left = notificationChannelDescriptors.sublist(0, half);
-              final right = notificationChannelDescriptors.sublist(half);
-              return ListView(
-                padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 32),
-                children: [
-                  headerBanner,
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: SectionGroup(
-                          children: [
-                            for (final ch in left)
-                              _buildChannelTile(
-                                context,
-                                ch,
-                                configLoaded,
-                                activeSet,
-                                cfg,
-                              ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: SectionGroup(
-                          children: [
-                            for (final ch in right)
-                              _buildChannelTile(
-                                context,
-                                ch,
-                                configLoaded,
-                                activeSet,
-                                cfg,
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              );
-            }
-
-            return ListView(
-              padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 32),
-              children: [
-                headerBanner,
-                SectionGroup(
-                  children: [
-                    for (final ch in notificationChannelDescriptors)
-                      _buildChannelTile(
-                        context,
-                        ch,
-                        configLoaded,
-                        activeSet,
-                        cfg,
-                      ),
-                  ],
-                ),
-              ],
-            );
-          },
-        ),
       ),
     );
   }

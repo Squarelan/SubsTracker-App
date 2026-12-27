@@ -4,7 +4,10 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/adaptive_page_scaffold.dart';
 import '../../core/widgets/brand_icon.dart';
+import '../../core/widgets/collapsing_header.dart';
+import '../../core/widgets/preference_row.dart';
 import '../../core/widgets/responsive_layout.dart';
 import '../../core/widgets/section_group.dart';
 import '../auth/app_lock_controller.dart';
@@ -15,8 +18,35 @@ import '../update/update_sheet.dart';
 import 'widgets/appearance_panel.dart';
 import 'widgets/server_picker.dart';
 
-class SettingsScreen extends ConsumerWidget {
+/// P09 设置首页（Miuix V2）：
+/// - 大标题与紧凑标题随滚动连续联动，进入子页再返回保持滚动位置；
+/// - 重复点击底部/侧栏「设置」标签平滑回顶并展开标题；
+/// - 五组摘要行严格按跳转、开关、危险语义统一交互；
+/// - 底部留白统一消费 [ShellLayoutScope]。
+class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
+
+  @override
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  final ScrollController _scrollCtrl = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollCtrl.dispose();
+    super.dispose();
+  }
+
+  void _scrollToTop() {
+    if (!_scrollCtrl.hasClients || _scrollCtrl.offset <= 0.5) return;
+    _scrollCtrl.animateTo(
+      0,
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOutCubic,
+    );
+  }
 
   Future<void> _toggleBiometric(
     BuildContext context,
@@ -58,7 +88,14 @@ class SettingsScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    ref.listen<int>(
+      shellChromeProvider.select((s) => s.reselectCounts[3] ?? 0),
+      (prev, next) {
+        if (next > (prev ?? 0)) _scrollToTop();
+      },
+    );
+
     final auth = ref.watch(authControllerProvider);
     final bootstrapState = ref.watch(bootstrapControllerProvider);
     final bootstrap = bootstrapState.data;
@@ -73,12 +110,15 @@ class SettingsScreen extends ConsumerWidget {
     final configLoaded = cfg != null;
     final enabledCount = cfg?.enabledNotifiers.length ?? 0;
     final hasUpdate = updateState.hasUnignoredUpdate;
+    final hPad = context.contentHorizontalPadding;
+    final bottomPad = ShellLayoutScope.maybeOf(context)?.contentBottomPadding ??
+        context.contentBottomPadding;
 
     final accountGroup = SectionGroup(
       title: '账号与服务器',
       children: [
-        ListTile(
-          leading: const Icon(Icons.dns_outlined),
+        SectionRow(
+          leading: const SectionLeadingBadge(icon: Icons.dns_outlined),
           title: Text(active?.name ?? '未连接实例'),
           subtitle: Text(
             active == null
@@ -86,7 +126,6 @@ class SettingsScreen extends ConsumerWidget {
                 : '${active.baseUrl}\n账号：${active.username}'
                     '${bootstrap?.version.isNotEmpty == true ? ' · v${bootstrap!.version}' : ''}',
           ),
-          isThreeLine: active != null,
           trailing: auth.profiles.length > 1
               ? TextButton.icon(
                   onPressed: () => showServerPickerSheet(
@@ -132,22 +171,22 @@ class SettingsScreen extends ConsumerWidget {
                       },
                     )),
         ),
-        ListTile(
-          leading: const Icon(Icons.manage_accounts_outlined),
+        PreferenceNavigationRow(
+          leading:
+              const SectionLeadingBadge(icon: Icons.manage_accounts_outlined),
           title: const Text('管理员账号与密码'),
           subtitle: cfg?.isDefaultPassword == true
               ? Text(
                   '当前仍为默认密码，建议立即修改',
-                  style: TextStyle(color: semantic.amber, fontSize: 12),
+                  style: TextStyle(color: semantic.amber, fontSize: 12.5),
                 )
               : Text(
                   configLoaded ? '修改后自动无感续签 Bearer 会话' : '正在加载配置…',
                 ),
-          trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () => context.push('/settings/account'),
         ),
-        SwitchListTile(
-          secondary: const Icon(Icons.fingerprint_rounded),
+        PreferenceSwitchRow(
+          leading: const SectionLeadingBadge(icon: Icons.fingerprint_rounded),
           title: const Text('Face ID / 指纹应用锁'),
           subtitle: const Text('冷启动及后台超过 5 秒重新解锁'),
           value: lockEnabled,
@@ -159,29 +198,30 @@ class SettingsScreen extends ConsumerWidget {
     final notifyGroup = SectionGroup(
       title: '通知与小组件',
       children: [
-        ListTile(
-          leading: const Icon(Icons.notifications_active_outlined),
+        PreferenceNavigationRow(
+          leading: const SectionLeadingBadge(
+            icon: Icons.notifications_active_outlined,
+          ),
           title: const Text('通知渠道'),
           subtitle: Text(
             configLoaded ? '已启用 $enabledCount / 11 个渠道' : '正在加载渠道状态…',
           ),
-          trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () => context.push('/settings/channels'),
         ),
-        ListTile(
-          leading: const Icon(Icons.phonelink_ring_outlined),
+        PreferenceNavigationRow(
+          leading: const SectionLeadingBadge(
+            icon: Icons.phonelink_ring_outlined,
+          ),
           title: const Text('本地通知与小组件'),
           subtitle: Text(
             localNotifyEnabled ? '本机提醒已启用 · 含健康自检' : '本机提醒未启用 · 点击配置',
           ),
-          trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () => context.push('/settings/local-notify'),
         ),
-        ListTile(
-          leading: const Icon(Icons.schedule_rounded),
+        PreferenceNavigationRow(
+          leading: const SectionLeadingBadge(icon: Icons.schedule_rounded),
           title: const Text('时区与分钟级发送时段'),
           subtitle: Text(configLoaded ? cfg.timezone : '正在加载时区…'),
-          trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () => context.push('/settings/schedule'),
         ),
       ],
@@ -200,22 +240,20 @@ class SettingsScreen extends ConsumerWidget {
     final dataGroup = SectionGroup(
       title: '数据与集成',
       children: [
-        ListTile(
-          leading: const Icon(Icons.hub_outlined),
+        PreferenceNavigationRow(
+          leading: const SectionLeadingBadge(icon: Icons.hub_outlined),
           title: const Text('MCP 与第三方 API'),
           subtitle: Text(
             !configLoaded
                 ? '正在加载配置…'
                 : (cfg.mcpEnabled ? 'MCP 已启用' : 'MCP 已关闭'),
           ),
-          trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () => context.push('/settings/mcp'),
         ),
-        ListTile(
-          leading: const Icon(Icons.backup_outlined),
+        PreferenceNavigationRow(
+          leading: const SectionLeadingBadge(icon: Icons.backup_outlined),
           title: const Text('备份与恢复'),
           subtitle: const Text('导出 / 导入 JSON 备份（合并或覆盖）'),
-          trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () => context.push('/settings/backup'),
         ),
       ],
@@ -224,16 +262,16 @@ class SettingsScreen extends ConsumerWidget {
     final aboutGroup = SectionGroup(
       title: '关于',
       children: [
-        ListTile(
+        SectionRow(
           leading: const BrandIcon(size: 32),
           title: const Text('SubsTracker App'),
           subtitle: Text(
             '客户端 v$appVersion · 服务端 v${bootstrap?.version.isNotEmpty == true ? bootstrap!.version : '-'}',
           ),
         ),
-        ListTile(
-          leading: Icon(
-            hasUpdate
+        PreferenceNavigationRow(
+          leading: SectionLeadingBadge(
+            icon: hasUpdate
                 ? Icons.new_releases_rounded
                 : Icons.system_update_outlined,
             color: hasUpdate ? primary : null,
@@ -274,7 +312,11 @@ class SettingsScreen extends ConsumerWidget {
                         ),
                       ),
                     )
-                  : const Icon(Icons.chevron_right_rounded)),
+                  : Icon(
+                      Icons.chevron_right_rounded,
+                      size: 20,
+                      color: semantic.tertiaryText,
+                    )),
           onTap: updateState.isChecking
               ? null
               : () => _checkUpdates(context, ref),
@@ -282,95 +324,100 @@ class SettingsScreen extends ConsumerWidget {
       ],
     );
 
-    final logoutButton = OutlinedButton.icon(
-      style: OutlinedButton.styleFrom(
-        foregroundColor: semantic.danger,
-        side: BorderSide(color: semantic.danger.withValues(alpha: 0.4)),
-        minimumSize: const Size(double.infinity, 48),
-      ),
-      onPressed: () {
-        HapticFeedback.lightImpact();
-        ref.read(authControllerProvider.notifier).logout();
-      },
-      icon: const Icon(Icons.logout_rounded),
-      label: const Text('退出当前实例'),
+    final logoutGroup = SectionGroup(
+      children: [
+        PreferenceDangerRow(
+          leading: SectionLeadingBadge(
+            icon: Icons.logout_rounded,
+            color: semantic.danger,
+          ),
+          title: const Text('退出当前实例'),
+          subtitle: const Text('清除本机令牌与本地待发提醒，不影响远端数据'),
+          onTap: () {
+            HapticFeedback.lightImpact();
+            ref.read(authControllerProvider.notifier).logout();
+          },
+        ),
+      ],
     );
 
     return Scaffold(
-      appBar: AppBar(title: const Text('设置')),
-      body: AdaptiveContentFrame(
-        maxWidth: 1080,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final hPad = context.contentHorizontalPadding;
-            final isWide = constraints.maxWidth - hPad * 2 >= 820;
+      body: CustomScrollView(
+        controller: _scrollCtrl,
+        slivers: [
+          MiuixCollapsingHeaderSliver(
+            title: '设置',
+            subtitle: active != null ? '当前实例：${active.name}' : null,
+            horizontalPadding: hPad,
+            forceCompact: context.isCompactLandscape,
+          ),
+          SliverToBoxAdapter(
+            child: AdaptiveContentFrame(
+              maxWidth: 1080,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final isWide = constraints.maxWidth - hPad * 2 >= 820;
 
-            if (isWide) {
-              return ListView(
-                padding: EdgeInsets.fromLTRB(
-                  hPad,
-                  8,
-                  hPad,
-                  context.contentBottomPadding,
-                ),
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            accountGroup,
-                            const SizedBox(height: 18),
-                            notifyGroup,
-                            const SizedBox(height: 18),
-                            dataGroup,
-                          ],
-                        ),
+                  if (isWide) {
+                    return Padding(
+                      padding: EdgeInsets.fromLTRB(hPad, 8, hPad, bottomPad),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                accountGroup,
+                                const SizedBox(height: 18),
+                                notifyGroup,
+                                const SizedBox(height: 18),
+                                dataGroup,
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 18),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                appearanceGroup,
+                                const SizedBox(height: 18),
+                                aboutGroup,
+                                const SizedBox(height: 18),
+                                logoutGroup,
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 18),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            appearanceGroup,
-                            const SizedBox(height: 18),
-                            aboutGroup,
-                            const SizedBox(height: 18),
-                            logoutButton,
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              );
-            }
+                    );
+                  }
 
-            return ListView(
-              padding: EdgeInsets.fromLTRB(
-                hPad,
-                8,
-                hPad,
-                context.contentBottomPadding,
+                  return Padding(
+                    padding: EdgeInsets.fromLTRB(hPad, 8, hPad, bottomPad),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        accountGroup,
+                        const SizedBox(height: 18),
+                        notifyGroup,
+                        const SizedBox(height: 18),
+                        appearanceGroup,
+                        const SizedBox(height: 18),
+                        dataGroup,
+                        const SizedBox(height: 18),
+                        aboutGroup,
+                        const SizedBox(height: 18),
+                        logoutGroup,
+                      ],
+                    ),
+                  );
+                },
               ),
-              children: [
-                accountGroup,
-                const SizedBox(height: 18),
-                notifyGroup,
-                const SizedBox(height: 18),
-                appearanceGroup,
-                const SizedBox(height: 18),
-                dataGroup,
-                const SizedBox(height: 18),
-                aboutGroup,
-                const SizedBox(height: 18),
-                logoutButton,
-              ],
-            );
-          },
-        ),
+            ),
+          ),
+        ],
       ),
     );
   }
