@@ -14,6 +14,7 @@ import '../../features/settings/channel_detail_screen.dart';
 import '../../features/settings/channels_list_screen.dart';
 import '../../features/settings/local_notify_settings_screen.dart';
 import '../../features/settings/mcp_api_settings_screen.dart';
+import '../../features/settings/navigation_settings_screen.dart';
 import '../../features/settings/schedule_settings_screen.dart';
 import '../../features/settings/settings_screen.dart';
 import '../../features/shell/main_shell.dart';
@@ -172,6 +173,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                     parentNavigatorKey: rootNavigatorKey,
                     path: 'local-notify',
                     builder: (_, _) => const LocalNotifySettingsScreen(),
+                  ),
+                  GoRoute(
+                    parentNavigatorKey: rootNavigatorKey,
+                    path: 'navigation',
+                    builder: (_, _) => const NavigationSettingsScreen(),
                   ),
                 ],
               ),

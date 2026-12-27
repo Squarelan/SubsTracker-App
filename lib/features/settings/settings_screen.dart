@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/navigation_preferences.dart';
 import '../../core/widgets/adaptive_page_scaffold.dart';
 import '../../core/widgets/brand_icon.dart';
 import '../../core/widgets/collapsing_header.dart';
@@ -227,9 +228,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       ],
     );
 
+    final navPrefs = ref.watch(navigationPreferencesProvider);
+    final presetText = switch (navPrefs.preset) {
+      GlassPreset.clear => '通透',
+      GlassPreset.frosted => '磨砂',
+      GlassPreset.solid => '实色',
+      GlassPreset.custom => '自定义',
+    };
     final appearanceGroup = SectionGroup(
       title: '外观',
       children: [
+        PreferenceNavigationRow(
+          key: const Key('nav_glass_settings_entry'),
+          leading: const SectionLeadingBadge(icon: Icons.auto_awesome_mosaic_outlined),
+          title: const Text('底栏与液态玻璃'),
+          subtitle: Text(
+            '${navPrefs.floating ? '悬浮胶囊' : '贴底导航'} · $presetText · ${navPrefs.height}dp',
+          ),
+          onTap: () => context.push('/settings/navigation'),
+        ),
         AppearancePanel(
           showLunar: cfg?.showLunar ?? false,
           configLoaded: configLoaded,
