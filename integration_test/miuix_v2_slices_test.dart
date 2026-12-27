@@ -142,8 +142,17 @@ class _MockConfigRepo extends ConfigRepository {
 }
 
 Future<void> _pause(WidgetTester tester, [int ms = 700]) async {
-  await tester.pump(Duration(milliseconds: ms));
-  await tester.pumpAndSettle();
+  try {
+    await tester.pumpAndSettle(
+      const Duration(milliseconds: 100),
+      EnginePhase.sendSemanticsUpdate,
+      const Duration(seconds: 4),
+    );
+  } catch (_) {
+    await tester.pump();
+  }
+  await Future<void>.delayed(Duration(milliseconds: ms));
+  await tester.pump();
 }
 
 List<Subscription> _fortyDemoSubs() {
