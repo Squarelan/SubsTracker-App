@@ -5,6 +5,7 @@ import '../../../core/domain/date_utils.dart';
 import '../../../core/domain/expr_parser.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/adaptive_sheet.dart';
+import '../../../core/widgets/glass_action.dart';
 import '../../../data/models/payment_record.dart';
 import 'lunar_date_picker_sheet.dart';
 import 'math_amount_field.dart';
@@ -220,17 +221,23 @@ class _PaymentEditorSheetState extends State<_PaymentEditorSheet> {
       footer: Row(
         children: [
           Expanded(
-            child: OutlinedButton(
+            child: GlassCapsuleButton(
+              label: '取消',
+              tone: GlassActionTone.neutral,
+              size: GlassCapsuleSize.primary,
+              expand: true,
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('取消'),
             ),
           ),
           const SizedBox(width: 10),
           Expanded(
             flex: 2,
-            child: FilledButton(
+            child: GlassCapsuleButton(
+              label: '保存修改',
+              tone: GlassActionTone.accent,
+              size: GlassCapsuleSize.primary,
+              expand: true,
               onPressed: _confirm,
-              child: const Text('保存修改'),
             ),
           ),
         ],

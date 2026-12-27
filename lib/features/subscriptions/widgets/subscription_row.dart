@@ -5,6 +5,7 @@ import '../../../core/domain/date_utils.dart';
 import '../../../core/domain/lunar.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/surface_policy.dart';
+import '../../../core/widgets/glass_action.dart';
 import '../subscription_list_model.dart';
 
 /// Miuix 实色订阅行（最小高 68dp，无模糊，保留无障碍操作按钮替代滑动手势）。
@@ -198,13 +199,9 @@ class SubscriptionRow extends StatelessWidget {
                       ),
                     ],
                   ),
-                  IconButton(
+                  const SizedBox(width: 8),
+                  GlassIconButton.subtleRow(
                     tooltip: '${sub.name} 更多操作',
-                    icon: Icon(
-                      Icons.more_vert_rounded,
-                      size: 20,
-                      color: semantic.tertiaryText,
-                    ),
                     onPressed: onMoreActions,
                   ),
                 ],

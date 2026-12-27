@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/adaptive_sheet.dart';
+import '../../../core/widgets/glass_action.dart';
 import '../subscription_list_model.dart';
 
 /// X03 筛选与排序草稿面板（V2 规范）：
@@ -218,23 +219,27 @@ class _SubscriptionFilterSheetState extends State<_SubscriptionFilterSheet> {
       footer: Row(
         children: [
           Expanded(
-            child: OutlinedButton(
+            child: GlassCapsuleButton(
+              label: '取消',
+              tone: GlassActionTone.neutral,
+              size: GlassCapsuleSize.primary,
+              expand: true,
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('取消'),
             ),
           ),
           const SizedBox(width: 10),
           Expanded(
             flex: 2,
-            child: FilledButton(
+            child: GlassCapsuleButton(
               key: const Key('filter_apply_button'),
+              label: matchCount != null ? '应用筛选（$matchCount）' : '应用筛选',
+              tone: GlassActionTone.accent,
+              size: GlassCapsuleSize.primary,
+              expand: true,
               onPressed: () {
                 HapticFeedback.lightImpact();
                 Navigator.of(context).pop(_draft);
               },
-              child: Text(
-                matchCount != null ? '应用筛选（$matchCount）' : '应用筛选',
-              ),
             ),
           ),
         ],

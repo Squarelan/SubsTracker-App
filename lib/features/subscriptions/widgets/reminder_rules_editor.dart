@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/adaptive_sheet.dart';
+import '../../../core/widgets/glass_action.dart';
 import '../../../data/models/reminder_rule.dart';
 
 String _ruleId() {
@@ -235,7 +236,12 @@ class ReminderRulesEditor extends StatelessWidget {
           ],
         ),
         footer: (onSaveTemplate != null && rules.isNotEmpty)
-            ? FilledButton.icon(
+            ? GlassCapsuleButton(
+                icon: Icons.bookmark_add_outlined,
+                label: '将当前规则存为模版',
+                tone: GlassActionTone.accent,
+                size: GlassCapsuleSize.primary,
+                expand: true,
                 onPressed: () async {
                   Navigator.of(ctx).pop();
                   final name = await _promptTemplateName(context);
@@ -243,8 +249,6 @@ class ReminderRulesEditor extends StatelessWidget {
                     await onSaveTemplate!(name, rules);
                   }
                 },
-                icon: const Icon(Icons.bookmark_add_outlined, size: 18),
-                label: const Text('将当前规则存为模版'),
               )
             : null,
       ),
@@ -658,17 +662,23 @@ class _RuleEditorSheetState extends State<_RuleEditorSheet> {
       footer: Row(
         children: [
           Expanded(
-            child: OutlinedButton(
+            child: GlassCapsuleButton(
+              label: '取消',
+              tone: GlassActionTone.neutral,
+              size: GlassCapsuleSize.primary,
+              expand: true,
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('取消'),
             ),
           ),
           const SizedBox(width: 10),
           Expanded(
             flex: 2,
-            child: FilledButton(
+            child: GlassCapsuleButton(
+              label: '保存规则',
+              tone: GlassActionTone.accent,
+              size: GlassCapsuleSize.primary,
+              expand: true,
               onPressed: () => _submit(supportsWindowRepeat),
-              child: const Text('保存规则'),
             ),
           ),
         ],

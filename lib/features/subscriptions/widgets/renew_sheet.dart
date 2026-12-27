@@ -7,6 +7,7 @@ import '../../../core/domain/expr_parser.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/adaptive_sheet.dart';
+import '../../../core/widgets/glass_action.dart';
 import '../../../data/models/subscription.dart';
 import '../../auth/auth_controller.dart';
 import '../../auth/session_scope.dart';
@@ -306,29 +307,27 @@ class _RenewSheetState extends ConsumerState<_RenewSheet> {
       footer: Row(
         children: [
           Expanded(
-            child: OutlinedButton(
+            child: GlassCapsuleButton(
+              label: _savedPendingSync ? '关闭' : '取消',
+              tone: GlassActionTone.neutral,
+              size: GlassCapsuleSize.primary,
+              expand: true,
               onPressed: _submitting
                   ? null
                   : () => Navigator.of(context).pop(_savedSub),
-              child: Text(_savedPendingSync ? '关闭' : '取消'),
             ),
           ),
           const SizedBox(width: 10),
           Expanded(
             flex: 2,
-            child: FilledButton(
+            child: GlassCapsuleButton(
               key: const Key('renew_confirm_button'),
+              label: _savedPendingSync ? '仅重试同步' : '确认续订',
+              tone: GlassActionTone.accent,
+              size: GlassCapsuleSize.primary,
+              expand: true,
+              loading: _submitting,
               onPressed: _submitting ? null : _submit,
-              child: _submitting
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : Text(_savedPendingSync ? '仅重试同步' : '确认续订'),
             ),
           ),
         ],

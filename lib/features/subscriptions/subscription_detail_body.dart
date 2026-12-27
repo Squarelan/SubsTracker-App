@@ -11,6 +11,7 @@ import '../../core/domain/lunar.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/collapsing_header.dart';
+import '../../core/widgets/glass_action.dart';
 import '../../core/widgets/page_state_view.dart';
 import '../../core/widgets/responsive_layout.dart';
 import '../../core/widgets/section_group.dart';
@@ -485,10 +486,9 @@ class _SubscriptionDetailBodyState
           MiuixCollapsingHeaderSliver(
             title: title,
             forceCompact: true,
-            leading: IconButton(
+            leading: GlassIconButton(
               tooltip: '返回',
-              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-              icon: const Icon(Icons.arrow_back_rounded),
+              icon: Icons.arrow_back_rounded,
               onPressed: widget.onBack ?? widget.onNotFoundBack,
             ),
           ),
@@ -603,17 +603,15 @@ class _SubscriptionDetailBodyState
               subtitle: headerSubtitle,
               horizontalPadding: hPad,
               forceCompact: context.isCompactLandscape,
-              leading: IconButton(
+              leading: GlassIconButton(
                 tooltip: '返回',
-                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                icon: const Icon(Icons.arrow_back_rounded),
+                icon: Icons.arrow_back_rounded,
                 onPressed: widget.onBack ?? widget.onNotFoundBack,
               ),
               actions: [
-                IconButton(
+                GlassIconButton(
                   tooltip: '编辑',
-                  constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                  icon: const Icon(Icons.edit_outlined),
+                  icon: Icons.edit_outlined,
                   onPressed: () async {
                     await context.push(
                       '/subscriptions/${Uri.encodeComponent(sub.id)}/edit',
@@ -622,10 +620,9 @@ class _SubscriptionDetailBodyState
                     await _loadAll();
                   },
                 ),
-                IconButton(
+                GlassIconButton(
                   tooltip: '更多操作',
-                  constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                  icon: const Icon(Icons.more_horiz_rounded),
+                  icon: Icons.more_horiz_rounded,
                   onPressed: () => showSubscriptionActionsSheet(
                     context,
                     ref,
@@ -805,10 +802,15 @@ class _SubscriptionDetailBodyState
             ),
             const SizedBox(height: 14),
             Wrap(
-              spacing: 8,
+              spacing: 10,
               runSpacing: 8,
               children: [
-                FilledButton.icon(
+                GlassCapsuleButton(
+                  key: const Key('detail_renew_button'),
+                  icon: Icons.autorenew_rounded,
+                  label: '续订',
+                  tone: GlassActionTone.accent,
+                  size: GlassCapsuleSize.primary,
                   onPressed: () async {
                     final messenger = ScaffoldMessenger.maybeOf(context);
                     final updated = await showRenewSheet(
@@ -856,10 +858,12 @@ class _SubscriptionDetailBodyState
                       await _loadReminders();
                     }
                   },
-                  icon: const Icon(Icons.autorenew_rounded, size: 18),
-                  label: const Text('续订'),
                 ),
-                OutlinedButton.icon(
+                GlassCapsuleButton(
+                  icon: Icons.edit_outlined,
+                  label: '编辑',
+                  tone: GlassActionTone.neutral,
+                  size: GlassCapsuleSize.primary,
                   onPressed: () async {
                     await context.push(
                       '/subscriptions/${Uri.encodeComponent(sub.id)}/edit',
@@ -867,10 +871,12 @@ class _SubscriptionDetailBodyState
                     );
                     await _loadAll();
                   },
-                  icon: const Icon(Icons.edit_outlined, size: 18),
-                  label: const Text('编辑'),
                 ),
-                OutlinedButton.icon(
+                GlassCapsuleButton(
+                  icon: Icons.more_horiz_rounded,
+                  label: '更多操作',
+                  tone: GlassActionTone.neutral,
+                  size: GlassCapsuleSize.primary,
                   onPressed: () => showSubscriptionActionsSheet(
                     context,
                     ref,
@@ -879,8 +885,6 @@ class _SubscriptionDetailBodyState
                     onDeleted: widget.onDeleted,
                     onMutated: _loadAll,
                   ),
-                  icon: const Icon(Icons.more_horiz_rounded, size: 18),
-                  label: const Text('更多操作'),
                 ),
               ],
             ),

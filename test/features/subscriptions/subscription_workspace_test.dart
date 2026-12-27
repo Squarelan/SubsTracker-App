@@ -8,6 +8,7 @@ import 'package:substracker_app/core/routing/app_router.dart';
 import 'package:substracker_app/core/routing/session_bindings.dart';
 import 'package:substracker_app/core/theme/app_theme.dart';
 import 'package:substracker_app/core/theme/theme_controller.dart';
+import 'package:substracker_app/core/widgets/glass_action.dart';
 import 'package:substracker_app/data/models/bootstrap_data.dart';
 import 'package:substracker_app/data/models/reminder_rule.dart';
 import 'package:substracker_app/data/models/safe_config.dart';
@@ -486,7 +487,7 @@ void main() {
       find.text('当前包含多种币种且无统一本地换算汇率，已禁用金额排序以免误导。'),
       findsOneWidget,
     );
-    await tester.tap(find.widgetWithText(OutlinedButton, '取消'));
+    await tester.tap(find.widgetWithText(GlassCapsuleButton, '取消'));
     await tester.pumpAndSettle();
 
     // 3. Open USD same-name row -> resize to wide -> stays on sub-usd
@@ -505,7 +506,7 @@ void main() {
     expect(find.textContaining(r'$20.00'), findsWidgets);
 
     // 4. Edit selected item via real SubscriptionFormScreen (PUT, zero POST)
-    await tester.tap(find.widgetWithText(OutlinedButton, '编辑'));
+    await tester.tap(find.widgetWithText(GlassCapsuleButton, '编辑'));
     await tester.pumpAndSettle();
     expect(find.text('编辑订阅'), findsOneWidget);
     final notesField = find.widgetWithText(TextField, '备注');

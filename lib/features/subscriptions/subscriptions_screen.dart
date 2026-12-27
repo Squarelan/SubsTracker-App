@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/navigation_preferences.dart';
 import '../../core/widgets/adaptive_page_scaffold.dart';
 import '../../core/widgets/page_state_view.dart';
 import '../../core/widgets/responsive_layout.dart';
@@ -260,6 +261,13 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
       selection: TextSelection.collapsed(offset: restored.searchQuery.length),
     );
     _scheduleAnchorOrOffsetRestore(allItems);
+
+    final srcBranch =
+        ref.read(shellChromeProvider.notifier).consumeSearchSourceBranch();
+    if (srcBranch != null && srcBranch != 0) {
+      final router = GoRouter.maybeOf(context);
+      router?.go(routeForDockId(dockIdForBranch(srcBranch)));
+    }
   }
 
   void _submitSearchMode() {
@@ -344,6 +352,22 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<bool>(
+      shellChromeProvider.select((s) => s.pendingOpenSearch),
+      (prev, next) {
+        if (next && !widget.embeddedInWorkspace) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            ref.read(shellChromeProvider.notifier).consumePendingOpenSearch();
+            final wsNow = ref.read(subscriptionWorkspaceControllerProvider);
+            if (!wsNow.isSearching) {
+              _enterSearchMode(const []);
+            }
+          });
+        }
+      },
+    );
+
     ref.listen<int>(
       shellChromeProvider.select((s) => s.reselectCounts[0] ?? 0),
       (prev, next) {

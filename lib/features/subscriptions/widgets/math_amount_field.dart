@@ -5,6 +5,7 @@ import '../../../core/domain/currency_format.dart';
 import '../../../core/domain/expr_parser.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/adaptive_sheet.dart';
+import '../../../core/widgets/glass_action.dart';
 
 /// 支持四则运算的原生金额输入框 + 自定义算式键盘弹窗。
 class MathAmountField extends StatefulWidget {
@@ -255,9 +256,9 @@ class _MathKeypadSheetState extends State<MathKeypadSheet> {
         subtitle: '支持四则运算与括号（${widget.currency}）',
         maxWidth: 460,
         contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-        trailing: IconButton(
+        trailing: GlassIconButton(
           tooltip: '关闭',
-          icon: const Icon(Icons.close_rounded),
+          icon: Icons.close_rounded,
           onPressed: () => Navigator.of(context).pop(),
         ),
         body: Column(

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/domain/lunar.dart';
 import '../../../core/widgets/adaptive_sheet.dart';
+import '../../../core/widgets/glass_action.dart';
 
 /// 公历 / 农历双模式三滚轮日期选择器。
 ///
@@ -358,22 +359,28 @@ class _LunarDatePickerSheetState extends State<_LunarDatePickerSheet> {
       footer: Row(
         children: [
           Expanded(
-            child: OutlinedButton(
+            child: GlassCapsuleButton(
+              label: '取消',
+              tone: GlassActionTone.neutral,
+              size: GlassCapsuleSize.primary,
+              expand: true,
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('取消'),
             ),
           ),
           const SizedBox(width: 10),
           Expanded(
             flex: 2,
-            child: FilledButton(
+            child: GlassCapsuleButton(
+              label: '确定',
+              tone: GlassActionTone.accent,
+              size: GlassCapsuleSize.primary,
+              expand: true,
               onPressed: () {
                 HapticFeedback.lightImpact();
                 Navigator.of(context).pop(
                   DateTime.utc(_solarYear, _solarMonth, _solarDay),
                 );
               },
-              child: const Text('确定'),
             ),
           ),
         ],

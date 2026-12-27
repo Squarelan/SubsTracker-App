@@ -12,6 +12,7 @@ import '../../core/domain/lunar.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/collapsing_header.dart';
+import '../../core/widgets/glass_action.dart';
 import '../../core/widgets/page_state_view.dart';
 import '../../core/widgets/responsive_layout.dart';
 import '../../core/widgets/section_group.dart';
@@ -727,28 +728,20 @@ class _SubscriptionFormScreenState
                   title: title,
                   horizontalPadding: hPad,
                   forceCompact: context.isCompactLandscape,
-                  leading: IconButton(
+                  actionsReservedWidth: 112,
+                  leading: GlassIconButton(
                     tooltip: '返回',
-                    constraints:
-                        const BoxConstraints(minWidth: 48, minHeight: 48),
-                    icon: const Icon(Icons.arrow_back_rounded),
+                    icon: Icons.arrow_back_rounded,
                     onPressed: () => Navigator.of(context).maybePop(),
                   ),
                   actions: [
-                    TextButton(
+                    GlassCapsuleButton(
                       key: const Key('sub_form_save_button'),
+                      label: _savedPendingSync ? '重试同步' : '保存',
+                      size: GlassCapsuleSize.toolbar,
+                      tone: GlassActionTone.accent,
+                      loading: _saving,
                       onPressed: _saving ? null : _submit,
-                      child: _saving
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : Text(
-                              _savedPendingSync ? '重试同步' : '保存',
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.w700),
-                            ),
                     ),
                   ],
                 ),
@@ -804,13 +797,15 @@ class _SubscriptionFormScreenState
                         advancedGroup,
                       ],
                       const SizedBox(height: 22),
-                      FilledButton(
+                      GlassCapsuleButton(
+                        label: _savedPendingSync
+                            ? '仅重试同步'
+                            : (_isEditing ? '保存修改' : '创建订阅'),
+                        tone: GlassActionTone.accent,
+                        size: GlassCapsuleSize.primary,
+                        expand: true,
+                        loading: _saving,
                         onPressed: _saving ? null : _submit,
-                        child: Text(
-                          _savedPendingSync
-                              ? '仅重试同步'
-                              : (_isEditing ? '保存修改' : '创建订阅'),
-                        ),
                       ),
                     ],
                   ),

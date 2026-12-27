@@ -16,6 +16,7 @@ import 'package:substracker_app/core/routing/session_bindings.dart';
 import 'package:substracker_app/core/storage/snapshot_cache.dart';
 import 'package:substracker_app/core/theme/app_theme.dart';
 import 'package:substracker_app/core/theme/theme_controller.dart';
+import 'package:substracker_app/core/widgets/glass_action.dart';
 import 'package:substracker_app/data/models/bootstrap_data.dart';
 import 'package:substracker_app/data/models/dashboard_stats.dart';
 import 'package:substracker_app/data/models/payment_record.dart';
@@ -522,7 +523,7 @@ void main() {
     expect(find.text('支付历史（1）'), findsOneWidget);
 
     // 4. Renew via real UI sheet (+¥50)
-    await tester.tap(find.widgetWithText(FilledButton, '续订'));
+    await tester.tap(find.widgetWithText(GlassCapsuleButton, '续订'));
     await tester.pumpAndSettle();
     expect(find.text('续订：Cloud VPS'), findsOneWidget);
     await tester.tap(find.byKey(const Key('renew_confirm_button')));
@@ -561,7 +562,7 @@ void main() {
       matching: find.byType(TextField),
     ).first;
     await tester.enterText(amountField, '80.00');
-    await tester.tap(find.widgetWithText(FilledButton, '保存修改'));
+    await tester.tap(find.widgetWithText(GlassCapsuleButton, '保存修改'));
     await tester.pumpAndSettle();
     expect(backend.updatePaymentCalls, 1);
     expect(find.text('¥80.00'), findsWidgets);

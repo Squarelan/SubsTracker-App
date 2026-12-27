@@ -1,13 +1,19 @@
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/navigation_preferences.dart';
+import '../../../core/widgets/adaptive_page_scaffold.dart';
 import '../../../core/widgets/collapsing_header.dart';
+import '../../../core/widgets/glass_action.dart';
+import '../../../core/widgets/glass_action_menu.dart';
 import '../subscription_list_model.dart';
 
-/// 订阅浏览态折叠头部：
+/// 订阅浏览态折叠头部（V3 液态玻璃按钮）：
 /// - 展开态显示大标题（30sp）、同步摘要、搜索入口框；
-/// - 紧凑态收为 20sp 标题 + 数量徽章 + 搜索图标按钮，筛选 / 新建 / 更多菜单始终固定可点；
-/// - 新建已移至右上角（保留 `Key('add_subscription_fab')` 与「新建订阅」语义标签），不再悬浮遮挡列表。
+/// - 紧凑态收为 20sp 标题 + 数量徽章 + 搜索圆钮（当底栏未提供搜索时）；
+/// - 筛选、新建、更多使用统一 [GlassIconButton] / [GlassActionMenuButton]；
+/// - 更多菜单内含刷新、底栏与液态玻璃设置以及被隐藏的主导航入口。
 class SubscriptionBrowseHeaderSliver extends StatelessWidget {
   const SubscriptionBrowseHeaderSliver({
     super.key,
@@ -38,6 +44,38 @@ class SubscriptionBrowseHeaderSliver extends StatelessWidget {
   Widget build(BuildContext context) {
     final semantic = context.semantic;
     final theme = Theme.of(context);
+    final metrics = ShellLayoutScope.maybeOf(context);
+    final dockHandlesSearch =
+        metrics != null && metrics.effectiveSearch != DockSearch.top;
+    final hiddenIds = metrics?.hiddenIds ?? const <DockId>{};
+    final router = GoRouter.maybeOf(context);
+
+    final menuActions = <GlassMenuAction>[
+      GlassMenuAction(
+        id: 'refresh',
+        label: '刷新',
+        icon: Icons.refresh_rounded,
+        onSelected: onRefresh,
+      ),
+      if (router != null)
+        GlassMenuAction(
+          id: 'nav_settings',
+          label: '底栏与液态玻璃',
+          icon: Icons.auto_awesome_mosaic_outlined,
+          onSelected: () => router.push('/settings/navigation'),
+        ),
+      if (router != null)
+        for (final id in hiddenIds)
+          GlassMenuAction(
+            id: 'hidden_${id.name}',
+            label: defaultLabelForDockId(id),
+            icon: id == DockId.dashboard
+                ? Icons.analytics_outlined
+                : Icons.receipt_long_outlined,
+            badgeText: '已隐藏',
+            onSelected: () => router.go(routeForDockId(id)),
+          ),
+    ];
 
     return MiuixCollapsingHeaderSliver(
       title: '订阅',
@@ -62,56 +100,33 @@ class SubscriptionBrowseHeaderSliver extends StatelessWidget {
         ),
       ),
       compactOnlyActions: [
-        IconButton(
-          key: const Key('compact_search_button'),
-          tooltip: '搜索订阅',
-          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          icon: const Icon(Icons.search_rounded),
-          onPressed: onEnterSearch,
-        ),
+        if (!dockHandlesSearch)
+          GlassIconButton(
+            key: const Key('compact_search_button'),
+            tooltip: '搜索订阅',
+            icon: Icons.search_rounded,
+            onPressed: onEnterSearch,
+          ),
       ],
       actions: [
-        IconButton(
+        GlassIconButton(
           tooltip: '筛选与排序',
-          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          icon: Badge(
-            isLabelVisible: filter.activeExtraCount > 0,
-            label: Text('${filter.activeExtraCount}'),
-            child: const Icon(Icons.tune_rounded),
-          ),
+          icon: Icons.tune_rounded,
+          badgeCount: filter.activeExtraCount,
           onPressed: onOpenFilter,
         ),
-        IconButton(
+        GlassIconButton(
           key: const Key('add_subscription_fab'),
           tooltip: '新建订阅',
-          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          icon: const Icon(Icons.add_rounded, size: 26),
+          icon: Icons.add_rounded,
+          iconSize: 23,
+          tone: GlassActionTone.accent,
           onPressed: onAdd,
         ),
-        PopupMenuButton<String>(
+        GlassActionMenuButton(
           tooltip: '更多操作',
-          icon: isRefreshing
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.more_vert_rounded),
-          onSelected: (value) {
-            if (value == 'refresh') onRefresh();
-          },
-          itemBuilder: (_) => const [
-            PopupMenuItem<String>(
-              value: 'refresh',
-              child: Row(
-                children: [
-                  Icon(Icons.refresh_rounded, size: 18),
-                  SizedBox(width: 8),
-                  Text('刷新'),
-                ],
-              ),
-            ),
-          ],
+          loading: isRefreshing,
+          actions: menuActions,
         ),
       ],
       expandedBottom: Semantics(
@@ -162,7 +177,7 @@ class SubscriptionBrowseHeaderSliver extends StatelessWidget {
   }
 }
 
-/// 订阅搜索编辑态顶部栏（主导航自动隐藏，输入实时预览，不发后端搜索请求）。
+/// 订阅搜索编辑态顶部栏（主导航自动隐藏，仅左侧一个退出入口，独立清空输入）。
 class SubscriptionSearchActiveHeader extends StatelessWidget {
   const SubscriptionSearchActiveHeader({
     super.key,
@@ -225,13 +240,13 @@ class SubscriptionSearchActiveHeader extends StatelessWidget {
           children: [
             Row(
               children: [
-                IconButton(
+                GlassIconButton(
                   key: const Key('search_cancel_button'),
                   tooltip: '取消搜索',
-                  constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                  icon: const Icon(Icons.arrow_back_rounded),
+                  icon: Icons.arrow_back_rounded,
                   onPressed: onCancel,
                 ),
+                const SizedBox(width: 4),
                 Expanded(
                   child: TextField(
                     key: const Key('subscriptions_search_field'),
@@ -258,14 +273,11 @@ class SubscriptionSearchActiveHeader extends StatelessWidget {
                     ),
                   ),
                 ),
-                IconButton(
+                const SizedBox(width: 4),
+                GlassIconButton(
                   tooltip: '筛选与排序',
-                  constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                  icon: Badge(
-                    isLabelVisible: filter.activeExtraCount > 0,
-                    label: Text('${filter.activeExtraCount}'),
-                    child: const Icon(Icons.tune_rounded),
-                  ),
+                  icon: Icons.tune_rounded,
+                  badgeCount: filter.activeExtraCount,
                   onPressed: onOpenFilter,
                 ),
               ],

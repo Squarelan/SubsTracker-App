@@ -8,6 +8,7 @@ import 'package:substracker_app/core/routing/app_router.dart';
 import 'package:substracker_app/core/routing/session_bindings.dart';
 import 'package:substracker_app/core/theme/app_theme.dart';
 import 'package:substracker_app/core/theme/theme_controller.dart';
+import 'package:substracker_app/core/widgets/glass_action.dart';
 import 'package:substracker_app/data/models/bootstrap_data.dart';
 import 'package:substracker_app/data/models/dashboard_stats.dart';
 import 'package:substracker_app/data/models/payment_record.dart';
@@ -285,19 +286,19 @@ void main() {
     // 2. Detail page hides standalone '删除' button while keeping '更多操作' -> '删除订阅'.
     await tester.tap(find.text('Music Plus'));
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(FilledButton, '续订'), findsOneWidget);
-    expect(find.widgetWithText(OutlinedButton, '编辑'), findsOneWidget);
-    expect(find.widgetWithText(OutlinedButton, '更多操作'), findsOneWidget);
-    expect(find.widgetWithText(OutlinedButton, '删除'), findsNothing);
+    expect(find.widgetWithText(GlassCapsuleButton, '续订'), findsOneWidget);
+    expect(find.widgetWithText(GlassCapsuleButton, '编辑'), findsOneWidget);
+    expect(find.widgetWithText(GlassCapsuleButton, '更多操作'), findsOneWidget);
+    expect(find.widgetWithText(GlassCapsuleButton, '删除'), findsNothing);
 
-    await tester.tap(find.widgetWithText(OutlinedButton, '更多操作'));
+    await tester.tap(find.widgetWithText(GlassCapsuleButton, '更多操作'));
     await tester.pumpAndSettle();
     expect(find.text('删除订阅'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
 
     // Non-due7 renew shows single '续订成功，新到期日：' SnackBar and no left-due7 banner on return.
-    await tester.tap(find.widgetWithText(FilledButton, '续订'));
+    await tester.tap(find.widgetWithText(GlassCapsuleButton, '续订'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('renew_confirm_button')));
     await tester.pumpAndSettle();
@@ -385,7 +386,7 @@ void main() {
     // Open due item -> renew -> ONE merged SnackBar while staying on detail.
     await tester.tap(find.text('VPS Node'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, '续订'));
+    await tester.tap(find.widgetWithText(GlassCapsuleButton, '续订'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('renew_confirm_button')));
     await tester.pumpAndSettle();
@@ -609,10 +610,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(FilledButton, '续订'), findsOneWidget);
-    expect(find.widgetWithText(OutlinedButton, '编辑'), findsOneWidget);
-    expect(find.widgetWithText(OutlinedButton, '更多操作'), findsOneWidget);
-    expect(find.widgetWithText(OutlinedButton, '删除'), findsNothing);
+    expect(find.widgetWithText(GlassCapsuleButton, '续订'), findsOneWidget);
+    expect(find.widgetWithText(GlassCapsuleButton, '编辑'), findsOneWidget);
+    expect(find.widgetWithText(GlassCapsuleButton, '更多操作'), findsOneWidget);
+    expect(find.widgetWithText(GlassCapsuleButton, '删除'), findsNothing);
   });
 
   testWidgets(

@@ -384,22 +384,27 @@ class _GlassIconButtonState extends ConsumerState<GlassIconButton> {
         }
         return KeyEventResult.ignored;
       },
-      child: Listener(
+      child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onPointerDown: _onPointerDown,
-        onPointerMove: _onPointerMove,
-        onPointerUp: _onPointerUp,
-        onPointerCancel: _onPointerCancel,
-        child: SizedBox(
-          key: _hitKey,
-          width: targetSize,
-          height: targetSize,
-          child: Center(
-            child: AnimatedScale(
-              scale: (_enabled && allowMotion && _visuallyPressed) ? 0.94 : 1.0,
-              duration: animDuration,
-              curve: animCurve,
-              child: visualCircle,
+        // Claim taps in the gesture arena so nested row `⋯` never bubbles to parent InkWell.
+        onTap: () {},
+        child: Listener(
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: _onPointerDown,
+          onPointerMove: _onPointerMove,
+          onPointerUp: _onPointerUp,
+          onPointerCancel: _onPointerCancel,
+          child: SizedBox(
+            key: _hitKey,
+            width: targetSize,
+            height: targetSize,
+            child: Center(
+              child: AnimatedScale(
+                scale: (_enabled && allowMotion && _visuallyPressed) ? 0.94 : 1.0,
+                duration: animDuration,
+                curve: animCurve,
+                child: visualCircle,
+              ),
             ),
           ),
         ),
@@ -418,7 +423,6 @@ class _GlassIconButtonState extends ConsumerState<GlassIconButton> {
     if (widget.tooltip != null && widget.tooltip!.isNotEmpty) {
       return Tooltip(
         message: widget.tooltip!,
-        excludeFromSemantics: true,
         child: wrapped,
       );
     }
@@ -716,20 +720,24 @@ class _GlassCapsuleButtonState extends ConsumerState<GlassCapsuleButton> {
         }
         return KeyEventResult.ignored;
       },
-      child: Listener(
+      child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onPointerDown: _onPointerDown,
-        onPointerMove: _onPointerMove,
-        onPointerUp: _onPointerUp,
-        onPointerCancel: _onPointerCancel,
-        child: Padding(
-          key: _hitKey,
-          padding: EdgeInsets.symmetric(vertical: hitHeightPad),
-          child: AnimatedScale(
-            scale: (_enabled && allowMotion && _visuallyPressed) ? 0.94 : 1.0,
-            duration: animDuration,
-            curve: animCurve,
-            child: pill,
+        onTap: () {},
+        child: Listener(
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: _onPointerDown,
+          onPointerMove: _onPointerMove,
+          onPointerUp: _onPointerUp,
+          onPointerCancel: _onPointerCancel,
+          child: Padding(
+            key: _hitKey,
+            padding: EdgeInsets.symmetric(vertical: hitHeightPad),
+            child: AnimatedScale(
+              scale: (_enabled && allowMotion && _visuallyPressed) ? 0.94 : 1.0,
+              duration: animDuration,
+              curve: animCurve,
+              child: pill,
+            ),
           ),
         ),
       ),
