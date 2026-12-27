@@ -222,9 +222,7 @@ class _GlassIconButtonState extends ConsumerState<GlassIconButton> {
         (ref.watch(iosNativeGlassControlsSupportedProvider).value ?? false);
     if (iosNativeSupported &&
         !isSubtle &&
-        globalGlass &&
-        navPrefs.glassButtons &&
-        !disableAnim &&
+        !spec.forceSolid &&
         iconDataToSfSymbol(widget.icon) != null &&
         widget.badgeCount == 0 &&
         !widget.showDot) {
@@ -665,9 +663,7 @@ class _GlassCapsuleButtonState extends ConsumerState<GlassCapsuleButton> {
         defaultTargetPlatform == TargetPlatform.iOS &&
         (ref.watch(iosNativeGlassControlsSupportedProvider).value ?? false);
     if (iosNativeSupported &&
-        globalGlass &&
-        navPrefs.glassButtons &&
-        !disableAnim &&
+        !spec.forceSolid &&
         (widget.icon == null || iconDataToSfSymbol(widget.icon) != null)) {
       final nativeBtn = IosNativeGlassButton(
         isCircle: false,

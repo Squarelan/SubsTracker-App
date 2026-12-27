@@ -388,7 +388,17 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
       _resetForSessionSwitch();
     }
 
-    final ws = ref.watch(subscriptionWorkspaceControllerProvider);
+    final ws = ref.watch(subscriptionWorkspaceControllerProvider.select(
+      (state) => (
+        filter: state.filter,
+        isSearching: state.isSearching,
+        searchDraft: state.searchDraft,
+        searchQuery: state.searchQuery,
+        isQuickDrilldown: state.isQuickDrilldown,
+        drilldownSourceRoute: state.drilldownSourceRoute,
+        returnFeedbackMessage: state.returnFeedbackMessage,
+      ),
+    ));
     final filter = ws.filter;
     final activeText = ws.isSearching ? ws.searchDraft : ws.searchQuery;
     if (_searchCtrl.text != activeText) {

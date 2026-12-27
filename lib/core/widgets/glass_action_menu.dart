@@ -106,6 +106,7 @@ class _GlassActionMenuButtonState extends ConsumerState<GlassActionMenuButton> {
     if (iosNativeSupported &&
         globalGlass &&
         navPrefs.glassButtons &&
+        navPrefs.preset != GlassPreset.solid &&
         !disableAnim &&
         widget.badgeCount == 0 &&
         !widget.showDot) {

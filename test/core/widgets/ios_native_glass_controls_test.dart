@@ -14,6 +14,35 @@ import 'package:substracker_app/core/widgets/glass_action_menu.dart';
 import 'package:substracker_app/core/widgets/ios_native_glass_controls.dart';
 
 void main() {
+  testWidgets('实色预设优先于 iOS 原生玻璃能力', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    SharedPreferences.setMockInitialValues({
+      'subs_theme_glass': true,
+      kNavigationPreferencesKey:
+          const NavigationPreferences(preset: GlassPreset.solid).encode(),
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        iosNativeGlassControlsSupportedProvider.overrideWith((_) async => true),
+      ],
+      child: MaterialApp(
+        theme: AppTheme.build(preset: AppThemePreset.classicBlueBlack, brightness: Brightness.dark),
+        home: Scaffold(body: Row(children: [
+          GlassIconButton(icon: Icons.add_rounded, tooltip: '新建', onPressed: () {}),
+          GlassCapsuleButton(label: '保存', size: GlassCapsuleSize.toolbar,
+            tone: GlassActionTone.accent, onPressed: () {}),
+          GlassActionMenuButton(actions: [
+            GlassMenuAction(id: 'refresh', label: '刷新', icon: Icons.refresh_rounded, onSelected: () {}),
+          ]),
+        ])),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byType(UiKitView), findsNothing);
+  });
   test('iconDataToSfSymbol maps core toolbar and menu icons', () {
     expect(iconDataToSfSymbol(Icons.add_rounded), 'plus');
     expect(iconDataToSfSymbol(Icons.tune_rounded), 'slider.horizontal.3');

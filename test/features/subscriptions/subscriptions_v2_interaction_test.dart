@@ -153,8 +153,74 @@ List<Subscription> _fortySubs() {
   ];
 }
 
+class _DistantSubscription extends Subscription {
+  _DistantSubscription(this.onRead)
+      : super(id: 'distant', name: '远期订阅', expiryDate: '2099-12-10T00:00:00Z');
+
+  final VoidCallback onRead;
+
+  @override
+  DateTime? get parsedExpiryDate {
+    onRead();
+    return super.parsedExpiryDate;
+  }
+}
+
 void main() {
   setUpAll(ensureTimeZonesInitialized);
+  testWidgets('滚动位置变化不重新解析屏幕外的远期订阅', (tester) async {
+    SharedPreferences.setMockInitialValues({'subs_glass_enabled': false});
+    final prefs = await SharedPreferences.getInstance();
+    var reads = 0;
+    final subs = _fortySubs()..add(_DistantSubscription(() => reads++));
+    final subMap = {for (final s in subs) s.id: s};
+    final bootstrap = _LiveBootstrap(_makeData(subs));
+    final repo = _FakeSubRepo(
+      subMap,
+      () => bootstrap.setSubs(subMap.values.toList()),
+    );
+
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        authControllerProvider.overrideWith(_FakeAuth.new),
+        bootstrapControllerProvider.overrideWith(() => bootstrap),
+        dashboardControllerProvider.overrideWith(_LiveDashboard.new),
+        subscriptionRepositoryProvider.overrideWithValue(repo),
+        sessionEffectsHandlerProvider.overrideWith(buildSessionEffectsHandler),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.read(activeSessionStampProvider.notifier).activate('srv-a');
+
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final router = container.read(appRouterProvider);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(
+          theme: AppTheme.build(
+            preset: AppThemePreset.vercelBlack,
+            brightness: Brightness.light,
+          ),
+          routerConfig: router,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(reads, greaterThan(0));
+    final before = reads;
+    final controller = container.read(subscriptionWorkspaceControllerProvider.notifier);
+    for (final offset in [10.0, 20.0, 30.0, 40.0]) {
+      controller.setScrollOffset(offset);
+      await tester.pump();
+    }
+    expect(container.read(subscriptionWorkspaceControllerProvider).scrollOffset, 40.0);
+    expect(reads - before, 0);
+  });
   testWidgets('V2 back closes phone search before leaving the list', (tester) async {
     SharedPreferences.setMockInitialValues({'subs_glass_enabled': false});
     final prefs = await SharedPreferences.getInstance();

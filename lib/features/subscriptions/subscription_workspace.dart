@@ -396,21 +396,17 @@ class _SubscriptionWorkspaceState extends ConsumerState<SubscriptionWorkspace> {
   @override
   Widget build(BuildContext context) {
     final stamp = ref.watch(activeSessionStampProvider);
-    final ws = ref.watch(subscriptionWorkspaceControllerProvider);
+    final ws = ref.watch(subscriptionWorkspaceControllerProvider.select(
+      (state) => (
+        lastSelectedId: state.lastSelectedId,
+        filter: state.filter,
+        query: state.isSearching ? state.searchDraft : state.searchQuery,
+      ),
+    ));
     final data = ref.watch(bootstrapControllerProvider).data;
     final subs = data?.subscriptions ?? const [];
     final timezone = data?.timezone ?? 'Asia/Shanghai';
     final semantic = context.semantic;
-
-    final snapshot = SubscriptionListSnapshot.build(
-      subscriptions: subs,
-      serverCategories: data?.categories ?? const [],
-      timezone: timezone,
-    );
-    final filtered = snapshot.filterAndSort(
-      filter: ws.filter,
-      query: ws.isSearching ? ws.searchDraft : ws.searchQuery,
-    );
 
     final selectedId = widget.routeSelectedId;
 
@@ -439,9 +435,13 @@ class _SubscriptionWorkspaceState extends ConsumerState<SubscriptionWorkspace> {
 
         final existsInAll =
             selectedId != null && subs.any((s) => s.id == selectedId);
-        final visibleInFiltered = selectedId != null &&
-            filtered.any((item) => item.subscription.id == selectedId);
-        final outOfFilterHint = existsInAll && !visibleInFiltered;
+        final outOfFilterHint = existsInAll &&
+            !SubscriptionListSnapshot.build(
+              subscriptions: subs,
+              serverCategories: data?.categories ?? const [],
+              timezone: timezone,
+            ).filterAndSort(filter: ws.filter, query: ws.query)
+                .any((item) => item.subscription.id == selectedId);
 
         final existingMetrics = ShellLayoutScope.maybeOf(context);
         final list = SubscriptionsScreen(
