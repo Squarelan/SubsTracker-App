@@ -27,6 +27,7 @@ class _SubscriptionDetailScreenState
   String? _resolvedTitle;
 
   void _handleBack() {
+    ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
     if (widget.onNotFoundBack != null) {
       widget.onNotFoundBack!();
       return;

@@ -439,35 +439,6 @@ class _SubscriptionDetailBodyState
     }
   }
 
-  Future<void> _deleteSub(Subscription sub) async {
-    final confirmed =
-        await confirmDeleteSubscription(context, ref, subscription: sub);
-    if (!confirmed || !mounted) return;
-    final repo = ref.read(subscriptionRepositoryProvider);
-    if (repo == null) return;
-    try {
-      await repo.delete(sub.id);
-      HapticFeedback.mediumImpact();
-      await Future.wait([
-        ref.read(bootstrapControllerProvider.notifier).refresh(),
-        ref.read(dashboardControllerProvider.notifier).refresh(),
-      ]);
-      if (!mounted) return;
-      if (widget.onDeleted != null) {
-        widget.onDeleted!();
-      } else if (!widget.embedded && context.canPop()) {
-        context.pop();
-      } else {
-        context.go('/subscriptions');
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('删除失败：$e')));
-      }
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     ref.listen<BootstrapViewState>(bootstrapControllerProvider, (prev, next) {
@@ -745,32 +716,48 @@ class _SubscriptionDetailBodyState
               children: [
                 FilledButton.icon(
                   onPressed: () async {
-                    final updated =
-                        await showRenewSheet(context, ref, sub, timezone);
+                    final updated = await showRenewSheet(
+                      context,
+                      ref,
+                      sub,
+                      timezone,
+                      showSuccessSnackBar: false,
+                    );
                     if (updated != null && mounted) {
+                      final newExp = updated.parsedExpiryDate;
+                      final expStr = newExp != null
+                          ? formatDateInTimezone(newExp, timezone)
+                          : updated.expiryDate;
                       final ws =
                           ref.read(subscriptionWorkspaceControllerProvider);
+                      bool leftDue7 = false;
                       if (ws.isQuickDrilldown) {
-                        final exp = updated.parsedExpiryDate;
-                        final daysLeft = exp != null
+                        final daysLeft = newExp != null
                             ? daysBetweenInTimezone(
                                 DateTime.now().toUtc(),
-                                exp,
+                                newExp,
                                 timezone,
                               )
                             : null;
-                        if (!isDueSoon(
+                        leftDue7 = !isDueSoon(
                           active: updated.isActive,
                           daysLeft: daysLeft,
-                        )) {
-                          ref
-                              .read(subscriptionWorkspaceControllerProvider
-                                  .notifier)
-                              .setReturnFeedback(
-                                '「${updated.name}」已续订，已移出临期列表',
-                              );
-                        }
+                        );
                       }
+                      final feedbackMsg = leftDue7
+                          ? '「${updated.name}」已续订至 $expStr，已移出临期列表'
+                          : '续订成功，新到期日：$expStr';
+                      if (leftDue7) {
+                        ref
+                            .read(subscriptionWorkspaceControllerProvider
+                                .notifier)
+                            .setReturnFeedback(feedbackMsg);
+                      }
+                      final messenger = ScaffoldMessenger.maybeOf(context);
+                      messenger?.hideCurrentSnackBar();
+                      messenger?.showSnackBar(
+                        SnackBar(content: Text(feedbackMsg)),
+                      );
                       setState(() => _fetched = updated);
                       await _loadReminders();
                     }
@@ -800,17 +787,6 @@ class _SubscriptionDetailBodyState
                   ),
                   icon: const Icon(Icons.more_horiz_rounded, size: 18),
                   label: const Text('更多操作'),
-                ),
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: semantic.danger,
-                    side: BorderSide(
-                      color: semantic.danger.withValues(alpha: 0.4),
-                    ),
-                  ),
-                  onPressed: () => _deleteSub(sub),
-                  icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                  label: const Text('删除'),
                 ),
               ],
             ),

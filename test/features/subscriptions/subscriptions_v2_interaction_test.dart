@@ -154,6 +154,135 @@ List<Subscription> _fortySubs() {
 
 void main() {
   setUpAll(ensureTimeZonesInitialized);
+  testWidgets('V2 back closes phone search before leaving the list', (tester) async {
+    SharedPreferences.setMockInitialValues({'subs_glass_enabled': false});
+    final prefs = await SharedPreferences.getInstance();
+    final subs = _fortySubs();
+    final subMap = {for (final s in subs) s.id: s};
+    final bootstrap = _LiveBootstrap(_makeData(subs));
+    final repo = _FakeSubRepo(
+      subMap,
+      () => bootstrap.setSubs(subMap.values.toList()),
+    );
+
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        authControllerProvider.overrideWith(_FakeAuth.new),
+        bootstrapControllerProvider.overrideWith(() => bootstrap),
+        dashboardControllerProvider.overrideWith(_LiveDashboard.new),
+        subscriptionRepositoryProvider.overrideWithValue(repo),
+        sessionEffectsHandlerProvider.overrideWith(buildSessionEffectsHandler),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.read(activeSessionStampProvider.notifier).activate('srv-a');
+
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final router = container.read(appRouterProvider);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(
+          theme: AppTheme.build(
+            preset: AppThemePreset.vercelBlack,
+            brightness: Brightness.light,
+          ),
+          routerConfig: router,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final field = find.byKey(const Key('subscriptions_search_field'));
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    await tester.enterText(field, '云盘');
+    await tester.pumpAndSettle();
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    final handled = await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(handled, isTrue);
+    expect(container.read(subscriptionWorkspaceControllerProvider).isSearching, isFalse);
+    expect(find.byType(FloatingLiquidBottomBar), findsOneWidget);
+  });
+  testWidgets('V2 search result -> renew -> return to original query', (tester) async {
+    SharedPreferences.setMockInitialValues({'subs_glass_enabled': false});
+    final prefs = await SharedPreferences.getInstance();
+    final subs = _fortySubs();
+    final subMap = {for (final s in subs) s.id: s};
+    final bootstrap = _LiveBootstrap(_makeData(subs));
+    final repo = _FakeSubRepo(
+      subMap,
+      () => bootstrap.setSubs(subMap.values.toList()),
+    );
+
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        authControllerProvider.overrideWith(_FakeAuth.new),
+        bootstrapControllerProvider.overrideWith(() => bootstrap),
+        dashboardControllerProvider.overrideWith(_LiveDashboard.new),
+        subscriptionRepositoryProvider.overrideWithValue(repo),
+        sessionEffectsHandlerProvider.overrideWith(buildSessionEffectsHandler),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.read(activeSessionStampProvider.notifier).activate('srv-a');
+
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final router = container.read(appRouterProvider);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(
+          theme: AppTheme.build(
+            preset: AppThemePreset.vercelBlack,
+            brightness: Brightness.light,
+          ),
+          routerConfig: router,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final field = find.byKey(const Key('subscriptions_search_field'));
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    await tester.enterText(field, '云盘');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('筛选与排序'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, '云服务'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('应用筛选'));
+    await tester.pumpAndSettle();
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('云盘节点 3'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '续订'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('renew_confirm_button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    expect(repo.renewCalls, 1);
+    final state = container.read(subscriptionWorkspaceControllerProvider);
+    expect(state.searchQuery, '云盘');
+    expect(state.filter.category,'云服务');
+    expect(state.isSearching, isFalse);
+    expect(find.text('云盘节点 3'), findsOneWidget);
+    expect(find.text('云盘节点 20'), findsNothing);
+    expect(find.byType(FloatingLiquidBottomBar), findsOneWidget);
+  });
 
   for (final brightness in [Brightness.light, Brightness.dark]) {
     testWidgets(

@@ -309,7 +309,7 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
     }
   }
 
-  void _exitQuickDrilldown() {
+  void _exitQuickDrilldown({bool navigateToSource = false}) {
     final ws = ref.read(subscriptionWorkspaceControllerProvider);
     final sourceRoute = ws.drilldownSourceRoute;
     final ctrl = ref.read(subscriptionWorkspaceControllerProvider.notifier);
@@ -322,7 +322,7 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
     final router = GoRouter.maybeOf(context);
     if (router != null) {
       final selected = widget.selectedId;
-      if (sourceRoute != null && sourceRoute.isNotEmpty) {
+      if (navigateToSource && sourceRoute != null && sourceRoute.isNotEmpty) {
         router.go(sourceRoute);
       } else if (widget.embeddedInWorkspace && selected != null) {
         router.go('/subscriptions/${Uri.encodeComponent(selected)}');
@@ -467,9 +467,11 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
             SliverToBoxAdapter(
               child: PageStatusBanner.warning(
                 context,
-                message: '临期钻取（7 天内到期）',
+                message: ws.drilldownSourceRoute == '/dashboard'
+                    ? '来自仪表盘 · 临期钻取（7 天内到期）'
+                    : '临期钻取（7 天内到期）',
                 actionLabel: '恢复原筛选',
-                onAction: _exitQuickDrilldown,
+                onAction: () => _exitQuickDrilldown(),
                 margin: EdgeInsets.fromLTRB(hPad, 4, hPad, 6),
               ),
             ),
@@ -790,7 +792,7 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
         if (ws.isSearching) {
           _cancelSearchMode(filtered);
         } else if (ws.isQuickDrilldown) {
-          _exitQuickDrilldown();
+          _exitQuickDrilldown(navigateToSource: true);
         }
       },
       child: Scaffold(

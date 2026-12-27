@@ -226,6 +226,7 @@ class SubscriptionSearchActiveHeader extends StatelessWidget {
             Row(
               children: [
                 IconButton(
+                  key: const Key('search_cancel_button'),
                   tooltip: '取消搜索',
                   constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                   icon: const Icon(Icons.arrow_back_rounded),
@@ -266,15 +267,6 @@ class SubscriptionSearchActiveHeader extends StatelessWidget {
                     child: const Icon(Icons.tune_rounded),
                   ),
                   onPressed: onOpenFilter,
-                ),
-                TextButton(
-                  key: const Key('search_cancel_button'),
-                  style: TextButton.styleFrom(
-                    minimumSize: const Size(0, 44),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                  ),
-                  onPressed: onCancel,
-                  child: const Text('取消'),
                 ),
               ],
             ),

@@ -366,8 +366,10 @@ void main() {
       greaterThan(0),
     );
 
-    // Delete selected item -> detail pane clears back to placeholder & route resets to /subscriptions
-    await tester.tap(find.text('删除'));
+    // Delete selected item via 更多操作 -> 删除订阅 -> confirm -> detail pane clears & route resets to /subscriptions
+    await tester.tap(find.text('更多操作'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('删除订阅'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, '删除订阅'));
     await tester.pumpAndSettle();

@@ -18,8 +18,9 @@ Future<Subscription?> showRenewSheet(
   BuildContext context,
   WidgetRef ref,
   Subscription subscription,
-  String timezone,
-) {
+  String timezone, {
+  bool showSuccessSnackBar = true,
+}) {
   return showModalBottomSheet<Subscription>(
     context: context,
     isScrollControlled: true,
@@ -27,6 +28,7 @@ Future<Subscription?> showRenewSheet(
     builder: (_) => _RenewSheet(
       subscription: subscription,
       timezone: timezone,
+      showSuccessSnackBar: showSuccessSnackBar,
     ),
   );
 }
@@ -35,10 +37,12 @@ class _RenewSheet extends ConsumerStatefulWidget {
   const _RenewSheet({
     required this.subscription,
     required this.timezone,
+    this.showSuccessSnackBar = true,
   });
 
   final Subscription subscription;
   final String timezone;
+  final bool showSuccessSnackBar;
 
   @override
   ConsumerState<_RenewSheet> createState() => _RenewSheetState();
@@ -173,13 +177,17 @@ class _RenewSheetState extends ConsumerState<_RenewSheet> {
         ref.read(dashboardControllerProvider.notifier).refresh(),
       ]);
       if (!mounted) return;
-      final newExp = updated.parsedExpiryDate;
-      final expStr = newExp != null
-          ? formatDateInTimezone(newExp, widget.timezone)
-          : updated.expiryDate;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('续订成功，新到期日：$expStr')),
-      );
+      if (widget.showSuccessSnackBar) {
+        final newExp = updated.parsedExpiryDate;
+        final expStr = newExp != null
+            ? formatDateInTimezone(newExp, widget.timezone)
+            : updated.expiryDate;
+        final messenger = ScaffoldMessenger.maybeOf(context);
+        messenger?.hideCurrentSnackBar();
+        messenger?.showSnackBar(
+          SnackBar(content: Text('续订成功，新到期日：$expStr')),
+        );
+      }
       Navigator.of(context).pop(updated);
     } catch (_) {
       if (!mounted) return;

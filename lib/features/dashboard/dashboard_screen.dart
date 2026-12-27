@@ -7,6 +7,7 @@ import '../../core/widgets/page_state_view.dart';
 import '../../core/widgets/responsive_layout.dart';
 import '../../core/widgets/section_group.dart';
 import '../auth/auth_controller.dart';
+import '../subscriptions/subscription_workspace.dart';
 import 'widgets/activity_timeline.dart';
 import 'widgets/expense_summary.dart';
 
@@ -47,6 +48,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   void _drilldownDueSoon() {
     HapticFeedback.selectionClick();
+    ref
+        .read(subscriptionWorkspaceControllerProvider.notifier)
+        .enterQuickDrilldown('due7', sourceRoute: '/dashboard');
     context.go('/subscriptions?quick=due7');
   }
 
