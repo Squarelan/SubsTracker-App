@@ -76,9 +76,19 @@ class AuthRepository {
 
   Future<AuthSession?> refreshToken(ApiClient client) => client.refreshNow();
 
-  Future<void> logout(ApiClient client) async {
+  Future<void> logout(ApiClient client, {String? preLogoutToken}) async {
+    // 立即失效客户端代次，阻止在途静默续期与旧 401 写回。
+    client.invalidateSession();
     try {
-      await client.post('/api/logout');
+      await client.post(
+        '/api/logout',
+        headers: preLogoutToken != null && preLogoutToken.isNotEmpty
+            ? {'Authorization': 'Bearer $preLogoutToken'}
+            : null,
+        extra: const {'skipRefresh': true},
+        sendTimeout: const Duration(seconds: 5),
+        receiveTimeout: const Duration(seconds: 5),
+      );
     } catch (_) {
       // 登出失败仍继续清除本地凭证。
     }

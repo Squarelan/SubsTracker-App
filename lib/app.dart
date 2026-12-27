@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/routing/app_router.dart';
 import 'core/routing/deep_link_controller.dart';
+import 'core/routing/session_bindings.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_controller.dart';
 import 'features/auth/app_lock_gate.dart';
@@ -57,8 +58,10 @@ class _SubsTrackerAppState extends ConsumerState<SubsTrackerApp> {
       ),
       themeMode: themeSettings.themeMode,
       routerConfig: router,
-      builder: (context, child) => AppLockGate(
-        child: child ?? const SizedBox.shrink(),
+      builder: (context, child) => SessionBindings(
+        child: AppLockGate(
+          child: child ?? const SizedBox.shrink(),
+        ),
       ),
     );
   }

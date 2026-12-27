@@ -12,7 +12,7 @@ Built with **Flutter (Impeller)** as a full replacement for the Web admin consol
 [![Release Build](https://github.com/Squarelan/SubsTracker-App/actions/workflows/release.yml/badge.svg)](https://github.com/Squarelan/SubsTracker-App/actions/workflows/release.yml)
 ![Flutter](https://img.shields.io/badge/Flutter-3.50%2B-02569B?logo=flutter&logoColor=white)
 ![Dart](https://img.shields.io/badge/Dart-3.14%2B-0175C2?logo=dart&logoColor=white)
-![Platform](https://img.shields.io/badge/Platform-Android%206.0%2B%20%7C%20iOS%2015.0%2B-22C55E)
+![Platform](https://img.shields.io/badge/Platform-Android%207.0%2B%20%7C%20iOS%2015.0%2B-22C55E)
 ![License](https://img.shields.io/badge/License-MIT-blue.svg)
 
 Paired backend: **[Squarelan/SubsTracker](https://github.com/Squarelan/SubsTracker)**
@@ -90,8 +90,10 @@ Deploy the latest **[Squarelan/SubsTracker](https://github.com/Squarelan/SubsTra
 | **Health Self-Check** | Notifications, exact alarms, and battery optimization exemption checks + one-tap jump to system settings | Notification permission check + one-tap jump to system settings |
 | **Home / Lock Widgets** | `2×2` overview & `4×2` upcoming (`AppWidgetProvider`, deep links to detail/dashboard) | `systemSmall`, `systemMedium`, and iOS 16+ lock-screen `accessoryRectangular` (WidgetKit, 7-day midnight timeline, transparent iOS 17+ lock-screen background) |
 | **Multi-Server & Lock** | Multi-instance switching, encrypted token storage, fingerprint lock (off by default, locks after 5s in background) | Multi-instance switching, Keychain token storage, Face ID lock (off by default, locks after 5s in background) |
-| **Themes & Visuals** | 5 Web-aligned presets + light/dark/system + **unified pill buttons** + **dedicated Android Impeller Liquid Glass refraction shader & draggable elastic droplet dock** | Same + **native iOS `UIGlassEffect` Liquid Glass** (iOS 26+, automatic `UIBlurEffect` fallback on iOS 15–18) |
-| **Tablet Adaptive Layout** | Bottom floating Liquid Glass dock on phones; Android tablets / foldables (`≥ 720dp`) switch to a floating Liquid Glass Side Rail (`80dp` compact / `196dp` expanded) with responsive multi-column Bento, charts, timelines, subscription grids, logs & settings | Same, tuned for iPad portrait and landscape with centered max-width frames for sub-pages & sheets |
+| **Themes & Visuals** | 5 Web-aligned presets + light/dark/system + **EhViewer-Miuix grouped surface design** + **unified pill buttons** + **dedicated Android Impeller Liquid Glass shader (solid fallback for reduced motion)** | Same + **native iOS `UIGlassEffect` Liquid Glass** (iOS 26+, automatic `UIBlurEffect` fallback on iOS 15–18) |
+| **Tablet Adaptive Layout** | Bottom floating Liquid Glass dock on phones; Android tablets / foldables (`≥ 720dp` & height `≥ 600dp`) switch to a floating Side Rail (`80dp` compact / `196dp` expanded) with a **master-detail subscription workspace** (`SubscriptionWorkspace`) and multi-column layouts | Same, tuned for iPad portrait and landscape with centered max-width frames for sub-pages & sheets |
+| **Session Isolation & Security** | Per-instance `SessionStamp` guards (no stale responses/401 cross-talk), log secret redaction, 5 MB raw-byte backup preflight bound to target server, streaming SHA-256 & APK signature verification | Same + lock-screen widget privacy masking and dynamic midnight countdown |
+| **QA & Release Gate** | Full 97-row QA status matrix and screenshot inventory in [`docs/ui-acceptance.md`](docs/ui-acceptance.md); CI runs `flutter analyze`, `flutter test`, and `tools/check_release_artifacts.dart --check-project` | Same |
 | **In-App Updates** | Silent startup check + Settings "Check for Updates" via GitHub Latest Release with **in-app APK download, SHA-256 verification & native installer launch** (`FileProvider`) | Same; due to iOS sandboxing, supports **one-tap TrollStore install** (`apple-magnifier://`) or in-app IPA download + Share Sheet |
 
 ---
@@ -130,12 +132,12 @@ In **Settings → Notification Channels → Bark**, enable **`BARK_DEEPLINK_ENAB
 ## Custom CI/CD & Fork Builds
 
 Two GitHub Actions workflows are included:
-- **[`.github/workflows/ci.yml`](.github/workflows/ci.yml)**: Runs `flutter analyze` and `flutter test` on every push and PR.
+- **[`.github/workflows/ci.yml`](.github/workflows/ci.yml)**: Runs `flutter analyze` and `flutter test` on pushes to main or master, on pull requests, and on manual dispatch.
 - **[`.github/workflows/release.yml`](.github/workflows/release.yml)**: Builds Android APKs (`arm64-v8a` + `universal`) and iOS IPAs on `v*` tags or manual `workflow_dispatch`. Automatically runs [`ios/scripts/setup_widget_extension.rb`](ios/scripts/setup_widget_extension.rb) to configure `SubsTrackerWidgetExtension`, asserts the embedded `.appex` exists, and generates `SHA256SUMS.txt` + GitHub Release assets on tags.
 
-### Optional Secrets (Signing)
+### Signing credentials
 
-Without secrets, Android falls back to debug signing and iOS outputs `unsigned.ipa`.
+Without signing credentials, both Android preview APKs use one temporary debug certificate per run. Upgrades across runs are not guaranteed. iOS produces an unsigned IPA. Tag releases require all four Android signing credentials below and a trusted `ANDROID_RELEASE_CERT_SHA256` repository variable or secret. The build number must exceed the previous release’s highest version code.
 
 | Secret | Platform | Description |
 | --- | --- | --- |
@@ -160,8 +162,8 @@ Without secrets, Android falls back to debug signing and iOS outputs `unsigned.i
 ### Cutting a Release (Tag Push)
 
 ```bash
-git tag v1.0.0
-git push origin v1.0.0
+git tag v1.1.0
+git push origin v1.1.0
 ```
 
 ---

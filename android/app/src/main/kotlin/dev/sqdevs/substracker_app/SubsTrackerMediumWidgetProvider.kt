@@ -59,7 +59,7 @@ class SubsTrackerMediumWidgetProvider : AppWidgetProvider() {
                     views.setViewVisibility(R.id.widget_medium_empty, View.GONE)
                 }
             } else {
-                views.setTextViewText(R.id.widget_medium_summary, "打开 App 同步订阅数据")
+                views.setTextViewText(R.id.widget_medium_summary, "打开应用以同步")
                 views.setViewVisibility(R.id.widget_medium_empty, View.VISIBLE)
                 for ((rowId, _, _) in rowIds) {
                     views.setViewVisibility(rowId, View.GONE)

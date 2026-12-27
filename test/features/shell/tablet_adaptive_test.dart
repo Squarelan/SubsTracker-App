@@ -4,7 +4,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:substracker_app/core/domain/date_utils.dart';
 import 'package:substracker_app/core/theme/app_theme.dart';
+import 'package:substracker_app/core/theme/navigation_preferences.dart';
 import 'package:substracker_app/core/theme/theme_controller.dart';
+import 'package:substracker_app/core/network/api_client.dart';
+import 'package:substracker_app/data/repositories/subscription_repository.dart';
+import 'package:substracker_app/features/auth/session_scope.dart';
+import 'package:substracker_app/features/subscriptions/subscription_form_screen.dart';
 import 'package:substracker_app/core/widgets/brand_icon.dart';
 import 'package:substracker_app/core/widgets/responsive_layout.dart';
 import 'package:substracker_app/data/models/bootstrap_data.dart';
@@ -321,5 +326,153 @@ void main() {
       await pumpScreen(const SubscriptionsScreen());
       await pumpScreen(const SettingsScreen());
     });
+  }
+
+  testWidgets(
+      'V14 reordered rail <-> phone dock switch preserves selected ID & edit draft across rotation and saves once',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({'subs_theme_glass': true});
+    final prefs = await SharedPreferences.getInstance();
+    final bootstrap = _makeBootstrap();
+    final repo = _CountingSubRepo(bootstrap.subscriptions.first);
+    final customNav = const NavigationPreferences(
+      order: [
+        DockId.logs,
+        DockId.subscriptions,
+        DockId.dashboard,
+        DockId.settings,
+      ],
+      labelsById: {DockId.logs: '动态'},
+    );
+
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        bootstrapControllerProvider
+            .overrideWith(() => _FakeBootstrapController(bootstrap)),
+        subscriptionRepositoryProvider.overrideWithValue(repo),
+        activeSessionStampProvider
+            .overrideWith(() => _FixedSessionStamp(const SessionStamp(serverId: 's1', epoch: 1))),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(navigationPreferencesProvider.notifier).apply(customNav);
+
+    // Start in tablet landscape (rail visible)
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    DockId activeId = DockId.subscriptions;
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.build(
+            preset: AppThemePreset.classicBlueBlack,
+            brightness: Brightness.dark,
+          ),
+          home: StatefulBuilder(
+            builder: (context, setState) {
+              final navPrefs = container.read(navigationPreferencesProvider);
+              final isRail = useRailFor(MediaQuery.sizeOf(context));
+              return Scaffold(
+                body: Row(
+                  children: [
+                    if (isRail)
+                      FloatingLiquidSideRail(
+                        items: buildAllOrderedNavigationItems(
+                          prefs: navPrefs,
+                          hasUpdate: false,
+                        ),
+                        selectedId: activeId,
+                        expanded: true,
+                        onSelectedId: (id) => setState(() => activeId = id),
+                      ),
+                    Expanded(
+                      child: SubscriptionFormScreen(
+                        key: const ValueKey('v14_form'),
+                        editingSubscription: bootstrap.subscriptions.first,
+                      ),
+                    ),
+                  ],
+                ),
+                bottomNavigationBar: isRail
+                    ? null
+                    : FloatingLiquidBottomBar(
+                        items: buildConfiguredNavigationItems(
+                          prefs: navPrefs,
+                          hasUpdate: false,
+                        ),
+                        selectedId: activeId,
+                        onSelectedId: (id) => setState(() => activeId = id),
+                      ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(FloatingLiquidSideRail), findsOneWidget);
+    expect(find.text('动态'), findsOneWidget);
+
+    // Edit draft name in tablet rail layout
+    final nameField = find.byKey(const Key('sub_form_name_field'));
+    expect(nameField, findsOneWidget);
+    await tester.enterText(nameField, 'iCloud+ 家庭版');
+    await tester.pumpAndSettle();
+
+    // Rotate to phone portrait (switches rail -> bottom dock!)
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
+    expect(find.byType(FloatingLiquidBottomBar), findsOneWidget);
+    expect(activeId, DockId.subscriptions);
+    expect(find.text('iCloud+ 家庭版'), findsOneWidget);
+
+    // Rotate back to tablet landscape & save once
+    tester.view.physicalSize = const Size(1280, 800);
+    await tester.pumpAndSettle();
+    expect(find.byType(FloatingLiquidSideRail), findsOneWidget);
+    expect(find.text('iCloud+ 家庭版'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('sub_form_save_button')));
+    await tester.pumpAndSettle();
+    expect(repo.updateCalls, 1);
+    expect(repo.lastPayload?['name'], 'iCloud+ 家庭版');
+  });
+}
+
+class _FixedSessionStamp extends SessionScopeController {
+  _FixedSessionStamp(this._stamp);
+  final SessionStamp _stamp;
+  @override
+  SessionStamp? build() => _stamp;
+}
+
+class _FakeApiClient extends Fake implements ApiClient {}
+
+class _CountingSubRepo extends SubscriptionRepository {
+  _CountingSubRepo(this._sub) : super(_FakeApiClient());
+  final Subscription _sub;
+  int updateCalls = 0;
+  Map<String, dynamic>? lastPayload;
+
+  @override
+  Future<Subscription> getById(String id) async => _sub;
+
+  @override
+  Future<Subscription> update(String id, Map<String, dynamic> payload) async {
+    updateCalls++;
+    lastPayload = Map<String, dynamic>.from(payload);
+    return Subscription(
+      id: _sub.id,
+      name: payload['name'] as String? ?? _sub.name,
+      category: payload['category'] as String? ?? _sub.category,
+      expiryDate: payload['expiryDate'] as String? ?? _sub.expiryDate,
+      amount: (payload['amount'] as num?)?.toDouble() ?? _sub.amount,
+      currency: payload['currency'] as String? ?? _sub.currency,
+      isActive: true,
+    );
   }
 }

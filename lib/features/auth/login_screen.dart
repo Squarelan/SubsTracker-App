@@ -1,12 +1,15 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/brand_icon.dart';
+import '../../core/widgets/glass_action.dart';
+import '../../core/widgets/section_group.dart';
 import '../../data/models/server_profile.dart';
 import 'auth_controller.dart';
 
+/// P02 登录与实例选择页（Miuix 分组表单、限宽 440、选择实例清空密码）。
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
 
@@ -26,15 +29,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   void initState() {
     super.initState();
     final active = ref.read(authControllerProvider).activeProfile;
-    _urlController = TextEditingController(
-      text: active?.baseUrl ?? '',
-    );
-    _aliasController = TextEditingController(
-      text: active?.name ?? '',
-    );
-    _userController = TextEditingController(
-      text: active?.username ?? 'admin',
-    );
+    _urlController = TextEditingController(text: active?.baseUrl ?? '');
+    _aliasController = TextEditingController(text: active?.name ?? '');
+    _userController = TextEditingController(text: active?.username ?? 'admin');
+    _showAliasField = active?.name.isNotEmpty == true;
   }
 
   @override
@@ -47,15 +45,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   void _selectProfile(ServerProfile profile) {
+    if (ref.read(authControllerProvider).isSubmitting) return;
     HapticFeedback.selectionClick();
     setState(() {
       _urlController.text = profile.baseUrl;
       _aliasController.text = profile.name;
       _userController.text = profile.username;
+      _passwordController.clear();
+      _showAliasField = profile.name.isNotEmpty;
     });
   }
 
   Future<void> _submit() async {
+    final auth = ref.read(authControllerProvider);
+    if (auth.isSubmitting) return;
     HapticFeedback.lightImpact();
     FocusScope.of(context).unfocus();
     await ref.read(authControllerProvider.notifier).login(
@@ -76,16 +79,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
+              constraints: const BoxConstraints(maxWidth: 440),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Center(child: BrandIcon(size: 56)),
+                  const Center(child: BrandIcon(size: 64)),
                   const SizedBox(height: 16),
                   Text(
-                    'SubsTracker',
+                    '登录 SubsTracker',
                     textAlign: TextAlign.center,
                     style: theme.textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.w800,
@@ -94,37 +97,47 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    '连接你的自托管 Cloudflare Workers 实例',
+                    '连接你的自托管实例，数据仅保存在本机与服务端之间',
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyMedium?.copyWith(
-                      color: semantic.tertiaryText,
+                      color: semantic.secondaryText,
                     ),
                   ),
                   if (auth.profiles.isNotEmpty) ...[
                     const SizedBox(height: 20),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      alignment: WrapAlignment.center,
-                      children: auth.profiles.map((p) {
-                        final selected = _urlController.text.trim() == p.baseUrl;
-                        return ChoiceChip(
-                          label: Text(p.name.isNotEmpty ? p.name : p.baseUrl),
-                          selected: selected,
-                          onSelected: (_) => _selectProfile(p),
-                        );
-                      }).toList(),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: auth.profiles.map((p) {
+                          final selected =
+                              _urlController.text.trim() == p.baseUrl &&
+                                  _userController.text.trim() == p.username;
+                          return Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: ChoiceChip(
+                              label: Text(
+                                p.name.isNotEmpty ? p.name : p.baseUrl,
+                              ),
+                              selected: selected,
+                              onSelected: auth.isSubmitting
+                                  ? null
+                                  : (_) => _selectProfile(p),
+                            ),
+                          );
+                        }).toList(),
+                      ),
                     ),
                   ],
-                  const SizedBox(height: 24),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
+                  const SizedBox(height: 20),
+                  SectionGroup(
+                    padding: const EdgeInsets.all(18),
+                    children: [
+                      Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           TextField(
                             controller: _urlController,
+                            enabled: !auth.isSubmitting,
                             keyboardType: TextInputType.url,
                             textInputAction: TextInputAction.next,
                             autocorrect: false,
@@ -138,6 +151,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           if (_showAliasField) ...[
                             TextField(
                               controller: _aliasController,
+                              enabled: !auth.isSubmitting,
                               textInputAction: TextInputAction.next,
                               decoration: const InputDecoration(
                                 labelText: '实例备注（可选）',
@@ -151,14 +165,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             Align(
                               alignment: Alignment.centerLeft,
                               child: TextButton.icon(
-                                onPressed: () =>
-                                    setState(() => _showAliasField = true),
+                                onPressed: auth.isSubmitting
+                                    ? null
+                                    : () =>
+                                        setState(() => _showAliasField = true),
                                 icon: const Icon(Icons.add_rounded, size: 16),
                                 label: const Text('添加实例备注'),
                                 style: TextButton.styleFrom(
                                   visualDensity: VisualDensity.compact,
                                   padding: const EdgeInsets.symmetric(
-                                    horizontal: 4,
+                                    horizontal: 6,
                                   ),
                                 ),
                               ),
@@ -167,6 +183,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           ],
                           TextField(
                             controller: _userController,
+                            enabled: !auth.isSubmitting,
                             textInputAction: TextInputAction.next,
                             autocorrect: false,
                             decoration: const InputDecoration(
@@ -178,14 +195,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           const SizedBox(height: 12),
                           TextField(
                             controller: _passwordController,
+                            enabled: !auth.isSubmitting,
                             obscureText: _obscurePassword,
                             textInputAction: TextInputAction.done,
                             onSubmitted: (_) => _submit(),
                             decoration: InputDecoration(
                               labelText: '密码',
-                              prefixIcon:
-                                  const Icon(Icons.lock_outline_rounded, size: 20),
+                              prefixIcon: const Icon(Icons.lock_outline_rounded,
+                                  size: 20),
                               suffixIcon: IconButton(
+                                tooltip: _obscurePassword ? '显示密码' : '隐藏密码',
                                 icon: Icon(
                                   _obscurePassword
                                       ? Icons.visibility_outlined
@@ -200,56 +219,55 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           ),
                           if (auth.errorMessage != null) ...[
                             const SizedBox(height: 14),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 10,
-                              ),
-                              decoration: BoxDecoration(
-                                color: semantic.dangerSoft,
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                  color: semantic.danger.withValues(alpha: 0.35),
+                            Semantics(
+                              liveRegion: true,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 10,
                                 ),
-                              ),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    Icons.error_outline_rounded,
-                                    color: semantic.danger,
-                                    size: 18,
+                                decoration: BoxDecoration(
+                                  color: semantic.dangerSoft,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color:
+                                        semantic.danger.withValues(alpha: 0.35),
                                   ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      auth.errorMessage!,
-                                      style: TextStyle(
-                                        color: semantic.danger,
-                                        fontSize: 13,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      Icons.error_outline_rounded,
+                                      color: semantic.danger,
+                                      size: 18,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        auth.errorMessage!,
+                                        style: TextStyle(
+                                          color: semantic.danger,
+                                          fontSize: 13,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
                           ],
                           const SizedBox(height: 20),
-                          FilledButton(
+                          GlassCapsuleButton(
+                            label: '登录并同步',
+                            tone: GlassActionTone.accent,
+                            size: GlassCapsuleSize.primary,
+                            expand: true,
+                            loading: auth.isSubmitting,
                             onPressed: auth.isSubmitting ? null : _submit,
-                            child: auth.isSubmitting
-                                ? const SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: Colors.white,
-                                    ),
-                                  )
-                                : const Text('登录并同步'),
                           ),
                         ],
                       ),
-                    ),
+                    ],
                   ),
                 ],
               ),

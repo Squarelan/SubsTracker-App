@@ -66,6 +66,19 @@ class MainActivity : FlutterFragmentActivity() {
                         result.success(allowed)
                     }
 
+                    "getSupportedAbis" -> {
+                        result.success(Build.SUPPORTED_ABIS.toList())
+                    }
+
+                    "verifyApk" -> {
+                        val path = call.argument<String>("path")
+                        if (path.isNullOrBlank()) {
+                            result.error("INVALID_ARG", "APK path is empty", null)
+                            return@setMethodCallHandler
+                        }
+                        result.success(UpdatePackageVerifier.verify(this, path))
+                    }
+
                     "installApk" -> {
                         val path = call.argument<String>("path")
                         if (path.isNullOrBlank()) {

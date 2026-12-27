@@ -2,7 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/domain/lunar.dart';
-import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/adaptive_sheet.dart';
+import '../../../core/widgets/glass_action.dart';
 
 /// 公历 / 农历双模式三滚轮日期选择器。
 ///
@@ -175,7 +176,6 @@ class _LunarDatePickerSheetState extends State<_LunarDatePickerSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final semantic = context.semantic;
     final theme = Theme.of(context);
     final lunarPreview =
         LunarCalendar.solar2lunar(_solarYear, _solarMonth, _solarDay);
@@ -187,219 +187,203 @@ class _LunarDatePickerSheetState extends State<_LunarDatePickerSheet> {
         ? _lunarDaysCount(_lunarYear, _lunarMonth, _lunarIsLeap)
         : _daysInSolarMonth(_solarYear, _solarMonth);
 
-    return SafeArea(
-      top: false,
-      child: Container(
-        decoration: BoxDecoration(
-          color: semantic.cardSurface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-          border: Border(top: BorderSide(color: semantic.border)),
-        ),
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 36,
-              height: 4,
-              decoration: BoxDecoration(
-                color: semantic.fill2,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Row(
+    return AdaptiveSheet(
+      title: widget.title,
+      subtitle: '公历 $solarPreview · 农历 ${lunarPreview?.fullStr ?? '-'}（1900–2100）',
+      maxWidth: 520,
+      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+      trailing: TextButton(
+        onPressed: () {
+          final now = DateTime.now();
+          setState(() {
+            _solarYear = now.year.clamp(_minYear, _maxYear);
+            _solarMonth = now.month;
+            _solarDay = now.day;
+            _syncSolarToLunar();
+            _resetControllers();
+          });
+        },
+        child: const Text('今天'),
+      ),
+      body: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: false, label: Text('公历')),
+              ButtonSegment(value: true, label: Text('农历')),
+            ],
+            selected: {_isLunar},
+            onSelectionChanged: (sel) => _switchMode(sel.first),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 190,
+            child: Stack(
+              alignment: Alignment.center,
               children: [
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('取消'),
-                ),
-                Expanded(
-                  child: Text(
-                    widget.title,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                Container(
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primary.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(10),
                   ),
                 ),
-                TextButton(
-                  onPressed: () {
-                    HapticFeedback.lightImpact();
-                    Navigator.of(context).pop(
-                      DateTime.utc(_solarYear, _solarMonth, _solarDay),
-                    );
-                  },
-                  child: const Text('确定'),
+                Row(
+                  key: ObjectKey(_yearCtrl),
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: ListWheelScrollView.useDelegate(
+                        controller: _yearCtrl,
+                        itemExtent: 40,
+                        physics: const FixedExtentScrollPhysics(),
+                        perspective: 0.003,
+                        onSelectedItemChanged: (idx) {
+                          HapticFeedback.selectionClick();
+                          final y = _minYear + idx;
+                          setState(() {
+                            if (_isLunar) {
+                              _lunarYear = y;
+                              if (_lunarIsLeap &&
+                                  LunarCalendar.leapMonth(y) != _lunarMonth) {
+                                _lunarIsLeap = false;
+                              }
+                              final maxD = _lunarDaysCount(
+                                  _lunarYear, _lunarMonth, _lunarIsLeap);
+                              if (_lunarDay > maxD) _lunarDay = maxD;
+                              _syncLunarToSolar();
+                            } else {
+                              _solarYear = y;
+                              final maxD =
+                                  _daysInSolarMonth(_solarYear, _solarMonth);
+                              if (_solarDay > maxD) _solarDay = maxD;
+                              _syncSolarToLunar();
+                            }
+                          });
+                        },
+                        childDelegate: ListWheelChildBuilderDelegate(
+                          childCount: _maxYear - _minYear + 1,
+                          builder: (_, idx) => Center(
+                            child: Text(
+                              '${_minYear + idx}年',
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      flex: 3,
+                      child: ListWheelScrollView.useDelegate(
+                        controller: _monthCtrl,
+                        itemExtent: 40,
+                        physics: const FixedExtentScrollPhysics(),
+                        perspective: 0.003,
+                        onSelectedItemChanged: (idx) {
+                          HapticFeedback.selectionClick();
+                          setState(() {
+                            if (_isLunar) {
+                              if (idx < 0 || idx >= lunarMonths.length) return;
+                              final item = lunarMonths[idx];
+                              _lunarMonth = item.month;
+                              _lunarIsLeap = item.isLeap;
+                              final maxD = _lunarDaysCount(
+                                  _lunarYear, _lunarMonth, _lunarIsLeap);
+                              if (_lunarDay > maxD) _lunarDay = maxD;
+                              _syncLunarToSolar();
+                            } else {
+                              _solarMonth = idx + 1;
+                              final maxD =
+                                  _daysInSolarMonth(_solarYear, _solarMonth);
+                              if (_solarDay > maxD) _solarDay = maxD;
+                              _syncSolarToLunar();
+                            }
+                          });
+                        },
+                        childDelegate: ListWheelChildBuilderDelegate(
+                          childCount: _isLunar ? lunarMonths.length : 12,
+                          builder: (_, idx) => Center(
+                            child: Text(
+                              _isLunar
+                                  ? lunarMonths[idx].label
+                                  : '${idx + 1}月',
+                              style: const TextStyle(fontSize: 16),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      flex: 2,
+                      child: ListWheelScrollView.useDelegate(
+                        controller: _dayCtrl,
+                        itemExtent: 40,
+                        physics: const FixedExtentScrollPhysics(),
+                        perspective: 0.003,
+                        onSelectedItemChanged: (idx) {
+                          HapticFeedback.selectionClick();
+                          setState(() {
+                            if (_isLunar) {
+                              _lunarDay = (idx + 1).clamp(1, maxDays);
+                              _syncLunarToSolar();
+                            } else {
+                              _solarDay = (idx + 1).clamp(1, maxDays);
+                              _syncSolarToLunar();
+                            }
+                          });
+                        },
+                        childDelegate: ListWheelChildBuilderDelegate(
+                          childCount: maxDays,
+                          builder: (_, idx) => Center(
+                            child: Text(
+                              _isLunar
+                                  ? LunarCalendar.days[idx]
+                                  : '${idx + 1}日',
+                              style: const TextStyle(fontSize: 16),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
-            const SizedBox(height: 8),
-            SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(value: false, label: Text('公历')),
-                ButtonSegment(value: true, label: Text('农历')),
-              ],
-              selected: {_isLunar},
-              onSelectionChanged: (sel) => _switchMode(sel.first),
+          ),
+        ],
+      ),
+      footer: Row(
+        children: [
+          Expanded(
+            child: GlassCapsuleButton(
+              label: '取消',
+              tone: GlassActionTone.neutral,
+              size: GlassCapsuleSize.primary,
+              expand: true,
+              onPressed: () => Navigator.of(context).pop(),
             ),
-            const SizedBox(height: 10),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: semantic.fill1,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                '公历 $solarPreview  ·  农历 ${lunarPreview?.fullStr ?? '-'}',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: semantic.secondaryText,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            flex: 2,
+            child: GlassCapsuleButton(
+              label: '确定',
+              tone: GlassActionTone.accent,
+              size: GlassCapsuleSize.primary,
+              expand: true,
+              onPressed: () {
+                HapticFeedback.lightImpact();
+                Navigator.of(context).pop(
+                  DateTime.utc(_solarYear, _solarMonth, _solarDay),
+                );
+              },
             ),
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 190,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Container(
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.primary.withValues(alpha: 0.10),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  Row(
-                    children: [
-                      Expanded(
-                        flex: 3,
-                        child: ListWheelScrollView.useDelegate(
-                          controller: _yearCtrl,
-                          itemExtent: 40,
-                          physics: const FixedExtentScrollPhysics(),
-                          perspective: 0.003,
-                          onSelectedItemChanged: (idx) {
-                            HapticFeedback.selectionClick();
-                            final y = _minYear + idx;
-                            setState(() {
-                              if (_isLunar) {
-                                _lunarYear = y;
-                                if (_lunarIsLeap &&
-                                    LunarCalendar.leapMonth(y) != _lunarMonth) {
-                                  _lunarIsLeap = false;
-                                }
-                                final maxD = _lunarDaysCount(
-                                    _lunarYear, _lunarMonth, _lunarIsLeap);
-                                if (_lunarDay > maxD) _lunarDay = maxD;
-                                _syncLunarToSolar();
-                              } else {
-                                _solarYear = y;
-                                final maxD =
-                                    _daysInSolarMonth(_solarYear, _solarMonth);
-                                if (_solarDay > maxD) _solarDay = maxD;
-                                _syncSolarToLunar();
-                              }
-                            });
-                          },
-                          childDelegate: ListWheelChildBuilderDelegate(
-                            childCount: _maxYear - _minYear + 1,
-                            builder: (_, idx) => Center(
-                              child: Text(
-                                '${_minYear + idx}年',
-                                style: const TextStyle(
-                                  fontSize: 16,
-                                  fontFeatures: [FontFeature.tabularFigures()],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        flex: 3,
-                        child: ListWheelScrollView.useDelegate(
-                          controller: _monthCtrl,
-                          itemExtent: 40,
-                          physics: const FixedExtentScrollPhysics(),
-                          perspective: 0.003,
-                          onSelectedItemChanged: (idx) {
-                            HapticFeedback.selectionClick();
-                            setState(() {
-                              if (_isLunar) {
-                                if (idx < 0 || idx >= lunarMonths.length) return;
-                                final item = lunarMonths[idx];
-                                _lunarMonth = item.month;
-                                _lunarIsLeap = item.isLeap;
-                                final maxD = _lunarDaysCount(
-                                    _lunarYear, _lunarMonth, _lunarIsLeap);
-                                if (_lunarDay > maxD) _lunarDay = maxD;
-                                _syncLunarToSolar();
-                              } else {
-                                _solarMonth = idx + 1;
-                                final maxD =
-                                    _daysInSolarMonth(_solarYear, _solarMonth);
-                                if (_solarDay > maxD) _solarDay = maxD;
-                                _syncSolarToLunar();
-                              }
-                            });
-                          },
-                          childDelegate: ListWheelChildBuilderDelegate(
-                            childCount: _isLunar ? lunarMonths.length : 12,
-                            builder: (_, idx) => Center(
-                              child: Text(
-                                _isLunar
-                                    ? lunarMonths[idx].label
-                                    : '${idx + 1}月',
-                                style: const TextStyle(fontSize: 16),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        flex: 2,
-                        child: ListWheelScrollView.useDelegate(
-                          controller: _dayCtrl,
-                          itemExtent: 40,
-                          physics: const FixedExtentScrollPhysics(),
-                          perspective: 0.003,
-                          onSelectedItemChanged: (idx) {
-                            HapticFeedback.selectionClick();
-                            setState(() {
-                              if (_isLunar) {
-                                _lunarDay = (idx + 1).clamp(1, maxDays);
-                                _syncLunarToSolar();
-                              } else {
-                                _solarDay = (idx + 1).clamp(1, maxDays);
-                                _syncSolarToLunar();
-                              }
-                            });
-                          },
-                          childDelegate: ListWheelChildBuilderDelegate(
-                            childCount: maxDays,
-                            builder: (_, idx) => Center(
-                              child: Text(
-                                _isLunar
-                                    ? LunarCalendar.days[idx]
-                                    : '${idx + 1}日',
-                                style: const TextStyle(fontSize: 16),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

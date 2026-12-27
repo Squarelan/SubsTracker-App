@@ -58,6 +58,8 @@ import WidgetKit
             }
           }
           result(nil)
+        } else if call.method == "getNativeGlassCapabilities" {
+          result(NativeLiquidGlassCapabilities.current())
         } else {
           result(FlutterMethodNotImplemented)
         }
@@ -68,6 +70,14 @@ import WidgetKit
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "SubsTrackerLiquidGlass") {
       let factory = NativeLiquidGlassViewFactory(messenger: registrar.messenger())
       registrar.register(factory, withId: "dev.sqdevs.substracker/native_liquid_glass")
+      registrar.register(
+        NativeLiquidGlassButtonViewFactory(messenger: registrar.messenger()),
+        withId: "dev.sqdevs.substracker/native_liquid_glass_button"
+      )
+      registrar.register(
+        NativeLiquidGlassMenuViewFactory(messenger: registrar.messenger()),
+        withId: "dev.sqdevs.substracker/native_liquid_glass_menu"
+      )
     }
   }
 
@@ -86,14 +96,33 @@ import WidgetKit
   private func handleAppRefresh(task: BGAppRefreshTask) {
     scheduleAppRefresh()
 
-    task.expirationHandler = {
-      task.setTaskCompleted(success: false)
+    var completed = false
+    let finish: (Bool) -> Void = { success in
+      guard !completed else { return }
+      completed = true
+      if #available(iOS 14.0, *) {
+        WidgetCenter.shared.reloadAllTimelines()
+      }
+      task.setTaskCompleted(success: success)
     }
 
-    if #available(iOS 14.0, *) {
-      WidgetCenter.shared.reloadAllTimelines()
+    task.expirationHandler = {
+      finish(false)
     }
-    task.setTaskCompleted(success: true)
+
+    // 若 Flutter 引擎仍在内存中，通知 Dart 端补充滚动本地通知队列；否则仅刷新小组件时间线。
+    if let channel = deviceOpsChannel {
+      DispatchQueue.main.async {
+        channel.invokeMethod("backgroundRefresh", arguments: nil) { _ in
+          finish(true)
+        }
+      }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 12) {
+        finish(true)
+      }
+    } else {
+      finish(true)
+    }
   }
 }
 

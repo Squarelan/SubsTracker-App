@@ -25,14 +25,50 @@ const Duration _kSilentCheckCooldown = Duration(hours: 12);
 
 enum ApkInstallStatus { launched, permissionRequired, unsupported }
 
+enum UpdateChecksumStatus {
+  verified,
+  notProvided,
+  fetchFailed,
+  entryMissing,
+  mismatch,
+}
+
+class UpdateVerificationException implements Exception {
+  const UpdateVerificationException(this.status, this.message);
+
+  final UpdateChecksumStatus status;
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+class ApkVerificationResult {
+  const ApkVerificationResult({
+    required this.ok,
+    this.reason = '',
+    this.packageMatches = true,
+    this.versionCodeOk = true,
+    this.signatureMatches = true,
+  });
+
+  final bool ok;
+  final String reason;
+  final bool packageMatches;
+  final bool versionCodeOk;
+  final bool signatureMatches;
+}
+
 class DownloadedUpdate {
   const DownloadedUpdate({
     required this.filePath,
     required this.sha256Verified,
+    this.checksumStatus = UpdateChecksumStatus.notProvided,
   });
 
   final String filePath;
   final bool sha256Verified;
+  final UpdateChecksumStatus checksumStatus;
 }
 
 /// 生成 iOS TrollStore 一键安装 URL。
@@ -87,62 +123,186 @@ class UpdateService {
     );
   }
 
-  /// 应用内下载安装包，若存在 `SHA256SUMS.txt` 则自动校验完整性。
+  Future<void> _safeDelete(File file) async {
+    try {
+      if (await file.exists()) await file.delete();
+    } catch (_) {}
+  }
+
+  /// 应用内下载安装包：
+  /// - 先写入唯一 `.part` 临时文件，验证通过且未取消后才重命名为正式路径；
+  /// - 任何阶段取消均原样向上抛出 `DioExceptionType.cancel` 并清理临时文件；
+  /// - 流式计算 SHA-256，避免将整个 APK 一次读入内存；
+  /// - 存在 `checksumAsset` 时严格校验：获取失败/缺失条目/哈希不符均阻断安装。
   Future<DownloadedUpdate> downloadAsset({
     required ReleaseAsset asset,
     ReleaseAsset? checksumAsset,
     required void Function(int received, int total) onProgress,
+    void Function()? onVerifying,
     CancelToken? cancelToken,
+    bool requireChecksum = false,
   }) async {
     final tempRoot = await _tempDirLoader();
-    final updatesDir = Directory('${tempRoot.path}${Platform.pathSeparator}updates');
+    final updatesDir =
+        Directory('${tempRoot.path}${Platform.pathSeparator}updates');
     if (!await updatesDir.exists()) {
       await updatesDir.create(recursive: true);
     }
     final safeName = asset.name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    final partFile = File(
+      '${updatesDir.path}${Platform.pathSeparator}$safeName.$stamp.part',
+    );
     final targetPath = '${updatesDir.path}${Platform.pathSeparator}$safeName';
 
-    await _dio.download(
-      asset.downloadUrl,
-      targetPath,
-      onReceiveProgress: onProgress,
-      cancelToken: cancelToken,
-      deleteOnError: true,
-    );
-
-    final file = File(targetPath);
-    var verified = false;
-
-    if (checksumAsset != null) {
-      String? sumsContent;
-      try {
-        final sumsResp = await _dio.get<String>(
-          checksumAsset.downloadUrl,
-          options: Options(responseType: ResponseType.plain),
-          cancelToken: cancelToken,
-        );
-        sumsContent = sumsResp.data;
-      } catch (_) {
-        // 校验文件拉取失败时软跳过，不阻断安装
-      }
-      if (sumsContent != null && sumsContent.isNotEmpty) {
-        final expected =
-            AppUpdateInfo.parseSha256ForAsset(sumsContent, asset.name);
-        if (expected != null) {
-          final bytes = await file.readAsBytes();
-          final actual = sha256.convert(bytes).toString().toLowerCase();
-          if (actual != expected) {
-            try {
-              await file.delete();
-            } catch (_) {}
-            throw StateError('安装包 SHA-256 校验不匹配，已取消安装');
-          }
-          verified = true;
-        }
+    void ensureNotCancelled() {
+      if (cancelToken?.isCancelled == true) {
+        throw cancelToken!.cancelError ??
+            DioException.requestCancelled(
+              requestOptions: RequestOptions(path: asset.downloadUrl),
+              reason: 'user_cancelled',
+            );
       }
     }
 
-    return DownloadedUpdate(filePath: targetPath, sha256Verified: verified);
+    try {
+      await _dio.download(
+        asset.downloadUrl,
+        partFile.path,
+        onReceiveProgress: onProgress,
+        cancelToken: cancelToken,
+        deleteOnError: true,
+      );
+      ensureNotCancelled();
+
+      var checksumStatus = UpdateChecksumStatus.notProvided;
+      var verified = false;
+
+      if (checksumAsset != null) {
+        onVerifying?.call();
+        String? sumsContent;
+        try {
+          final sumsResp = await _dio.get<String>(
+            checksumAsset.downloadUrl,
+            options: Options(responseType: ResponseType.plain),
+            cancelToken: cancelToken,
+          );
+          sumsContent = sumsResp.data;
+        } on DioException catch (e) {
+          if (e.type == DioExceptionType.cancel ||
+              cancelToken?.isCancelled == true) {
+            rethrow;
+          }
+          await _safeDelete(partFile);
+          throw const UpdateVerificationException(
+            UpdateChecksumStatus.fetchFailed,
+            '未能获取 SHA256SUMS.txt 校验清单，已取消自动安装',
+          );
+        }
+
+        ensureNotCancelled();
+        if (sumsContent == null || sumsContent.trim().isEmpty) {
+          await _safeDelete(partFile);
+          throw const UpdateVerificationException(
+            UpdateChecksumStatus.fetchFailed,
+            '校验清单内容为空，已取消自动安装',
+          );
+        }
+
+        final expected =
+            AppUpdateInfo.parseSha256ForAsset(sumsContent, asset.name);
+        if (expected == null) {
+          await _safeDelete(partFile);
+          throw UpdateVerificationException(
+            UpdateChecksumStatus.entryMissing,
+            '校验清单中未找到 ${asset.name}，已阻止自动安装',
+          );
+        }
+
+        final digest = await sha256.bind(partFile.openRead()).first;
+        ensureNotCancelled();
+        final actual = digest.toString().toLowerCase();
+        if (actual != expected) {
+          await _safeDelete(partFile);
+          throw StateError('安装包 SHA-256 校验不匹配，已取消安装');
+        }
+        verified = true;
+        checksumStatus = UpdateChecksumStatus.verified;
+      } else if (requireChecksum) {
+        await _safeDelete(partFile);
+        throw const UpdateVerificationException(
+          UpdateChecksumStatus.notProvided,
+          '当前发行版未提供 SHA256SUMS.txt 校验文件，已阻止自动安装',
+        );
+      }
+
+      ensureNotCancelled();
+      final finalFile = File(targetPath);
+      await _safeDelete(finalFile);
+      await partFile.rename(targetPath);
+
+      return DownloadedUpdate(
+        filePath: targetPath,
+        sha256Verified: verified,
+        checksumStatus: checksumStatus,
+      );
+    } on DioException catch (e) {
+      await _safeDelete(partFile);
+      if (e.type == DioExceptionType.cancel ||
+          cancelToken?.isCancelled == true) {
+        rethrow;
+      }
+      rethrow;
+    } catch (_) {
+      await _safeDelete(partFile);
+      rethrow;
+    }
+  }
+
+  /// 读取 Android 设备支持 ABI 列表；失败返回空列表以安全推荐 universal 包。
+  Future<List<String>> getAndroidSupportedAbis() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return const [];
+    }
+    try {
+      final raw = await _kDeviceOpsChannel.invokeListMethod<String>(
+        'getSupportedAbis',
+      );
+      return raw ?? const [];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// 校验 Android APK 包名、版本号与签名证书连续性。
+  Future<ApkVerificationResult> verifyAndroidApk(String filePath) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return const ApkVerificationResult(ok: true);
+    }
+    try {
+      final raw = await _kDeviceOpsChannel.invokeMapMethod<String, dynamic>(
+        'verifyApk',
+        {'path': filePath},
+      );
+      if (raw == null) {
+        return const ApkVerificationResult(
+          ok: false,
+          reason: '无法校验安装包签名信息',
+        );
+      }
+      return ApkVerificationResult(
+        ok: raw['ok'] == true,
+        reason: raw['reason'] as String? ?? '',
+        packageMatches: raw['packageMatches'] != false,
+        versionCodeOk: raw['versionCodeOk'] != false,
+        signatureMatches: raw['signatureMatches'] != false,
+      );
+    } catch (e) {
+      return ApkVerificationResult(
+        ok: false,
+        reason: '安装包签名校验异常：$e',
+      );
+    }
   }
 
   /// 调用 Android 原生 FileProvider 安装已下载 APK。

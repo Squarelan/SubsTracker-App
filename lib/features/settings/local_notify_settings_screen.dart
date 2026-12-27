@@ -6,9 +6,15 @@ import '../../core/domain/date_utils.dart';
 import '../../core/domain/local_reminder_scheduler.dart';
 import '../../core/domain/widget_snapshot.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/collapsing_header.dart';
+import '../../core/widgets/glass_action.dart';
 import '../../core/widgets/responsive_layout.dart';
+import '../../core/widgets/section_group.dart';
+import '../auth/app_lock_controller.dart';
 import '../auth/auth_controller.dart';
+import '../auth/session_scope.dart';
 import '../notifications/local_notification_service.dart';
+import '../widgets/widget_privacy.dart';
 import '../widgets/widget_sync_service.dart';
 
 class LocalNotifySettingsScreen extends ConsumerStatefulWidget {
@@ -26,6 +32,7 @@ class _LocalNotifySettingsScreenState
   bool _syncing = false;
   bool _sendingTest = false;
   int? _lastScheduledCount;
+  String? _lastStatusNote;
 
   @override
   void initState() {
@@ -71,34 +78,52 @@ class _LocalNotifySettingsScreenState
       await _refreshHealth();
     } else {
       await notifier.setEnabled(false);
-      setState(() => _lastScheduledCount = 0);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('已关闭本地通知并清空待发队列')),
-        );
-      }
+      if (!mounted) return;
+      setState(() {
+        _lastScheduledCount = 0;
+        _lastStatusNote = '已关闭本机提醒并撤销待发队列（不影响远端渠道）';
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('已关闭本地通知并清空待发队列')),
+      );
     }
   }
 
   Future<void> _resyncLocalReminders({bool showFeedback = false}) async {
+    if (!ref.read(localNotificationsEnabledProvider)) return;
     final bootstrap = ref.read(bootstrapControllerProvider).data;
-    if (bootstrap == null) return;
-    final service = ref.read(localNotificationServiceProvider);
-    final count = await service.syncSchedule(
+    final stamp = ref.read(activeSessionStampProvider);
+    if (bootstrap == null || stamp == null) return;
+    final reconciler = ref.read(appScheduleReconcilerProvider);
+    final result = await reconciler.reconcile(
+      serverId: stamp.serverId,
+      epoch: stamp.epoch,
       subscriptions: bootstrap.subscriptions,
       notificationHours: bootstrap.config.notificationHours,
       timezone: bootstrap.timezone,
-      force: true,
+      notifyEveryAllowedHour: bootstrap.config.notifyEveryAllowedHour,
     );
-    if (!mounted) return;
-    setState(() => _lastScheduledCount = count);
+    if (!mounted || ref.read(activeSessionStampProvider) != stamp) return;
+    setState(() {
+      _lastScheduledCount = result.scheduledCount;
+      _lastStatusNote = result.skipped
+          ? '已跳过排程（原因：${result.reason ?? 'unknown'}）'
+          : (result.failedCount > 0
+              ? '已排 ${result.scheduledCount} 条，失败 ${result.failedCount} 条'
+              : '已成功重排 ${result.scheduledCount} 条提醒');
+    });
     if (showFeedback) {
+      final service = ref.read(localNotificationServiceProvider);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            service.isMobilePlatform
-                ? '已重排 $count 条本地定时提醒'
-                : '当前平台仅支持预览提醒计划（共生成队列）',
+            !service.isMobilePlatform
+                ? '当前平台仅支持预览提醒计划（共生成队列）'
+                : (result.skipped
+                    ? '未重排：${result.reason ?? '当前已关闭或会话变化'}'
+                    : (result.failedCount > 0
+                        ? '已排 ${result.scheduledCount} 条，失败 ${result.failedCount} 条'
+                        : '已重排 ${result.scheduledCount} 条本地定时提醒')),
           ),
         ),
       );
@@ -136,12 +161,17 @@ class _LocalNotifySettingsScreenState
   Future<void> _syncWidgets() async {
     final bootstrap = ref.read(bootstrapControllerProvider).data;
     if (bootstrap == null) return;
+    final auth = ref.read(authControllerProvider);
+    final lockEnabled = ref.read(appLockControllerProvider);
     setState(() => _syncing = true);
     try {
       final dashboard = ref.read(dashboardControllerProvider).stats;
       final snapshot = WidgetSnapshot.fromAppData(
         bootstrap: bootstrap,
         dashboard: dashboard,
+        serverId: auth.activeProfile?.id,
+        serverName: auth.activeProfile?.name,
+        privacyPolicy: WidgetPrivacyPolicy(hideSensitiveDetails: lockEnabled),
       );
       final ok = await ref.read(widgetSyncServiceProvider).sync(snapshot);
       if (mounted) {
@@ -165,6 +195,7 @@ class _LocalNotifySettingsScreenState
     final enabled = ref.watch(localNotificationsEnabledProvider);
     final bootstrap = ref.watch(bootstrapControllerProvider).data;
     final service = ref.watch(localNotificationServiceProvider);
+    final reconciler = ref.watch(appScheduleReconcilerProvider);
     final semantic = context.semantic;
     final maxSlots = service.platformMaxSlots;
     final timezone = bootstrap?.timezone ?? 'Asia/Shanghai';
@@ -176,26 +207,46 @@ class _LocalNotifySettingsScreenState
             timezone: timezone,
             now: DateTime.now().toUtc(),
             maxSlots: maxSlots,
+            notifyEveryAllowedHour: bootstrap.config.notifyEveryAllowedHour,
           );
+    final syncCount = _lastScheduledCount ?? reconciler.lastScheduledCount;
+    final lastSync = reconciler.lastSyncAt;
+    final syncLabel = lastSync == null
+        ? '尚未同步'
+        : '${lastSync.month.toString().padLeft(2, '0')}-${lastSync.day.toString().padLeft(2, '0')} '
+            '${lastSync.hour.toString().padLeft(2, '0')}:${lastSync.minute.toString().padLeft(2, '0')}';
 
+    final hPad = context.contentHorizontalPadding;
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('本地通知与小组件'),
-        actions: [
-          IconButton(
-            tooltip: '刷新健康状态',
-            onPressed: _checkingHealth ? null : _refreshHealth,
-            icon: const Icon(Icons.refresh_rounded),
+      body: CustomScrollView(
+        slivers: [
+          MiuixCollapsingHeaderSliver(
+            title: '本地通知与小组件',
+            horizontalPadding: hPad,
+            forceCompact: context.isCompactLandscape,
+            leading: GlassIconButton(
+              tooltip: '返回',
+              icon: Icons.arrow_back_rounded,
+              onPressed: () => Navigator.of(context).maybePop(),
+            ),
+            actions: [
+              GlassIconButton(
+                tooltip: '刷新健康状态',
+                icon: Icons.refresh_rounded,
+                onPressed: _checkingHealth ? null : _refreshHealth,
+              ),
+            ],
           ),
-        ],
-      ),
-      body: AdaptiveContentFrame(
-        maxWidth: 860,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
-          children: [
-          Card(
-            child: Column(
+          SliverToBoxAdapter(
+            child: AdaptiveContentFrame(
+              maxWidth: 860,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 36),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+            SectionGroup(
+              title: '提醒控制',
               children: [
                 SwitchListTile(
                   secondary: const Icon(Icons.notifications_active_outlined),
@@ -208,9 +259,20 @@ class _LocalNotifySettingsScreenState
                   value: enabled,
                   onChanged: _toggleEnabled,
                 ),
-                Divider(height: 1, color: semantic.border),
                 Padding(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
+                  child: Text(
+                    '上次同步：$syncLabel · 已排数量：$syncCount 条'
+                    '${_lastStatusNote != null ? '\n$_lastStatusNote' : ''}',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: semantic.secondaryText,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
                   child: Wrap(
                     spacing: 8,
                     runSpacing: 8,
@@ -221,6 +283,7 @@ class _LocalNotifySettingsScreenState
                         label: const Text('发送本地测试通知'),
                       ),
                       OutlinedButton.icon(
+                        key: const Key('resync_local_reminders_button'),
                         onPressed: enabled
                             ? () => _resyncLocalReminders(showFeedback: true)
                             : null,
@@ -241,44 +304,42 @@ class _LocalNotifySettingsScreenState
                 ),
               ],
             ),
-          ),
-          const SizedBox(height: 20),
-          _SectionLabel('设备权限与保活自检'),
-          Card(
-            child: Column(
+            const SizedBox(height: 18),
+            SectionGroup(
+              title: '设备权限与保活自检',
               children: [
                 _HealthRow(
                   icon: Icons.mark_email_read_outlined,
                   title: '系统通知权限',
                   ok: _health.notificationsEnabled,
+                  isUnknown: _health.isUnknown,
                   okText: '已允许',
-                  failText: '未开启',
+                  failText: '未开启（点击去设置恢复）',
                   onFix: service.isMobilePlatform
                       ? () => _openSettings('notifications')
                       : null,
                 ),
                 if (service.isAndroid || _health.platform == 'android') ...[
-                  Divider(height: 1, color: semantic.border),
                   _HealthRow(
                     icon: Icons.alarm_on_outlined,
                     title: '精确闹钟权限',
                     ok: _health.exactAlarmsAllowed,
+                    isUnknown: _health.isUnknown,
                     okText: '已允许',
-                    failText: '受限（将回退近似闹钟）',
+                    failText: '受限（已降级为近似闹钟，触发可能延迟）',
                     onFix: () => _openSettings('exact_alarm'),
                   ),
-                  Divider(height: 1, color: semantic.border),
                   _HealthRow(
                     icon: Icons.battery_charging_full_outlined,
                     title: '忽略电池优化',
                     ok: _health.ignoringBatteryOptimizations,
+                    isUnknown: _health.isUnknown,
                     okText: '已豁免',
                     failText: '建议设为无限制防杀后台',
                     onFix: () => _openSettings('battery'),
                   ),
                 ],
-                if (service.isIOS) ...[
-                  Divider(height: 1, color: semantic.border),
+                if (service.isIOS)
                   ListTile(
                     leading: Icon(
                       Icons.info_outline_rounded,
@@ -289,61 +350,34 @@ class _LocalNotifySettingsScreenState
                       '系统限制单个 App 最多保留 60 条待发本地通知。每次打开 App 或触发系统后台刷新时会自动补充最新队列。',
                     ),
                   ),
-                ],
               ],
             ),
-          ),
-          const SizedBox(height: 20),
-          _SectionLabel(
-            '待触发提醒预览（前 10 条 / 共 ${previewPlan.length} 条）',
-          ),
-          if (previewPlan.isEmpty)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Text(
-                  '当前没有待触发的未来提醒',
-                  style: TextStyle(color: semantic.secondaryText),
-                ),
-              ),
-            )
-          else
-            Card(
-              child: Column(
-                children: [
-                  for (var i = 0; i < previewPlan.length && i < 10; i++) ...[
-                    if (i > 0) Divider(height: 1, color: semantic.border),
+            const SizedBox(height: 18),
+            SectionGroup(
+              title: '待触发提醒预览（前 10 条 / 共 ${previewPlan.length} 条）',
+              children: [
+                if (previewPlan.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Text(
+                      '当前没有待触发的未来提醒',
+                      style: TextStyle(color: semantic.secondaryText),
+                    ),
+                  )
+                else
+                  for (var i = 0; i < previewPlan.length && i < 10; i++)
                     _ReminderPreviewTile(
                       item: previewPlan[i],
                       timezone: timezone,
                     ),
+              ],
+            ),
                   ],
-                ],
+                ),
               ),
             ),
+          ),
         ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SectionLabel extends StatelessWidget {
-  const _SectionLabel(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 4, bottom: 8),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
-          color: context.semantic.tertiaryText,
-        ),
       ),
     );
   }
@@ -354,6 +388,7 @@ class _HealthRow extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.ok,
+    required this.isUnknown,
     required this.okText,
     required this.failText,
     this.onFix,
@@ -362,6 +397,7 @@ class _HealthRow extends StatelessWidget {
   final IconData icon;
   final String title;
   final bool ok;
+  final bool isUnknown;
   final String okText;
   final String failText;
   final VoidCallback? onFix;
@@ -369,21 +405,28 @@ class _HealthRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final semantic = context.semantic;
-    final color = ok ? semantic.online : semantic.amber;
+    final color = isUnknown
+        ? semantic.secondaryText
+        : (ok ? semantic.online : semantic.amber);
+    final statusText = isUnknown ? '检测状态未知' : (ok ? okText : failText);
     return ListTile(
       leading: Icon(icon, color: color),
       title: Text(title),
       subtitle: Text(
-        ok ? okText : failText,
+        statusText,
         style: TextStyle(color: color, fontSize: 12.5),
       ),
-      trailing: (!ok && onFix != null)
+      trailing: (!isUnknown && !ok && onFix != null)
           ? TextButton(
               onPressed: onFix,
               child: const Text('去设置'),
             )
           : Icon(
-              ok ? Icons.check_circle_outline_rounded : Icons.warning_amber_rounded,
+              isUnknown
+                  ? Icons.help_outline_rounded
+                  : (ok
+                      ? Icons.check_circle_outline_rounded
+                      : Icons.warning_amber_rounded),
               color: color,
               size: 20,
             ),

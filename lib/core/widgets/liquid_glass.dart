@@ -8,6 +8,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
+import '../theme/glass_spec.dart';
+import '../theme/navigation_preferences.dart';
+import '../theme/surface_policy.dart';
 import '../theme/theme_controller.dart';
 
 const String kNativeLiquidGlassViewType =
@@ -62,6 +65,8 @@ class LiquidGlassSurface extends ConsumerStatefulWidget {
     this.vibrancy = 1.5,
     this.highlightAlpha = 0.6,
     this.innerShadowAlpha = 0.0,
+    this.touchOffsetNormalized,
+    this.readabilityScrimAlpha = 0.0,
   });
 
   final Widget child;
@@ -87,17 +92,61 @@ class LiquidGlassSurface extends ConsumerStatefulWidget {
   final double highlightAlpha;
   final double innerShadowAlpha;
 
+  /// Optional normalized touch point `(-1..1, -1..1)` driving pointer-following sheen under content.
+  final Offset? touchOffsetNormalized;
+
+  /// Optional readability protection scrim drawn between backdrop and foreground content.
+  final double readabilityScrimAlpha;
+
   @override
   ConsumerState<LiquidGlassSurface> createState() => _LiquidGlassSurfaceState();
+}
+
+/// Marks a solid opaque backdrop subtree (e.g. pinned header bar) so nested glass buttons
+/// keep specular gradients, hairline borders, and touch sheen without spawning redundant
+/// GPU [BackdropFilter] framebuffer copies during list scrolling.
+class GlassOpaqueBackdropScope extends InheritedWidget {
+  const GlassOpaqueBackdropScope({
+    super.key,
+    required this.opaqueBackdrop,
+    required super.child,
+  });
+
+  final bool opaqueBackdrop;
+
+  static bool isOpaqueOf(BuildContext context) {
+    return context
+            .dependOnInheritedWidgetOfExactType<GlassOpaqueBackdropScope>()
+            ?.opaqueBackdrop ??
+        false;
+  }
+
+  @override
+  bool updateShouldNotify(covariant GlassOpaqueBackdropScope oldWidget) =>
+      opaqueBackdrop != oldWidget.opaqueBackdrop;
 }
 
 class _LiquidGlassSurfaceState extends ConsumerState<LiquidGlassSurface> {
   MethodChannel? _iosChannel;
   String? _lastParamsSignature;
+  ui.FragmentShader? _cachedShader;
 
   bool get _isIOS => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
   bool get _isAndroid =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  ui.FragmentShader? _ensureShader() {
+    final program = LiquidGlassShaderCache.program;
+    if (program == null) return null;
+    return _cachedShader ??= program.fragmentShader();
+  }
+
+  @override
+  void dispose() {
+    _cachedShader?.dispose();
+    _cachedShader = null;
+    super.dispose();
+  }
 
   Map<String, dynamic> _buildIosParams({
     required bool isDark,
@@ -138,6 +187,10 @@ class _LiquidGlassSurfaceState extends ConsumerState<LiquidGlassSurface> {
     final isDark = theme.brightness == Brightness.dark;
     final glassEnabled =
         ref.watch(themeControllerProvider.select((s) => s.glassEnabled));
+    final useGlass = SurfacePolicy.useGlassChrome(
+      context,
+      glassEnabled: glassEnabled,
+    );
 
     final isCapsule = widget.borderRadius == null;
     final effectiveRadius = isCapsule
@@ -164,8 +217,54 @@ class _LiquidGlassSurfaceState extends ConsumerState<LiquidGlassSurface> {
         ? Padding(padding: widget.padding!, child: widget.child)
         : widget.child;
 
-    // 关闭液态玻璃或强制实底时回退简洁胶囊/圆角卡片。
-    if (!glassEnabled || widget.forceSolid) {
+    // Content (icons, labels, badges) ALWAYS paints above backdrop/sheen/scrim.
+    Widget wrapOverlays(Widget content) {
+      final hasScrim = widget.readabilityScrimAlpha > 0.005;
+      final hasTouchSheen = widget.touchOffsetNormalized != null;
+      if (!hasScrim && !hasTouchSheen) return content;
+      final scrimColor =
+          isDark ? Colors.black : Colors.white;
+      final touch = widget.touchOffsetNormalized;
+      return Stack(
+        fit: StackFit.passthrough,
+        children: [
+          if (hasScrim)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: ColoredBox(
+                  color: scrimColor.withValues(
+                    alpha: widget.readabilityScrimAlpha.clamp(0.0, 0.35),
+                  ),
+                ),
+              ),
+            ),
+          if (hasTouchSheen && touch != null)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: Alignment(
+                        touch.dx.clamp(-1.0, 1.0),
+                        touch.dy.clamp(-1.0, 1.0),
+                      ),
+                      radius: 0.95,
+                      colors: [
+                        Colors.white.withValues(alpha: isDark ? 0.24 : 0.42),
+                        Colors.white.withValues(alpha: 0.0),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          content,
+        ],
+      );
+    }
+
+    // 关闭液态玻璃、开启减少动态效果或强制实底时回退简洁胶囊/圆角卡片。
+    if (!useGlass || widget.forceSolid) {
       return Container(
         margin: widget.margin,
         decoration: BoxDecoration(
@@ -254,7 +353,10 @@ class _LiquidGlassSurfaceState extends ConsumerState<LiquidGlassSurface> {
                   ? minHalfPx
                   : (widget.borderRadius! * dpr).clamp(0.0, minHalfPx);
 
-              final shader = LiquidGlassShaderCache.program!.fragmentShader();
+              final shader = _ensureShader();
+              if (shader == null) {
+                return paddedChild;
+              }
               shader.setFloat(0, wPx);
               shader.setFloat(1, hPx);
               shader.setFloat(2, radiusPx);
@@ -277,9 +379,9 @@ class _LiquidGlassSurfaceState extends ConsumerState<LiquidGlassSurface> {
                 child: BackdropFilter(
                   filter: ui.ImageFilter.shader(
                     shader,
-                    filterQuality: FilterQuality.medium,
+                    filterQuality: FilterQuality.low,
                   ),
-                  child: paddedChild,
+                  child: wrapOverlays(paddedChild),
                 ),
               );
             },
@@ -289,7 +391,7 @@ class _LiquidGlassSurfaceState extends ConsumerState<LiquidGlassSurface> {
     }
 
     // Fallback：高斯模糊磨砂玻璃（Skia / 桌面 / Widget 测试）
-    final fallbackSigma = math.max(3.0, widget.blurRadiusDp * 3.5);
+    final fallbackSigma = (widget.blurRadiusDp * 1.8).clamp(3.0, 14.0);
     return Container(
       margin: widget.margin,
       decoration: BoxDecoration(
@@ -327,7 +429,7 @@ class _LiquidGlassSurfaceState extends ConsumerState<LiquidGlassSurface> {
                 width: 0.9,
               ),
             ),
-            child: paddedChild,
+            child: wrapOverlays(paddedChild),
           ),
         ),
       ),
@@ -336,31 +438,55 @@ class _LiquidGlassSurfaceState extends ConsumerState<LiquidGlassSurface> {
 }
 
 /// 统一液态玻璃底部抽屉容器（含顶部拖拽指示条）。
-class LiquidGlassSheet extends StatelessWidget {
+class LiquidGlassSheet extends ConsumerWidget {
   const LiquidGlassSheet({
     super.key,
     required this.child,
     this.padding = const EdgeInsets.fromLTRB(20, 12, 20, 20),
+    this.maxWidth = 540,
   });
 
   final Widget child;
   final EdgeInsetsGeometry padding;
+  final double maxWidth;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final semantic = context.semantic;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final glassEnabled =
+        ref.watch(themeControllerProvider.select((s) => s.glassEnabled));
+    final navPrefs = ref.watch(navigationPreferencesProvider);
+    final spec = GlassSpecResolver.resolve(
+      role: GlassSurfaceRole.sheet,
+      isDark: isDark,
+      prefs: navPrefs,
+      globalGlassEnabled: glassEnabled,
+      disableAnimations: MediaQuery.disableAnimationsOf(context),
+    );
+    final media = MediaQuery.of(context);
+    final maxH = (media.size.height - media.viewInsets.bottom - media.padding.top - 24)
+        .clamp(160.0, double.infinity);
+
     return Center(
       heightFactor: 1.0,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560),
+        constraints: BoxConstraints(
+          maxWidth: maxWidth,
+          maxHeight: maxH,
+        ),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
           child: LiquidGlassSurface(
-            borderRadius: 28,
-            refractionHeightDp: 16,
-            refractionAmountDp: 14,
-            blurRadiusDp: 5,
-            highlightAlpha: 0.55,
+            borderRadius: SurfacePolicy.sheetTopRadius,
+            forceSolid: spec.forceSolid,
+            tintAlpha: spec.tintAlpha,
+            refractionHeightDp: spec.refractionHeightDp,
+            refractionAmountDp: spec.refractionAmountDp,
+            blurRadiusDp: spec.blurRadiusDp,
+            vibrancy: spec.vibrancy,
+            highlightAlpha: spec.highlightAlpha,
+            readabilityScrimAlpha: spec.readabilityScrimAlpha,
             padding: padding,
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -374,7 +500,9 @@ class LiquidGlassSheet extends StatelessWidget {
                     borderRadius: BorderRadius.circular(999),
                   ),
                 ),
-                child,
+                Flexible(
+                  child: child,
+                ),
               ],
             ),
           ),

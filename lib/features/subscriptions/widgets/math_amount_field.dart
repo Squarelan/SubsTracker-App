@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/domain/currency_format.dart';
 import '../../../core/domain/expr_parser.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/adaptive_sheet.dart';
+import '../../../core/widgets/glass_action.dart';
 
 /// 支持四则运算的原生金额输入框 + 自定义算式键盘弹窗。
 class MathAmountField extends StatefulWidget {
@@ -122,27 +124,34 @@ class _MathAmountFieldState extends State<MathAmountField> {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (hasExprHint)
-              GestureDetector(
-                onTap: _applyEvaluated,
-                child: Container(
-                  margin: const EdgeInsets.only(right: 4),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: _preview!.ok
-                        ? semantic.onlineSoft
-                        : semantic.dangerSoft,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    _preview!.ok ? '= ${_preview!.formatted}' : _preview!.error!,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: _preview!.ok ? semantic.online : semantic.danger,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+              Flexible(
+                child: GestureDetector(
+                  onTap: _applyEvaluated,
+                  child: Container(
+                    margin: const EdgeInsets.only(right: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _preview!.ok
+                          ? semantic.onlineSoft
+                          : semantic.dangerSoft,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      _preview!.ok
+                          ? '= ${_preview!.formatted}'
+                          : _preview!.error!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color:
+                            _preview!.ok ? semantic.online : semantic.danger,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
                   ),
                 ),
@@ -226,27 +235,35 @@ class _MathKeypadSheetState extends State<MathKeypadSheet> {
       ['0', '.', '⌫', '完成'],
     ];
 
-    return SafeArea(
-      top: false,
-      child: Container(
-        decoration: BoxDecoration(
-          color: semantic.cardSurface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-          border: Border(top: BorderSide(color: semantic.border)),
+    return Focus(
+      autofocus: true,
+      onKeyEvent: (_, event) {
+        if (event is KeyDownEvent) {
+          if (event.logicalKey == LogicalKeyboardKey.escape) {
+            Navigator.of(context).pop();
+            return KeyEventResult.handled;
+          }
+          if (event.logicalKey == LogicalKeyboardKey.enter ||
+              event.logicalKey == LogicalKeyboardKey.numpadEnter) {
+            if (canCommit) _confirm();
+            return KeyEventResult.handled;
+          }
+        }
+        return KeyEventResult.ignored;
+      },
+      child: AdaptiveSheet(
+        title: '算式键盘',
+        subtitle: '支持四则运算与括号（${widget.currency}）',
+        maxWidth: 460,
+        contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+        trailing: GlassIconButton(
+          tooltip: '关闭',
+          icon: Icons.close_rounded,
+          onPressed: () => Navigator.of(context).pop(),
         ),
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-        child: Column(
+        body: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 36,
-              height: 4,
-              decoration: BoxDecoration(
-                color: semantic.fill2,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            const SizedBox(height: 14),
             Container(
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -298,7 +315,8 @@ class _MathKeypadSheetState extends State<MathKeypadSheet> {
                 child: Row(
                   children: row.map((label) {
                     final isDone = label == '完成';
-                    final isOp = const {'÷', '×', '−', '＋', '(', ')'}.contains(label);
+                    final isOp =
+                        const {'÷', '×', '−', '＋', '(', ')'}.contains(label);
                     final isAction = label == 'C' || label == '⌫';
 
                     final bgColor = isDone
@@ -312,7 +330,9 @@ class _MathKeypadSheetState extends State<MathKeypadSheet> {
                                 : semantic.fill1;
 
                     final fgColor = isDone
-                        ? (canCommit ? Colors.white : semantic.tertiaryText)
+                        ? (canCommit
+                            ? theme.colorScheme.onPrimary
+                            : semantic.tertiaryText)
                         : isOp
                             ? theme.colorScheme.primary
                             : label == 'C'
@@ -324,9 +344,9 @@ class _MathKeypadSheetState extends State<MathKeypadSheet> {
                         padding: const EdgeInsets.symmetric(horizontal: 4),
                         child: Material(
                           color: bgColor,
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(14),
                           child: InkWell(
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(14),
                             onTap: isDone
                                 ? (canCommit ? _confirm : null)
                                 : label == 'C'
@@ -335,7 +355,7 @@ class _MathKeypadSheetState extends State<MathKeypadSheet> {
                                         ? _backspace
                                         : () => _append(label),
                             child: SizedBox(
-                              height: 52,
+                              height: 50,
                               child: Center(
                                 child: label == '⌫'
                                     ? Icon(Icons.backspace_outlined,

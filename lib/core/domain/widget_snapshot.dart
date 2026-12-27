@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../../data/models/bootstrap_data.dart';
 import '../../data/models/dashboard_stats.dart';
 import '../../data/models/subscription.dart';
+import '../../features/widgets/widget_privacy.dart';
 import 'currency_format.dart';
 import 'date_utils.dart';
 
@@ -55,7 +56,7 @@ class WidgetUpcomingItem {
       };
 }
 
-/// 跨平台桌面小组件共享 JSON 快照（schemaVersion = 1）。
+/// 跨平台桌面小组件共享 JSON 快照（向后兼容 schemaVersion = 1）。
 class WidgetSnapshot {
   const WidgetSnapshot({
     this.schemaVersion = 1,
@@ -67,6 +68,9 @@ class WidgetSnapshot {
     this.activeCount = 0,
     this.expiringSoonCount = 0,
     this.upcomingItems = const [],
+    this.serverId,
+    this.serverName,
+    this.isPrivate = false,
   });
 
   final int schemaVersion;
@@ -78,19 +82,33 @@ class WidgetSnapshot {
   final int activeCount;
   final int expiringSoonCount;
   final List<WidgetUpcomingItem> upcomingItems;
+  final String? serverId;
+  final String? serverName;
+  final bool isPrivate;
+
+  factory WidgetSnapshot.empty({String timezone = 'Asia/Shanghai'}) =>
+      WidgetSnapshot(
+        schemaVersion: 1,
+        updatedAt: '',
+        timezone: timezone,
+      );
 
   factory WidgetSnapshot.fromAppData({
     required BootstrapData bootstrap,
     DashboardStats? dashboard,
     DateTime? now,
+    String? serverId,
+    String? serverName,
+    WidgetPrivacyPolicy privacyPolicy = const WidgetPrivacyPolicy(),
   }) {
     final refNow = (now ?? DateTime.now()).toUtc();
     final timezone = bootstrap.timezone.isNotEmpty
         ? bootstrap.timezone
         : (dashboard?.timezone ?? 'Asia/Shanghai');
 
-    final activeSubs =
-        bootstrap.subscriptions.where((s) => s.isActive && s.parsedExpiryDate != null).toList();
+    final activeSubs = bootstrap.subscriptions
+        .where((s) => s.isActive && s.parsedExpiryDate != null)
+        .toList();
 
     final withDays = <(Subscription, int)>[
       for (final sub in activeSubs)
@@ -102,23 +120,27 @@ class WidgetSnapshot {
     withDays.sort((a, b) => a.$2.compareTo(b.$2));
 
     final expiringSoonCount = dashboard?.activeSubscriptions.expiringSoon ??
-        withDays.where((e) => e.$2 <= 7).length;
+        withDays.where((e) => e.$2 >= 0 && e.$2 <= 7).length;
+
+    final querySuffix = (serverId != null && serverId.isNotEmpty)
+        ? '?serverId=${Uri.encodeQueryComponent(serverId)}'
+        : '';
 
     final topItems = withDays.take(5).map((entry) {
       final sub = entry.$1;
       final days = entry.$2;
-      final amountText = sub.amount != null
+      final rawAmountText = sub.amount != null
           ? formatAmount(sub.amount, currency: sub.currency)
           : '';
       return WidgetUpcomingItem(
         id: sub.id,
-        name: sub.name,
+        name: privacyPolicy.maskName(sub.name),
         daysRemaining: days,
         expiryDate: formatDateInTimezone(sub.parsedExpiryDate!, timezone),
-        amountText: amountText,
+        amountText: privacyPolicy.maskAmount(rawAmountText),
         currency: sub.currency,
         isOverdue: days < 0,
-        deepLink: 'substracker://sub/${Uri.encodeComponent(sub.id)}',
+        deepLink: 'substracker://sub/${Uri.encodeComponent(sub.id)}$querySuffix',
       );
     }).toList();
 
@@ -132,6 +154,9 @@ class WidgetSnapshot {
       activeCount: dashboard?.activeSubscriptions.active ?? activeSubs.length,
       expiringSoonCount: expiringSoonCount,
       upcomingItems: topItems,
+      serverId: serverId,
+      serverName: serverName,
+      isPrivate: privacyPolicy.hideSensitiveDetails,
     );
   }
 
@@ -155,6 +180,9 @@ class WidgetSnapshot {
       activeCount: (json['activeCount'] as num?)?.toInt() ?? 0,
       expiringSoonCount: (json['expiringSoonCount'] as num?)?.toInt() ?? 0,
       upcomingItems: items,
+      serverId: json['serverId'] as String?,
+      serverName: json['serverName'] as String?,
+      isPrivate: json['isPrivate'] == true,
     );
   }
 
@@ -168,6 +196,9 @@ class WidgetSnapshot {
         'activeCount': activeCount,
         'expiringSoonCount': expiringSoonCount,
         'upcomingItems': upcomingItems.take(5).map((e) => e.toJson()).toList(),
+        if (serverId != null) 'serverId': serverId,
+        if (serverName != null) 'serverName': serverName,
+        'isPrivate': isPrivate,
       };
 
   String toJsonString() => jsonEncode(toJson());

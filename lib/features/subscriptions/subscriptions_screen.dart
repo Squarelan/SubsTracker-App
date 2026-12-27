@@ -3,20 +3,42 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/domain/currency_format.dart';
-import '../../core/domain/date_utils.dart';
-import '../../core/domain/lunar.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/widgets/liquid_glass.dart';
+import '../../core/theme/navigation_preferences.dart';
+import '../../core/widgets/adaptive_page_scaffold.dart';
+import '../../core/widgets/page_state_view.dart';
 import '../../core/widgets/responsive_layout.dart';
 import '../../data/models/subscription.dart';
 import '../auth/auth_controller.dart';
+import '../auth/session_scope.dart';
+import 'subscription_list_model.dart';
+import 'subscription_workspace.dart';
 import 'widgets/renew_sheet.dart';
+import 'widgets/subscription_actions_sheet.dart';
+import 'widgets/subscription_filter_sheet.dart';
+import 'widgets/subscription_row.dart';
+import 'widgets/subscription_search_header.dart';
 
-enum _SubQuickFilter { allActive, expiringSoon, overdue, inactive }
-
+/// P03 订阅首页（Miuix V2）：
+/// - 单一折叠头部在「浏览顶部 / 紧凑态 / 搜索编辑态」之间连续切换；
+/// - 共享一份已提交查询与独立搜索草稿、筛选草稿、进入前锚点快照；
+/// - 底部留白严格消费 [ShellLayoutScope]，不再各自硬编码 160 / 92 / 78；
+/// - 切服时自动清空查询、筛选、锚点与滚动位置。
 class SubscriptionsScreen extends ConsumerStatefulWidget {
-  const SubscriptionsScreen({super.key});
+  const SubscriptionsScreen({
+    super.key,
+    this.selectedId,
+    this.onSelect,
+    this.initialQuick,
+    this.embeddedInWorkspace = false,
+    this.onDeleted,
+  });
+
+  final String? selectedId;
+  final ValueChanged<String>? onSelect;
+  final String? initialQuick;
+  final bool embeddedInWorkspace;
+  final VoidCallback? onDeleted;
 
   @override
   ConsumerState<SubscriptionsScreen> createState() =>
@@ -25,575 +47,696 @@ class SubscriptionsScreen extends ConsumerStatefulWidget {
 
 class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
-  _SubQuickFilter _filter = _SubQuickFilter.allActive;
-  String? _selectedCategory;
-  String? _selectedMode; // null | 'cycle' | 'reset'
+  final FocusNode _searchFocus = FocusNode();
+  final ScrollController _scrollCtrl = ScrollController();
+  final Map<String, GlobalKey> _rowKeys = {};
+  SessionStamp? _lastStamp;
+  bool _scrollRestored = false;
+  bool _pendingAnchorRestore = false;
+  bool _suppressSyncScheduled = false;
+  bool? _lastSuppressedValue;
+  ShellChromeController? _shellChromeNotifier;
+
+  @override
+  void initState() {
+    super.initState();
+    _lastStamp = ref.read(activeSessionStampProvider);
+    _shellChromeNotifier = ref.read(shellChromeProvider.notifier);
+    final ws = ref.read(subscriptionWorkspaceControllerProvider);
+    _searchCtrl.text = ws.isSearching ? ws.searchDraft : ws.searchQuery;
+    _scrollCtrl.addListener(_onScrollChanged);
+
+    if (widget.initialQuick == 'due7') {
+      Future.microtask(() {
+        if (!mounted) return;
+        ref
+            .read(subscriptionWorkspaceControllerProvider.notifier)
+            .enterQuickDrilldown('due7');
+      });
+    }
+    _scheduleScrollRestore();
+  }
+
+  GlobalKey _keyForRow(String id) =>
+      _rowKeys.putIfAbsent(id, () => GlobalKey(debugLabel: 'sub_row_$id'));
+
+  void _onScrollChanged() {
+    if (!_scrollCtrl.hasClients || !mounted) return;
+    final ws = ref.read(subscriptionWorkspaceControllerProvider);
+    // 搜索编辑态下的临时滚动不覆盖进入搜索前的原浏览位置。
+    if (ws.isSearching) return;
+    ref
+        .read(subscriptionWorkspaceControllerProvider.notifier)
+        .setScrollOffset(_scrollCtrl.offset);
+  }
+
+  (String?, double) _captureTopVisibleAnchor(
+    List<SubscriptionListItem> items,
+  ) {
+    if (!_scrollCtrl.hasClients) return (null, 0.0);
+    final scrollBox = context.findRenderObject() as RenderBox?;
+    if (scrollBox == null || !scrollBox.hasSize) return (null, 0.0);
+    final topEdge = scrollBox.localToGlobal(Offset.zero).dy +
+        MediaQuery.paddingOf(context).top +
+        56.0;
+
+    String? bestId;
+    double bestOffset = 0.0;
+    double bestDelta = double.infinity;
+
+    for (final item in items) {
+      final id = item.subscription.id;
+      final key = _rowKeys[id];
+      final ctx = key?.currentContext;
+      if (ctx == null) continue;
+      final box = ctx.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) continue;
+      final dy = box.localToGlobal(Offset.zero).dy;
+      final bottom = dy + box.size.height;
+      if (bottom <= topEdge) continue;
+      final delta = (dy - topEdge).abs();
+      if (delta < bestDelta) {
+        bestDelta = delta;
+        bestId = id;
+        bestOffset = dy - topEdge;
+      }
+    }
+    return (bestId, bestOffset);
+  }
+
+  void _scheduleScrollRestore() {
+    if (_scrollRestored) return;
+    _scrollRestored = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollCtrl.hasClients) return;
+      final ws = ref.read(subscriptionWorkspaceControllerProvider);
+      if (ws.scrollOffset > 0) {
+        final maxExtent = _scrollCtrl.position.maxScrollExtent;
+        _scrollCtrl.jumpTo(ws.scrollOffset.clamp(0.0, maxExtent));
+      }
+    });
+  }
+
+  void _scheduleAnchorOrOffsetRestore(List<SubscriptionListItem> items) {
+    if (_pendingAnchorRestore) return;
+    _pendingAnchorRestore = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _pendingAnchorRestore = false;
+      if (!mounted || !_scrollCtrl.hasClients) return;
+      final ws = ref.read(subscriptionWorkspaceControllerProvider);
+      final targetOffset = ws.scrollOffset;
+      final maxExtent = _scrollCtrl.position.maxScrollExtent;
+      _scrollCtrl.jumpTo(targetOffset.clamp(0.0, maxExtent));
+
+      // 若有锚点 ID，再次微调使其相对顶部误差 <= 4 逻辑像素。
+      final anchorId = ws.anchorSubscriptionId;
+      if (anchorId == null) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_scrollCtrl.hasClients) return;
+        final key = _rowKeys[anchorId];
+        final ctx = key?.currentContext;
+        final scrollBox = context.findRenderObject() as RenderBox?;
+        if (ctx == null || scrollBox == null || !scrollBox.hasSize) return;
+        final box = ctx.findRenderObject() as RenderBox?;
+        if (box == null || !box.hasSize) return;
+        final topEdge = scrollBox.localToGlobal(Offset.zero).dy +
+            MediaQuery.paddingOf(context).top +
+            56.0;
+        final actualRel = box.localToGlobal(Offset.zero).dy - topEdge;
+        final diff = actualRel - ws.anchorRelativeOffset;
+        if (diff.abs() > 1.0) {
+          final next = (_scrollCtrl.offset + diff)
+              .clamp(0.0, _scrollCtrl.position.maxScrollExtent);
+          _scrollCtrl.jumpTo(next);
+        }
+      });
+    });
+  }
+
+  void _syncBottomNavSuppression(bool shouldSuppress) {
+    if (widget.embeddedInWorkspace) return;
+    if (_lastSuppressedValue == shouldSuppress || _suppressSyncScheduled) {
+      return;
+    }
+    _lastSuppressedValue = shouldSuppress;
+    _suppressSyncScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _suppressSyncScheduled = false;
+      if (!mounted || widget.embeddedInWorkspace) return;
+      ref
+          .read(shellChromeProvider.notifier)
+          .setSuppressBottomNav(shouldSuppress);
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant SubscriptionsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialQuick != oldWidget.initialQuick &&
+        widget.initialQuick == 'due7') {
+      Future.microtask(() {
+        if (!mounted) return;
+        ref
+            .read(subscriptionWorkspaceControllerProvider.notifier)
+            .enterQuickDrilldown('due7');
+      });
+    }
+  }
 
   @override
   void dispose() {
+    final chrome = _shellChromeNotifier;
+    if (!widget.embeddedInWorkspace && _lastSuppressedValue == true && chrome != null) {
+      // 离开订阅分支时恢复底栏可见（仅使用 initState 捕获的 notifier 引用，不在 dispose 中调用 ref）。
+      Future.microtask(() {
+        try {
+          chrome.setSuppressBottomNav(false);
+        } catch (_) {}
+      });
+    }
+    _scrollCtrl.removeListener(_onScrollChanged);
     _searchCtrl.dispose();
+    _searchFocus.dispose();
+    _scrollCtrl.dispose();
     super.dispose();
   }
 
-  int _daysUntil(Subscription sub, String timezone) {
-    final exp = sub.parsedExpiryDate;
-    if (exp == null) return 9999;
-    return daysBetweenInTimezone(DateTime.now().toUtc(), exp, timezone);
-  }
-
-  Future<void> _showActionsSheet(Subscription sub, String timezone) async {
-    final semantic = context.semantic;
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => SafeArea(
-        top: false,
-        child: Container(
-          decoration: BoxDecoration(
-            color: semantic.cardSurface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-            border: Border(top: BorderSide(color: semantic.border)),
-          ),
-          padding: const EdgeInsets.fromLTRB(8, 12, 8, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: semantic.fill2,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    sub.name,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 6),
-              ListTile(
-                leading: const Icon(Icons.autorenew_rounded),
-                title: const Text('续订'),
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  showRenewSheet(context, ref, sub, timezone);
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.notifications_active_outlined),
-                title: const Text('发送测试通知'),
-                onTap: () async {
-                  Navigator.of(ctx).pop();
-                  await _testNotify(sub);
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.edit_outlined),
-                title: const Text('编辑'),
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  context.push('/subscriptions/${Uri.encodeComponent(sub.id)}/edit', extra: sub);
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.copy_outlined),
-                title: const Text('克隆订阅'),
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  context.push('/subscriptions/new', extra: sub);
-                },
-              ),
-              ListTile(
-                leading: Icon(
-                  sub.isActive
-                      ? Icons.pause_circle_outline_rounded
-                      : Icons.play_circle_outline_rounded,
-                ),
-                title: Text(sub.isActive ? '停用' : '启用'),
-                onTap: () async {
-                  Navigator.of(ctx).pop();
-                  await _toggleStatus(sub);
-                },
-              ),
-              ListTile(
-                leading: Icon(Icons.delete_outline_rounded, color: semantic.danger),
-                title: Text('删除', style: TextStyle(color: semantic.danger)),
-                onTap: () async {
-                  Navigator.of(ctx).pop();
-                  await _confirmDelete(sub);
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _testNotify(Subscription sub) async {
-    final repo = ref.read(subscriptionRepositoryProvider);
-    if (repo == null) return;
-    try {
-      final msg = await repo.testNotify(sub.id);
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(msg)));
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('测试失败：$e')));
-      }
+  void _resetForSessionSwitch() {
+    _searchCtrl.clear();
+    _rowKeys.clear();
+    if (_scrollCtrl.hasClients) {
+      _scrollCtrl.jumpTo(0);
     }
   }
 
-  Future<void> _toggleStatus(Subscription sub) async {
-    final repo = ref.read(subscriptionRepositoryProvider);
-    if (repo == null) return;
-    try {
-      await repo.toggleStatus(sub.id, !sub.isActive);
-      HapticFeedback.lightImpact();
-      await Future.wait([
-        ref.read(bootstrapControllerProvider.notifier).refresh(),
-        ref.read(dashboardControllerProvider.notifier).refresh(),
-      ]);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(sub.isActive ? '已停用 ${sub.name}' : '已启用 ${sub.name}')),
+  String _formatSyncStatus(DateTime? dt, {String prefix = '同步于 '}) {
+    if (dt == null) return '未同步';
+    final l = dt.toLocal();
+    final hm =
+        '${l.hour.toString().padLeft(2, '0')}:${l.minute.toString().padLeft(2, '0')}';
+    return '$prefix$hm';
+  }
+
+  void _enterSearchMode(List<SubscriptionListItem> currentItems) {
+    final (anchorId, anchorOffset) = _captureTopVisibleAnchor(currentItems);
+    final currentScroll = _scrollCtrl.hasClients ? _scrollCtrl.offset : 0.0;
+    ref.read(subscriptionWorkspaceControllerProvider.notifier).enterSearch(
+          anchorId: anchorId,
+          anchorOffset: anchorOffset,
+          currentScroll: currentScroll,
         );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _searchFocus.requestFocus();
+    });
+  }
+
+  void _cancelSearchMode(List<SubscriptionListItem> allItems) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final ctrl = ref.read(subscriptionWorkspaceControllerProvider.notifier);
+    ctrl.cancelSearch();
+    final restored = ref.read(subscriptionWorkspaceControllerProvider);
+    _searchCtrl.value = TextEditingValue(
+      text: restored.searchQuery,
+      selection: TextSelection.collapsed(offset: restored.searchQuery.length),
+    );
+    _scheduleAnchorOrOffsetRestore(allItems);
+
+    final srcBranch =
+        ref.read(shellChromeProvider.notifier).consumeSearchSourceBranch();
+    if (srcBranch != null && srcBranch != 0) {
+      final router = GoRouter.maybeOf(context);
+      router?.go(routeForDockId(dockIdForBranch(srcBranch)));
+    }
+  }
+
+  void _submitSearchMode() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    ref.read(subscriptionWorkspaceControllerProvider.notifier).submitSearch();
+  }
+
+  Future<void> _openFilterSheet(
+    SubscriptionFilterState currentFilter,
+    SubscriptionListSnapshot snap,
+    String activeQuery,
+  ) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final next = await showSubscriptionFilterSheet(
+      context,
+      current: currentFilter,
+      categories: snap.categories,
+      canSortByAmount: snap.canSortByAmount,
+      singleCurrencyCode: snap.singleCurrencyCode,
+      snapshot: snap,
+      activeQuery: activeQuery,
+    );
+    if (next != null && mounted) {
+      ref
+          .read(subscriptionWorkspaceControllerProvider.notifier)
+          .setFilter(next);
+    }
+  }
+
+  void _openItem(Subscription sub, List<SubscriptionListItem> currentItems) {
+    final wsCtrl = ref.read(subscriptionWorkspaceControllerProvider.notifier);
+    final ws = ref.read(subscriptionWorkspaceControllerProvider);
+    if (ws.isSearching) {
+      wsCtrl.submitSearch();
+      FocusManager.instance.primaryFocus?.unfocus();
+    } else {
+      final (anchorId, anchorOffset) = _captureTopVisibleAnchor(currentItems);
+      if (anchorId != null) {
+        wsCtrl.setAnchor(anchorId, anchorOffset);
       }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('切换失败：$e')));
+    }
+    wsCtrl.setLastSelectedId(sub.id);
+    if (widget.onSelect != null) {
+      widget.onSelect!(sub.id);
+    } else {
+      context.push('/subscriptions/${Uri.encodeComponent(sub.id)}');
+    }
+  }
+
+  void _exitQuickDrilldown({bool navigateToSource = false}) {
+    final ws = ref.read(subscriptionWorkspaceControllerProvider);
+    final sourceRoute = ws.drilldownSourceRoute;
+    final ctrl = ref.read(subscriptionWorkspaceControllerProvider.notifier);
+    ctrl.exitQuickDrilldown();
+    final restoredQuery =
+        ref.read(subscriptionWorkspaceControllerProvider).searchQuery;
+    if (_searchCtrl.text != restoredQuery) {
+      _searchCtrl.text = restoredQuery;
+    }
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      final selected = widget.selectedId;
+      if (navigateToSource && sourceRoute != null && sourceRoute.isNotEmpty) {
+        router.go(sourceRoute);
+      } else if (widget.embeddedInWorkspace && selected != null) {
+        router.go('/subscriptions/${Uri.encodeComponent(selected)}');
+      } else {
+        router.go('/subscriptions');
       }
     }
   }
 
-  Future<void> _confirmDelete(Subscription sub) async {
-    final semantic = context.semantic;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('删除订阅'),
-        content: Text('确定删除「${sub.name}」吗？关联的提醒规则也会一并清除。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: semantic.danger),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('删除'),
-          ),
-        ],
-      ),
+  void _scrollToTopAndExpand() {
+    if (!_scrollCtrl.hasClients) return;
+    if (_scrollCtrl.offset <= 0.5) return;
+    _scrollCtrl.animateTo(
+      0,
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOutCubic,
     );
-    if (confirmed != true) return;
-    final repo = ref.read(subscriptionRepositoryProvider);
-    if (repo == null) return;
-    try {
-      await repo.delete(sub.id);
-      HapticFeedback.mediumImpact();
-      await Future.wait([
-        ref.read(bootstrapControllerProvider.notifier).refresh(),
-        ref.read(dashboardControllerProvider.notifier).refresh(),
-      ]);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('已删除 ${sub.name}')),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('删除失败：$e')));
-      }
-    }
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<bool>(
+      shellChromeProvider.select((s) => s.pendingOpenSearch),
+      (prev, next) {
+        if (next && !widget.embeddedInWorkspace) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            ref.read(shellChromeProvider.notifier).consumePendingOpenSearch();
+            final wsNow = ref.read(subscriptionWorkspaceControllerProvider);
+            if (!wsNow.isSearching) {
+              _enterSearchMode(const []);
+            }
+          });
+        }
+      },
+    );
+
+    ref.listen<int>(
+      shellChromeProvider.select((s) => s.reselectCounts[0] ?? 0),
+      (prev, next) {
+        if (next > (prev ?? 0)) {
+          final ws = ref.read(subscriptionWorkspaceControllerProvider);
+          if (ws.isSearching) {
+            _cancelSearchMode(const []);
+          } else {
+            _scrollToTopAndExpand();
+          }
+        }
+      },
+    );
+
+    final stamp = ref.watch(activeSessionStampProvider);
+    if (stamp != _lastStamp) {
+      _lastStamp = stamp;
+      _resetForSessionSwitch();
+    }
+
+    final ws = ref.watch(subscriptionWorkspaceControllerProvider.select(
+      (state) => (
+        filter: state.filter,
+        isSearching: state.isSearching,
+        searchDraft: state.searchDraft,
+        searchQuery: state.searchQuery,
+        isQuickDrilldown: state.isQuickDrilldown,
+        drilldownSourceRoute: state.drilldownSourceRoute,
+        returnFeedbackMessage: state.returnFeedbackMessage,
+      ),
+    ));
+    final filter = ws.filter;
+    final activeText = ws.isSearching ? ws.searchDraft : ws.searchQuery;
+    if (_searchCtrl.text != activeText) {
+      _searchCtrl.value = TextEditingValue(
+        text: activeText,
+        selection: TextSelection.collapsed(offset: activeText.length),
+      );
+    }
+
+    _syncBottomNavSuppression(ws.isSearching);
+
     final view = ref.watch(bootstrapControllerProvider);
+    final activeProfile = ref.watch(
+      authControllerProvider.select((s) => s.activeProfile),
+    );
     final semantic = context.semantic;
-    final theme = Theme.of(context);
     final data = view.data;
     final timezone = data?.timezone ?? 'Asia/Shanghai';
     final showLunarGlobal = data?.config.showLunar ?? false;
     final subs = data?.subscriptions ?? const <Subscription>[];
-    final categories = <String>{
-      ...?data?.categories,
-      ...subs.map((s) => s.category).where((c) => c.trim().isNotEmpty),
-    }.toList()
-      ..sort();
 
-    final overdueCount = subs
-        .where((s) => s.isActive && _daysUntil(s, timezone) < 0)
-        .length;
-    final expiringCount = subs.where((s) {
-      if (!s.isActive) return false;
-      final d = _daysUntil(s, timezone);
-      return d >= 0 && d <= 7;
-    }).length;
-    final activeCount = subs.where((s) => s.isActive).length;
-    final inactiveCount = subs.where((s) => !s.isActive).length;
+    final snapshot = SubscriptionListSnapshot.build(
+      subscriptions: subs,
+      serverCategories: data?.categories ?? const [],
+      timezone: timezone,
+    );
+    final filtered = snapshot.filterAndSort(
+      filter: filter,
+      query: activeText,
+    );
 
-    final query = _searchCtrl.text.trim().toLowerCase();
-    final filtered = subs.where((s) {
-      final passQuick = switch (_filter) {
-        _SubQuickFilter.allActive => s.isActive,
-        _SubQuickFilter.expiringSoon =>
-          s.isActive && _daysUntil(s, timezone) >= 0 && _daysUntil(s, timezone) <= 7,
-        _SubQuickFilter.overdue => s.isActive && _daysUntil(s, timezone) < 0,
-        _SubQuickFilter.inactive => !s.isActive,
-      };
-      if (!passQuick) return false;
-      if (_selectedCategory != null && s.category != _selectedCategory) {
-        return false;
-      }
-      if (_selectedMode != null && s.subscriptionMode != _selectedMode) {
-        return false;
-      }
-      if (query.isNotEmpty) {
-        final haystack =
-            '${s.name} ${s.category} ${s.customType} ${s.notes}'.toLowerCase();
-        if (!haystack.contains(query)) return false;
-      }
-      return true;
-    }).toList()
-      ..sort((a, b) =>
-          _daysUntil(a, timezone).compareTo(_daysUntil(b, timezone)));
+    final hPad =
+        widget.embeddedInWorkspace ? 14.0 : context.contentHorizontalPadding;
+    final bottomPad = ShellLayoutScope.maybeOf(context)?.contentBottomPadding ??
+        context.contentBottomPadding;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('订阅'),
-        actions: [
-          if (view.isRefreshing)
-            const Padding(
-              padding: EdgeInsets.only(right: 16),
-              child: SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            )
-          else
-            IconButton(
-              icon: const Icon(Icons.refresh_rounded),
-              tooltip: '刷新',
-              onPressed: () =>
+    // 同步/离线/失败文案互斥，绝不拼接出「同步于 未同步」等冲突表达。
+    final String? headerSubtitle;
+    if (activeProfile == null) {
+      headerSubtitle = null;
+    } else if (view.offlineError != null && data != null) {
+      headerSubtitle = '${activeProfile.name} · 离线';
+    } else {
+      headerSubtitle =
+          '${activeProfile.name} · ${_formatSyncStatus(view.lastSyncedAt)}';
+    }
+
+    final scrollBody = RefreshIndicator(
+      onRefresh: () =>
+          ref.read(bootstrapControllerProvider.notifier).refresh(),
+      child: CustomScrollView(
+        controller: _scrollCtrl,
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          if (!ws.isSearching)
+            SubscriptionBrowseHeaderSliver(
+              subtitle: headerSubtitle,
+              filteredCount: filtered.length,
+              filter: filter,
+              isRefreshing: view.isRefreshing,
+              horizontalPadding: hPad,
+              forceCompact: context.isCompactLandscape,
+              onEnterSearch: () => _enterSearchMode(filtered),
+              onOpenFilter: () => _openFilterSheet(filter, snapshot, activeText),
+              onAdd: () {
+                HapticFeedback.lightImpact();
+                context.push('/subscriptions/new');
+              },
+              onRefresh: () =>
                   ref.read(bootstrapControllerProvider.notifier).refresh(),
             ),
-        ],
-      ),
-      floatingActionButton: Padding(
-        padding: EdgeInsets.only(bottom: context.useSideRail ? 12 : 78),
-        child: Tooltip(
-          message: '新建订阅',
-          child: LiquidGlassSurface(
-            borderRadius: null,
-            interactive: true,
-            tintColor: theme.colorScheme.primary,
-            tintAlpha: theme.brightness == Brightness.dark ? 0.52 : 0.72,
-            child: Material(
-              key: const Key('add_subscription_fab'),
-              color: Colors.transparent,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(999),
-                onTap: () {
-                  HapticFeedback.lightImpact();
-                  context.push('/subscriptions/new');
-                },
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.add_rounded, color: Colors.white, size: 22),
-                      SizedBox(width: 6),
-                      Text(
-                        '新建',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-      body: RefreshIndicator(
-        onRefresh: () =>
-            ref.read(bootstrapControllerProvider.notifier).refresh(),
-        child: CustomScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          slivers: [
-            if (view.offlineError != null && data != null)
-              SliverToBoxAdapter(
-                child: Container(
-                  margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: semantic.amberSoft,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: semantic.amber.withValues(alpha: 0.35),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.cloud_off_rounded,
-                          size: 16, color: semantic.amber),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          '当前展示离线缓存（${view.offlineError}）',
-                          style: TextStyle(fontSize: 12.5, color: semantic.amber),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+          if (view.offlineError != null && data != null)
             SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                child: TextField(
-                  key: const Key('subscriptions_search_field'),
-                  controller: _searchCtrl,
-                  onChanged: (_) => setState(() {}),
-                  decoration: InputDecoration(
-                    hintText: '搜索名称 / 分类 / 备注',
-                    isDense: true,
-                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                    suffixIcon: _searchCtrl.text.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.clear_rounded, size: 18),
-                            onPressed: () {
-                              _searchCtrl.clear();
-                              setState(() {});
-                            },
-                          )
-                        : null,
-                  ),
-                ),
+              child: PageStatusBanner.offline(
+                context,
+                message: view.lastSyncedAt != null
+                    ? '离线 · ${_formatSyncStatus(view.lastSyncedAt, prefix: '上次同步 ')}'
+                    : '离线 · 暂未同步',
+                actionLabel: '重试',
+                onAction: () =>
+                    ref.read(bootstrapControllerProvider.notifier).refresh(),
+                margin: EdgeInsets.fromLTRB(hPad, 4, hPad, 8),
               ),
             ),
+          if (ws.returnFeedbackMessage != null)
+            SliverToBoxAdapter(
+              child: PageStatusBanner(
+                icon: Icons.check_circle_outline_rounded,
+                message: ws.returnFeedbackMessage!,
+                color: semantic.online,
+                backgroundColor: semantic.onlineSoft,
+                actionLabel: '知道了',
+                onAction: () => ref
+                    .read(subscriptionWorkspaceControllerProvider.notifier)
+                    .consumeReturnFeedback(),
+                margin: EdgeInsets.fromLTRB(hPad, 4, hPad, 6),
+              ),
+            ),
+          if (ws.isQuickDrilldown)
+            SliverToBoxAdapter(
+              child: PageStatusBanner.warning(
+                context,
+                message: ws.drilldownSourceRoute == '/dashboard'
+                    ? '来自仪表盘 · 临期钻取（7 天内到期）'
+                    : '临期钻取（7 天内到期）',
+                actionLabel: '恢复原筛选',
+                onAction: () => _exitQuickDrilldown(),
+                margin: EdgeInsets.fromLTRB(hPad, 4, hPad, 6),
+              ),
+            ),
+          if (!ws.isSearching)
             SliverToBoxAdapter(
               child: SizedBox(
                 height: 44,
                 child: ListView(
                   scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  padding: EdgeInsets.symmetric(horizontal: hPad),
                   children: [
                     _FilterChipItem(
                       label: '活跃',
-                      count: activeCount,
-                      selected: _filter == _SubQuickFilter.allActive,
-                      onTap: () =>
-                          setState(() => _filter = _SubQuickFilter.allActive),
+                      count: snapshot.activeCount,
+                      selected: filter.tab == SubscriptionQuickTab.allActive,
+                      onTap: () => ref
+                          .read(
+                            subscriptionWorkspaceControllerProvider.notifier,
+                          )
+                          .setFilter(
+                            filter.copyWith(tab: SubscriptionQuickTab.allActive),
+                          ),
                     ),
                     const SizedBox(width: 8),
                     _FilterChipItem(
                       label: '7 天内',
-                      count: expiringCount,
+                      count: snapshot.dueSoonCount,
                       accentColor: semantic.amber,
-                      selected: _filter == _SubQuickFilter.expiringSoon,
-                      onTap: () => setState(
-                          () => _filter = _SubQuickFilter.expiringSoon),
+                      selected: filter.tab == SubscriptionQuickTab.dueSoon,
+                      onTap: () => ref
+                          .read(
+                            subscriptionWorkspaceControllerProvider.notifier,
+                          )
+                          .setFilter(
+                            filter.copyWith(tab: SubscriptionQuickTab.dueSoon),
+                          ),
                     ),
                     const SizedBox(width: 8),
                     _FilterChipItem(
                       label: '已逾期',
-                      count: overdueCount,
+                      count: snapshot.overdueCount,
                       accentColor: semantic.danger,
-                      selected: _filter == _SubQuickFilter.overdue,
-                      onTap: () =>
-                          setState(() => _filter = _SubQuickFilter.overdue),
+                      selected: filter.tab == SubscriptionQuickTab.overdue,
+                      onTap: () => ref
+                          .read(
+                            subscriptionWorkspaceControllerProvider.notifier,
+                          )
+                          .setFilter(
+                            filter.copyWith(tab: SubscriptionQuickTab.overdue),
+                          ),
                     ),
                     const SizedBox(width: 8),
                     _FilterChipItem(
                       label: '已停用',
-                      count: inactiveCount,
-                      selected: _filter == _SubQuickFilter.inactive,
-                      onTap: () =>
-                          setState(() => _filter = _SubQuickFilter.inactive),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            SliverToBoxAdapter(
-              child: SizedBox(
-                height: 40,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  children: [
-                    _SmallFilterPill(
-                      label: _selectedMode == 'cycle'
-                          ? '模式：循环'
-                          : _selectedMode == 'reset'
-                              ? '模式：重置'
-                              : '全部模式',
-                      selected: _selectedMode != null,
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        setState(() {
-                          _selectedMode = switch (_selectedMode) {
-                            null => 'cycle',
-                            'cycle' => 'reset',
-                            _ => null,
-                          };
-                        });
-                      },
-                    ),
-                    if (categories.isNotEmpty) ...[
-                      const SizedBox(width: 8),
-                      _SmallFilterPill(
-                        label: '全部分类',
-                        selected: _selectedCategory == null,
-                        onTap: () => setState(() => _selectedCategory = null),
-                      ),
-                      ...categories.map(
-                        (cat) => Padding(
-                          padding: const EdgeInsets.only(left: 8),
-                          child: _SmallFilterPill(
-                            label: cat,
-                            selected: _selectedCategory == cat,
-                            onTap: () => setState(
-                              () => _selectedCategory =
-                                  _selectedCategory == cat ? null : cat,
-                            ),
+                      count: snapshot.inactiveCount,
+                      selected: filter.tab == SubscriptionQuickTab.inactive,
+                      onTap: () => ref
+                          .read(
+                            subscriptionWorkspaceControllerProvider.notifier,
+                          )
+                          .setFilter(
+                            filter.copyWith(tab: SubscriptionQuickTab.inactive),
                           ),
-                        ),
-                      ),
-                    ],
+                    ),
                   ],
                 ),
               ),
             ),
-            const SliverToBoxAdapter(child: SizedBox(height: 8)),
-            if (data == null && view.isRefreshing)
-              const SliverFillRemaining(
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (data == null && view.offlineError != null)
-              SliverFillRemaining(
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.cloud_off_rounded,
-                            size: 40, color: semantic.tertiaryText),
-                        const SizedBox(height: 12),
-                        Text(
-                          view.offlineError!,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: semantic.secondaryText),
-                        ),
-                        const SizedBox(height: 16),
-                        FilledButton(
-                          onPressed: () => ref
-                              .read(bootstrapControllerProvider.notifier)
-                              .refresh(),
-                          child: const Text('重试'),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              )
-            else if (filtered.isEmpty)
-              SliverFillRemaining(
-                child: Center(
-                  child: Text(
-                    '当前筛选下暂无订阅',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: semantic.tertiaryText,
-                    ),
-                  ),
-                ),
-              )
-            else
-              SliverLayoutBuilder(
-                builder: (context, sliverConstraints) {
-                  final availW = sliverConstraints.crossAxisExtent;
-                  final hPad = context.contentHorizontalPadding;
-                  final innerW = availW - hPad * 2;
-                  final bottomPad = context.useSideRail ? 96.0 : 152.0;
-
-                  if (innerW >= 680) {
-                    final cols = innerW >= 1040 ? 3 : 2;
-                    return SliverPadding(
-                      padding: EdgeInsets.fromLTRB(hPad, 0, hPad, bottomPad),
-                      sliver: SliverGrid(
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: cols,
-                          mainAxisExtent: 106,
-                          crossAxisSpacing: 12,
-                          mainAxisSpacing: 12,
-                        ),
-                        delegate: SliverChildBuilderDelegate(
-                          (context, index) {
-                            final sub = filtered[index];
-                            return _SubscriptionCard(
-                              subscription: sub,
-                              timezone: timezone,
-                              daysRemaining: _daysUntil(sub, timezone),
-                              showLunar: sub.useLunar || showLunarGlobal,
-                              onTap: () => context.push(
-                                '/subscriptions/${Uri.encodeComponent(sub.id)}',
-                              ),
-                              onMoreActions: () {
-                                HapticFeedback.lightImpact();
-                                _showActionsSheet(sub, timezone);
-                              },
-                            );
-                          },
-                          childCount: filtered.length,
+          if (!ws.isSearching &&
+              (ws.searchQuery.isNotEmpty || filter.activeExtraCount > 0))
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(hPad, 4, hPad, 2),
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (ws.searchQuery.isNotEmpty)
+                      InputChip(
+                        key: const Key('submitted_query_chip'),
+                        label: Text('搜索：${ws.searchQuery}'),
+                        deleteButtonTooltipMessage: '清空搜索',
+                        onDeleted: () {
+                          _searchCtrl.clear();
+                          ref
+                              .read(
+                                subscriptionWorkspaceControllerProvider.notifier,
+                              )
+                              .setSearchQuery('');
+                        },
+                        onPressed: () => _enterSearchMode(filtered),
+                      ),
+                    if (filter.activeExtraCount > 0)
+                      Text(
+                        [
+                          if (filter.category != null) '分类：${filter.category}',
+                          if (filter.mode != null)
+                            '模式：${filter.mode == 'cycle' ? '循环' : '重置'}',
+                          if (filter.sortOrder == SubscriptionSortOrder.nameAsc)
+                            '按名称',
+                          if (filter.sortOrder ==
+                              SubscriptionSortOrder.amountDesc)
+                            '按金额',
+                          '共 ${filtered.length} 项',
+                        ].join(' · '),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: semantic.secondaryText,
                         ),
                       ),
-                    );
-                  }
+                    if (filter.activeExtraCount > 0)
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(0, 32),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        onPressed: () => ref
+                            .read(
+                              subscriptionWorkspaceControllerProvider.notifier,
+                            )
+                            .setFilter(SubscriptionFilterState(tab: filter.tab)),
+                        child: const Text('清除'),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          const SliverToBoxAdapter(child: SizedBox(height: 8)),
+          if (data == null && view.isRefreshing)
+            const SliverToBoxAdapter(child: PageSkeletonList(itemCount: 5))
+          else if (data == null && view.offlineError != null)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: PageStateView.error(
+                title: '加载订阅列表失败',
+                description: view.offlineError!,
+                onAction: () =>
+                    ref.read(bootstrapControllerProvider.notifier).refresh(),
+              ),
+            )
+          else if (subs.isEmpty)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: PageStateView.empty(
+                title: '还没有订阅',
+                description: '添加你的第一项订阅，开启精准到期提醒',
+                actionLabel: '新建订阅',
+                onAction: () => context.push('/subscriptions/new'),
+              ),
+            )
+          else if (filtered.isEmpty)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: PageStateView.empty(
+                icon: Icons.filter_alt_off_outlined,
+                title: '没有符合条件的订阅',
+                description: '尝试清空搜索词或筛选条件',
+                actionLabel: '清除筛选',
+                onAction: () {
+                  _searchCtrl.clear();
+                  ref
+                      .read(subscriptionWorkspaceControllerProvider.notifier)
+                      .clearFilterAndQuery();
+                },
+              ),
+            )
+          else
+            SliverLayoutBuilder(
+              builder: (context, sliverConstraints) {
+                final availW = sliverConstraints.crossAxisExtent;
+                final innerW = availW - hPad * 2;
 
+                if (!widget.embeddedInWorkspace && innerW >= 680) {
+                  final cols = innerW >= 1040 ? 3 : 2;
                   return SliverPadding(
                     padding: EdgeInsets.fromLTRB(hPad, 0, hPad, bottomPad),
-                    sliver: SliverList.separated(
-                      itemCount: filtered.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 10),
-                      itemBuilder: (context, index) {
-                        final sub = filtered[index];
-                        return Dismissible(
+                    sliver: SliverGrid(
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: cols,
+                        mainAxisExtent: 86,
+                        crossAxisSpacing: 12,
+                        mainAxisSpacing: 12,
+                      ),
+                      delegate: SliverChildBuilderDelegate(
+                        (context, index) {
+                          final item = filtered[index];
+                          final sub = item.subscription;
+                          return KeyedSubtree(
+                            key: _keyForRow(sub.id),
+                            child: SubscriptionRow(
+                              item: item,
+                              timezone: timezone,
+                              showLunar: sub.useLunar || showLunarGlobal,
+                              selected: widget.selectedId == sub.id,
+                              onTap: () => _openItem(sub, filtered),
+                              onMoreActions: () => showSubscriptionActionsSheet(
+                                context,
+                                ref,
+                                subscription: sub,
+                                timezone: timezone,
+                                onDeleted: widget.onDeleted,
+                              ),
+                            ),
+                          );
+                        },
+                        childCount: filtered.length,
+                      ),
+                    ),
+                  );
+                }
+
+                return SliverPadding(
+                  padding: EdgeInsets.fromLTRB(hPad, 0, hPad, bottomPad),
+                  sliver: SliverList.separated(
+                    itemCount: filtered.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    itemBuilder: (context, index) {
+                      final item = filtered[index];
+                      final sub = item.subscription;
+                      return KeyedSubtree(
+                        key: _keyForRow(sub.id),
+                        child: Dismissible(
                           key: ValueKey('sub-${sub.id}'),
                           background: Container(
                             alignment: Alignment.centerLeft,
                             padding: const EdgeInsets.symmetric(horizontal: 20),
                             decoration: BoxDecoration(
                               color: semantic.onlineSoft,
-                              borderRadius: BorderRadius.circular(18),
+                              borderRadius: BorderRadius.circular(20),
                             ),
                             child: Row(
                               children: [
@@ -615,7 +758,7 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
                             padding: const EdgeInsets.symmetric(horizontal: 20),
                             decoration: BoxDecoration(
                               color: semantic.amberSoft,
-                              borderRadius: BorderRadius.circular(18),
+                              borderRadius: BorderRadius.circular(20),
                             ),
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.end,
@@ -638,27 +781,83 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
                             if (direction == DismissDirection.startToEnd) {
                               await showRenewSheet(context, ref, sub, timezone);
                             } else {
-                              await _showActionsSheet(sub, timezone);
+                              await showSubscriptionActionsSheet(
+                                context,
+                                ref,
+                                subscription: sub,
+                                timezone: timezone,
+                                onDeleted: widget.onDeleted,
+                              );
                             }
                             return false;
                           },
-                          child: _SubscriptionCard(
-                            subscription: sub,
+                          child: SubscriptionRow(
+                            item: item,
                             timezone: timezone,
-                            daysRemaining: _daysUntil(sub, timezone),
                             showLunar: sub.useLunar || showLunarGlobal,
-                            onTap: () => context.push(
-                              '/subscriptions/${Uri.encodeComponent(sub.id)}',
+                            selected: widget.selectedId == sub.id,
+                            onTap: () => _openItem(sub, filtered),
+                            onMoreActions: () => showSubscriptionActionsSheet(
+                              context,
+                              ref,
+                              subscription: sub,
+                              timezone: timezone,
+                              onDeleted: widget.onDeleted,
                             ),
                           ),
-                        );
-                      },
-                    ),
-                  );
-                },
-              ),
-          ],
-        ),
+                        ),
+                      );
+                    },
+                  ),
+                );
+              },
+            ),
+        ],
+      ),
+    );
+
+    final canPopDirect = widget.embeddedInWorkspace ||
+        (!ws.isSearching && !ws.isQuickDrilldown);
+
+    return PopScope(
+      canPop: canPopDirect,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (ws.isSearching) {
+          _cancelSearchMode(filtered);
+        } else if (ws.isQuickDrilldown) {
+          _exitQuickDrilldown(navigateToSource: true);
+        }
+      },
+      child: Scaffold(
+        body: ws.isSearching
+            ? Column(
+                children: [
+                  SubscriptionSearchActiveHeader(
+                    controller: _searchCtrl,
+                    focusNode: _searchFocus,
+                    draftQuery: ws.searchDraft,
+                    resultCount: filtered.length,
+                    filter: filter,
+                    horizontalPadding: hPad,
+                    onDraftChanged: (v) => ref
+                        .read(subscriptionWorkspaceControllerProvider.notifier)
+                        .updateSearchDraft(v),
+                    onClearInput: () {
+                      _searchCtrl.clear();
+                      ref
+                          .read(subscriptionWorkspaceControllerProvider.notifier)
+                          .clearSearchInput();
+                    },
+                    onSubmit: _submitSearchMode,
+                    onCancel: () => _cancelSearchMode(filtered),
+                    onOpenFilter: () =>
+                        _openFilterSheet(filter, snapshot, ws.searchDraft),
+                  ),
+                  Expanded(child: scrollBody),
+                ],
+              )
+            : scrollBody,
       ),
     );
   }
@@ -699,234 +898,6 @@ class _FilterChipItem extends StatelessWidget {
         color: selected ? activeColor : semantic.secondaryText,
       ),
       showCheckmark: false,
-    );
-  }
-}
-
-class _SmallFilterPill extends StatelessWidget {
-  const _SmallFilterPill({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final semantic = context.semantic;
-    final primary = Theme.of(context).colorScheme.primary;
-    return FilterChip(
-      label: Text(label),
-      selected: selected,
-      onSelected: (_) => onTap(),
-      visualDensity: VisualDensity.compact,
-      showCheckmark: false,
-      side: BorderSide(color: selected ? primary : semantic.border),
-      selectedColor: primary.withValues(alpha: 0.14),
-      labelStyle: TextStyle(
-        fontSize: 12,
-        fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-        color: selected ? primary : semantic.secondaryText,
-      ),
-    );
-  }
-}
-
-class _SubscriptionCard extends StatelessWidget {
-  const _SubscriptionCard({
-    required this.subscription,
-    required this.timezone,
-    required this.daysRemaining,
-    required this.showLunar,
-    required this.onTap,
-    this.onMoreActions,
-  });
-
-  final Subscription subscription;
-  final String timezone;
-  final int daysRemaining;
-  final bool showLunar;
-  final VoidCallback onTap;
-  final VoidCallback? onMoreActions;
-
-  @override
-  Widget build(BuildContext context) {
-    final semantic = context.semantic;
-    final theme = Theme.of(context);
-
-    final (badgeColor, badgeBg, statusText) = !subscription.isActive
-        ? (semantic.tertiaryText, semantic.fill2, '已停用')
-        : daysRemaining < 0
-            ? (
-                semantic.danger,
-                semantic.dangerSoft,
-                formatExpiryCountdown(daysRemaining),
-              )
-            : daysRemaining <= 7
-                ? (
-                    semantic.amber,
-                    semantic.amberSoft,
-                    formatExpiryCountdown(daysRemaining),
-                  )
-                : (
-                    semantic.online,
-                    semantic.onlineSoft,
-                    formatExpiryCountdown(daysRemaining),
-                  );
-
-    final exp = subscription.parsedExpiryDate;
-    final expText = exp != null ? formatDateInTimezone(exp, timezone) : '-';
-    String? lunarText;
-    if (showLunar && exp != null) {
-      final local = dateInTimezone(exp, timezone);
-      final l = LunarCalendar.solar2lunar(local.year, local.month, local.day);
-      lunarText = l != null ? '${l.monthStr}${l.dayStr}' : null;
-    }
-
-    final amountText = subscription.amount != null
-        ? formatAmount(subscription.amount, currency: subscription.currency)
-        : '';
-
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            subscription.name,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 15.5,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (subscription.useLunar) ...[
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 5,
-                              vertical: 1.5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: semantic.fill2,
-                              borderRadius: BorderRadius.circular(5),
-                            ),
-                            child: Text(
-                              '农历',
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                color: semantic.secondaryText,
-                              ),
-                            ),
-                          ),
-                        ],
-                        if (subscription.subscriptionMode == 'reset') ...[
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 5,
-                              vertical: 1.5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: semantic.fill2,
-                              borderRadius: BorderRadius.circular(5),
-                            ),
-                            child: Text(
-                              '重置',
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                color: semantic.secondaryText,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      [
-                        lunarText != null ? '$expText ($lunarText)' : expText,
-                        subscription.periodLabel,
-                        if (subscription.category.isNotEmpty)
-                          subscription.category,
-                      ].join(' · '),
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: semantic.tertiaryText,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  if (amountText.isNotEmpty)
-                    Text(
-                      amountText,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  const SizedBox(height: 5),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: badgeBg,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      statusText,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: badgeColor,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              if (onMoreActions != null) ...[
-                const SizedBox(width: 2),
-                IconButton(
-                  tooltip: '更多操作',
-                  visualDensity: VisualDensity.compact,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                  icon: Icon(
-                    Icons.more_vert_rounded,
-                    size: 18,
-                    color: semantic.tertiaryText,
-                  ),
-                  onPressed: onMoreActions,
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

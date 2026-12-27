@@ -149,18 +149,34 @@ class AppUpdateInfo {
     return null;
   }
 
-  /// 根据当前平台挑选最合适的安装包。
-  ReleaseAsset? recommendedAsset(TargetPlatform platform) {
+  /// 根据当前平台及设备支持 ABI 挑选最合适的安装包：
+  /// - Android 传入 `supportedAbis` 且为空（未知）或不含 `arm64-v8a` 时，优先推荐 `universal.apk`；
+  /// - 不传 `supportedAbis` 时保留既有偏好（兼容历史调用）。
+  ReleaseAsset? recommendedAsset(
+    TargetPlatform platform, {
+    List<String>? supportedAbis,
+  }) {
     if (assets.isEmpty) return null;
     if (platform == TargetPlatform.android) {
-      for (final a in assets) {
-        if (a.name.toLowerCase().contains('arm64-v8a.apk')) return a;
+      final canUseArm64 = supportedAbis == null ||
+          supportedAbis.any((a) => a.toLowerCase() == 'arm64-v8a');
+      if (canUseArm64) {
+        for (final a in assets) {
+          if (a.name.toLowerCase().contains('arm64-v8a.apk')) return a;
+        }
       }
       for (final a in assets) {
         if (a.name.toLowerCase().contains('universal.apk')) return a;
       }
-      for (final a in assets) {
-        if (a.name.toLowerCase().endsWith('.apk')) return a;
+      if (canUseArm64) {
+        for (final a in assets) {
+          if (a.name.toLowerCase().endsWith('.apk')) return a;
+        }
+      } else {
+        for (final a in assets) {
+          final lower = a.name.toLowerCase();
+          if (lower.endsWith('.apk') && !lower.contains('arm64')) return a;
+        }
       }
       return null;
     }

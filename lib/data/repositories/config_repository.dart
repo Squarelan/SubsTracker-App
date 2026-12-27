@@ -74,7 +74,7 @@ class ConfigRepository {
     final newToken = map['token'];
     if (newToken is String && newToken.isNotEmpty) {
       rotated = AuthSession.fromJson(map);
-      await client.tokenStore.saveSession(client.serverId, rotated);
+      await client.commitRotatedSession(rotated);
     }
     return ConfigUpdateResult(success: true, rotatedSession: rotated);
   }

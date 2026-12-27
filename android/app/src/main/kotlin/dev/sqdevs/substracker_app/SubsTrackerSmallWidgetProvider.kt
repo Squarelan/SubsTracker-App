@@ -28,8 +28,8 @@ class SubsTrackerSmallWidgetProvider : AppWidgetProvider() {
                     views.setTextViewText(R.id.widget_small_next, "暂无即将到期")
                 }
             } else {
-                views.setTextViewText(R.id.widget_small_amount, "¥0")
-                views.setTextViewText(R.id.widget_small_counts, "打开 App 同步数据")
+                views.setTextViewText(R.id.widget_small_amount, "—")
+                views.setTextViewText(R.id.widget_small_counts, "打开应用以同步")
                 views.setTextViewText(R.id.widget_small_next, "SubsTracker")
             }
 

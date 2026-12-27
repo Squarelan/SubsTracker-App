@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: '版本标签（如 v0.1.0-alpha.1）'
+        description: '版本标签（如 v1.1.0）'
         required: false
         default: 'dev'
       ios_bundle_id:
@@ -37,10 +37,12 @@ jobs:
   android:
     name: Build Android APK
     runs-on: ubuntu-latest
+    outputs:
+      build_number: ${{ steps.version.outputs.build_number }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup Java 17
+      - name: Setup Java 17 (Temurin)
         uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -55,13 +57,47 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Configure release keystore (optional)
+      - name: Resolve version & configure release keystore
+        id: version
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          TRUSTED_CERT_SHA256: ${{ vars.ANDROID_RELEASE_CERT_SHA256 || secrets.ANDROID_RELEASE_CERT_SHA256 }}
+          VAR_LAST_RELEASE_VC: ${{ vars.ANDROID_LAST_RELEASE_VERSION_CODE }}
+          IS_TAG_RELEASE: ${{ startsWith(github.ref, 'refs/tags/v') }}
         run: |
+          PUBSPEC_VER=$(grep '^version:' pubspec.yaml | head -n1 | sed 's/version:[[:space:]]*//')
+          BUILD_NAME="${PUBSPEC_VER%%+*}"
+          BUILD_NUMBER="${PUBSPEC_VER##*+}"
+          if ! [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
+            echo "Invalid pubspec.yaml buildNumber: '$BUILD_NUMBER'." >&2
+            exit 1
+          fi
+          PREVIOUS_VERSION_CODE=$(dart run tools/check_release_artifacts.dart --resolve-previous-vc --env-last-vc "${VAR_LAST_RELEASE_VC}")
+          echo "BUILD_NAME=$BUILD_NAME" >> "$GITHUB_ENV"
+          echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
+          echo "PREVIOUS_VERSION_CODE=$PREVIOUS_VERSION_CODE" >> "$GITHUB_ENV"
+          echo "build_number=$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
+          if [ "$BUILD_NUMBER" -le "$PREVIOUS_VERSION_CODE" ]; then
+            echo "BUILD_NUMBER ($BUILD_NUMBER) must be strictly greater than PREVIOUS_VERSION_CODE ($PREVIOUS_VERSION_CODE)." >&2
+            exit 1
+          fi
+          if [ "$IS_TAG_RELEASE" = "true" ]; then
+            TAG_VER="${GITHUB_REF_NAME#v}"
+            if [ "$TAG_VER" != "$BUILD_NAME" ]; then
+              echo "Tag version ($TAG_VER) must match pubspec.yaml version ($BUILD_NAME)." >&2
+              exit 1
+            fi
+            for req in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD TRUSTED_CERT_SHA256; do
+              if [ -z "${!req}" ]; then
+                echo "Formal tag release requires $req." >&2
+                exit 1
+              fi
+            done
+            echo "REQUIRE_RELEASE_SIGNING=true" >> "$GITHUB_ENV"
+          fi
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
             echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/release.jks
             cat <<EOF > android/key.properties
@@ -70,20 +106,61 @@ jobs:
           keyAlias=$ANDROID_KEY_ALIAS
           storeFile=release.jks
           EOF
-            echo "Release keystore configured."
+            ACTUAL_CERT=$(keytool -list -v -keystore android/app/release.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" | awk -F'SHA256:[[:space:]]*' '/SHA256:/{print $2; exit}' | tr -d ': ' | tr '[:upper:]' '[:lower:]')
+            if [ -n "$TRUSTED_CERT_SHA256" ]; then
+              EXPECTED_CERT=$(echo "$TRUSTED_CERT_SHA256" | tr -d ': ' | tr '[:upper:]' '[:lower:]')
+              if [ "$ACTUAL_CERT" != "$EXPECTED_CERT" ]; then
+                echo "Keystore cert SHA-256 ($ACTUAL_CERT) does not match trusted ANDROID_RELEASE_CERT_SHA256 ($EXPECTED_CERT)." >&2
+                exit 1
+              fi
+            fi
+            echo "Release keystore configured (cert SHA-256: $ACTUAL_CERT)."
           else
-            echo "No ANDROID_KEYSTORE_BASE64 secret found; falling back to debug signing."
+            # Both preview variants must use the same job-local signing key.
+            umask 077
+            export PREVIEW_PASSWORD="$(openssl rand -hex 24)"
+            echo "::add-mask::$PREVIEW_PASSWORD"
+            keytool -genkeypair -noprompt -storetype PKCS12 \
+              -keystore "$RUNNER_TEMP/preview.p12" -storepass:env PREVIEW_PASSWORD \
+              -alias preview -keyalg RSA -keysize 2048 -validity 365 \
+              -dname "CN=Android Debug,O=SubsTracker Preview,C=US"
+            cat > android/key.properties <<EOF
+          storePassword=$PREVIEW_PASSWORD
+          keyPassword=$PREVIEW_PASSWORD
+          keyAlias=preview
+          storeFile=$RUNNER_TEMP/preview.p12
+          EOF
           fi
 
-      - name: Build APKs
+      - name: Build APKs (monotonic unified versionCode without split-per-abi offset)
         run: |
           TAG="${{ github.event.inputs.tag_name || github.ref_name }}"
           mkdir -p dist
-          flutter build apk --release --split-per-abi --target-platform=android-arm64
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "dist/SubsTracker-${TAG}-arm64-v8a.apk"
-          (cd android && ./gradlew --stop || true)
-          flutter build apk --release --no-pub --target-platform=android-arm64,android-arm
+          flutter build apk --release --target-platform=android-arm64 --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER"
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/SubsTracker-${TAG}-arm64-v8a.apk"
+          (cd android && ./gradlew --stop)
+          flutter build apk --release --no-pub --target-platform=android-arm64,android-arm --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER"
           cp build/app/outputs/flutter-apk/app-release.apk "dist/SubsTracker-${TAG}-universal.apk"
+
+      - name: Verify APK metadata, ABIs and signing certificates
+        env:
+          EXPECT_CERT_SHA256: ${{ vars.ANDROID_RELEASE_CERT_SHA256 || secrets.ANDROID_RELEASE_CERT_SHA256 }}
+          IS_TAG_RELEASE: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        run: |
+          EXTRA_ARGS=""
+          if [ "$IS_TAG_RELEASE" = "true" ]; then
+            EXTRA_ARGS="$EXTRA_ARGS --disallow-debug-signing --require-cert-pin"
+          fi
+          if [ -n "$EXPECT_CERT_SHA256" ]; then
+            EXTRA_ARGS="$EXTRA_ARGS --expect-cert-sha256 $EXPECT_CERT_SHA256"
+          fi
+          dart run tools/check_release_artifacts.dart \
+            --apk-dir dist \
+            --expect-package dev.sqdevs.substracker \
+            --expect-version "$BUILD_NAME" \
+            --expect-version-code "$BUILD_NUMBER" \
+            --previous-version-code "$PREVIOUS_VERSION_CODE" \
+            $EXTRA_ARGS
 
       - name: Upload Android artifacts
         uses: actions/upload-artifact@v4
@@ -115,6 +192,11 @@ jobs:
         run: |
           BUNDLE_ID="${INPUT_BUNDLE_ID:-${VAR_BUNDLE_ID:-dev.sqdevs.substracker}}"
           APP_GROUP="${INPUT_APP_GROUP:-${VAR_APP_GROUP:-group.dev.sqdevs.substracker}}"
+          PUBSPEC_VER=$(grep '^version:' pubspec.yaml | head -n1 | sed 's/version:[[:space:]]*//')
+          BUILD_NAME="${PUBSPEC_VER%%+*}"
+          BUILD_NUMBER="${PUBSPEC_VER##*+}"
+          echo "BUILD_NAME=$BUILD_NAME" >> "$GITHUB_ENV"
+          echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
           echo "IOS_BUNDLE_ID=$BUNDLE_ID" >> "$GITHUB_ENV"
           echo "IOS_APP_GROUP=$APP_GROUP" >> "$GITHUB_ENV"
           if [ "$BUNDLE_ID" != "dev.sqdevs.substracker" ]; then
@@ -122,7 +204,7 @@ jobs:
             sed -i '' "s/dev\.sqdevs\.substracker/${BUNDLE_ID}/g" ios/Runner/Info.plist
           fi
           ruby -e "require 'xcodeproj'" || gem install xcodeproj --no-document
-          ruby ios/scripts/setup_widget_extension.rb "$BUNDLE_ID" "$APP_GROUP"
+          ruby ios/scripts/setup_widget_extension.rb "$BUNDLE_ID" "$APP_GROUP" "$BUILD_NAME" "$BUILD_NUMBER"
           echo "Configured Bundle ID: $BUNDLE_ID, App Group: $APP_GROUP"
 
       - name: Build unsigned IPA
@@ -191,6 +273,24 @@ jobs:
           EOF
           cp build/ios/ipa/*.ipa "dist/SubsTracker-${TAG}-signed.ipa"
 
+      - name: Verify IPA main app & WidgetKit extension metadata
+        run: |
+          for ipa in dist/*.ipa; do
+            SIGN_MODE="unsigned"
+            case "$ipa" in
+              *-signed.ipa) SIGN_MODE="signed" ;;
+            esac
+            dart run tools/check_release_artifacts.dart \
+              --ipa "$ipa" \
+              --ipa-signing-mode "$SIGN_MODE" \
+              --ios-project-root . \
+              --expect-version "$BUILD_NAME" \
+              --expect-version-code "$BUILD_NUMBER" \
+              --min-version-code 2002 \
+              --expect-ios-bundle-id "$IOS_BUNDLE_ID" \
+              --expect-ios-app-group "$IOS_APP_GROUP"
+          done
+
       - name: Upload iOS artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -203,17 +303,29 @@ jobs:
     needs: [android, ios]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
       - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:
           path: release-assets
           merge-multiple: true
 
-      - name: Generate SHA256SUMS.txt
+      - name: Generate & strictly verify SHA256SUMS.txt
         run: |
-          cd release-assets
-          sha256sum *.apk *.ipa > SHA256SUMS.txt
-          cat SHA256SUMS.txt
+          (cd release-assets && sha256sum *.apk *.ipa > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
+          dart run tools/check_release_artifacts.dart \
+            --verify-checksums \
+            --checksums release-assets/SHA256SUMS.txt
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
@@ -223,3 +335,22 @@ jobs:
             release-assets/*.ipa
             release-assets/SHA256SUMS.txt
           generate_release_notes: true
+
+      - name: Maintain release versionCode baseline
+        env:
+          RELEASE_VARS_TOKEN: ${{ secrets.RELEASE_VARS_TOKEN }}
+          RELEASED_VC: ${{ needs.android.outputs.build_number }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          if [ -n "$RELEASE_VARS_TOKEN" ]; then
+            GH_TOKEN="$RELEASE_VARS_TOKEN" gh variable set ANDROID_LAST_RELEASE_VERSION_CODE --body "$RELEASED_VC"
+            echo "Updated repository variable ANDROID_LAST_RELEASE_VERSION_CODE=$RELEASED_VC"
+          else
+            {
+              echo "### Baseline maintenance required after $RELEASE_TAG"
+              echo "Set repository variable \`ANDROID_LAST_RELEASE_VERSION_CODE=$RELEASED_VC\` (or configure \`RELEASE_VARS_TOKEN\` secret for automatic updates), and/or run:"
+              echo "\`\`\`sh"
+              echo "dart run tools/check_release_artifacts.dart --update-baseline $RELEASED_VC --baseline-tag $RELEASE_TAG"
+              echo "\`\`\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi

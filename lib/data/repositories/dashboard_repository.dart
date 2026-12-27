@@ -1,3 +1,5 @@
+import 'package:dio/dio.dart';
+
 import '../../core/network/api_client.dart';
 import '../../core/storage/snapshot_cache.dart';
 import '../models/dashboard_stats.dart';
@@ -14,8 +16,11 @@ class DashboardRepository {
   CachedSnapshot<DashboardStats>? loadCached() =>
       cache.loadDashboard(client.serverId);
 
-  Future<DashboardStats> fetchAndCache() async {
-    final raw = await client.get('/api/dashboard/stats');
+  Future<DashboardStats> fetchAndCache({CancelToken? cancelToken}) async {
+    final raw = await client.get(
+      '/api/dashboard/stats',
+      cancelToken: cancelToken,
+    );
     if (raw is! Map || raw['success'] != true || raw['data'] is! Map) {
       throw const ApiException(message: '仪表盘数据格式异常');
     }

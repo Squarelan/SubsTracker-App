@@ -1,0 +1,215 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/domain/currency_format.dart';
+import '../../../core/domain/date_utils.dart';
+import '../../../core/domain/lunar.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/surface_policy.dart';
+import '../../../core/widgets/glass_action.dart';
+import '../subscription_list_model.dart';
+
+/// Miuix 实色订阅行（最小高 68dp，无模糊，保留无障碍操作按钮替代滑动手势）。
+class SubscriptionRow extends StatelessWidget {
+  const SubscriptionRow({
+    super.key,
+    required this.item,
+    required this.timezone,
+    required this.showLunar,
+    required this.onTap,
+    required this.onMoreActions,
+    this.selected = false,
+  });
+
+  final SubscriptionListItem item;
+  final String timezone;
+  final bool showLunar;
+  final VoidCallback onTap;
+  final VoidCallback onMoreActions;
+  final bool selected;
+
+  IconData _pickIcon() {
+    final hint =
+        '${item.subscription.category} ${item.subscription.customType}'.toLowerCase();
+    if (hint.contains('ai') || hint.contains('gpt')) return Icons.auto_awesome_outlined;
+    if (hint.contains('云') || hint.contains('vps') || hint.contains('server')) {
+      return Icons.cloud_outlined;
+    }
+    if (hint.contains('流媒体') || hint.contains('音乐') || hint.contains('视频')) {
+      return Icons.play_circle_outline_rounded;
+    }
+    if (hint.contains('卡') || hint.contains('手机') || hint.contains('保号')) {
+      return Icons.sim_card_outlined;
+    }
+    if (hint.contains('域名') || hint.contains('domain')) return Icons.language_rounded;
+    return Icons.layers_outlined;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final semantic = context.semantic;
+    final theme = Theme.of(context);
+    final sub = item.subscription;
+    final days = item.daysLeft;
+
+    final (badgeColor, badgeBg, statusText) = !sub.isActive
+        ? (semantic.tertiaryText, semantic.fill2, '已停用')
+        : days == null
+            ? (semantic.tertiaryText, semantic.fill2, '日期无效')
+            : days < 0
+                ? (
+                    semantic.danger,
+                    semantic.dangerSoft,
+                    formatExpiryCountdown(days),
+                  )
+                : days <= 7
+                    ? (
+                        semantic.amber,
+                        semantic.amberSoft,
+                        formatExpiryCountdown(days),
+                      )
+                    : (
+                        semantic.online,
+                        semantic.onlineSoft,
+                        formatExpiryCountdown(days),
+                      );
+
+    final exp = sub.parsedExpiryDate;
+    final expText = exp != null ? formatDateInTimezone(exp, timezone) : '无日期';
+    String? lunarText;
+    if (showLunar && exp != null) {
+      final local = dateInTimezone(exp, timezone);
+      final l = LunarCalendar.solar2lunar(local.year, local.month, local.day);
+      lunarText = l != null ? '${l.monthStr}${l.dayStr}' : null;
+    }
+
+    final amountText = sub.amount != null
+        ? formatAmount(sub.amount, currency: sub.currency)
+        : '未定价';
+    final subMeta = [
+      if (sub.category.trim().isNotEmpty) sub.category.trim(),
+      sub.periodLabel,
+      if (sub.subscriptionMode == 'reset') '重置',
+    ].join(' · ');
+
+    final bgColor = selected
+        ? theme.colorScheme.primary.withValues(
+            alpha: theme.brightness == Brightness.dark ? 0.16 : 0.08,
+          )
+        : semantic.cardSurface;
+    final borderColor =
+        selected ? theme.colorScheme.primary.withValues(alpha: 0.45) : semantic.border;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(SurfacePolicy.groupRadius),
+        border: Border.all(color: borderColor, width: selected ? 1.1 : 0.7),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: SurfacePolicy.minSubscriptionRowHeight,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: badgeBg,
+                      borderRadius: BorderRadius.circular(
+                        SurfacePolicy.iconBadgeRadius,
+                      ),
+                    ),
+                    alignment: Alignment.center,
+                    child: Icon(_pickIcon(), size: 20, color: badgeColor),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          sub.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          [
+                            if (subMeta.isNotEmpty) subMeta,
+                            expText,
+                            ?lunarText,
+                          ].join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: semantic.secondaryText,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        amountText,
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                          color: sub.amount == null
+                              ? semantic.tertiaryText
+                              : theme.colorScheme.onSurface,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: badgeBg,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          statusText,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: badgeColor,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(width: 8),
+                  GlassIconButton.subtleRow(
+                    tooltip: '${sub.name} 更多操作',
+                    onPressed: onMoreActions,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

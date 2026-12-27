@@ -12,7 +12,7 @@
 [![Release Build](https://github.com/Squarelan/SubsTracker-App/actions/workflows/release.yml/badge.svg)](https://github.com/Squarelan/SubsTracker-App/actions/workflows/release.yml)
 ![Flutter](https://img.shields.io/badge/Flutter-3.50%2B-02569B?logo=flutter&logoColor=white)
 ![Dart](https://img.shields.io/badge/Dart-3.14%2B-0175C2?logo=dart&logoColor=white)
-![Platform](https://img.shields.io/badge/Platform-Android%206.0%2B%20%7C%20iOS%2015.0%2B-22C55E)
+![Platform](https://img.shields.io/badge/Platform-Android%207.0%2B%20%7C%20iOS%2015.0%2B-22C55E)
 ![License](https://img.shields.io/badge/License-MIT-blue.svg)
 
 配套服务端：**[Squarelan/SubsTracker](https://github.com/Squarelan/SubsTracker)**
@@ -90,8 +90,10 @@
 | **权限与保活自检** | 通知权限、精确闹钟、忽略电池优化三项状态检查 + 一键跳转系统设置 | 通知权限状态检查 + 一键跳转系统设置 |
 | **桌面 / 锁屏小组件** | `2×2` 概览与 `4×2` 即将到期（`AppWidgetProvider`，点击直达详情/仪表盘） | `systemSmall`、`systemMedium` 与 iOS 16+ 锁屏 `accessoryRectangular`（WidgetKit，预生成 7 天零点 Timeline，iOS 17+ 锁屏透明背景） |
 | **多实例与安全锁** | 多服务器配置切换、安全存储 Token、指纹解锁（默认关闭，后台超 5 秒重锁） | 多服务器配置切换、Keychain 存储 Token、Face ID 解锁（默认关闭，后台超 5 秒重锁） |
-| **视觉与主题** | 与 Web 端严格对齐的 5 套主题预设（Vercel 纯黑 / 石墨深灰 / 经典蓝黑 / 暖黑 / 冷黑）+ 浅/深/跟随系统 + **统一椭圆胶囊按钮** + **Android 专用 Impeller 液态玻璃折射着色器（含可拖拽弹性液滴底栏）** | 同左 + **iOS 原生 `UIGlassEffect` 液态玻璃材质**（iOS 26+，15–18 自动回退 `UIBlurEffect`） |
-| **平板与宽屏适配** | 手机使用底部悬浮液态玻璃胶囊栏；Android 平板 / 折叠屏（`≥ 720dp`）自动切换左侧悬浮液态玻璃 Side Rail（竖屏 `80dp` / 横屏 `196dp` 展开），仪表盘 Bento/图表/时间线、订阅网格、日志与设置均自适应多栏排版 | 同左，完整适配 iPad 竖屏与横屏分栏布局，详情/表单/底部抽屉自动居中限宽 |
+| **视觉与主题** | 与 Web 端严格对齐的 5 套主题预设（Vercel 纯黑 / 石墨深灰 / 经典蓝黑 / 暖黑 / 冷黑）+ 浅/深/跟随系统 + **EhViewer-Miuix 分组卡片设计语言** + **统一椭圆胶囊按钮** + **Android 专用 Impeller 液态玻璃折射着色器（尊重减少动态效果回退实底）** | 同左 + **iOS 原生 `UIGlassEffect` 液态玻璃材质**（iOS 26+，15–18 自动回退 `UIBlurEffect`） |
+| **平板与宽屏适配** | 手机使用底部悬浮液态玻璃胶囊栏；Android 平板 / 折叠屏（`≥ 720dp` 且高 `≥ 600dp`）自动切换左侧悬浮 Side Rail（竖屏 `80dp` / 横屏 `196dp`），宽屏内容区自动开启**订阅主从双栏工作区**（`SubscriptionWorkspace`），仪表盘/日志/设置自适应多栏排版 | 同左，完整适配 iPad 竖屏与横屏分栏布局，详情/表单/底部抽屉自动居中限宽 |
+| **会话隔离与安全** | 多实例 `SessionStamp` 严格隔离（防迟到响应/旧 401 串服）、日志敏感信息脱敏、备份 5MB 字节前置预检与目标实例绑定、更新包流式 SHA-256 与签名校验 | 同左 + 锁屏小组件隐私脱敏与动态跨日倒计时 |
+| **验收与质量门禁** | 全页面重构验收记录与 97 项 QA 状态矩阵见 [`docs/ui-acceptance.md`](docs/ui-acceptance.md)，CI 集成 `flutter analyze`、`flutter test` 与 `tools/check_release_artifacts.dart --check-project` | 同左 |
 | **应用内更新检查** | 启动静默检查 + 设置页「检查更新」读取 GitHub Latest Release，支持**应用内自动下载 APK + SHA-256 校验 + 调用系统安装器**（`FileProvider`） | 同左；受 iOS 沙盒限制支持 **TrollStore 一键唤起安装**（`apple-magnifier://`）或应用内下载 IPA 后系统分享安装 |
 
 ---
@@ -130,12 +132,12 @@ iOS 提供两种安装方式：
 ## 自定义 CI/CD 与 Fork 构建
 
 仓库内置两个 GitHub Actions 工作流：
-- **[`.github/workflows/ci.yml`](.github/workflows/ci.yml)**：推送或 PR 时自动运行 `flutter analyze` 与 `flutter test`。
+- **[`.github/workflows/ci.yml`](.github/workflows/ci.yml)**：向 main 或 master 推送、提交 PR 或手动触发时运行 `flutter analyze` 与 `flutter test`。
 - **[`.github/workflows/release.yml`](.github/workflows/release.yml)**：推送 `v*` 标签或手动触发 `workflow_dispatch` 时，并行构建 Android APK（`arm64-v8a` + `universal`）与 iOS IPA（自动通过 [`ios/scripts/setup_widget_extension.rb`](ios/scripts/setup_widget_extension.rb) 注入 `SubsTrackerWidgetExtension` 并校验 `.appex` 产物）；打标签发布时自动生成 `SHA256SUMS.txt` 与 GitHub Release。
 
-### 可选 Secrets（签名用）
+### 签名配置
 
-未配置任何 Secret 时，Android 默认回退 debug 签名，iOS 输出未签名 `unsigned.ipa`。
+手动预览构建未配置签名时，Android 的两个 APK 共用本次任务生成的临时调试证书，不保证跨任务覆盖升级。iOS 输出 `unsigned.ipa`。正式标签构建必须配置下列四项 Android 签名凭据和可信证书指纹 `ANDROID_RELEASE_CERT_SHA256`（仓库变量或 Secret）。构建编号必须高于上次发布的最高编号。
 
 | Secret 名称 | 平台 | 说明 |
 | --- | --- | --- |
@@ -160,8 +162,8 @@ iOS 提供两种安装方式：
 ### 发布新版本（Tag 触发）
 
 ```bash
-git tag v1.0.0
-git push origin v1.0.0
+git tag v1.1.0
+git push origin v1.1.0
 ```
 
 ---

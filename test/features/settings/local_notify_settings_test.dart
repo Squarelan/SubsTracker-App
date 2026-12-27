@@ -9,7 +9,20 @@ import 'package:substracker_app/data/models/reminder_rule.dart';
 import 'package:substracker_app/data/models/safe_config.dart';
 import 'package:substracker_app/data/models/subscription.dart';
 import 'package:substracker_app/features/auth/auth_controller.dart';
+import 'package:substracker_app/features/notifications/local_notification_service.dart';
 import 'package:substracker_app/features/settings/local_notify_settings_screen.dart';
+
+class _UnknownHealthService extends LocalNotificationService {
+  _UnknownHealthService(super.prefs);
+
+  @override
+  Future<DeviceNotificationHealth> checkDeviceHealth() async {
+    return const DeviceNotificationHealth(
+      platform: 'android',
+      isUnknown: true,
+    );
+  }
+}
 
 class _FakeBootstrap extends BootstrapController {
   _FakeBootstrap(this._data);
@@ -85,5 +98,38 @@ void main() {
     await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();
     expect(prefs.getBool('subs_local_notifications_enabled'), isTrue);
+  });
+
+  testWidgets('disables reschedule when off and displays unknown health state',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'subs_local_notifications_enabled': false,
+    });
+    final prefs = await SharedPreferences.getInstance();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          localNotificationServiceProvider.overrideWithValue(
+            _UnknownHealthService(prefs),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.build(
+            preset: AppThemePreset.vercelBlack,
+            brightness: Brightness.light,
+          ),
+          home: const LocalNotifySettingsScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('检测状态未知'), findsWidgets);
+    final resyncBtn = tester.widget<OutlinedButton>(
+      find.byKey(const Key('resync_local_reminders_button')),
+    );
+    expect(resyncBtn.onPressed, isNull);
   });
 }
