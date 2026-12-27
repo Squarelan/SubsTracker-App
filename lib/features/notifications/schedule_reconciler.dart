@@ -9,8 +9,65 @@ import '../../core/theme/theme_controller.dart';
 import '../../data/models/subscription.dart';
 
 const String kScheduledIdsPrefix = 'subs_scheduled_notif_ids_';
+const String kReminderLedgerPrefix = 'subs_reminder_ledger_v1_';
 const String kLastReconcileAtKey = 'subs_last_reminder_sync_at';
 const String kLastReconcileCountKey = 'subs_last_reminder_sync_count';
+
+/// 提醒投递状态台账（严格区分已排、已消费、已取消、失败）。
+enum ReminderDeliveryState {
+  scheduled,
+  consumed,
+  cancelled,
+  failed;
+
+  static ReminderDeliveryState parse(String? raw) {
+    return switch (raw) {
+      'consumed' => ReminderDeliveryState.consumed,
+      'cancelled' => ReminderDeliveryState.cancelled,
+      'failed' => ReminderDeliveryState.failed,
+      _ => ReminderDeliveryState.scheduled,
+    };
+  }
+}
+
+class ReminderLedgerEntry {
+  const ReminderLedgerEntry({
+    required this.id,
+    required this.scheduledAtUtc,
+    required this.status,
+    this.onceKey,
+  });
+
+  final int id;
+  final DateTime scheduledAtUtc;
+  final ReminderDeliveryState status;
+  final String? onceKey;
+
+  ReminderLedgerEntry copyWith({ReminderDeliveryState? status}) =>
+      ReminderLedgerEntry(
+        id: id,
+        scheduledAtUtc: scheduledAtUtc,
+        status: status ?? this.status,
+        onceKey: onceKey,
+      );
+
+  factory ReminderLedgerEntry.fromJson(Map<String, dynamic> json) {
+    return ReminderLedgerEntry(
+      id: (json['id'] as num).toInt(),
+      scheduledAtUtc:
+          DateTime.parse(json['scheduledAtUtc'] as String).toUtc(),
+      status: ReminderDeliveryState.parse(json['status'] as String?),
+      onceKey: json['onceKey'] as String?,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'scheduledAtUtc': scheduledAtUtc.toUtc().toIso8601String(),
+        'status': status.name,
+        if (onceKey != null) 'onceKey': onceKey,
+      };
+}
 
 /// 平台无关的本地通知执行器接口（测试可注入内存假实现）。
 abstract class LocalNotificationGateway {
@@ -42,8 +99,10 @@ class ReconcileResult {
 
 /// 串行化、按服务器归属的本地提醒对账器：
 /// - 所有重排 / 清理 / 关闭操作严格串行执行，杜绝并发混排；
-/// - 持久化记录每个 `serverId` 已注册的通知 ID，切服或退出时精准撤销旧归属；
-/// - 任何时刻关闭开关并递增代次后，队列中尚未执行或进行中的旧任务立即失效，确保待发为零。
+/// - 持久化记录每个 `serverId` 已注册的通知 ID 与投递状态台账；
+/// - 严格区分 `scheduled` / `consumed` / `cancelled` / `failed`，
+///   确保 `repeatInWindow: 'once'` 刷新或重启后不会重排当天第二个时段，
+///   同时避免把未送达、已取消或失败的排程误标为已消费。
 class ScheduleReconciler {
   ScheduleReconciler({
     required this._prefs,
@@ -75,6 +134,7 @@ class ScheduleReconciler {
   }
 
   String _idsKey(String serverId) => '$kScheduledIdsPrefix$serverId';
+  String _ledgerKey(String serverId) => '$kReminderLedgerPrefix$serverId';
 
   Set<int> _loadOwnedIds(String serverId) {
     final raw = _prefs.getString(_idsKey(serverId));
@@ -96,12 +156,88 @@ class ScheduleReconciler {
     }
   }
 
-  List<String> _allTrackedServerIds() {
-    return _prefs
-        .getKeys()
-        .where((k) => k.startsWith(kScheduledIdsPrefix))
-        .map((k) => k.substring(kScheduledIdsPrefix.length))
+  Map<int, ReminderLedgerEntry> _loadLedger(String serverId) {
+    final raw = _prefs.getString(_ledgerKey(serverId));
+    if (raw == null || raw.isEmpty) return <int, ReminderLedgerEntry>{};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return <int, ReminderLedgerEntry>{};
+      final map = <int, ReminderLedgerEntry>{};
+      for (final item in decoded) {
+        if (item is Map) {
+          final entry =
+              ReminderLedgerEntry.fromJson(Map<String, dynamic>.from(item));
+          map[entry.id] = entry;
+        }
+      }
+      return map;
+    } catch (_) {
+      return <int, ReminderLedgerEntry>{};
+    }
+  }
+
+  Future<void> _saveLedger(
+    String serverId,
+    Map<int, ReminderLedgerEntry> ledger,
+    DateTime nowUtc,
+  ) async {
+    final pruned = ledger.values
+        .where((e) => nowUtc.difference(e.scheduledAtUtc).inDays <= 7)
+        .map((e) => e.toJson())
         .toList();
+    if (pruned.isEmpty) {
+      await _prefs.remove(_ledgerKey(serverId));
+    } else {
+      await _prefs.setString(_ledgerKey(serverId), jsonEncode(pruned));
+    }
+  }
+
+  /// 将已到达触发时刻且仍为 `scheduled` 的记录晋升为 `consumed`。
+  void _promoteDueScheduledEntries(
+    Map<int, ReminderLedgerEntry> ledger,
+    DateTime nowUtc,
+  ) {
+    for (final entry in ledger.values.toList()) {
+      if (entry.status == ReminderDeliveryState.scheduled &&
+          !entry.scheduledAtUtc.isAfter(nowUtc)) {
+        ledger[entry.id] =
+            entry.copyWith(status: ReminderDeliveryState.consumed);
+      }
+    }
+  }
+
+  /// 撤销所有尚未到达触发时刻的 `scheduled` 记录（标记为 `cancelled`，不误记为已消费）。
+  void _markFutureScheduledCancelled(
+    Map<int, ReminderLedgerEntry> ledger,
+    DateTime nowUtc,
+  ) {
+    _promoteDueScheduledEntries(ledger, nowUtc);
+    for (final entry in ledger.values.toList()) {
+      if (entry.status == ReminderDeliveryState.scheduled &&
+          entry.scheduledAtUtc.isAfter(nowUtc)) {
+        ledger[entry.id] =
+            entry.copyWith(status: ReminderDeliveryState.cancelled);
+      }
+    }
+  }
+
+  List<String> _allTrackedServerIds() {
+    final ids = <String>{};
+    for (final k in _prefs.getKeys()) {
+      if (k.startsWith(kScheduledIdsPrefix)) {
+        ids.add(k.substring(kScheduledIdsPrefix.length));
+      } else if (k.startsWith(kReminderLedgerPrefix)) {
+        ids.add(k.substring(kReminderLedgerPrefix.length));
+      }
+    }
+    return ids.toList();
+  }
+
+  /// 读取某服务器台账快照（便于诊断与测试断言）。
+  List<ReminderLedgerEntry> readLedgerSnapshot(String serverId) {
+    final list = _loadLedger(serverId).values.toList()
+      ..sort((a, b) => a.scheduledAtUtc.compareTo(b.scheduledAtUtc));
+    return list;
   }
 
   DateTime? get lastSyncAt {
@@ -139,7 +275,6 @@ class ScheduleReconciler {
           reason: 'unsupported_platform',
         );
       }
-      // 开关已关闭时禁止任何同步或重排绕过。
       if (!_gateway.isEnabled && !force) {
         await _clearAllInternal();
         return const ReconcileResult(
@@ -173,8 +308,9 @@ class ScheduleReconciler {
       }
 
       await _gateway.ensureInitialized();
+      final nowUtc = _now().toUtc();
 
-      // 撤销其他服务器残留的通知 ID，避免串服提醒。
+      // 撤销其他服务器残留的通知 ID，并把未来排程标为已取消。
       var cancelledCount = 0;
       for (final other in _allTrackedServerIds()) {
         if (other != serverId) {
@@ -184,17 +320,33 @@ class ScheduleReconciler {
             cancelledCount++;
           }
           await _saveOwnedIds(other, const <int>{});
+          final otherLedger = _loadLedger(other);
+          if (otherLedger.isNotEmpty) {
+            _markFutureScheduledCancelled(otherLedger, nowUtc);
+            await _saveLedger(other, otherLedger, nowUtc);
+          }
         }
       }
+
+      final ledger = _loadLedger(serverId);
+      _promoteDueScheduledEntries(ledger, nowUtc);
+
+      final consumedOnceKeys = <String>{
+        for (final entry in ledger.values)
+          if (entry.status == ReminderDeliveryState.consumed &&
+              entry.onceKey != null)
+            entry.onceKey!,
+      };
 
       final plan = buildLocalReminderPlan(
         subscriptions: subscriptions,
         notificationHours: notificationHours,
         timezone: timezone,
-        now: _now(),
+        now: nowUtc,
         maxSlots: _gateway.platformMaxSlots,
         notifyEveryAllowedHour: notifyEveryAllowedHour,
         serverId: serverId,
+        consumedOnceKeys: consumedOnceKeys,
       );
 
       final previousIds = _loadOwnedIds(serverId);
@@ -204,6 +356,13 @@ class ScheduleReconciler {
       for (final oldId in previousIds.difference(targetIds)) {
         await _gateway.cancelById(oldId);
         cancelledCount++;
+        final existing = ledger[oldId];
+        if (existing != null &&
+            existing.status == ReminderDeliveryState.scheduled &&
+            existing.scheduledAtUtc.isAfter(nowUtc)) {
+          ledger[oldId] =
+              existing.copyWith(status: ReminderDeliveryState.cancelled);
+        }
       }
 
       // 再次核对开关与代次（防止在撤销期间用户刚关闭或切服）。
@@ -237,13 +396,26 @@ class ScheduleReconciler {
         final ok = await _gateway.scheduleReminder(item);
         if (ok) {
           scheduledIds.add(item.id);
+          ledger[item.id] = ReminderLedgerEntry(
+            id: item.id,
+            scheduledAtUtc: item.scheduledAtUtc.toUtc(),
+            status: ReminderDeliveryState.scheduled,
+            onceKey: item.onceKey,
+          );
         } else {
           failedCount++;
+          ledger[item.id] = ReminderLedgerEntry(
+            id: item.id,
+            scheduledAtUtc: item.scheduledAtUtc.toUtc(),
+            status: ReminderDeliveryState.failed,
+            onceKey: item.onceKey,
+          );
         }
       }
 
       await _saveOwnedIds(serverId, scheduledIds);
-      await _prefs.setString(kLastReconcileAtKey, _now().toIso8601String());
+      await _saveLedger(serverId, ledger, nowUtc);
+      await _prefs.setString(kLastReconcileAtKey, nowUtc.toIso8601String());
       await _prefs.setInt(kLastReconcileCountKey, scheduledIds.length);
 
       return ReconcileResult(
@@ -258,11 +430,17 @@ class ScheduleReconciler {
   Future<void> clearForServer(String serverId) {
     _generation++;
     return _enqueue(() async {
+      final nowUtc = _now().toUtc();
       final owned = _loadOwnedIds(serverId);
       for (final id in owned) {
         await _gateway.cancelById(id);
       }
       await _saveOwnedIds(serverId, const <int>{});
+      final ledger = _loadLedger(serverId);
+      if (ledger.isNotEmpty) {
+        _markFutureScheduledCancelled(ledger, nowUtc);
+        await _saveLedger(serverId, ledger, nowUtc);
+      }
       if (_activeServerId == serverId) {
         await _prefs.setInt(kLastReconcileCountKey, 0);
       }
@@ -281,11 +459,17 @@ class ScheduleReconciler {
   }
 
   Future<void> _clearAllInternal() async {
+    final nowUtc = _now().toUtc();
     if (_gateway.isSupported) {
       await _gateway.cancelAllPending();
     }
     for (final sid in _allTrackedServerIds()) {
       await _saveOwnedIds(sid, const <int>{});
+      final ledger = _loadLedger(sid);
+      if (ledger.isNotEmpty) {
+        _markFutureScheduledCancelled(ledger, nowUtc);
+        await _saveLedger(sid, ledger, nowUtc);
+      }
     }
     await _prefs.setInt(kLastReconcileCountKey, 0);
   }

@@ -166,4 +166,215 @@ void main() {
     expect(res.skipped, isTrue);
     expect(gw.pending, isEmpty);
   });
+
+  test('once ledger covers post-slot sync, failure, cancel, restart, rule edit, tz change and cross-day',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final gw = _FakeGateway();
+    var now = DateTime.utc(2026, 12, 10, 10);
+
+    List<Subscription> onceSubs({
+      String expiry = '2026-12-10T00:00:00Z',
+      String repeatMode = 'once',
+    }) =>
+        [
+          Subscription(
+            id: 's1',
+            name: 'Demo',
+            expiryDate: expiry,
+            isActive: true,
+            reminderRules: [
+              ReminderRule(
+                id: 'r1',
+                type: 'on_expiry',
+                value: 0,
+                unit: 'days',
+                repeatInWindow: repeatMode,
+              ),
+            ],
+          ),
+        ];
+
+    // 1. 首次同步在首个时段之后：仍应安排当天第二个时段 18:00
+    final r1 = ScheduleReconciler(
+      prefs: prefs,
+      gateway: gw,
+      nowProvider: () => now,
+    )..setActiveSession('A', 1);
+    await r1.reconcile(
+      serverId: 'A',
+      epoch: 1,
+      subscriptions: onceSubs(),
+      notificationHours: const ['09:00', '18:00'],
+      timezone: 'UTC',
+      notifyEveryAllowedHour: false,
+    );
+    expect(
+      gw.pending.values.map((e) => e.scheduledAtUtc).toList(),
+      [DateTime.utc(2026, 12, 10, 18)],
+    );
+
+    // 2. 排程失败不标为已消费：08:00 失败后 10:00 重试应安排 18:00
+    final prefsFail = await SharedPreferences.getInstance();
+    await prefsFail.clear();
+    final gwFail = _FakeGateway()..failAllSchedules = true;
+    now = DateTime.utc(2026, 12, 10, 8);
+    final rFail = ScheduleReconciler(
+      prefs: prefsFail,
+      gateway: gwFail,
+      nowProvider: () => now,
+    )..setActiveSession('A', 1);
+    await rFail.reconcile(
+      serverId: 'A',
+      epoch: 1,
+      subscriptions: onceSubs(),
+      notificationHours: const ['09:00', '18:00'],
+      timezone: 'UTC',
+      notifyEveryAllowedHour: false,
+    );
+    expect(gwFail.pending, isEmpty);
+    expect(
+      rFail.readLedgerSnapshot('A').single.status,
+      ReminderDeliveryState.failed,
+    );
+    gwFail.failAllSchedules = false;
+    now = DateTime.utc(2026, 12, 10, 10);
+    await rFail.reconcile(
+      serverId: 'A',
+      epoch: 1,
+      subscriptions: onceSubs(),
+      notificationHours: const ['09:00', '18:00'],
+      timezone: 'UTC',
+      notifyEveryAllowedHour: false,
+    );
+    expect(
+      gwFail.pending.values.map((e) => e.scheduledAtUtc).toList(),
+      [DateTime.utc(2026, 12, 10, 18)],
+    );
+
+    // 3. 触发前取消不标为已消费：08:00 排好 09:00，08:30 关闭，10:00 重新启用应排 18:00
+    await prefsFail.clear();
+    final gwCancel = _FakeGateway();
+    now = DateTime.utc(2026, 12, 10, 8);
+    final rCancel = ScheduleReconciler(
+      prefs: prefsFail,
+      gateway: gwCancel,
+      nowProvider: () => now,
+    )..setActiveSession('A', 1);
+    await rCancel.reconcile(
+      serverId: 'A',
+      epoch: 1,
+      subscriptions: onceSubs(),
+      notificationHours: const ['09:00', '18:00'],
+      timezone: 'UTC',
+      notifyEveryAllowedHour: false,
+    );
+    now = DateTime.utc(2026, 12, 10, 8, 30);
+    await rCancel.disableAndClearAll();
+    expect(
+      rCancel.readLedgerSnapshot('A').single.status,
+      ReminderDeliveryState.cancelled,
+    );
+    gwCancel.enabled = true;
+    now = DateTime.utc(2026, 12, 10, 10);
+    await rCancel.reconcile(
+      serverId: 'A',
+      epoch: 1,
+      subscriptions: onceSubs(),
+      notificationHours: const ['09:00', '18:00'],
+      timezone: 'UTC',
+      notifyEveryAllowedHour: false,
+    );
+    expect(
+      gwCancel.pending.values.map((e) => e.scheduledAtUtc).toList(),
+      [DateTime.utc(2026, 12, 10, 18)],
+    );
+
+    // 4. 应用重启后仍抑制当天第二个时段
+    await prefsFail.clear();
+    final gwRestart = _FakeGateway();
+    now = DateTime.utc(2026, 12, 10, 8);
+    final rBefore = ScheduleReconciler(
+      prefs: prefsFail,
+      gateway: gwRestart,
+      nowProvider: () => now,
+    )..setActiveSession('A', 1);
+    await rBefore.reconcile(
+      serverId: 'A',
+      epoch: 1,
+      subscriptions: onceSubs(),
+      notificationHours: const ['09:00', '18:00'],
+      timezone: 'UTC',
+      notifyEveryAllowedHour: false,
+    );
+    gwRestart.pending.clear();
+    now = DateTime.utc(2026, 12, 10, 10);
+    final rAfterRestart = ScheduleReconciler(
+      prefs: prefsFail,
+      gateway: gwRestart,
+      nowProvider: () => now,
+    )..setActiveSession('A', 2);
+    await rAfterRestart.reconcile(
+      serverId: 'A',
+      epoch: 2,
+      subscriptions: onceSubs(),
+      notificationHours: const ['09:00', '18:00'],
+      timezone: 'UTC',
+      notifyEveryAllowedHour: false,
+    );
+    expect(gwRestart.pending, isEmpty);
+
+    // 5. 切换为 every_hour 或修改到期日（续费）或切换时区 -> 不被旧 consumed 抑制
+    await rAfterRestart.reconcile(
+      serverId: 'A',
+      epoch: 2,
+      subscriptions: onceSubs(repeatMode: 'every_hour'),
+      notificationHours: const ['09:00', '18:00'],
+      timezone: 'UTC',
+      notifyEveryAllowedHour: false,
+    );
+    expect(
+      gwRestart.pending.values.map((e) => e.scheduledAtUtc).toList(),
+      [DateTime.utc(2026, 12, 10, 18)],
+    );
+
+    gwRestart.pending.clear();
+    await rAfterRestart.reconcile(
+      serverId: 'A',
+      epoch: 2,
+      subscriptions: onceSubs(expiry: '2026-12-10T01:00:00Z'),
+      notificationHours: const ['09:00', '18:00'],
+      timezone: 'UTC',
+      notifyEveryAllowedHour: false,
+    );
+    expect(gwRestart.pending, isNotEmpty);
+
+    gwRestart.pending.clear();
+    await rAfterRestart.reconcile(
+      serverId: 'A',
+      epoch: 2,
+      subscriptions: onceSubs(),
+      notificationHours: const ['19:00', '20:00'],
+      timezone: 'Asia/Shanghai',
+      notifyEveryAllowedHour: false,
+    );
+    expect(gwRestart.pending, isNotEmpty);
+
+    // 6. 跨日（12-11）不被 12-10 的 consumed 抑制
+    gwRestart.pending.clear();
+    now = DateTime.utc(2026, 12, 11, 8);
+    await rAfterRestart.reconcile(
+      serverId: 'A',
+      epoch: 2,
+      subscriptions: onceSubs(expiry: '2026-12-11T00:00:00Z'),
+      notificationHours: const ['09:00', '18:00'],
+      timezone: 'UTC',
+      notifyEveryAllowedHour: false,
+    );
+    expect(
+      gwRestart.pending.values.map((e) => e.scheduledAtUtc).toList(),
+      [DateTime.utc(2026, 12, 11, 9)],
+    );
+  });
 }

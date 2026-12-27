@@ -17,6 +17,7 @@ class ScheduledLocalReminder {
     required this.deepLink,
     this.serverId,
     this.ruleId,
+    this.onceKey,
   });
 
   final int id;
@@ -28,6 +29,7 @@ class ScheduledLocalReminder {
   final String deepLink;
   final String? serverId;
   final String? ruleId;
+  final String? onceKey;
 }
 
 class _HourMinute {
@@ -141,6 +143,7 @@ List<ScheduledLocalReminder> buildLocalReminderPlan({
   bool notifyEveryAllowedHour = false,
   String? serverId,
   int horizonDays = 60,
+  Set<String> consumedOnceKeys = const {},
 }) {
   if (maxSlots <= 0) return const [];
   final loc = _resolveTzLocation(timezone);
@@ -164,7 +167,9 @@ List<ScheduledLocalReminder> buildLocalReminderPlan({
     String? localDayOnceKey,
   }) {
     if (!whenUtc.isAfter(nowUtc)) return;
-    if (localDayOnceKey != null && onceDayKeys.contains(localDayOnceKey)) {
+    if (localDayOnceKey != null &&
+        (consumedOnceKeys.contains(localDayOnceKey) ||
+            onceDayKeys.contains(localDayOnceKey))) {
       return;
     }
     final epochMinute = whenUtc.millisecondsSinceEpoch ~/ 60000;
@@ -184,6 +189,7 @@ List<ScheduledLocalReminder> buildLocalReminderPlan({
         deepLink: _buildDeepLink(sub.id, serverId),
         serverId: serverId,
         ruleId: rule.id,
+        onceKey: localDayOnceKey,
       ),
     );
   }
@@ -256,6 +262,9 @@ List<ScheduledLocalReminder> buildLocalReminderPlan({
           : (notifyEveryAllowedHour ? 'every_hour' : 'once');
       final emitOncePerDay = effectiveWindowMode == 'once';
 
+      String makeOnceKey(String dayKey) =>
+          '$scopeKey|${sub.id}|${rule.id}|${sub.expiryDate}|${loc.name}|$dayKey|${rule.type}:${rule.value}:${rule.unit}:${rule.matchMode ?? ''}:$effectiveWindowMode';
+
       if (rule.type == 'after_expiry') {
         // 服务端契约：逾期重复间隔始终以小时计（无论 unit 是 'days' 还是 'hours'）。
         final stepHours =
@@ -327,7 +336,7 @@ List<ScheduledLocalReminder> buildLocalReminderPlan({
                 title: '订阅已逾期',
                 body: _buildBody(sub, label),
                 localDayOnceKey: emitOncePerDay && stepHours >= 24
-                    ? '$scopeKey|${sub.id}|${rule.id}|$dayKey'
+                    ? makeOnceKey(dayKey)
                     : null,
               );
               if (candidates.length > beforeCount) {
@@ -391,7 +400,7 @@ List<ScheduledLocalReminder> buildLocalReminderPlan({
                     title: '即将到期提醒',
                     body: _buildBody(sub, ' 将在 $d 天后到期'),
                     localDayOnceKey: emitOncePerDay
-                        ? '$scopeKey|${sub.id}|${rule.id}|$dayKey'
+                        ? makeOnceKey(dayKey)
                         : null,
                   );
                 }
@@ -408,7 +417,7 @@ List<ScheduledLocalReminder> buildLocalReminderPlan({
                   title: value == 0 ? '今日到期提醒' : '即将到期提醒',
                   body: _buildBody(sub, label),
                   localDayOnceKey: emitOncePerDay
-                      ? '$scopeKey|${sub.id}|${rule.id}|$dayKey'
+                      ? makeOnceKey(dayKey)
                       : null,
                 );
               }
@@ -423,7 +432,7 @@ List<ScheduledLocalReminder> buildLocalReminderPlan({
                 title: '今日到期提醒',
                 body: _buildBody(sub, ' 今天到期'),
                 localDayOnceKey: emitOncePerDay
-                    ? '$scopeKey|${sub.id}|${rule.id}|$dayKey'
+                    ? makeOnceKey(dayKey)
                     : null,
               );
             }
