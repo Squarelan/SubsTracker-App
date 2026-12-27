@@ -57,6 +57,7 @@ class _SubscriptionDetailBodyState
   bool _loading = false;
   bool _loadingRules = false;
   bool _selfRefreshing = false;
+  bool _ruleSyncFailed = false;
   bool _notFound = false;
   String? _error;
   String? _rulesError;
@@ -85,6 +86,7 @@ class _SubscriptionDetailBodyState
     setState(() {
       _fetched = null;
       _rules = null;
+      _ruleSyncFailed = false;
       _notFound = false;
       _error = null;
       _rulesError = null;
@@ -210,50 +212,132 @@ class _SubscriptionDetailBodyState
     }
   }
 
+  Future<void> _syncAfterRuleMutation({
+    required String targetSubId,
+    required SessionStamp stamp,
+    String? successMessage,
+  }) async {
+    if (!mounted ||
+        widget.subscriptionId != targetSubId ||
+        ref.read(activeSessionStampProvider) != stamp) {
+      return;
+    }
+    var refreshThrew = false;
+    _selfRefreshing = true;
+    try {
+      await _loadReminders();
+      if (!mounted ||
+          widget.subscriptionId != targetSubId ||
+          ref.read(activeSessionStampProvider) != stamp) {
+        return;
+      }
+      try {
+        await ref.read(bootstrapControllerProvider.notifier).refresh();
+      } catch (_) {
+        refreshThrew = true;
+      }
+    } finally {
+      _selfRefreshing = false;
+    }
+    if (!mounted ||
+        widget.subscriptionId != targetSubId ||
+        ref.read(activeSessionStampProvider) != stamp) {
+      return;
+    }
+    final bootstrapErr = ref.read(bootstrapControllerProvider).offlineError;
+    final syncFailed =
+        refreshThrew || bootstrapErr != null || _rulesError != null;
+    if (syncFailed) {
+      setState(() => _ruleSyncFailed = true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('已保存，提醒同步失败'),
+          action: SnackBarAction(
+            label: '重试同步',
+            onPressed: _retryRuleSyncOnly,
+          ),
+        ),
+      );
+      return;
+    }
+    if (_ruleSyncFailed) {
+      setState(() => _ruleSyncFailed = false);
+    }
+    if (successMessage != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(successMessage)));
+    }
+  }
+
+  Future<void> _retryRuleSyncOnly() async {
+    final stamp = ref.read(activeSessionStampProvider);
+    if (stamp == null || !mounted) return;
+    await _syncAfterRuleMutation(
+      targetSubId: widget.subscriptionId,
+      stamp: stamp,
+      successMessage: '提醒状态已同步',
+    );
+  }
+
   Future<void> _toggleRule(
     Subscription sub,
     ReminderRule rule,
     bool enabled,
   ) async {
     final repo = ref.read(subscriptionRepositoryProvider);
-    if (repo == null) return;
+    final stamp = ref.read(activeSessionStampProvider);
+    final targetSubId = widget.subscriptionId;
+    if (repo == null || stamp == null) return;
     try {
       await repo.updateReminderRule(sub.id, rule.id, {'isEnabled': enabled});
-      HapticFeedback.selectionClick();
-      await _loadReminders();
     } catch (e) {
-      if (mounted) {
+      if (mounted &&
+          widget.subscriptionId == targetSubId &&
+          ref.read(activeSessionStampProvider) == stamp) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('更新规则失败：$e')));
       }
+      return;
     }
+    if (!mounted ||
+        widget.subscriptionId != targetSubId ||
+        ref.read(activeSessionStampProvider) != stamp) {
+      return;
+    }
+    HapticFeedback.selectionClick();
+    await _syncAfterRuleMutation(
+      targetSubId: targetSubId,
+      stamp: stamp,
+    );
   }
 
   Future<void> _acknowledgeRule(Subscription sub, ReminderRule rule) async {
     final repo = ref.read(subscriptionRepositoryProvider);
-    if (repo == null) return;
+    final stamp = ref.read(activeSessionStampProvider);
+    final targetSubId = widget.subscriptionId;
+    if (repo == null || stamp == null) return;
     try {
       await repo.acknowledgeRule(sub.id, rule.id);
-      HapticFeedback.mediumImpact();
-      _selfRefreshing = true;
-      try {
-        await Future.wait([
-          _loadReminders(),
-          ref.read(bootstrapControllerProvider.notifier).refresh(),
-        ]);
-      } finally {
-        _selfRefreshing = false;
-      }
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('已确认逾期提醒，停止重复催促')));
-      }
     } catch (e) {
-      if (mounted) {
+      if (mounted &&
+          widget.subscriptionId == targetSubId &&
+          ref.read(activeSessionStampProvider) == stamp) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('确认失败：$e')));
       }
+      return;
     }
+    if (!mounted ||
+        widget.subscriptionId != targetSubId ||
+        ref.read(activeSessionStampProvider) != stamp) {
+      return;
+    }
+    HapticFeedback.mediumImpact();
+    await _syncAfterRuleMutation(
+      targetSubId: targetSubId,
+      stamp: stamp,
+      successMessage: '已确认逾期提醒，停止重复催促',
+    );
   }
 
   Future<void> _editPayment(
@@ -719,6 +803,14 @@ class _SubscriptionDetailBodyState
                     )
                   : null,
               children: [
+                if (_ruleSyncFailed)
+                  PageStatusBanner.warning(
+                    context,
+                    message: '已保存，提醒同步失败',
+                    actionLabel: '重试同步',
+                    onAction: _retryRuleSyncOnly,
+                    margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                  ),
                 if (_loadingRules && _rules == null)
                   const Padding(
                     padding: EdgeInsets.all(16),
