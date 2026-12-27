@@ -1,4 +1,4 @@
-# SubsTracker App — 第二轮独立复核修复与全量验收报告
+# SubsTracker App — 第三轮独立复核收尾与全量验收报告
 
 - **重构分支**：`refactor/miuix-full-app`（基于 `a65e05c`）
 - **候选版本**：`1.1.0+2002`（`pubspec.yaml`，基线 `tools/release_baseline.json` 最高已发编号 `2001`）
@@ -44,7 +44,7 @@
 | `bf9024c` | `fix(release): inspect APK ABIs via ZIP central directory` |
 | `a3c0553` | `docs(qa): record strict 5-tier 97-row matrix, build checks and full screenshots` |
 
-### 第二轮复核修复（本轮）
+### 第二轮复核修复（6 提交）
 
 | 提交 | 说明 |
 | --- | --- |
@@ -53,11 +53,58 @@
 | `ba09bf8` | `fix(release): enforce trusted cert pin and strictly monotonic versionCode` |
 | `fdbc47a` | `test(journeys): drive J05, J06 and J10 through real UI controls and forms` |
 | `3c82535` | `fix(channels): wrap secret status and clear button at 1.5x text scale` |
-| *(本提交)* | `docs(qa): update 97-row matrix, recheck-2 fixes and retained artifact index` |
+| `1a3b823` | `docs(qa): update 97-row matrix, recheck-2 fixes and retained artifact index` |
+
+### 第三轮复核收尾（本轮）
+
+| 提交 | 说明 |
+| --- | --- |
+| `fa27bb3` | `fix(reminders): align coincident day-level rule priority with server scheduler` |
+| `fb18ddb` | `fix(subscriptions): clean unsynced label and verify short-landscape bottom reachability` |
+| `c248e2c` | `fix(release): validate baseline versionCode strictly and automate post-release updates` |
+| `eecf4b5` | `test(journeys): add real UI control journey for J07 and X09-A and auto-reload detail rules after edit` |
+| *(本提交)* | `docs(qa): record recheck-3 fixes, coincident rule alignment and J07/X09-A UI evidence` |
 
 ---
 
-## 二、第二轮复核缺陷修复与证据
+## 二、第三轮复核修复与证据（保留第二轮全部成果）
+
+### 0. 修复前基线探针复现（2 项预期失败）
+
+从 `SubsTracker-App-Recheck-3.zip` 原样导入 `test/review/coincident_rules_test.dart`，完整输出保留至 `recheck3-evidence/logs/baseline-coincident-probe.txt`：
+- 正序（`反序=false`）与反序（`反序=true`）均在首次排程错误产出 `[09:00, 18:00]`，且在上午触发后 10:00 刷新仍保留 `[18:00]`。
+
+### 1. 多条日级提前规则同日命中对齐服务端优先级（`fa27bb3`）
+
+- 对齐配套服务端 `src/services/scheduler.js#L328-L355`：`lib/core/domain/local_reminder_scheduler.dart` 对同一订阅、同一当地日的日级非逾期规则（`on_expiry` / `before_expiry` 且非小时级）先汇总排序（`on_expiry` rank `0` < `before_expiry` rank `value * 24`；同 rank 下 `exact` 优先于 `range`；再按 `rule.id` 稳定打破平局），仅按**最紧的一条规则**及其窗口策略生成计划与 `onceKey`。
+- **不全局按天压制**小时级规则与独立 `after_expiry` 逾期规则（6h / 48h / 720h 回归全部保持通过）。
+- **语义说明**：台账中的 `consumed` 仍明确定义为基于 `scheduledAtUtc <= nowUtc` 的推定消费，不宣称已取得操作系统真实送达回执。
+- 验证：`coincident_rules_test.dart`（正反序）、`schedule_reconciler_test.dart`（禁用回退、更紧 `every_hour` vs 更宽 `once` 及反向、小时级与独立逾期不被压制、续费换 `expiryDate`、重启），共 **28/28** 通过。
+
+### 2. 「同步于 未同步」文案修复与矮横屏滚动可达性（`fb18ddb`）
+
+- `lib/features/subscriptions/subscriptions_screen.dart`：新增 `_formatSyncStatus`，无时间戳时副标题显示「`自建示例 · 未同步`」、离线横幅显示「`离线 · 未同步`」；有时间戳时才加「`同步于 HH:MM`」/「`上次同步 HH:MM`」。
+- 非侧栏模式下 `bottomPad` 由 `148.0` 调增至 `160.0`。
+- `test/features/subscriptions/subscriptions_ui_test.dart` 新增两项测试：验证同步状态文案及 `844×390` 矮横屏滚到底后末行卡片底边严格高于 `FloatingLiquidBottomBar` 顶边，并成功点击末行「更多操作」弹出含「续订 / 编辑 / 克隆订阅 / 删除订阅」的操作表（**3/3** 通过）。
+- 刷新保留两张高清截图至 `recheck3-evidence/screenshots/`：`P03_subscriptions_short_landscape.png` 与 `P03_subscriptions_short_landscape_scrolled.png`。
+
+### 3. 发布版本基准严格校验与发版后维护机制（`c248e2c`）
+
+- `tools/check_release_artifacts.dart` 新增纯函数与 CLI 模式：
+  - `resolvePreviousVersionCode` / `--resolve-previous-vc`（严格正整数正则 `^[1-9][0-9]*$`，非整数/负数/空白均强失败，零静默回退）。
+  - `updateReleaseBaselineFile` / `--update-baseline <int> --baseline-tag <tag>`（严格递增才写入 `tools/release_baseline.json`）。
+- `.github/workflows/release.yml`：移除 `2>/dev/null` 静默比较，改用 `--resolve-previous-vc`；在 `release` job 的 `Create Release` 成功后新增 `Maintain release versionCode baseline` 步骤（配置 `RELEASE_VARS_TOKEN` 时自动更新仓库变量 `ANDROID_LAST_RELEASE_VERSION_CODE`，否则在 `GITHUB_STEP_SUMMARY` 输出明确更新命令）。
+- CLI 实测日志保留至 `recheck3-evidence/logs/release-baseline-checks.txt`（`DEFAULT_BASELINE=2001 exit 0`、`VALID_ENV_2005=2005 exit 0`、`INVALID_ENV_ABC exit 1`、`PROJECT_CHECK exit 0`）。
+
+### 4. J07 / X09-A 真实控件操作旅程与详情页自动重载修复（`eecf4b5`）
+
+- 编写测试期间捕获并修复一个真实缺陷：`SubscriptionFormScreen` 编辑保存刷新 `bootstrapControllerProvider` 并返回已挂载的 `SubscriptionDetailScreen` 时，`SubscriptionDetailBody` 未监听外部数据变化导致继续显示陈旧规则；已在 `lib/features/subscriptions/subscription_detail_body.dart` 增加 `_selfRefreshing` 防重入与 `ref.listen(bootstrapControllerProvider, ...)` 自动重载详情与规则。
+- 在 `test/features/journeys/chained_journeys_test.dart` 新增 `J07 + X09-A UI-driven` 完整控件链路（编辑 `on_expiry` 每天仅一次 → 对账 1 条 `09:00` → 改每个允许时段 → 对账 2 条 `09:00`/`18:00` → 新增逾期 24h「直到确认」规则 → 对账存在未来 24h 间隔计划 → 跳转详情点击真实「确认逾期不再催促」按钮 → 再次对账归零）。注：数据源与通知执行器仍为测试替身，非系统真实闹钟回执。
+- 验证：`chained_journeys_test.dart`、`subscription_detail_test.dart` 与 `subscription_workspace_test.dart` **8/8** 通过。
+
+---
+
+## 二之二、第二轮复核缺陷修复与证据（摘要保留）
 
 ### 0. 修复前基线探针复现（3 项预期失败）
 
@@ -145,8 +192,14 @@
 
 - **Flutter / Dart**：Flutter `3.50.4` / Dart `3.14.4`
 - **静态分析**：`flutter analyze --no-pub` — **0 issues**
-- **全量测试**：`flutter test --no-pub -r expanded` — **143 / 143 全部通过**
+- **全量测试**：`flutter test --no-pub -r expanded` — **154 / 154 全部通过**（原 143 项 + 第三轮新增 11 项回归与控件测试）
 - **发布工程校验**：`dart run tools/check_release_artifacts.dart --check-project` — **PASSED**
+- **第三轮证据目录**：`C:\Users\70436\.gemini\antigravity\brain\3d1ccf40-9d2a-4c48-8ac9-17e86296fe3e\recheck3-evidence\`
+  - `logs/baseline-coincident-probe.txt`（修复前 2 项失败原始输出）
+  - `logs/release-baseline-checks.txt`（基准解析 CLI 正负例与 `--check-project`）
+  - `logs/test-and-analyze.txt`（全量 `flutter analyze` / `flutter test` 154/154 / `--check-project`）
+  - `screenshots/P03_subscriptions_short_landscape.png`、`screenshots/P03_subscriptions_short_landscape_scrolled.png`
+  - （注：第二轮 `recheck2-evidence/` 中 5 个 APK、校验清单、日志与 12 张专项截图保持原样未改动。）
 - **Windows 跨盘构建说明**：`E:\` 跨盘仍受 Kotlin 增量缓存问题影响；同盘 `C:\`（或 Linux CI）下 `compileSdk 37` 干净构建 5/5 成功，`home_widget` 仍有 KGP 迁移提示。
 - **CI 触发说明**：`ci.yml` 监听 `main`/`master` 的 push、`pull_request` 及 `workflow_dispatch`；获得推送授权后请先开草稿 PR 至 `main` 或手动触发 CI，再验证 Release Build。
 - **私有域名泄漏扫描**：**0 处匹配**
@@ -215,7 +268,7 @@
 | X07-B | F | 金额算式键盘 | 边界与失败 | 局部自动化通过 | `math_amount_field_test.dart` + `expr_parser_test.dart` |
 | X08-A | F | 公历与农历日期选择 | 主流程 | 局部自动化通过 | `lunar_test.dart` |
 | X08-B | F | 公历与农历日期选择 | 边界与失败 | 局部自动化通过 | `lunar_test.dart` |
-| X09-A | F | 提醒规则编辑 | 主流程 | 完整链路自动化通过 | `once_refresh_test.dart` + `overdue_interval_refresh_test.dart` + `schedule_reconciler_test.dart`（含 720h 保留） |
+| X09-A | F | 提醒规则编辑 | 主流程 | 完整链路自动化通过 | `chained_journeys_test.dart` J07/X09-A 真实控件编辑与确认 + `coincident_rules_test.dart` + `once_refresh_test.dart` + `overdue_interval_refresh_test.dart` + `schedule_reconciler_test.dart`（含 720h 保留） |
 | X09-B | F | 提醒规则编辑 | 边界与失败 | 局部自动化通过 | `substracker_regression_test.dart`（逾期 2 天仍有未来 24h） |
 | X10-A | F | 模板、预设与确认 | 主流程 | 局部自动化通过 | `reminder_rules_editor_test.dart` |
 | X10-B | F | 模板、预设与确认 | 边界与失败 | 局部自动化通过 | `reminder_rules_editor_test.dart` |
@@ -256,7 +309,7 @@
 | J04 | Q | 新建带农历、备注与规则 → 克隆 → 编辑副本 → 停用 | 端到端 | 局部自动化通过 | `subscription_form_test.dart` + `reminder_rules_editor_test.dart` |
 | J05 | Q | 临期筛选 → 续费 → 编辑支付 → 删除支付 → 仪表盘 | 端到端 | 完整链路自动化通过 | `chained_journeys_test.dart`（100% 真实控件驱动，仪表盘自动更新 ¥50→¥100→¥130→¥50） |
 | J06 | Q | 7 天内 → 同名跨币种 → 横竖切换 → 修改选中项 → 返回 | 端到端 | 完整链路自动化通过 | `subscription_workspace_test.dart`（真实禁排断言、宽窄屏、真实表单 PUT、返回恢复 `due7`） |
-| J07 | Q | 每天一次 → 每时段 → 逾期 24 小时 → 确认 → 重排 | 端到端 | 完整链路自动化通过 | `once_refresh_test.dart` + `overdue_interval_refresh_test.dart` + `schedule_reconciler_test.dart`（含 720h） |
+| J07 | Q | 每天一次 → 每时段 → 逾期 24 小时 → 确认 → 重排 | 端到端 | 完整链路自动化通过 | `chained_journeys_test.dart`（真实控件编辑/保存/确认→重排归零，数据源与通知网关为测试替身）+ `coincident_rules_test.dart` + `once_refresh_test.dart` + `overdue_interval_refresh_test.dart` + `schedule_reconciler_test.dart` |
 | J08 | Q | 拒绝权限 → 去设置授权 → 重排期间关闭 → 重启 | 端到端 | 待实机/CI 验证 | 并发关闭零待发已单测；系统权限页往返需真机实测 |
 | J09 | Q | 配置 11 个模拟渠道 → 测试 → 清除单个密钥 → 重进 | 端到端 | 局部自动化通过 | `channel_payload_test.dart` + `channels_settings_test.dart`（未连真实 HTTP 后端） |
 | J10 | Q | MCP 模板复制 → 导出无敏感备份 → 预检 → 取消覆盖 → 模拟合并 | 端到端 | 完整链路自动化通过 | `chained_journeys_test.dart`（真实剪贴板、导出、选文件预检、取消 X18、合并 5 项 UI 统计） |
