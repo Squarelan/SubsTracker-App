@@ -215,7 +215,7 @@ class _MockSubRepo extends SubscriptionRepository {
       name: payload['name'] as String? ?? '新订阅',
       category: payload['category'] as String? ?? '云服务',
       expiryDate: payload['expiryDate'] as String? ??
-          DateTime.now().toUtc().add(const Duration(days: 30)).toIso8601String(),
+          DateTime.now().toUtc().add(const Duration(hours: 12)).toIso8601String(),
       amount: (payload['amount'] as num?)?.toDouble() ?? 19.9,
       currency: payload['currency'] as String? ?? 'CNY',
       periodValue: (payload['periodValue'] as num?)?.toInt() ?? 1,
@@ -255,7 +255,7 @@ List<Subscription> _demoSubs([int count = 28]) {
             ? 'iCloud+ 家庭'
             : (i == 2 ? '云盘存储' : '订阅项目 $i'),
         category: i % 3 == 0 ? '云服务' : (i % 3 == 1 ? '流媒体' : 'AI工具'),
-        expiryDate: now.add(Duration(days: i <= 3 ? i : i + 5)).toIso8601String(),
+        expiryDate: now.add(Duration(days: i <= 3 ? i + 1 : i + 6)).toIso8601String(),
         amount: 10.0 + i,
         currency: 'CNY',
         isActive: true,
@@ -352,6 +352,8 @@ void main() {
 
   // 录屏 1：新建、保存、行内三点菜单、按压滑出取消（零 router.go）
   testWidgets('v3_rec1_create_save_row_menu_cancel', (tester) async {
+    // ignore: avoid_print
+    print('REC_MARKER:v3_rec1_create_save_row_menu_cancel:START');
     SharedPreferences.setMockInitialValues({
       'subs_theme_glass': true,
       'subs_theme_mode': 'dark',
@@ -359,6 +361,7 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     final container = await _buildApp(tester, prefs: prefs, subs: _demoSubs());
     addTearDown(container.dispose);
+    await _pause(tester, 900);
 
     // 1. 按压 `+` 按钮并滑出取消 -> 确认未跳转新建页
     final addBtn = find.byKey(const Key('add_subscription_fab'));
@@ -386,6 +389,8 @@ void main() {
     await _pause(tester, 900);
 
     // 回到列表，确认新条目存在
+    await tester.ensureVisible(find.text('V3 玻璃测试'));
+    await _pause(tester, 300);
     expect(find.text('V3 玻璃测试'), findsOneWidget);
 
     // 3. 点击行内 `⋯` 菜单 -> 确认打开操作表且未误打开详情 -> 关闭
@@ -397,16 +402,22 @@ void main() {
     await _pause(tester, 650);
     expect(find.byKey(const Key('detail_renew_button')), findsNothing);
     expect(find.text('iCloud+ 家庭'), findsOneWidget);
+    await _pause(tester, 900);
+    // ignore: avoid_print
+    print('REC_MARKER:v3_rec1_create_save_row_menu_cancel:END');
   });
 
   // 录屏 2：进入底栏与液态玻璃设置 -> 排序日志到首位 -> 隐藏仪表盘 -> 改名 -> 切换标签模式 -> 灵动预设 -> 应用 -> 从顶部更多进入隐藏页 -> 模拟重启恢复
   testWidgets('v3_rec2_dock_customize_reorder_hide_restart', (tester) async {
+    // ignore: avoid_print
+    print('REC_MARKER:v3_rec2_dock_customize_reorder_hide_restart:START');
     SharedPreferences.setMockInitialValues({
       'subs_theme_glass': true,
       'subs_theme_mode': 'dark',
     });
     final prefs = await SharedPreferences.getInstance();
     final container = await _buildApp(tester, prefs: prefs, subs: _demoSubs());
+    await _pause(tester, 900);
 
     // 通过底栏真实点击进入「设置」
     await tester.tap(find.descendant(
@@ -423,18 +434,23 @@ void main() {
     await _pause(tester, 750);
 
     // 切换标签模式：仅图标 -> 仅文字 -> 图文
+    await tester.ensureVisible(find.text('仅图标'));
     await tester.tap(find.text('仅图标'));
     await _pause(tester, 450);
+    await tester.ensureVisible(find.text('仅文字'));
     await tester.tap(find.text('仅文字'));
     await _pause(tester, 450);
+    await tester.ensureVisible(find.text('图文'));
     await tester.tap(find.text('图文'));
     await _pause(tester, 450);
 
     // 点击「灵动」推荐方案
+    await tester.ensureVisible(find.byKey(const Key('nav_dynamic_preset_button')));
     await tester.tap(find.byKey(const Key('nav_dynamic_preset_button')));
     await _pause(tester, 600);
 
     // 切到「项目管理」标签：将日志上移到第一位，重命名为「动态」，隐藏仪表盘
+    await tester.ensureVisible(find.text('项目管理'));
     await tester.tap(find.text('项目管理'));
     await _pause(tester, 550);
     final logsTile = find.byKey(const ValueKey('dock_item_logs'));
@@ -484,7 +500,9 @@ void main() {
     expect(find.text('返回订阅'), findsNothing);
     expect(find.byTooltip('返回订阅'), findsOneWidget);
 
-    // 模拟冷启动重启：销毁容器并用同一 SharedPreferences 重新构建
+    // 模拟冷启动重启：先卸载旧树，再销毁容器并用同一 SharedPreferences 重新构建
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
     container.dispose();
     final restarted = await _buildApp(tester, prefs: prefs, subs: _demoSubs());
     addTearDown(restarted.dispose);
@@ -493,10 +511,15 @@ void main() {
     expect(savedPrefs.order.first, DockId.logs);
     expect(savedPrefs.hidden, contains(DockId.dashboard));
     expect(savedPrefs.search, DockSearch.detached);
+    await _pause(tester, 900);
+    // ignore: avoid_print
+    print('REC_MARKER:v3_rec2_dock_customize_reorder_hide_restart:END');
   });
 
   // 录屏 3：独立搜索跨标签往返、滚动收起/展开滞回、横向拖动切页与系统返回（零 router.go）
   testWidgets('v3_rec3_search_detached_scroll_drag_back', (tester) async {
+    // ignore: avoid_print
+    print('REC_MARKER:v3_rec3_search_detached_scroll_drag_back:START');
     final initialNav = const NavigationPreferences(
       search: DockSearch.detached,
       scroll: DockScroll.compact,
@@ -514,6 +537,7 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     final container = await _buildApp(tester, prefs: prefs, subs: _demoSubs(35));
     addTearDown(container.dispose);
+    await _pause(tester, 900);
 
     // 先切到「日志」作为来源标签
     await tester.tap(find.descendant(
@@ -541,6 +565,13 @@ void main() {
     await tester.drag(find.byType(CustomScrollView).first, const Offset(0, 320));
     await _pause(tester, 650);
 
+    // 打开一条订阅详情后触发系统返回，确认仅弹出详情不退出应用
+    await tester.ensureVisible(find.text('iCloud+ 家庭'));
+    await tester.tap(find.text('iCloud+ 家庭'));
+    await _pause(tester, 700);
+    await tester.binding.handlePopRoute();
+    await _pause(tester, 650);
+
     // 横向拖动底栏滑过多个槽位切页
     final bar = find.byType(FloatingLiquidBottomBar);
     final rect = tester.getRect(bar);
@@ -553,15 +584,15 @@ void main() {
     await g.moveTo(Offset(rect.left + rect.width * 0.68, rect.center.dy));
     await _pause(tester, 250);
     await g.up();
-    await _pause(tester, 700);
-
-    // 触发系统返回
-    await tester.binding.handlePopRoute();
-    await _pause(tester, 650);
+    await _pause(tester, 900);
+    // ignore: avoid_print
+    print('REC_MARKER:v3_rec3_search_detached_scroll_drag_back:END');
   });
 
   // 录屏 4：浅色/深色切换、玻璃关闭/低动效降级、批次 E 各页巡检（仪表盘、日志、通知渠道、时区与调度、账号安全）
   testWidgets('v3_rec4_light_dark_complex_low_motion_batch_e', (tester) async {
+    // ignore: avoid_print
+    print('REC_MARKER:v3_rec4_light_dark_complex_low_motion_batch_e:START');
     SharedPreferences.setMockInitialValues({
       'subs_theme_glass': true,
       'subs_theme_mode': 'light',
@@ -569,6 +600,7 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     final container = await _buildApp(tester, prefs: prefs, subs: _demoSubs());
     addTearDown(container.dispose);
+    await _pause(tester, 900);
 
     // 1. 浅色模式下进入仪表盘
     await tester.tap(find.descendant(
@@ -619,6 +651,7 @@ void main() {
       await tester.tap(find.text('实色背景'));
       await _pause(tester, 550);
     }
+    await tester.ensureVisible(find.text('玻璃与按钮'));
     await tester.tap(find.text('玻璃与按钮'));
     await _pause(tester, 550);
     await container.read(themeControllerProvider.notifier).setGlassEnabled(false);
@@ -627,6 +660,8 @@ void main() {
 
     // 切回玻璃开启并停顿收尾（勿调用 SystemNavigator.pop，避免提前结束集成测试）
     await container.read(themeControllerProvider.notifier).setGlassEnabled(true);
-    await _pause(tester, 500);
+    await _pause(tester, 900);
+    // ignore: avoid_print
+    print('REC_MARKER:v3_rec4_light_dark_complex_low_motion_batch_e:END');
   });
 }
