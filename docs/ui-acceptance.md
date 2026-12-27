@@ -1,13 +1,30 @@
-# SubsTracker App — Miuix 交互重构 V2 · 批次 D 与复核修复验收报告
+# SubsTracker App — V3 液态玻璃按钮、可调底栏与批次 E 交付验收报告
 
-- **重构分支**：`refactor/miuix-full-app`（基于 `a65e05c`）
+- **重构分支**：`refactor/miuix-full-app`（基于 `e442269`，先整合批次 D 补丁 `53fa20e`）
 - **候选版本**：`1.1.0+2002`（`pubspec.yaml`，基线 `tools/release_baseline.json` 最高已发编号 `2001`）
-- **设计参考**：EhViewer-Miuix / HyperOS 分组卡片、高对比度浅/深语义配色、统一胶囊主操作与自适应平板主从工作区
+- **设计参考**：BiliPai（主参考：可调底栏管理、实时预览、玻璃材质分层、独立搜索过渡）、Box（双层透镜/内阴影/触点高光）、InstallerX-Revived（拖动取消/边缘防护/文字测量）；保留现有 Flutter 架构、业务逻辑、服务端 API 与深链
 - **发布约束**：仅本地提交候选变更；**未合并 `main`、未 `git push`、未打 Tag、未发布 GitHub Release、未触碰生产服务器**
 
 ---
 
 ## 一、提交清单
+
+### V3 液态玻璃、可调底栏与批次 E（本轮，11 提交）
+
+| 提交 | 任务 | 说明 |
+| --- | --- | --- |
+| `53fa20e` | 补丁 | `fix(subscriptions): apply Batch D lunar wheel key and drilldown feedback cleanup patch` |
+| `6ba7d05` | G1 | `feat(theme): add V3 navigation preferences, glass material specs and optical fallback` |
+| `716ecf6` | G2 | `feat(ui): add GlassIconButton, GlassCapsuleButton and anchored GlassActionMenu` |
+| `c437d97` | G3 | `feat(shell): implement V3 ID-based customizable dock, geometry solver and scroll hysteresis` |
+| `a5516b6` | G4 | `feat(settings): add /settings/navigation customizable dock and live glass preview` |
+| `48c5e4c` | G5 | `feat(subscriptions): promote V3 glass actions, subtle row menu and cross-tab dock search` |
+| `b9db6e5` | G6 / E | `feat(batch-e): promote collapsing headers, AdaptiveSheet and V3 glass controls across dashboard, logs, settings, auth and update` |
+| `703c51f` | G7 | `test(v3): add glass action, dock customization, settings tests and real-device journeys` |
+| `b4e5009` | 集成 | `test(integration): fix V3 device journey sort order, cold-restart unmount and back-pop target` |
+| `e455d03` | 实机缺陷 | `fix(shell): listen to routerDelegate in MainShell so dock restores on nested detail pop` |
+| `80a3519` | 实机缺陷 | `fix(settings): own rename dialog TextEditingController lifecycle inside StatefulWidget` |
+| *(本提交)* | QA | `docs(qa): record V3 liquid glass buttons, customizable dock, Batch E rollout and device evidence` |
 
 ### 初始重构（17 提交）
 
@@ -93,14 +110,80 @@
 | `d15a28a` | 实机 | `test(integration): pace real-device walkthrough pauses in wall-clock time` |
 | `66c1d0c` | QA | `docs(qa): record Miuix V2 milestone-1 slices, tests and Android device recordings` |
 
-### Miuix 交互重构 V2 · 第一阶段复核修复与批次 D（本轮）
+### Miuix 交互重构 V2 · 第一阶段复核修复与批次 D
 
 | 提交 | 批次 | 说明 |
 | --- | --- | --- |
 | `16ec5d4` | 复核 | `fix(v2): unify post-renew feedback, single search exit and detail action hierarchy` |
 | `1f7a5bf` | D | `feat(subscriptions): unify Batch D detail/form collapsing headers and AdaptiveSheet modals` |
 | `8d233da` | 实机 | `test(integration): add real-control Batch D walkthroughs without router skipping` |
-| *(本提交)* | QA | `docs(qa): record V2 Batch D review fixes, unified modals and trimmed device recordings` |
+| `e442269` | QA | `docs(qa): record V2 Batch D review fixes, unified modals and trimmed device recordings` |
+
+---
+
+## 二之负一、V3 液态玻璃按钮、可调底栏与批次 E 交付证据
+
+### 1. 真机实测发现并修复的两个真实生产缺陷
+
+- **嵌套详情页系统返回后底栏消失（`e455d03`）**：`MainShell` 原本仅读取静态 `navigationShell.shellRouteContext.routerState.matchedLocation`，未监听 `GoRouter.routerDelegate`；从 `/subscriptions/:id` 按系统返回后 `isRootMainRoute` 滞留为 `false`，导致底栏不再恢复。已改为 `ListenableBuilder(listenable: router.routerDelegate)` 实时读取 `uri.path`，已在真机录屏 `v3_3`（`00:14 → 00:16`）验证底栏即时恢复。
+- **底栏重命名弹窗退场动画期间控制器提前释放（`80a3519`）**：`NavigationSettingsScreen._renameItem` 在 `showDialog` 返回后同步调用 `ctrl.dispose()`，触发 `TextEditingController was used after being disposed` 红屏并级联破坏 `Overlay`/`GlobalKey`。已抽离为独立 `_RenameDockItemDialog` `StatefulWidget` 托管控制器生命周期，并补充回归单测与真机 `v3_2` 连续验证。
+
+### 2. V01–V15 专项验收矩阵
+
+| ID | 验收项 | 状态 | 证据 / 说明 |
+| --- | --- | --- | --- |
+| V01 | 默认升级兼容与浅/深/系统动态切换 | `通过（自动化 + Android 真机）` | `dock_customization_test.dart`、真机 `v3_4` 浅↔深实时切换 |
+| V02 | 圆形/保存/更多按钮按住、滑出取消、加载锁宽与连点防护 | `通过（自动化 + Android 真机）` | `glass_action_test.dart`（加载宽度 `93.0 == 93.0`）、真机 `v3_1` |
+| V03 | 编辑保存断网保留草稿 / 仅重试同步 | `局部自动化通过` | 既有 `subscription_form` / `chained_journeys` 覆盖；真机断网待真实服务端 |
+| V04 | 行内轻量 `⋯` 菜单不冒泡详情、旋转后定位 | `通过（自动化 + Android 真机）` | `glass_action_test.dart`（0 `BackdropFilter`）、真机 `v3_1`；物理横屏待测 |
+| V05 | 排序/隐藏/改名持久化与重启恢复、更多菜单进隐藏页 | `通过（自动化 + Android 真机）` | `dock_customization_test.dart`、`navigation_settings_test.dart`、真机 `v3_2`（日志→动态置顶、隐藏仪表盘、`⋯` 进入） |
+| V06 | 设置页三态草稿隔离、预览不发请求、放弃确认与保存 | `通过（自动化 + Android 真机）` | `navigation_settings_test.dart`、真机 `v3_2` & `v3_4` |
+| V07 | 三种标签/三搜索位置/窄屏/1.5× 字号/矮横屏几何降级 | `通过（自动化）` | `dock_customization_test.dart`（`DockGeometry` ≥48dp 热区不改存储值） |
+| V08 | 横拖跨槽松手提交一次、取消回弹、不触发排序、单次触觉 | `通过（自动化 + Android 真机）` | `floating_liquid_bottom_bar_test.dart`（`hapticsDuringDrag == 3` 零重复）、真机 `v3_3` |
+| V09 | 滚动收缩/隐藏滞回（28dp/14dp）与边缘展开 | `通过（自动化 + Android 真机）` | `dock_customization_test.dart`、真机 `v3_3` |
+| V10 | 独立搜索跨标签往返与取消返回来源分支 | `通过（自动化 + Android 真机）` | `dock_customization_test.dart`、真机 `v3_3`（日志→搜索「云盘」→取消回日志） |
+| V11 | 切服保留导航外观并清理业务状态/搜索来源 | `通过（自动化）` | `dock_customization_test.dart` |
+| V12 | 1000 项滚动 20s 玻璃开/关性能与模糊层数恒定 | `通过（Android 真机 Debug）` | 见下表；`backdropFilters` 恒定 `6`（开）/ `0`（关）；`flutter test` 不支持 `--profile`，故以 Debug 构建实测并如实标注 |
+| V13 | 关闭玻璃、减少动态、shader 降级可读实底回退 | `通过（自动化 + Android 真机）` | `glass_action_test.dart`、`navigation_settings_test.dart`、真机 `v3_4` |
+| V14 | 平板侧栏↔手机底栏互换与旋转保留选中 ID/编辑草稿 | `通过（自动化）` | `tablet_adaptive_test.dart`（`PUT` 1 次）；物理平板硬件旋转待测 |
+| V15 | 系统返回一次退一层、贴底 20dp 边缘返回保护 | `通过（自动化 + Android 真机）` | `floating_liquid_bottom_bar_test.dart`、真机 `v3_3`（修复 `e455d03` 后验证）；iOS 边缘返回待测 |
+
+### 3. 全量自动化门禁与构建产物（源提交 `80a3519`）
+
+- `flutter analyze --no-pub`：**0 issues**（`ANALYZE=0`）
+- `flutter test --no-pub -r expanded`：**212 / 212 全部通过**（`TEST=0`，零警告）
+- `dart run tools/check_release_artifacts.dart --check-project`：**PASSED**（`CHECK_PROJ=0`）
+- 证据目录（仓库外）：`C:\Users\70436\.gemini\antigravity\brain\3d1ccf40-9d2a-4c48-8ac9-17e86296fe3e\miuix-v3-glass-evidence\`
+  - `logs/baseline-d-patch.txt`、`logs/test-and-analyze.txt`、`logs/android-debug-build.txt`、`logs/device-integration-34e2490d.txt`、`logs/perf-benchmark-34e2490d.txt`
+  - **Android Debug APK**：`apks/debug/app-debug.apk`（`182,073,339` 字节，`dev.sqdevs.substracker` `1.1.0+2002`，`minSdk=24`/`targetSdk=36`/`compileSdk=37`）
+  - **APK SHA-256**：`c13333e5e4285e67e3831f39c39f5cf0f6664c2a7452307123352c1110f98484`（详见 `apks/debug/SHA256SUMS.txt`）
+
+### 4. Android 13 真机 4 段连续录屏（单会话 4/4 `All tests passed!`，FFmpeg 精剪）
+
+- **设备**：`22021211RC`（`34e2490d`，Android 13 / API 33，`1080×2400`，`svc power stayon usb` 已在收尾后恢复为 `0`）
+- **脚本**：`integration_test/glass_dock_journey_test.dart`（**零 `router.go` 跳过**，单次 `MainActivity` 会话连续运行 4/4 `EXIT=0`，已逐段 `read_file` 目检无白屏/红屏/黑帧/桌面帧）：
+  1. `v3_1_create_save_row_menu_cancel.mp4`（`18.01s`，`1,175,924` 字节）：`+` 按压滑出取消 → 点击 `+` 新建「V3 玻璃测试」置顶保存 → 行内 `⋯` 操作表打开与关闭（不误开详情）。
+  2. `v3_2_dock_customize_reorder_hide_restart.mp4`（`30.43s`，`1,864,182` 字节）：进入 `/settings/navigation` → 三种标签模式切换 → 「灵动」预设 → 日志上移首位并重命名为「动态」（零红屏） → 隐藏仪表盘 → 应用 → 顶部 `⋯` 进入隐藏仪表盘 → 卸载容器模拟冷启动重启恢复。
+  3. `v3_3_search_detached_scroll_drag_back.mp4`（`19.17s`，`1,723,494` 字节）：日志→底栏独立搜索「云盘」→取消回日志 → 订阅页滚动紧凑收起/展开 → 打开详情系统返回（底栏即时恢复） → 横向拖滑底栏切至仪表盘。
+  4. `v3_4_light_dark_complex_low_motion_batch_e.mp4`（`22.96s`，`1,836,087` 字节）：浅色仪表盘/日志 `AdaptiveSheet` → 设置切换深色 → 批次 E「时区与调度」折叠头与玻璃胶囊 → 预览复杂/实色背景切换 → 关闭液态玻璃总开关验证实底降级横幅与保留参数。
+
+### 5. V12 真机 1000 项滚动基准（Debug 构建如实标注）
+
+> 说明：当前 Flutter `3.50.4` 的 `flutter test` 子命令不支持 `--profile` 参数（日志记录 `Could not find an option named "--profile"`），故在同设备 `34e2490d` 以 Debug 构建（Impeller OpenGLES）运行 `integration_test/glass_perf_benchmark_test.dart`（20s/轮，`EXIT=0`）。`buildP95Ms` 峰值包含 Debug JIT 与 `tester.drag` 注入开销，关键指标为模糊层数恒定与同模式相对差异。
+
+| 轮次 | 帧数 | 活跃 `BackdropFilter` | Build P50 / P95 (ms) | Raster P50 / P95 (ms) | Jank (>16.67ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `glass_on_1000` | 346 | **6**（不随 1000 项增长） | `1.06` / `194.21` | `12.91` / `18.87` | `231` (`66.76%`) |
+| `glass_off_1000` | 335 | **0** | `1.21` / `197.22` | `6.41` / `8.04` | `71` (`21.19%`) |
+
+- **内存参考**（同机运行期间采样 `dumpsys meminfo dev.sqdevs.substracker`）：活跃态 `305,117 KB PSS / 326,864 KB RSS`，后台空闲态 `189,630 KB PSS / 303,912 KB RSS`。
+
+### 6. 未覆盖缺口（如实保留）
+
+- **iOS 真机/模拟器**：原生 `UIGlassEffect` / `UIVisualEffectView` 层级、深浅模式实时切换与边缘侧滑返回未做真机录屏验证。
+- **物理平板硬件旋转**：已通过 Widget 级断点与草稿保留测试（V14），尚未在物理平板实机录制。
+- **V12 Profile / Release AOT 帧时**：`flutter test --profile` 当前不受支持，需后续接入 `flutter drive --profile` 或真机 DevTools Profile 复测绝对帧率。
+- **生产后端与系统闹钟回执**：全部真机录屏均使用受控内存替身仓库，未连接真实生产服务器或检验 OS 级后台闹钟真实送达。
 
 ---
 
