@@ -116,7 +116,20 @@ jobs:
             fi
             echo "Release keystore configured (cert SHA-256: $ACTUAL_CERT)."
           else
-            echo "No ANDROID_KEYSTORE_BASE64 secret found; preview debug signing enabled."
+            # Both preview variants must use the same job-local signing key.
+            umask 077
+            export PREVIEW_PASSWORD="$(openssl rand -hex 24)"
+            echo "::add-mask::$PREVIEW_PASSWORD"
+            keytool -genkeypair -noprompt -storetype PKCS12 \
+              -keystore "$RUNNER_TEMP/preview.p12" -storepass:env PREVIEW_PASSWORD \
+              -alias preview -keyalg RSA -keysize 2048 -validity 365 \
+              -dname "CN=Android Debug,O=SubsTracker Preview,C=US"
+            cat > android/key.properties <<EOF
+          storePassword=$PREVIEW_PASSWORD
+          keyPassword=$PREVIEW_PASSWORD
+          keyAlias=preview
+          storeFile=$RUNNER_TEMP/preview.p12
+          EOF
           fi
 
       - name: Build APKs (monotonic unified versionCode without split-per-abi offset)

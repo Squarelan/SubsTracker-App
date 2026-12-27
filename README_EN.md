@@ -137,7 +137,7 @@ Two GitHub Actions workflows are included:
 
 ### Signing credentials
 
-Manual previews without signing credentials use the Android debug certificate and produce an unsigned IPA. Tag releases require all four Android signing credentials below and a trusted `ANDROID_RELEASE_CERT_SHA256` repository variable or secret. The build number must exceed the previous release’s highest version code.
+Without signing credentials, both Android preview APKs use one temporary debug certificate per run. Upgrades across runs are not guaranteed. iOS produces an unsigned IPA. Tag releases require all four Android signing credentials below and a trusted `ANDROID_RELEASE_CERT_SHA256` repository variable or secret. The build number must exceed the previous release’s highest version code.
 
 | Secret | Platform | Description |
 | --- | --- | --- |

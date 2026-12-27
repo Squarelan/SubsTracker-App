@@ -137,7 +137,7 @@ iOS 提供两种安装方式：
 
 ### 签名配置
 
-手动预览构建未配置签名时，Android 使用调试证书，iOS 输出 `unsigned.ipa`。正式标签构建必须配置下列四项 Android 签名凭据和可信证书指纹 `ANDROID_RELEASE_CERT_SHA256`（仓库变量或 Secret）。构建编号必须高于上次发布的最高编号。
+手动预览构建未配置签名时，Android 的两个 APK 共用本次任务生成的临时调试证书，不保证跨任务覆盖升级。iOS 输出 `unsigned.ipa`。正式标签构建必须配置下列四项 Android 签名凭据和可信证书指纹 `ANDROID_RELEASE_CERT_SHA256`（仓库变量或 Secret）。构建编号必须高于上次发布的最高编号。
 
 | Secret 名称 | 平台 | 说明 |
 | --- | --- | --- |
