@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -23,9 +24,7 @@ import 'package:substracker_app/data/repositories/subscription_repository.dart';
 import 'package:substracker_app/features/auth/auth_controller.dart';
 import 'package:substracker_app/features/auth/session_effects.dart';
 import 'package:substracker_app/features/auth/session_scope.dart';
-import 'package:substracker_app/features/settings/backup_preflight.dart';
 import 'package:substracker_app/features/settings/backup_restore_screen.dart';
-import 'package:substracker_app/features/settings/mcp_api_settings_screen.dart';
 
 class _FakeApiClient extends Fake implements ApiClient {}
 
@@ -77,13 +76,46 @@ class _StatefulFakeBackend {
 
   final Map<String, Subscription> subs = {};
   final Map<String, List<PaymentRecord>> payments = {};
+  final List<bool> exportCalls = [];
   final List<Map<String, dynamic>> restoreCalls = [];
+  int renewCalls = 0;
+  int updatePaymentCalls = 0;
+  int deletePaymentCalls = 0;
+
   Map<String, dynamic> configRaw = {
     'ENABLED_NOTIFIERS': ['bark'],
     'TIMEZONE': 'Asia/Shanghai',
     'MCP_ENABLED': true,
     'MCP_API_TOKEN_CONFIGURED': true,
   };
+
+  Subscription hydrate(String id) {
+    final s = subs[id]!;
+    return Subscription(
+      id: s.id,
+      name: s.name,
+      subscriptionMode: s.subscriptionMode,
+      customType: s.customType,
+      category: s.category,
+      startDate: s.startDate,
+      expiryDate: s.expiryDate,
+      periodValue: s.periodValue,
+      periodUnit: s.periodUnit,
+      endOfMonth: s.endOfMonth,
+      notes: s.notes,
+      amount: s.amount,
+      currency: s.currency,
+      lastPaymentDate: s.lastPaymentDate,
+      paymentHistory: List<PaymentRecord>.from(payments[id] ?? const []),
+      isActive: s.isActive,
+      autoRenew: s.autoRenew,
+      useLunar: s.useLunar,
+      reminderRules: s.reminderRules,
+      reminderRulesSummary: s.reminderRulesSummary,
+      reminderUnit: s.reminderUnit,
+      reminderValue: s.reminderValue,
+    );
+  }
 
   double get monthlyPaidTotal {
     var sum = 0.0;
@@ -101,7 +133,7 @@ class _StatefulFakeBackend {
         timezone: 'Asia/Shanghai',
         config: SafeConfig(Map<String, dynamic>.from(configRaw)),
         categories: const ['Cloud'],
-        subscriptions: subs.values.toList(),
+        subscriptions: subs.keys.map(hydrate).toList(),
       );
 
   DashboardStats toDashboard() => DashboardStats(
@@ -162,7 +194,7 @@ class _LiveSubRepo extends SubscriptionRepository {
   final _StatefulFakeBackend backend;
 
   @override
-  Future<Subscription> getById(String id) async => backend.subs[id]!;
+  Future<Subscription> getById(String id) async => backend.hydrate(id);
 
   @override
   Future<List<ReminderRule>> getReminders(String subId) async => const [];
@@ -175,6 +207,7 @@ class _LiveSubRepo extends SubscriptionRepository {
     int periodMultiplier = 1,
     String? note,
   }) async {
+    backend.renewCalls++;
     final s = backend.subs[id]!;
     final charge = (amount ?? s.amount ?? 0) * periodMultiplier;
     final list = backend.payments.putIfAbsent(id, () => []);
@@ -188,7 +221,7 @@ class _LiveSubRepo extends SubscriptionRepository {
         note: note ?? '',
       ),
     );
-    final updated = Subscription(
+    backend.subs[id] = Subscription(
       id: s.id,
       name: s.name,
       category: s.category,
@@ -202,8 +235,7 @@ class _LiveSubRepo extends SubscriptionRepository {
       periodValue: s.periodValue,
       periodUnit: s.periodUnit,
     );
-    backend.subs[id] = updated;
-    return updated;
+    return backend.hydrate(id);
   }
 
   @override
@@ -212,6 +244,7 @@ class _LiveSubRepo extends SubscriptionRepository {
     String paymentId,
     Map<String, dynamic> patch,
   ) async {
+    backend.updatePaymentCalls++;
     final list = backend.payments[subId]!;
     final idx = list.indexWhere((p) => p.id == paymentId);
     if (idx < 0) return;
@@ -227,6 +260,7 @@ class _LiveSubRepo extends SubscriptionRepository {
 
   @override
   Future<void> deletePayment(String subId, String paymentId) async {
+    backend.deletePaymentCalls++;
     backend.payments[subId]?.removeWhere((p) => p.id == paymentId);
   }
 }
@@ -239,6 +273,27 @@ class _LiveConfigRepo extends ConfigRepository {
   Future<ConfigUpdateResult> updateConfig(Map<String, dynamic> payload) async {
     backend.configRaw.addAll(payload);
     return const ConfigUpdateResult(success: true);
+  }
+
+  @override
+  Future<String> exportBackup({bool includeSecrets = false}) async {
+    backend.exportCalls.add(includeSecrets);
+    return jsonEncode({
+      'format': 'substracker-backup',
+      'subscriptions': [
+        {'id': 's1', 'name': 'A'},
+        {'id': 's2', 'name': 'B'},
+      ],
+      'reminderRules': {
+        's1': [
+          {'id': 'r1'},
+          {'id': 'r2'},
+          {'id': 'r3'},
+        ],
+      },
+      'categories': ['Cloud'],
+      if (includeSecrets) 'secrets': {'BARK_DEVICE_KEY': 'plaintext-secret'},
+    });
   }
 
   @override
@@ -266,7 +321,8 @@ class _LiveConfigRepo extends ConfigRepository {
 void main() {
   setUpAll(ensureTimeZonesInitialized);
 
-  testWidgets('J05 chained: dashboard drilldown -> renew -> edit payment -> delete payment -> dashboard reflects server totals',
+  testWidgets(
+      'J05 + X06-A UI-driven: drilldown -> renew sheet -> edit payment sheet -> delete payment dialog -> dashboard auto-updates',
       (tester) async {
     SharedPreferences.setMockInitialValues({'subs_glass_enabled': false});
     final prefs = await SharedPreferences.getInstance();
@@ -304,49 +360,196 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Start at Dashboard: monthly paid is ¥50.00
+    // 1. Start at Dashboard: ¥50.00
     router.go('/dashboard');
     await tester.pumpAndSettle();
     expect(find.text('¥50.00'), findsWidgets);
 
-    // Drill down to /subscriptions?quick=due7
+    // 2. Drill down to /subscriptions?quick=due7
     await tester.tap(find.byKey(const Key('dashboard_due_soon_pill')));
     await tester.pumpAndSettle();
     expect(find.textContaining('临期钻取'), findsOneWidget);
     expect(find.text('Cloud VPS'), findsOneWidget);
 
-    // Open detail & simulate server-backed renew (+¥50)
+    // 3. Open detail -> 1 payment initially
     await tester.tap(find.text('Cloud VPS'));
     await tester.pumpAndSettle();
-    final subRepo = container.read(subscriptionRepositoryProvider)!;
-    await subRepo.renew('sub-1', amount: 50, periodMultiplier: 1, note: 'M1');
-    await container.read(dashboardControllerProvider.notifier).refresh();
-    router.go('/dashboard');
+    expect(find.text('支付历史（1）'), findsOneWidget);
+
+    // 4. Renew via real UI sheet (+¥50)
+    await tester.tap(find.widgetWithText(FilledButton, '续订'));
+    await tester.pumpAndSettle();
+    expect(find.text('续订：Cloud VPS'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('renew_confirm_button')));
+    await tester.pumpAndSettle();
+    expect(backend.renewCalls, 1);
+    expect(find.text('支付历史（2）'), findsOneWidget);
+
+    // Navigate back -> Dashboard tab auto-reflects ¥100.00 (no manual refresh)
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('仪表盘'));
     await tester.pumpAndSettle();
     expect(find.text('¥100.00'), findsWidgets);
 
-    // Edit payment amount 50 -> 80 -> dashboard becomes ¥130.00
-    await subRepo.updatePayment('sub-1', 'pay-1', {'amount': 80.0});
-    await container.read(dashboardControllerProvider.notifier).refresh();
+    // 5. Return to detail -> Cloud VPS is now due in 30d so it left due7 drilldown;
+    //    exit drilldown via real UI button, open detail, edit newest payment (¥50 -> ¥80).
+    await tester.tap(find.text('订阅'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('临期钻取'), findsOneWidget);
+    expect(find.text('Cloud VPS'), findsNothing);
+    await tester.tap(find.text('恢复原筛选'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cloud VPS'));
+    await tester.pumpAndSettle();
+    final paymentTile = find.widgetWithText(ListTile, '¥50.00').first;
+    await tester.scrollUntilVisible(
+      paymentTile,
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(paymentTile);
+    await tester.pumpAndSettle();
+    expect(find.text('编辑支付记录'), findsOneWidget);
+    final amountField = find.descendant(
+      of: find.byType(BottomSheet),
+      matching: find.byType(TextField),
+    ).first;
+    await tester.enterText(amountField, '80.00');
+    await tester.tap(find.widgetWithText(FilledButton, '保存修改'));
+    await tester.pumpAndSettle();
+    expect(backend.updatePaymentCalls, 1);
+    expect(find.text('¥80.00'), findsWidgets);
+
+    // Dashboard tab auto-reflects ¥130.00
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('仪表盘'));
     await tester.pumpAndSettle();
     expect(find.text('¥130.00'), findsWidgets);
 
-    // Delete payment pay-1 -> dashboard returns to ¥50.00
-    await subRepo.deletePayment('sub-1', 'pay-1');
-    await container.read(dashboardControllerProvider.notifier).refresh();
+    // 6. Return to detail -> Delete payment: cancel first (0 deletes), then confirm
+    await tester.tap(find.text('订阅'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cloud VPS'));
+    await tester.pumpAndSettle();
+    final deleteIcon = find.byTooltip('删除此条支付记录').first;
+    await tester.scrollUntilVisible(
+      deleteIcon,
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(deleteIcon);
+    await tester.pumpAndSettle();
+    expect(find.text('删除支付记录'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(backend.deletePaymentCalls, 0);
+    expect(find.text('支付历史（2）'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('删除此条支付记录').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '删除记录'));
+    await tester.pumpAndSettle();
+    expect(backend.deletePaymentCalls, 1);
+    expect(find.text('支付历史（1）'), findsOneWidget);
+
+    // Dashboard tab auto-returns to ¥50.00
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('仪表盘'));
     await tester.pumpAndSettle();
     expect(find.text('¥50.00'), findsWidgets);
   });
 
-  testWidgets('J10 chained: MCP placeholder snippet + backup preflight + cancel replace (0 writes) + merge restore stats',
+  testWidgets(
+      'J10 UI-driven: copy MCP template -> export non-secret backup -> pick & preflight -> cancel X18 (0 writes) -> merge restore UI stats',
       (tester) async {
     SharedPreferences.setMockInitialValues({'subs_glass_enabled': false});
     final prefs = await SharedPreferences.getInstance();
     final backend = _StatefulFakeBackend();
-    final configRepo = _LiveConfigRepo(backend);
+    final tmpDir = Directory.systemTemp.createTempSync('j10_ui_backup_');
+    addTearDown(() => tmpDir.deleteSync(recursive: true));
 
-    final snippet = buildMcpConfigSnippet(baseUrl: 'https://a.example.invalid/sub/');
-    final parsedSnippet = jsonDecode(snippet) as Map<String, dynamic>;
+    String? capturedClipboard;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        final args = call.arguments as Map<dynamic, dynamic>?;
+        capturedClipboard = args?['text'] as String?;
+      }
+      return null;
+    });
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+
+    File? exportedFile;
+    String? exportedJson;
+
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        authControllerProvider.overrideWith(_FakeAuth.new),
+        bootstrapControllerProvider.overrideWith(() => _LiveBootstrap(backend)),
+        dashboardControllerProvider.overrideWith(() => _LiveDashboard(backend)),
+        subscriptionRepositoryProvider.overrideWithValue(_LiveSubRepo(backend)),
+        configRepositoryProvider.overrideWithValue(_LiveConfigRepo(backend)),
+        sessionEffectsHandlerProvider.overrideWith(buildSessionEffectsHandler),
+        backupFileSharerProvider.overrideWithValue(({
+          required String jsonStr,
+          required String fileName,
+          required String subject,
+        }) async {
+          exportedJson = jsonStr;
+          exportedFile = File('${tmpDir.path}/$fileName')
+            ..writeAsStringSync(jsonStr);
+        }),
+        backupFilePickerProvider.overrideWithValue(() async {
+          if (exportedFile == null) return null;
+          return (
+            path: exportedFile!.path,
+            name: exportedFile!.uri.pathSegments.last,
+          );
+        }),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.read(activeSessionStampProvider.notifier).activate('srv-a');
+
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final router = container.read(appRouterProvider);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(
+          theme: AppTheme.build(
+            preset: AppThemePreset.vercelBlack,
+            brightness: Brightness.light,
+          ),
+          routerConfig: router,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 1. MCP screen: copy placeholder JSON template via real button
+    router.go('/settings/mcp');
+    await tester.pumpAndSettle();
+    final copyBtn = find.byKey(const Key('copy_mcp_template_button'));
+    await tester.scrollUntilVisible(
+      copyBtn,
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(copyBtn);
+    await tester.pumpAndSettle();
+    expect(capturedClipboard, isNotNull);
+    final parsedSnippet = jsonDecode(capturedClipboard!) as Map<String, dynamic>;
     final serverJson =
         (parsedSnippet['mcpServers'] as Map<String, dynamic>)['substracker']
             as Map<String, dynamic>;
@@ -356,87 +559,77 @@ void main() {
       'Bearer <YOUR_MCP_TOKEN>',
     );
 
-    final tmpDir = Directory.systemTemp.createTempSync('j10_backup_');
-    addTearDown(() => tmpDir.deleteSync(recursive: true));
-    final backupJson = jsonEncode({
-      'format': 'substracker-backup',
-      'subscriptions': [
-        {'id': 's1', 'name': 'A'},
-        {'id': 's2', 'name': 'B'},
-      ],
-      'reminderRules': {
-        's1': [
-          {'id': 'r1'},
-          {'id': 'r2'},
-          {'id': 'r3'},
-        ],
-      },
-      'categories': ['Cloud'],
-    });
-    final preflight = preflightBackupBytes(
-      bytes: utf8.encode(backupJson),
-      fileName: 'valid.json',
-      serverId: 'srv-a',
-      serverName: 'Instance A',
+    // 2. Backup screen: switch defaults OFF, export non-secret backup file
+    router.go('/settings/backup');
+    await tester.pumpAndSettle();
+    final secretSwitch = tester.widget<SwitchListTile>(
+      find.byKey(const Key('export_include_secrets_switch')),
     );
-    expect(preflight.ok, isTrue);
+    expect(secretSwitch.value, isFalse);
+    await tester.tap(find.widgetWithText(FilledButton, '导出文件'));
+    await tester.pumpAndSettle();
+    expect(backend.exportCalls, [false]);
+    expect(exportedJson, isNotNull);
+    expect(exportedJson!.contains('plaintext-secret'), isFalse);
 
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          sharedPreferencesProvider.overrideWithValue(prefs),
-          authControllerProvider.overrideWith(_FakeAuth.new),
-          configRepositoryProvider.overrideWithValue(configRepo),
-        ],
-        child: MaterialApp(
-          theme: AppTheme.build(
-            preset: AppThemePreset.vercelBlack,
-            brightness: Brightness.light,
-          ),
-          home: Scaffold(
-            body: Builder(
-              builder: (ctx) => Center(
-                child: ElevatedButton(
-                  onPressed: () async {
-                    final ok = await confirmOverwriteRestoreDialog(
-                      context: ctx,
-                      preflight: preflight,
-                      includeSecrets: false,
-                    );
-                    if (ok) {
-                      await configRepo.importBackup(
-                        backup: preflight.parsedBackup!,
-                        mode: 'replace',
-                      );
-                    }
-                  },
-                  child: const Text('OPEN_X18'),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
+    // 3. Pick exported file via UI button -> real preflightBackupFile runs (dart:io I/O)
+    final pickBtn = find.byKey(const Key('pick_backup_button'));
+    await tester.scrollUntilVisible(
+      pickBtn,
+      150,
+      scrollable: find.byType(Scrollable).first,
     );
-    await tester.tap(find.text('OPEN_X18'));
+    await tester.tap(pickBtn);
+    for (var i = 0; i < 20; i++) {
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 25)),
+      );
+      await tester.pump();
+      if (find.textContaining('校验通过').evaluate().isNotEmpty) break;
+    }
+    await tester.pumpAndSettle();
+    final preflightBanner = find.textContaining('校验通过');
+    expect(preflightBanner, findsOneWidget);
+    await tester.ensureVisible(preflightBanner);
+    expect(find.textContaining('订阅 2 · 规则 3 · 分类 1'), findsOneWidget);
+
+    // 4. Switch to replace mode -> open real X18 dialog -> cancel (0 writes)
+    await tester.tap(find.text('覆盖导入'));
+    await tester.pumpAndSettle();
+    final restoreBtn = find.byKey(const Key('restore_submit_button'));
+    await tester.scrollUntilVisible(
+      restoreBtn,
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(restoreBtn);
     await tester.pumpAndSettle();
     expect(find.text('确认覆盖恢复'), findsOneWidget);
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     expect(backend.restoreCalls, isEmpty);
 
-    // Execute merge restore once
-    final res = await configRepo.importBackup(
-      backup: preflight.parsedBackup!,
-      mode: 'merge',
-      includeSecrets: false,
-    );
+    // 5. Switch to merge mode -> submit -> verify single write & 5 UI stats
+    await tester.tap(find.text('合并导入'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('restore_submit_button')));
+    await tester.pumpAndSettle();
     expect(backend.restoreCalls.length, 1);
     expect(backend.restoreCalls.single['mode'], 'merge');
-    expect(res.subscriptions, 2);
-    expect(res.reminderRules, 3);
-    expect(res.categories, 1);
-    expect(res.configRestored, isTrue);
-    expect(res.secretsApplied, isFalse);
+    expect(backend.restoreCalls.single['includeSecrets'], isFalse);
+
+    final resultCard = find.byKey(const Key('restore_result_card'));
+    await tester.scrollUntilVisible(
+      resultCard,
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(resultCard, findsOneWidget);
+    expect(find.textContaining('订阅：2'), findsOneWidget);
+    expect(find.textContaining('规则：3'), findsOneWidget);
+    expect(find.textContaining('分类：1'), findsOneWidget);
+    expect(find.textContaining('配置已恢复：是'), findsOneWidget);
+    expect(find.textContaining('密钥已应用：否'), findsOneWidget);
   });
 }

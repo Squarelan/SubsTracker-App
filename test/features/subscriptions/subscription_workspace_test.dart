@@ -71,6 +71,8 @@ class _MutableBootstrap extends BootstrapController {
 class _FakeSubRepo extends SubscriptionRepository {
   _FakeSubRepo(this._subs) : super(_FakeApiClient());
   final Map<String, Subscription> _subs;
+  final List<(String, Map<String, dynamic>)> updateCalls = [];
+  int createCalls = 0;
 
   @override
   Future<Subscription> getById(String id) async {
@@ -82,6 +84,32 @@ class _FakeSubRepo extends SubscriptionRepository {
   @override
   Future<List<ReminderRule>> getReminders(String subId) async =>
       _subs[subId]?.reminderRules ?? const [];
+
+  @override
+  Future<Subscription> create(Map<String, dynamic> payload) async {
+    createCalls++;
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<Subscription> update(String id, Map<String, dynamic> payload) async {
+    updateCalls.add((id, Map<String, dynamic>.from(payload)));
+    final s = _subs[id]!;
+    final updated = Subscription(
+      id: s.id,
+      name: payload['name'] as String? ?? s.name,
+      category: payload['category'] as String? ?? s.category,
+      expiryDate: payload['expiryDate'] as String? ?? s.expiryDate,
+      amount: (payload['amount'] as num?)?.toDouble() ?? s.amount,
+      currency: payload['currency'] as String? ?? s.currency,
+      isActive: payload['isActive'] as bool? ?? s.isActive,
+      periodValue: (payload['periodValue'] as num?)?.toInt() ?? s.periodValue,
+      periodUnit: payload['periodUnit'] as String? ?? s.periodUnit,
+      notes: payload['notes'] as String? ?? s.notes,
+    );
+    _subs[id] = updated;
+    return updated;
+  }
 
   @override
   Future<void> delete(String id) async {
@@ -354,6 +382,154 @@ void main() {
     expect(
       container.read(subscriptionWorkspaceControllerProvider).scrollOffset,
       0,
+    );
+  });
+
+  testWidgets(
+      'J06 UI-driven: due7 + same-name cross-currency sort disabled + resize + real edit + back restores filter',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({'subs_glass_enabled': false});
+    final prefs = await SharedPreferences.getInstance();
+    final now = DateTime.now().toUtc();
+
+    final subCny = Subscription(
+      id: 'sub-cny',
+      name: 'Cloud Drive',
+      category: 'Cloud',
+      expiryDate: now.add(const Duration(days: 2)).toIso8601String(),
+      amount: 100,
+      currency: 'CNY',
+      isActive: true,
+    );
+    final subUsd = Subscription(
+      id: 'sub-usd',
+      name: 'Cloud Drive',
+      category: 'Cloud',
+      expiryDate: now.add(const Duration(days: 5)).toIso8601String(),
+      amount: 20,
+      currency: 'USD',
+      isActive: true,
+    );
+    final subLater = Subscription(
+      id: 'sub-later',
+      name: 'Archive',
+      category: 'Cloud',
+      expiryDate: now.add(const Duration(days: 25)).toIso8601String(),
+      amount: 10,
+      currency: 'CNY',
+      isActive: true,
+    );
+
+    final subRepo = _FakeSubRepo({
+      'sub-cny': subCny,
+      'sub-usd': subUsd,
+      'sub-later': subLater,
+    });
+    final bootstrapCtrl = _MutableBootstrap(
+      makeData([subCny, subUsd, subLater]),
+    );
+
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        authControllerProvider.overrideWith(_FakeAuth.new),
+        bootstrapControllerProvider.overrideWith(() => bootstrapCtrl),
+        subscriptionRepositoryProvider.overrideWithValue(subRepo),
+        sessionEffectsHandlerProvider.overrideWith(buildSessionEffectsHandler),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.read(activeSessionStampProvider.notifier).activate('srv-a');
+
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final router = container.read(appRouterProvider);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(
+          theme: AppTheme.build(
+            preset: AppThemePreset.vercelBlack,
+            brightness: Brightness.light,
+          ),
+          routerConfig: router,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 1. Enter /subscriptions?quick=due7 on narrow screen
+    router.go('/subscriptions?quick=due7');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('临期钻取'), findsOneWidget);
+    expect(find.textContaining('¥100.00'), findsOneWidget);
+    expect(find.textContaining(r'$20.00'), findsOneWidget);
+    expect(find.text('Archive'), findsNothing);
+
+    // 2. Open filter sheet: cross-currency disables amount sort with notice
+    await tester.tap(find.byTooltip('筛选与排序'));
+    await tester.pumpAndSettle();
+    final amountChip = tester.widget<ChoiceChip>(
+      find.widgetWithText(ChoiceChip, '金额高到低'),
+    );
+    expect(amountChip.onSelected, isNull);
+    expect(
+      find.text('当前包含多种币种且无统一本地换算汇率，已禁用金额排序以免误导。'),
+      findsOneWidget,
+    );
+    await tester.tap(find.widgetWithText(OutlinedButton, '取消'));
+    await tester.pumpAndSettle();
+
+    // 3. Open USD same-name row -> resize to wide -> stays on sub-usd
+    await tester.tap(find.textContaining(r'$20.00'));
+    await tester.pumpAndSettle();
+    expect(
+      router.routerDelegate.currentConfiguration.uri.path,
+      '/subscriptions/sub-usd',
+    );
+    tester.view.physicalSize = const Size(1280, 800);
+    await tester.pumpAndSettle();
+    expect(
+      router.routerDelegate.currentConfiguration.uri.path,
+      '/subscriptions/sub-usd',
+    );
+    expect(find.textContaining(r'$20.00'), findsWidgets);
+
+    // 4. Edit selected item via real SubscriptionFormScreen (PUT, zero POST)
+    await tester.tap(find.widgetWithText(OutlinedButton, '编辑'));
+    await tester.pumpAndSettle();
+    expect(find.text('编辑订阅'), findsOneWidget);
+    final notesField = find.widgetWithText(TextField, '备注');
+    await tester.scrollUntilVisible(
+      notesField,
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.enterText(notesField, 'J06 USD Updated');
+    await tester.tap(find.byKey(const Key('sub_form_save_button')));
+    await tester.pumpAndSettle();
+    expect(subRepo.createCalls, 0);
+    expect(subRepo.updateCalls.length, 1);
+    expect(subRepo.updateCalls.single.$1, 'sub-usd');
+    expect(find.text('J06 USD Updated'), findsOneWidget);
+
+    // 5. Resize back to narrow -> back button restores due7 drilldown banner -> exit restores filter
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    expect(
+      router.routerDelegate.currentConfiguration.uri.path,
+      '/subscriptions',
+    );
+    expect(find.textContaining('临期钻取'), findsOneWidget);
+    await tester.tap(find.text('恢复原筛选'));
+    await tester.pumpAndSettle();
+    expect(
+      container.read(subscriptionWorkspaceControllerProvider).isQuickDrilldown,
+      isFalse,
     );
   });
 }

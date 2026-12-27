@@ -15,6 +15,54 @@ import '../auth/auth_controller.dart';
 import '../auth/session_scope.dart';
 import 'backup_preflight.dart';
 
+typedef BackupPickedFile = ({String path, String name});
+
+/// 文件选择器注入点（默认调用真实系统 `FilePicker`，测试可替换）。
+final backupFilePickerProvider =
+    Provider<Future<BackupPickedFile?> Function()>((ref) {
+  return () async {
+    final picked = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['json'],
+    );
+    if (picked.isEmpty || picked.first.path == null) return null;
+    return (path: picked.first.path!, name: picked.first.name);
+  };
+});
+
+/// 文件导出分享注入点（默认写入临时文件并调用系统 `SharePlus`，测试可替换）。
+final backupFileSharerProvider = Provider<
+    Future<void> Function({
+      required String jsonStr,
+      required String fileName,
+      required String subject,
+    })>((ref) {
+  return ({
+    required String jsonStr,
+    required String fileName,
+    required String subject,
+  }) async {
+    File? tempFile;
+    try {
+      final dir = await getTemporaryDirectory();
+      tempFile = File('${dir.path}/$fileName');
+      await tempFile.writeAsString(jsonStr);
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(tempFile.path)],
+          subject: subject,
+        ),
+      );
+    } finally {
+      if (tempFile != null) {
+        try {
+          if (await tempFile.exists()) await tempFile.delete();
+        } catch (_) {}
+      }
+    }
+  };
+});
+
 /// X18：覆盖恢复确认弹窗（默认聚焦取消，主危险按钮「覆盖并恢复」）。
 Future<bool> confirmOverwriteRestoreDialog({
   required BuildContext context,
@@ -102,7 +150,6 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
     final stamp = ref.read(activeSessionStampProvider);
     if (repo == null) return;
     setState(() => _exporting = true);
-    File? tempFile;
     try {
       final jsonStr =
           await repo.exportBackup(includeSecrets: _exportIncludeSecrets);
@@ -114,17 +161,12 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
               .showSnackBar(const SnackBar(content: Text('已复制不含密钥的备份 JSON')));
         }
       } else {
-        final dir = await getTemporaryDirectory();
         final dateStr = DateTime.now().toIso8601String().substring(0, 10);
-        tempFile = File(
-          '${dir.path}/substracker-backup-$dateStr-${DateTime.now().millisecondsSinceEpoch}.json',
-        );
-        await tempFile.writeAsString(jsonStr);
-        await SharePlus.instance.share(
-          ShareParams(
-            files: [XFile(tempFile.path)],
-            subject: 'SubsTracker Backup $dateStr',
-          ),
+        await ref.read(backupFileSharerProvider)(
+          jsonStr: jsonStr,
+          fileName:
+              'substracker-backup-$dateStr-${DateTime.now().millisecondsSinceEpoch}.json',
+          subject: 'SubsTracker Backup $dateStr',
         );
       }
     } catch (e) {
@@ -133,11 +175,6 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
             .showSnackBar(SnackBar(content: Text('导出失败：$e')));
       }
     } finally {
-      if (tempFile != null) {
-        try {
-          if (await tempFile.exists()) await tempFile.delete();
-        } catch (_) {}
-      }
       if (mounted) setState(() => _exporting = false);
     }
   }
@@ -146,16 +183,10 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
     final active = ref.read(authControllerProvider).activeProfile;
     if (active == null) return;
     try {
-      final picked = await FilePicker.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['json'],
-      );
-      if (picked.isEmpty) return;
-      final file = picked.first;
-      final path = file.path;
-      if (path == null) return;
+      final file = await ref.read(backupFilePickerProvider)();
+      if (file == null) return;
       final result = await preflightBackupFile(
-        file: File(path),
+        file: File(file.path),
         fileName: file.name,
         serverId: active.id,
         serverName: active.name,
