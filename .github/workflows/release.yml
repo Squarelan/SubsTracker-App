@@ -37,6 +37,8 @@ jobs:
   android:
     name: Build Android APK
     runs-on: ubuntu-latest
+    outputs:
+      build_number: ${{ steps.version.outputs.build_number }}
     steps:
       - uses: actions/checkout@v4
 
@@ -56,6 +58,7 @@ jobs:
         run: flutter pub get
 
       - name: Resolve version & configure release keystore
+        id: version
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -68,15 +71,15 @@ jobs:
           PUBSPEC_VER=$(grep '^version:' pubspec.yaml | head -n1 | sed 's/version:[[:space:]]*//')
           BUILD_NAME="${PUBSPEC_VER%%+*}"
           BUILD_NUMBER="${PUBSPEC_VER##*+}"
-          BASELINE_VC=$(node -p "JSON.parse(require('fs').readFileSync('tools/release_baseline.json','utf8')).lastPublishedMaxVersionCode")
-          LAST_VAR_VC="${VAR_LAST_RELEASE_VC:-0}"
-          PREVIOUS_VERSION_CODE="$BASELINE_VC"
-          if [ "$LAST_VAR_VC" -gt "$PREVIOUS_VERSION_CODE" ] 2>/dev/null; then
-            PREVIOUS_VERSION_CODE="$LAST_VAR_VC"
+          if ! [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
+            echo "Invalid pubspec.yaml buildNumber: '$BUILD_NUMBER'." >&2
+            exit 1
           fi
+          PREVIOUS_VERSION_CODE=$(dart run tools/check_release_artifacts.dart --resolve-previous-vc --env-last-vc "${VAR_LAST_RELEASE_VC}")
           echo "BUILD_NAME=$BUILD_NAME" >> "$GITHUB_ENV"
           echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
           echo "PREVIOUS_VERSION_CODE=$PREVIOUS_VERSION_CODE" >> "$GITHUB_ENV"
+          echo "build_number=$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
           if [ "$BUILD_NUMBER" -le "$PREVIOUS_VERSION_CODE" ]; then
             echo "BUILD_NUMBER ($BUILD_NUMBER) must be strictly greater than PREVIOUS_VERSION_CODE ($PREVIOUS_VERSION_CODE)." >&2
             exit 1
@@ -319,3 +322,22 @@ jobs:
             release-assets/*.ipa
             release-assets/SHA256SUMS.txt
           generate_release_notes: true
+
+      - name: Maintain release versionCode baseline
+        env:
+          RELEASE_VARS_TOKEN: ${{ secrets.RELEASE_VARS_TOKEN }}
+          RELEASED_VC: ${{ needs.android.outputs.build_number }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          if [ -n "$RELEASE_VARS_TOKEN" ]; then
+            GH_TOKEN="$RELEASE_VARS_TOKEN" gh variable set ANDROID_LAST_RELEASE_VERSION_CODE --body "$RELEASED_VC"
+            echo "Updated repository variable ANDROID_LAST_RELEASE_VERSION_CODE=$RELEASED_VC"
+          else
+            {
+              echo "### Baseline maintenance required after $RELEASE_TAG"
+              echo "Set repository variable \`ANDROID_LAST_RELEASE_VERSION_CODE=$RELEASED_VC\` (or configure \`RELEASE_VARS_TOKEN\` secret for automatic updates), and/or run:"
+              echo "\`\`\`sh"
+              echo "dart run tools/check_release_artifacts.dart --update-baseline $RELEASED_VC --baseline-tag $RELEASE_TAG"
+              echo "\`\`\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi

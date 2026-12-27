@@ -373,4 +373,66 @@ void main() {
     );
     expect(okErrors, isEmpty);
   });
+
+  test('resolvePreviousVersionCode rejects non-integers strictly and picks max when valid', () {
+    for (final bad in ['abc', '-1', '0', '2002.5', '2002 ', ' 2002']) {
+      final res = checker.resolvePreviousVersionCode(
+        baselineVersionCode: 2001,
+        envLastReleaseVersionCode: bad,
+      );
+      expect(res.value, isNull, reason: 'should reject "$bad"');
+      expect(res.error, isNotNull, reason: 'should report error for "$bad"');
+    }
+
+    expect(
+      checker.resolvePreviousVersionCode(
+        baselineVersionCode: 2001,
+        envLastReleaseVersionCode: '',
+      ).value,
+      2001,
+    );
+    expect(
+      checker.resolvePreviousVersionCode(
+        baselineVersionCode: 2001,
+        envLastReleaseVersionCode: '2000',
+      ).value,
+      2001,
+    );
+    expect(
+      checker.resolvePreviousVersionCode(
+        baselineVersionCode: 2001,
+        envLastReleaseVersionCode: '2005',
+      ).value,
+      2005,
+    );
+  });
+
+  test('updateReleaseBaselineFile enforces strict increment and persists new tag/versionCode', () {
+    final dir = Directory.systemTemp.createTempSync('baseline_update_');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File('${dir.path}${Platform.pathSeparator}release_baseline.json')
+      ..writeAsStringSync(
+        '{"lastPublishedReleaseTag":"v1.0.0","lastPublishedMaxVersionCode":2001}\n',
+      );
+
+    expect(
+      checker.updateReleaseBaselineFile(
+        baselineFile: file,
+        newVersionCode: 2001,
+        releaseTag: 'v1.1.0',
+      ),
+      isNotNull,
+    );
+    expect(
+      checker.updateReleaseBaselineFile(
+        baselineFile: file,
+        newVersionCode: 2002,
+        releaseTag: 'v1.1.0',
+      ),
+      isNull,
+    );
+    final updated = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+    expect(updated['lastPublishedReleaseTag'], 'v1.1.0');
+    expect(updated['lastPublishedMaxVersionCode'], 2002);
+  });
 }

@@ -26,6 +26,67 @@ Future<void> main(List<String> args) async {
   }
 
   final opts = parsed.options!;
+  if (opts.resolvePreviousVc) {
+    final baselineFile = File(opts.baselineFilePath ?? 'tools/release_baseline.json');
+    if (!baselineFile.existsSync()) {
+      stderr.writeln('Release baseline file not found: ${baselineFile.path}');
+      exitCode = 1;
+      return;
+    }
+    int baselineVc;
+    try {
+      final decoded = jsonDecode(baselineFile.readAsStringSync());
+      final raw = decoded is Map ? decoded['lastPublishedMaxVersionCode'] : null;
+      if (raw is! int || raw <= 0) {
+        stderr.writeln(
+          '${baselineFile.path} lastPublishedMaxVersionCode must be a positive integer',
+        );
+        exitCode = 1;
+        return;
+      }
+      baselineVc = raw;
+    } catch (e) {
+      stderr.writeln('Invalid JSON in ${baselineFile.path}: $e');
+      exitCode = 1;
+      return;
+    }
+    final resolved = resolvePreviousVersionCode(
+      baselineVersionCode: baselineVc,
+      envLastReleaseVersionCode: opts.envLastVc,
+    );
+    if (resolved.error != null) {
+      stderr.writeln(resolved.error);
+      exitCode = 1;
+      return;
+    }
+    stdout.writeln(resolved.value);
+    return;
+  }
+
+  if (opts.updateBaselineVersionCode != null) {
+    final baselineFile = File(opts.baselineFilePath ?? 'tools/release_baseline.json');
+    final tag = opts.baselineTag;
+    if (tag == null || tag.trim().isEmpty) {
+      stderr.writeln('--update-baseline requires --baseline-tag <tag>');
+      exitCode = 2;
+      return;
+    }
+    final err = updateReleaseBaselineFile(
+      baselineFile: baselineFile,
+      newVersionCode: opts.updateBaselineVersionCode!,
+      releaseTag: tag.trim(),
+    );
+    if (err != null) {
+      stderr.writeln(err);
+      exitCode = 1;
+      return;
+    }
+    stdout.writeln(
+      'Updated ${baselineFile.path} to $tag (lastPublishedMaxVersionCode=${opts.updateBaselineVersionCode}).',
+    );
+    return;
+  }
+
   if (!opts.checkProject &&
       opts.apkDirs.isEmpty &&
       opts.apkFiles.isEmpty &&
@@ -111,6 +172,8 @@ const String _usageText =
     '[--expect-cert-sha256 <hex>] [--disallow-debug-signing] '
     '[--expect-ios-bundle-id <id>] [--expect-ios-app-group <group>] '
     '[--ipa-signing-mode <auto|signed|unsigned>] [--ios-project-root <dir>] '
+    '[--resolve-previous-vc] [--env-last-vc <raw>] '
+    '[--update-baseline <int>] [--baseline-tag <tag>] [--baseline-file <path>] '
     '[--aapt2 <path>] [--apksigner <path>]';
 
 class CliOptions {
@@ -133,6 +196,11 @@ class CliOptions {
     this.expectIosAppGroup = 'group.dev.sqdevs.substracker',
     this.ipaSigningMode = 'auto',
     this.iosProjectRoot,
+    this.resolvePreviousVc = false,
+    this.envLastVc,
+    this.updateBaselineVersionCode,
+    this.baselineTag,
+    this.baselineFilePath,
     this.aapt2Path,
     this.apksignerPath,
   });
@@ -155,6 +223,11 @@ class CliOptions {
   final String expectIosAppGroup;
   final String ipaSigningMode;
   final String? iosProjectRoot;
+  final bool resolvePreviousVc;
+  final String? envLastVc;
+  final int? updateBaselineVersionCode;
+  final String? baselineTag;
+  final String? baselineFilePath;
   final String? aapt2Path;
   final String? apksignerPath;
 }
@@ -185,6 +258,11 @@ CliParseResult parseCliArgs(List<String> args) {
   var expectIosAppGroup = 'group.dev.sqdevs.substracker';
   var ipaSigningMode = 'auto';
   String? iosProjectRoot;
+  var resolvePreviousVc = false;
+  String? envLastVc;
+  int? updateBaselineVersionCode;
+  String? baselineTag;
+  String? baselineFilePath;
   String? aapt2Path;
   String? apksignerPath;
 
@@ -301,6 +379,33 @@ CliParseResult parseCliArgs(List<String> args) {
         if (v == null) return CliParseResult.err('Missing value for $arg');
         iosProjectRoot = v;
         i++;
+      case '--resolve-previous-vc':
+        resolvePreviousVc = true;
+      case '--env-last-vc':
+        if (i + 1 >= args.length) {
+          return CliParseResult.err('Missing value for $arg');
+        }
+        envLastVc = args[i + 1];
+        i++;
+      case '--update-baseline':
+        final v = takeValue(i, arg);
+        if (v == null) return CliParseResult.err('Missing value for $arg');
+        final parsed = int.tryParse(v);
+        if (parsed == null || parsed <= 0) {
+          return CliParseResult.err('Invalid integer for $arg: $v');
+        }
+        updateBaselineVersionCode = parsed;
+        i++;
+      case '--baseline-tag':
+        final v = takeValue(i, arg);
+        if (v == null) return CliParseResult.err('Missing value for $arg');
+        baselineTag = v;
+        i++;
+      case '--baseline-file':
+        final v = takeValue(i, arg);
+        if (v == null) return CliParseResult.err('Missing value for $arg');
+        baselineFilePath = v;
+        i++;
       case '--aapt2':
         final v = takeValue(i, arg);
         if (v == null) return CliParseResult.err('Missing value for $arg');
@@ -336,6 +441,11 @@ CliParseResult parseCliArgs(List<String> args) {
       expectIosAppGroup: expectIosAppGroup,
       ipaSigningMode: ipaSigningMode,
       iosProjectRoot: iosProjectRoot,
+      resolvePreviousVc: resolvePreviousVc,
+      envLastVc: envLastVc,
+      updateBaselineVersionCode: updateBaselineVersionCode,
+      baselineTag: baselineTag,
+      baselineFilePath: baselineFilePath,
       aapt2Path: aapt2Path,
       apksignerPath: apksignerPath,
     ),
@@ -345,6 +455,71 @@ CliParseResult parseCliArgs(List<String> args) {
 String? normalizeSha256(String raw) {
   final cleaned = raw.replaceAll(':', '').replaceAll(' ', '').trim().toLowerCase();
   if (RegExp(r'^[0-9a-f]{64}$').hasMatch(cleaned)) return cleaned;
+  return null;
+}
+
+/// Strictly resolves `PREVIOUS_VERSION_CODE` from baseline JSON and optional repo variable.
+/// Non-integer or non-positive values fail loudly (no silent fallback).
+({int? value, String? error}) resolvePreviousVersionCode({
+  required int baselineVersionCode,
+  String? envLastReleaseVersionCode,
+}) {
+  if (baselineVersionCode <= 0) {
+    return (
+      value: null,
+      error: 'Baseline versionCode must be a positive integer, got: $baselineVersionCode',
+    );
+  }
+  if (envLastReleaseVersionCode == null || envLastReleaseVersionCode.isEmpty) {
+    return (value: baselineVersionCode, error: null);
+  }
+  if (!RegExp(r'^[1-9][0-9]*$').hasMatch(envLastReleaseVersionCode)) {
+    return (
+      value: null,
+      error:
+          'ANDROID_LAST_RELEASE_VERSION_CODE must be a positive integer, got: "$envLastReleaseVersionCode"',
+    );
+  }
+  final parsedEnv = int.parse(envLastReleaseVersionCode);
+  return (
+    value: parsedEnv > baselineVersionCode ? parsedEnv : baselineVersionCode,
+    error: null,
+  );
+}
+
+/// Strictly updates `release_baseline.json` only when [newVersionCode] exceeds the existing max.
+String? updateReleaseBaselineFile({
+  required File baselineFile,
+  required int newVersionCode,
+  required String releaseTag,
+}) {
+  if (!baselineFile.existsSync()) {
+    return 'Release baseline file not found: ${baselineFile.path}';
+  }
+  if (newVersionCode <= 0) {
+    return 'New versionCode must be a positive integer, got: $newVersionCode';
+  }
+  final Map<String, dynamic> data;
+  try {
+    final decoded = jsonDecode(baselineFile.readAsStringSync());
+    if (decoded is! Map) {
+      return '${baselineFile.path} must contain a JSON object';
+    }
+    data = Map<String, dynamic>.from(decoded);
+  } catch (e) {
+    return 'Invalid JSON in ${baselineFile.path}: $e';
+  }
+  final currentRaw = data['lastPublishedMaxVersionCode'];
+  if (currentRaw is! int || currentRaw <= 0) {
+    return '${baselineFile.path} missing positive integer lastPublishedMaxVersionCode';
+  }
+  if (newVersionCode <= currentRaw) {
+    return 'New versionCode ($newVersionCode) must be strictly greater than current baseline ($currentRaw)';
+  }
+  data['lastPublishedReleaseTag'] = releaseTag;
+  data['lastPublishedMaxVersionCode'] = newVersionCode;
+  final encoded = const JsonEncoder.withIndent('  ').convert(data);
+  baselineFile.writeAsStringSync('$encoded\n');
   return null;
 }
 
@@ -420,6 +595,7 @@ void verifyProjectFiles(Directory root, List<String> errors) {
       'SHA256SUMS.txt',
       '--expect-version-code',
       '--previous-version-code',
+      '--resolve-previous-vc',
       '--require-cert-pin',
       '--ipa-signing-mode',
       '--verify-checksums',
@@ -427,6 +603,11 @@ void verifyProjectFiles(Directory root, List<String> errors) {
       if (!wf.contains(token)) {
         errors.add('.github/workflows/release.yml missing "$token"');
       }
+    }
+    if (wf.contains('2>/dev/null')) {
+      errors.add(
+        '.github/workflows/release.yml must not silence integer comparison errors with 2>/dev/null',
+      );
     }
     if (wf.contains('--split-per-abi')) {
       errors.add(
