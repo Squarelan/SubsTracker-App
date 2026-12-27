@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -9,6 +11,7 @@ import '../../core/domain/expr_parser.dart';
 import '../../core/domain/lunar.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/collapsing_header.dart';
 import '../../core/widgets/page_state_view.dart';
 import '../../core/widgets/responsive_layout.dart';
 import '../../core/widgets/section_group.dart';
@@ -416,31 +419,50 @@ class _SubscriptionFormScreenState
               ),
             ),
             const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: MathAmountField(
-                    controller: _amountCtrl,
-                    currency: _currency,
+            if (MediaQuery.textScalerOf(context).scale(14) >= 18) ...[
+              MathAmountField(
+                controller: _amountCtrl,
+                currency: _currency,
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                isExpanded: true,
+                initialValue: _currency,
+                decoration: const InputDecoration(labelText: '币种'),
+                items: currencySymbols.keys
+                    .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setState(() => _currency = v);
+                },
+              ),
+            ] else
+              Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: MathAmountField(
+                      controller: _amountCtrl,
+                      currency: _currency,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  flex: 2,
-                  child: DropdownButtonFormField<String>(
-                    initialValue: _currency,
-                    decoration: const InputDecoration(labelText: '币种'),
-                    items: currencySymbols.keys
-                        .map((c) => DropdownMenuItem(value: c, child: Text(c)))
-                        .toList(),
-                    onChanged: (v) {
-                      if (v != null) setState(() => _currency = v);
-                    },
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 2,
+                    child: DropdownButtonFormField<String>(
+                      isExpanded: true,
+                      initialValue: _currency,
+                      decoration: const InputDecoration(labelText: '币种'),
+                      items: currencySymbols.keys
+                          .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                          .toList(),
+                      onChanged: (v) {
+                        if (v != null) setState(() => _currency = v);
+                      },
+                    ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              ),
           ],
         ),
       ],
@@ -513,6 +535,7 @@ class _SubscriptionFormScreenState
                 const SizedBox(width: 10),
                 Expanded(
                   child: DropdownButtonFormField<String>(
+                    isExpanded: true,
                     initialValue: _periodUnit,
                     decoration: const InputDecoration(labelText: '单位'),
                     items: const [
@@ -688,97 +711,113 @@ class _SubscriptionFormScreenState
         }
       },
       child: Scaffold(
-        appBar: AppBar(
-          title: Text(
-            _isEditing
+        body: LayoutBuilder(
+          builder: (context, constraints) {
+            final isWide = constraints.maxWidth >= 720;
+            final hPad = math.max(16.0, (constraints.maxWidth - 820.0) / 2.0);
+            final bottomPad = MediaQuery.paddingOf(context).bottom + 24.0;
+            final title = _isEditing
                 ? '编辑订阅'
-                : (_formMode == SubscriptionFormMode.clone ? '克隆订阅' : '新建订阅'),
-          ),
-          actions: [
-            TextButton(
-              key: const Key('sub_form_save_button'),
-              onPressed: _saving ? null : _submit,
-              child: _saving
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : Text(
-                      _savedPendingSync ? '重试同步' : '保存',
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-            ),
-          ],
-        ),
-        body: AdaptiveContentFrame(
-          maxWidth: 820,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final isWide = constraints.maxWidth >= 720;
-              return ListView(
-                controller: _scrollCtrl,
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
-                children: [
-                  if (_error != null) ...[
-                    PageStatusBanner(
-                      icon: Icons.error_outline_rounded,
-                      message: _error!,
-                      color:
-                          _savedPendingSync ? semantic.amber : semantic.danger,
-                      backgroundColor: _savedPendingSync
-                          ? semantic.amberSoft
-                          : semantic.dangerSoft,
-                      margin: const EdgeInsets.only(bottom: 14),
+                : (_formMode == SubscriptionFormMode.clone ? '克隆订阅' : '新建订阅');
+
+            return CustomScrollView(
+              controller: _scrollCtrl,
+              slivers: [
+                MiuixCollapsingHeaderSliver(
+                  title: title,
+                  horizontalPadding: hPad,
+                  forceCompact: context.isCompactLandscape,
+                  leading: IconButton(
+                    tooltip: '返回',
+                    constraints:
+                        const BoxConstraints(minWidth: 48, minHeight: 48),
+                    icon: const Icon(Icons.arrow_back_rounded),
+                    onPressed: () => Navigator.of(context).maybePop(),
+                  ),
+                  actions: [
+                    TextButton(
+                      key: const Key('sub_form_save_button'),
+                      onPressed: _saving ? null : _submit,
+                      child: _saving
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Text(
+                              _savedPendingSync ? '重试同步' : '保存',
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w700),
+                            ),
                     ),
                   ],
-                  if (isWide)
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            children: [
-                              basicGroup,
-                              const SizedBox(height: 16),
-                              advancedGroup,
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            children: [
-                              cycleGroup,
-                              const SizedBox(height: 16),
-                              reminderGroup,
-                            ],
-                          ),
+                ),
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(hPad, 4, hPad, bottomPad),
+                  sliver: SliverList.list(
+                    children: [
+                      if (_error != null) ...[
+                        PageStatusBanner(
+                          icon: Icons.error_outline_rounded,
+                          message: _error!,
+                          color: _savedPendingSync
+                              ? semantic.amber
+                              : semantic.danger,
+                          backgroundColor: _savedPendingSync
+                              ? semantic.amberSoft
+                              : semantic.dangerSoft,
+                          margin: const EdgeInsets.only(bottom: 14),
                         ),
                       ],
-                    )
-                  else ...[
-                    basicGroup,
-                    const SizedBox(height: 16),
-                    cycleGroup,
-                    const SizedBox(height: 16),
-                    reminderGroup,
-                    const SizedBox(height: 16),
-                    advancedGroup,
-                  ],
-                  const SizedBox(height: 22),
-                  FilledButton(
-                    onPressed: _saving ? null : _submit,
-                    child: Text(
-                      _savedPendingSync
-                          ? '仅重试同步'
-                          : (_isEditing ? '保存修改' : '创建订阅'),
-                    ),
+                      if (isWide)
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                children: [
+                                  basicGroup,
+                                  const SizedBox(height: 16),
+                                  advancedGroup,
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Column(
+                                children: [
+                                  cycleGroup,
+                                  const SizedBox(height: 16),
+                                  reminderGroup,
+                                ],
+                              ),
+                            ),
+                          ],
+                        )
+                      else ...[
+                        basicGroup,
+                        const SizedBox(height: 16),
+                        cycleGroup,
+                        const SizedBox(height: 16),
+                        reminderGroup,
+                        const SizedBox(height: 16),
+                        advancedGroup,
+                      ],
+                      const SizedBox(height: 22),
+                      FilledButton(
+                        onPressed: _saving ? null : _submit,
+                        child: Text(
+                          _savedPendingSync
+                              ? '仅重试同步'
+                              : (_isEditing ? '保存修改' : '创建订阅'),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              );
-            },
-          ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );

@@ -10,6 +10,7 @@ import '../../core/domain/date_utils.dart';
 import '../../core/domain/lunar.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/collapsing_header.dart';
 import '../../core/widgets/page_state_view.dart';
 import '../../core/widgets/responsive_layout.dart';
 import '../../core/widgets/section_group.dart';
@@ -35,6 +36,8 @@ class SubscriptionDetailBody extends ConsumerStatefulWidget {
     super.key,
     required this.subscriptionId,
     this.embedded = false,
+    this.showHeader = false,
+    this.onBack,
     this.onDeleted,
     this.onNotFoundBack,
     this.onTitleChanged,
@@ -44,6 +47,8 @@ class SubscriptionDetailBody extends ConsumerStatefulWidget {
 
   final String subscriptionId;
   final bool embedded;
+  final bool showHeader;
+  final VoidCallback? onBack;
   final VoidCallback? onDeleted;
   final VoidCallback? onNotFoundBack;
   final ValueChanged<String>? onTitleChanged;
@@ -57,6 +62,7 @@ class SubscriptionDetailBody extends ConsumerStatefulWidget {
 
 class _SubscriptionDetailBodyState
     extends ConsumerState<SubscriptionDetailBody> {
+  final ScrollController _scrollCtrl = ScrollController();
   Subscription? _fetched;
   List<ReminderRule>? _rules;
   bool _loading = false;
@@ -86,10 +92,19 @@ class _SubscriptionDetailBodyState
     }
   }
 
+  @override
+  void dispose() {
+    _scrollCtrl.dispose();
+    super.dispose();
+  }
+
   void _resetAndReload() {
     _loadSeq++;
     _rulesSeq++;
     _selfRefreshCount = 0;
+    if (_scrollCtrl.hasClients) {
+      _scrollCtrl.jumpTo(0);
+    }
     setState(() {
       _fetched = null;
       _rules = null;
@@ -461,40 +476,73 @@ class _SubscriptionDetailBodyState
     final semantic = context.semantic;
     final theme = Theme.of(context);
 
+    final showStandaloneHeader = widget.showHeader && !widget.embedded;
+
+    Widget wrapFallback(Widget child, {String title = '订阅详情'}) {
+      if (!showStandaloneHeader) return child;
+      return CustomScrollView(
+        slivers: [
+          MiuixCollapsingHeaderSliver(
+            title: title,
+            forceCompact: true,
+            leading: IconButton(
+              tooltip: '返回',
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              icon: const Icon(Icons.arrow_back_rounded),
+              onPressed: widget.onBack ?? widget.onNotFoundBack,
+            ),
+          ),
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: child,
+          ),
+        ],
+      );
+    }
+
     if (_notFound) {
-      return PageStateView.empty(
-        icon: Icons.layers_clear_outlined,
-        title: '此订阅已移除或不可用',
-        description: '可能已在其他设备或服务端删除',
-        actionLabel: '返回列表',
-        onAction: widget.onNotFoundBack ??
-            () {
-              if (context.canPop()) {
-                context.pop();
-              } else {
-                context.go('/subscriptions');
-              }
-            },
+      return wrapFallback(
+        PageStateView.empty(
+          icon: Icons.layers_clear_outlined,
+          title: '此订阅已移除或不可用',
+          description: '可能已在其他设备或服务端删除',
+          actionLabel: '返回列表',
+          onAction: widget.onNotFoundBack ??
+              () {
+                if (context.canPop()) {
+                  context.pop();
+                } else {
+                  context.go('/subscriptions');
+                }
+              },
+        ),
       );
     }
 
     if (sub == null) {
       if (_loading) {
-        return const PageSkeletonList(itemCount: 3, itemHeight: 110);
+        return wrapFallback(
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: PageSkeletonList(itemCount: 3, itemHeight: 110),
+          ),
+        );
       }
-      return PageStateView.error(
-        title: '加载订阅详情失败',
-        description: _error ?? '未找到该订阅',
-        onAction: _loadAll,
-        secondaryLabel: '返回列表',
-        onSecondary: widget.onNotFoundBack ??
-            () {
-              if (context.canPop()) {
-                context.pop();
-              } else {
-                context.go('/subscriptions');
-              }
-            },
+      return wrapFallback(
+        PageStateView.error(
+          title: '加载订阅详情失败',
+          description: _error ?? '未找到该订阅',
+          onAction: _loadAll,
+          secondaryLabel: '返回列表',
+          onSecondary: widget.onNotFoundBack ??
+              () {
+                if (context.canPop()) {
+                  context.pop();
+                } else {
+                  context.go('/subscriptions');
+                }
+              },
+        ),
       );
     }
 
@@ -534,19 +582,65 @@ class _SubscriptionDetailBodyState
         ? 0.0
         : (daysRemaining / totalPeriodDays).clamp(0.0, 1.0);
 
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final hPad = widget.embedded
+        ? 0.0
+        : math.max(16.0, (screenWidth - 920.0) / 2.0);
+    final bottomPad = MediaQuery.paddingOf(context).bottom + 36.0;
+    final modeLabel = sub.subscriptionMode == 'reset' ? '到期重置' : '循环订阅';
+    final headerSubtitle =
+        sub.category.isNotEmpty ? '${sub.category} · $modeLabel' : modeLabel;
+
     return RefreshIndicator(
       onRefresh: _refreshAll,
-      child: AdaptiveContentFrame(
-        maxWidth: widget.embedded ? double.infinity : 920,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(
-            widget.embedded ? 0 : 16,
-            4,
-            widget.embedded ? 0 : 16,
-            36,
-          ),
-          children: [
+      child: CustomScrollView(
+        controller: _scrollCtrl,
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          if (showStandaloneHeader)
+            MiuixCollapsingHeaderSliver(
+              title: sub.name,
+              subtitle: headerSubtitle,
+              horizontalPadding: hPad,
+              forceCompact: context.isCompactLandscape,
+              leading: IconButton(
+                tooltip: '返回',
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                icon: const Icon(Icons.arrow_back_rounded),
+                onPressed: widget.onBack ?? widget.onNotFoundBack,
+              ),
+              actions: [
+                IconButton(
+                  tooltip: '编辑',
+                  constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                  icon: const Icon(Icons.edit_outlined),
+                  onPressed: () async {
+                    await context.push(
+                      '/subscriptions/${Uri.encodeComponent(sub.id)}/edit',
+                      extra: sub,
+                    );
+                    await _loadAll();
+                  },
+                ),
+                IconButton(
+                  tooltip: '更多操作',
+                  constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                  icon: const Icon(Icons.more_horiz_rounded),
+                  onPressed: () => showSubscriptionActionsSheet(
+                    context,
+                    ref,
+                    subscription: sub,
+                    timezone: timezone,
+                    onDeleted: widget.onDeleted,
+                    onMutated: _loadAll,
+                  ),
+                ),
+              ],
+            ),
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(hPad, 4, hPad, bottomPad),
+            sliver: SliverList.list(
+              children: [
             if (widget.outOfFilterHint)
               PageStatusBanner.warning(
                 context,
@@ -716,6 +810,7 @@ class _SubscriptionDetailBodyState
               children: [
                 FilledButton.icon(
                   onPressed: () async {
+                    final messenger = ScaffoldMessenger.maybeOf(context);
                     final updated = await showRenewSheet(
                       context,
                       ref,
@@ -753,7 +848,6 @@ class _SubscriptionDetailBodyState
                                 .notifier)
                             .setReturnFeedback(feedbackMsg);
                       }
-                      final messenger = ScaffoldMessenger.maybeOf(context);
                       messenger?.hideCurrentSnackBar();
                       messenger?.showSnackBar(
                         SnackBar(content: Text(feedbackMsg)),
@@ -884,8 +978,10 @@ class _SubscriptionDetailBodyState
                     _buildPaymentTile(sub, p, timezone, semantic),
               ],
             ),
-          ],
-        ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

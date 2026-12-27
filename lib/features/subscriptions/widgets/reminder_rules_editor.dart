@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_theme.dart';
-import '../../../core/widgets/liquid_glass.dart';
+import '../../../core/widgets/adaptive_sheet.dart';
 import '../../../data/models/reminder_rule.dart';
 
 String _ruleId() {
@@ -178,87 +178,75 @@ class ReminderRulesEditor extends StatelessWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => SafeArea(
-        top: false,
-        child: LiquidGlassSheet(
-          maxWidth: 480,
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  '规则模版（云端同步）',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                ),
-                const SizedBox(height: 8),
-                ListTile(
-                  minVerticalPadding: 12,
-                  leading: const Icon(Icons.auto_awesome_outlined),
-                  title: const Text('内置预设：7/3/1 天 + 当天'),
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    _applyRulesWithConfirm(
-                      context,
-                      defaultPresetReminderRules(),
-                      label: '内置预设：7/3/1 天 + 当天',
-                    );
-                  },
-                ),
-                ...templates.map(
-                  (tpl) => ListTile(
-                    minVerticalPadding: 12,
-                    leading: const Icon(Icons.bookmark_outline_rounded),
-                    title: Text(tpl.name),
-                    subtitle: Text('${tpl.rules.length} 条规则'),
-                    onTap: () {
-                      Navigator.of(ctx).pop();
-                      _applyRulesWithConfirm(
-                        context,
-                        _cloneTemplateRules(tpl.rules),
-                        label: tpl.name,
-                      );
-                    },
-                    trailing: onDeleteTemplate == null
-                        ? null
-                        : IconButton(
-                            tooltip: '删除模版',
-                            constraints: const BoxConstraints(
-                              minWidth: 48,
-                              minHeight: 48,
-                            ),
-                            icon: Icon(
-                              Icons.delete_outline_rounded,
-                              color: semantic.danger,
-                            ),
-                            onPressed: () async {
-                              Navigator.of(ctx).pop();
-                              await onDeleteTemplate!(tpl);
-                            },
-                          ),
-                  ),
-                ),
-                if (onSaveTemplate != null && rules.isNotEmpty) ...[
-                  Divider(height: 16, color: semantic.border),
-                  FilledButton.icon(
-                    onPressed: () async {
-                      Navigator.of(ctx).pop();
-                      final name = await _promptTemplateName(context);
-                      if (name != null && name.isNotEmpty) {
-                        await onSaveTemplate!(name, rules);
-                      }
-                    },
-                    icon: const Icon(Icons.bookmark_add_outlined, size: 18),
-                    label: const Text('将当前规则存为模版'),
-                  ),
-                ],
-              ],
+      builder: (ctx) => AdaptiveSheet(
+        title: '规则模版（云端同步）',
+        maxWidth: 480,
+        contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+        body: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ListTile(
+              minVerticalPadding: 12,
+              leading: const Icon(Icons.auto_awesome_outlined),
+              title: const Text('内置预设：7/3/1 天 + 当天'),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                _applyRulesWithConfirm(
+                  context,
+                  defaultPresetReminderRules(),
+                  label: '内置预设：7/3/1 天 + 当天',
+                );
+              },
             ),
-          ),
+            ...templates.map(
+              (tpl) => ListTile(
+                minVerticalPadding: 12,
+                leading: const Icon(Icons.bookmark_outline_rounded),
+                title: Text(tpl.name),
+                subtitle: Text('${tpl.rules.length} 条规则'),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _applyRulesWithConfirm(
+                    context,
+                    _cloneTemplateRules(tpl.rules),
+                    label: tpl.name,
+                  );
+                },
+                trailing: onDeleteTemplate == null
+                    ? null
+                    : IconButton(
+                        tooltip: '删除模版',
+                        constraints: const BoxConstraints(
+                          minWidth: 48,
+                          minHeight: 48,
+                        ),
+                        icon: Icon(
+                          Icons.delete_outline_rounded,
+                          color: semantic.danger,
+                        ),
+                        onPressed: () async {
+                          Navigator.of(ctx).pop();
+                          await onDeleteTemplate!(tpl);
+                        },
+                      ),
+              ),
+            ),
+          ],
         ),
+        footer: (onSaveTemplate != null && rules.isNotEmpty)
+            ? FilledButton.icon(
+                onPressed: () async {
+                  Navigator.of(ctx).pop();
+                  final name = await _promptTemplateName(context);
+                  if (name != null && name.isNotEmpty) {
+                    await onSaveTemplate!(name, rules);
+                  }
+                },
+                icon: const Icon(Icons.bookmark_add_outlined, size: 18),
+                label: const Text('将当前规则存为模版'),
+              )
+            : null,
       ),
     );
   }
@@ -521,108 +509,49 @@ class _RuleEditorSheetState extends State<_RuleEditorSheet> {
     final supportsWindowRepeat =
         _type == 'on_expiry' || (_type == 'before_expiry' && _unit != 'hours');
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-      child: SafeArea(
-        top: false,
-        child: LiquidGlassSheet(
-          maxWidth: 500,
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+    return AdaptiveSheet(
+      title: widget.existing == null ? '新增提醒规则' : '编辑提醒规则',
+      maxWidth: 500,
+      body: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(value: 'before_expiry', label: Text('到期前')),
+              ButtonSegment(value: 'on_expiry', label: Text('当天')),
+              ButtonSegment(value: 'after_expiry', label: Text('逾期后')),
+            ],
+            selected: {_type},
+            onSelectionChanged: (s) {
+              setState(() {
+                _type = s.first;
+                _numberError = null;
+                if (_type == 'after_expiry') {
+                  _repeatInWindow = null;
+                  _numCtrl.text = _repeatInterval.toString();
+                } else if (_type == 'before_expiry') {
+                  _numCtrl.text = _value.toString();
+                } else {
+                  _numCtrl.text = '0';
+                }
+              });
+            },
+          ),
+          if (_type == 'before_expiry') ...[
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  widget.existing == null ? '新增提醒规则' : '编辑提醒规则',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                ),
-                const SizedBox(height: 14),
-                SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment(value: 'before_expiry', label: Text('到期前')),
-                    ButtonSegment(value: 'on_expiry', label: Text('当天')),
-                    ButtonSegment(value: 'after_expiry', label: Text('逾期后')),
-                  ],
-                  selected: {_type},
-                  onSelectionChanged: (s) {
-                    setState(() {
-                      _type = s.first;
-                      _numberError = null;
-                      if (_type == 'after_expiry') {
-                        _repeatInWindow = null;
-                        _numCtrl.text = _repeatInterval.toString();
-                      } else if (_type == 'before_expiry') {
-                        _numCtrl.text = _value.toString();
-                      } else {
-                        _numCtrl.text = '0';
-                      }
-                    });
-                  },
-                ),
-                if (_type == 'before_expiry') ...[
-                  const SizedBox(height: 12),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          key: const Key('rule_number_field'),
-                          controller: _numCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            signed: true,
-                          ),
-                          decoration: InputDecoration(
-                            labelText: '提前数值（0–3650）',
-                            errorText: _numberError,
-                          ),
-                          onChanged: (v) {
-                            final err = _validateNumber(v);
-                            final n = int.tryParse(v.trim());
-                            setState(() {
-                              _numberError = err;
-                              if (err == null && n != null) _value = n;
-                            });
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      SegmentedButton<String>(
-                        segments: const [
-                          ButtonSegment(value: 'days', label: Text('天')),
-                          ButtonSegment(value: 'hours', label: Text('小时')),
-                        ],
-                        selected: {_unit},
-                        onSelectionChanged: (s) => setState(() {
-                          _unit = s.first;
-                          if (_unit == 'hours') _repeatInWindow = null;
-                        }),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  SegmentedButton<String>(
-                    segments: const [
-                      ButtonSegment(value: 'exact', label: Text('仅该天/时')),
-                      ButtonSegment(value: 'range', label: Text('期内每天')),
-                    ],
-                    selected: {_matchMode},
-                    onSelectionChanged: (s) =>
-                        setState(() => _matchMode = s.first),
-                  ),
-                ],
-                if (_type == 'after_expiry') ...[
-                  const SizedBox(height: 12),
-                  TextField(
+                Expanded(
+                  child: TextField(
                     key: const Key('rule_number_field'),
                     controller: _numCtrl,
                     keyboardType: const TextInputType.numberWithOptions(
                       signed: true,
                     ),
                     decoration: InputDecoration(
-                      labelText: '重复间隔（小时，1–720）',
+                      labelText: '提前数值（0–3650）',
                       errorText: _numberError,
                     ),
                     onChanged: (v) {
@@ -630,64 +559,119 @@ class _RuleEditorSheetState extends State<_RuleEditorSheet> {
                       final n = int.tryParse(v.trim());
                       setState(() {
                         _numberError = err;
-                        if (err == null && n != null) {
-                          _repeatInterval = n;
-                        }
+                        if (err == null && n != null) _value = n;
                       });
                     },
                   ),
-                  const SizedBox(height: 12),
-                  SegmentedButton<String>(
-                    segments: const [
-                      ButtonSegment(value: 'renewed', label: Text('直到续费')),
-                      ButtonSegment(value: 'acknowledged', label: Text('直到确认')),
-                      ButtonSegment(value: 'never', label: Text('不停止')),
-                    ],
-                    selected: {_repeatUntil},
-                    onSelectionChanged: (s) =>
-                        setState(() => _repeatUntil = s.first),
-                  ),
-                ],
-                if (supportsWindowRepeat) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    '同日多时段重复策略',
-                    style: TextStyle(fontSize: 12.5, color: semantic.secondaryText),
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      ChoiceChip(
-                        label: const Text('跟随全局'),
-                        selected: _repeatInWindow == null,
-                        onSelected: (_) =>
-                            setState(() => _repeatInWindow = null),
-                      ),
-                      ChoiceChip(
-                        label: const Text('每天仅一次'),
-                        selected: _repeatInWindow == 'once',
-                        onSelected: (_) =>
-                            setState(() => _repeatInWindow = 'once'),
-                      ),
-                      ChoiceChip(
-                        label: const Text('每个允许时段'),
-                        selected: _repeatInWindow == 'every_hour',
-                        onSelected: (_) =>
-                            setState(() => _repeatInWindow = 'every_hour'),
-                      ),
-                    ],
-                  ),
-                ],
-                const SizedBox(height: 18),
-                FilledButton(
-                  onPressed: () => _submit(supportsWindowRepeat),
-                  child: const Text('保存规则'),
+                ),
+                const SizedBox(width: 10),
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(value: 'days', label: Text('天')),
+                    ButtonSegment(value: 'hours', label: Text('小时')),
+                  ],
+                  selected: {_unit},
+                  onSelectionChanged: (s) => setState(() {
+                    _unit = s.first;
+                    if (_unit == 'hours') _repeatInWindow = null;
+                  }),
                 ),
               ],
             ),
+            const SizedBox(height: 12),
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'exact', label: Text('仅该天/时')),
+                ButtonSegment(value: 'range', label: Text('期内每天')),
+              ],
+              selected: {_matchMode},
+              onSelectionChanged: (s) =>
+                  setState(() => _matchMode = s.first),
+            ),
+          ],
+          if (_type == 'after_expiry') ...[
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('rule_number_field'),
+              controller: _numCtrl,
+              keyboardType: const TextInputType.numberWithOptions(
+                signed: true,
+              ),
+              decoration: InputDecoration(
+                labelText: '重复间隔（小时，1–720）',
+                errorText: _numberError,
+              ),
+              onChanged: (v) {
+                final err = _validateNumber(v);
+                final n = int.tryParse(v.trim());
+                setState(() {
+                  _numberError = err;
+                  if (err == null && n != null) {
+                    _repeatInterval = n;
+                  }
+                });
+              },
+            ),
+            const SizedBox(height: 12),
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'renewed', label: Text('直到续费')),
+                ButtonSegment(value: 'acknowledged', label: Text('直到确认')),
+                ButtonSegment(value: 'never', label: Text('不停止')),
+              ],
+              selected: {_repeatUntil},
+              onSelectionChanged: (s) =>
+                  setState(() => _repeatUntil = s.first),
+            ),
+          ],
+          if (supportsWindowRepeat) ...[
+            const SizedBox(height: 12),
+            Text(
+              '同日多时段重复策略',
+              style: TextStyle(fontSize: 12.5, color: semantic.secondaryText),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              children: [
+                ChoiceChip(
+                  label: const Text('跟随全局'),
+                  selected: _repeatInWindow == null,
+                  onSelected: (_) => setState(() => _repeatInWindow = null),
+                ),
+                ChoiceChip(
+                  label: const Text('每天仅一次'),
+                  selected: _repeatInWindow == 'once',
+                  onSelected: (_) => setState(() => _repeatInWindow = 'once'),
+                ),
+                ChoiceChip(
+                  label: const Text('每个允许时段'),
+                  selected: _repeatInWindow == 'every_hour',
+                  onSelected: (_) =>
+                      setState(() => _repeatInWindow = 'every_hour'),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+      footer: Row(
+        children: [
+          Expanded(
+            child: OutlinedButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('取消'),
+            ),
           ),
-        ),
+          const SizedBox(width: 10),
+          Expanded(
+            flex: 2,
+            child: FilledButton(
+              onPressed: () => _submit(supportsWindowRepeat),
+              child: const Text('保存规则'),
+            ),
+          ),
+        ],
       ),
     );
   }

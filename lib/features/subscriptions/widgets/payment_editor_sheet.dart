@@ -4,7 +4,7 @@ import '../../../core/domain/currency_format.dart';
 import '../../../core/domain/date_utils.dart';
 import '../../../core/domain/expr_parser.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/widgets/liquid_glass.dart';
+import '../../../core/widgets/adaptive_sheet.dart';
 import '../../../data/models/payment_record.dart';
 import 'lunar_date_picker_sheet.dart';
 import 'math_amount_field.dart';
@@ -111,132 +111,129 @@ class _PaymentEditorSheetState extends State<_PaymentEditorSheet> {
     final p = widget.payment;
     final newDateStr = formatDateInTimezone(_selectedDate, 'UTC');
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-      child: SafeArea(
-        top: false,
-        child: LiquidGlassSheet(
-          maxWidth: 520,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  '编辑支付记录',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '原记录：$_origDateStr · ${formatAmount(p.amount, currency: p.currency)}'
-                  '${p.note.isNotEmpty ? ' · ${p.note}' : ''}',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    color: semantic.tertiaryText,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-                const SizedBox(height: 14),
-                InkWell(
-                  borderRadius: BorderRadius.circular(14),
-                  onTap: () async {
-                    final picked = await showLunarDatePickerSheet(
-                      context,
-                      initialDate: _selectedDate,
-                      title: '选择支付日期',
-                    );
-                    if (picked != null && mounted) {
-                      setState(() => _selectedDate = picked);
-                    }
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 14,
-                    ),
-                    decoration: BoxDecoration(
-                      color: semantic.fill1,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: semantic.border),
-                    ),
-                    child: Row(
-                      children: [
-                        const Text('支付日期'),
-                        const Spacer(),
-                        Text(
-                          newDateStr,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      flex: 3,
-                      child: MathAmountField(
-                        controller: _amountCtrl,
-                        currency: _currency,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      flex: 2,
-                      child: DropdownButtonFormField<String>(
-                        initialValue: _currency,
-                        decoration: const InputDecoration(labelText: '币种'),
-                        items: currencySymbols.keys
-                            .map((c) => DropdownMenuItem(value: c, child: Text(c)))
-                            .toList(),
-                        onChanged: (v) {
-                          if (v != null) setState(() => _currency = v);
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _noteCtrl,
-                  decoration: const InputDecoration(labelText: '备注'),
-                ),
-                if (_error != null) ...[
-                  const SizedBox(height: 10),
+    return AdaptiveSheet(
+      title: '编辑支付记录',
+      subtitle:
+          '原记录：$_origDateStr · ${formatAmount(p.amount, currency: p.currency)}'
+          '${p.note.isNotEmpty ? ' · ${p.note}' : ''}',
+      maxWidth: 520,
+      body: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: () async {
+              final picked = await showLunarDatePickerSheet(
+                context,
+                initialDate: _selectedDate,
+                title: '选择支付日期',
+              );
+              if (picked != null && mounted) {
+                setState(() => _selectedDate = picked);
+              }
+            },
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 14,
+              ),
+              decoration: BoxDecoration(
+                color: semantic.fill1,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: semantic.border),
+              ),
+              child: Row(
+                children: [
+                  const Text('支付日期'),
+                  const Spacer(),
                   Text(
-                    _error!,
-                    style: TextStyle(fontSize: 12.5, color: semantic.danger),
+                    newDateStr,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
                   ),
                 ],
-                const SizedBox(height: 18),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        child: const Text('取消'),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      flex: 2,
-                      child: FilledButton(
-                        onPressed: _confirm,
-                        child: const Text('保存修改'),
-                      ),
-                    ),
-                  ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (MediaQuery.textScalerOf(context).scale(14) >= 18) ...[
+            MathAmountField(
+              controller: _amountCtrl,
+              currency: _currency,
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              isExpanded: true,
+              initialValue: _currency,
+              decoration: const InputDecoration(labelText: '币种'),
+              items: currencySymbols.keys
+                  .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                  .toList(),
+              onChanged: (v) {
+                if (v != null) setState(() => _currency = v);
+              },
+            ),
+          ] else
+            Row(
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: MathAmountField(
+                    controller: _amountCtrl,
+                    currency: _currency,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  flex: 2,
+                  child: DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    initialValue: _currency,
+                    decoration: const InputDecoration(labelText: '币种'),
+                    items: currencySymbols.keys
+                        .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) setState(() => _currency = v);
+                    },
+                  ),
                 ),
               ],
             ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _noteCtrl,
+            decoration: const InputDecoration(labelText: '备注'),
           ),
-        ),
+          if (_error != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              _error!,
+              style: TextStyle(fontSize: 12.5, color: semantic.danger),
+            ),
+          ],
+        ],
+      ),
+      footer: Row(
+        children: [
+          Expanded(
+            child: OutlinedButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('取消'),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            flex: 2,
+            child: FilledButton(
+              onPressed: _confirm,
+              child: const Text('保存修改'),
+            ),
+          ),
+        ],
       ),
     );
   }

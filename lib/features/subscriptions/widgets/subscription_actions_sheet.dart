@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/domain/currency_format.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/widgets/liquid_glass.dart';
+import '../../../core/widgets/adaptive_sheet.dart';
 import '../../../data/models/subscription.dart';
 import '../../auth/auth_controller.dart';
 import 'renew_sheet.dart';
@@ -217,100 +217,71 @@ class _SubscriptionActionsSheetState
         ? '${formatAmount(sub.amount, currency: sub.currency)} / ${sub.periodLabel}'
         : '未定价 · ${sub.periodLabel}';
 
-    return SafeArea(
-      top: false,
-      child: LiquidGlassSheet(
-        maxWidth: 500,
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      sub.name,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      amountText,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: semantic.secondaryText,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 8),
-              Divider(height: 1, color: semantic.border),
-              ListTile(
-                enabled: !_busy,
-                leading: const Icon(Icons.autorenew_rounded),
-                title: const Text('续订'),
-                onTap: () {
-                  Navigator.of(context).pop();
-                  showRenewSheet(context, ref, sub, widget.timezone);
-                },
-              ),
-              ListTile(
-                enabled: !_busy,
-                leading: const Icon(Icons.edit_outlined),
-                title: const Text('编辑'),
-                onTap: () {
-                  Navigator.of(context).pop();
-                  context.push(
-                    '/subscriptions/${Uri.encodeComponent(sub.id)}/edit',
-                    extra: sub,
-                  );
-                },
-              ),
-              ListTile(
-                enabled: !_busy,
-                leading: const Icon(Icons.copy_outlined),
-                title: const Text('克隆订阅'),
-                onTap: () {
-                  Navigator.of(context).pop();
-                  context.push('/subscriptions/new', extra: sub);
-                },
-              ),
-              ListTile(
-                enabled: !_busy,
-                leading: const Icon(Icons.notifications_active_outlined),
-                title: const Text('发送测试通知'),
-                subtitle: const Text('将通过远端启用渠道真实发送'),
-                onTap: _sendTestNotify,
-              ),
-              ListTile(
-                enabled: !_busy,
-                leading: Icon(
-                  sub.isActive
-                      ? Icons.pause_circle_outline_rounded
-                      : Icons.play_circle_outline_rounded,
-                ),
-                title: Text(sub.isActive ? '停用' : '启用'),
-                onTap: _toggleStatus,
-              ),
-              Divider(height: 1, color: semantic.border),
-              ListTile(
-                enabled: !_busy,
-                leading: Icon(Icons.delete_outline_rounded, color: semantic.danger),
-                title: Text('删除订阅', style: TextStyle(color: semantic.danger)),
-                onTap: _delete,
-              ),
-            ],
+    return AdaptiveSheet(
+      title: sub.name,
+      subtitle: amountText,
+      maxWidth: 500,
+      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+      body: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Divider(height: 1, color: semantic.border),
+          ListTile(
+            enabled: !_busy,
+            leading: const Icon(Icons.autorenew_rounded),
+            title: const Text('续订'),
+            onTap: () {
+              Navigator.of(context).pop();
+              showRenewSheet(context, ref, sub, widget.timezone);
+            },
           ),
-        ),
+          ListTile(
+            enabled: !_busy,
+            leading: const Icon(Icons.edit_outlined),
+            title: const Text('编辑'),
+            onTap: () {
+              Navigator.of(context).pop();
+              context.push(
+                '/subscriptions/${Uri.encodeComponent(sub.id)}/edit',
+                extra: sub,
+              );
+            },
+          ),
+          ListTile(
+            enabled: !_busy,
+            leading: const Icon(Icons.copy_outlined),
+            title: const Text('克隆订阅'),
+            onTap: () {
+              Navigator.of(context).pop();
+              context.push('/subscriptions/new', extra: sub);
+            },
+          ),
+          ListTile(
+            enabled: !_busy,
+            leading: const Icon(Icons.notifications_active_outlined),
+            title: const Text('发送测试通知'),
+            subtitle: const Text('将通过远端启用渠道真实发送'),
+            onTap: _sendTestNotify,
+          ),
+          ListTile(
+            enabled: !_busy,
+            leading: Icon(
+              sub.isActive
+                  ? Icons.pause_circle_outline_rounded
+                  : Icons.play_circle_outline_rounded,
+            ),
+            title: Text(sub.isActive ? '停用' : '启用'),
+            onTap: _toggleStatus,
+          ),
+          Divider(height: 1, color: semantic.border),
+          ListTile(
+            enabled: !_busy,
+            leading: Icon(Icons.delete_outline_rounded, color: semantic.danger),
+            title: Text('删除订阅', style: TextStyle(color: semantic.danger)),
+            onTap: _delete,
+          ),
+        ],
       ),
     );
   }

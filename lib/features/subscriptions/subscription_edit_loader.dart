@@ -85,7 +85,10 @@ class _SubscriptionEditLoaderState
   @override
   Widget build(BuildContext context) {
     if (_loaded != null) {
-      return SubscriptionFormScreen(editingSubscription: _loaded);
+      return SubscriptionFormScreen(
+        key: ValueKey('edit_form_${_loaded!.id}'),
+        editingSubscription: _loaded,
+      );
     }
     return Scaffold(
       appBar: AppBar(title: const Text('编辑订阅')),
