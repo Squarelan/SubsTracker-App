@@ -8,6 +8,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
+import '../theme/glass_spec.dart';
+import '../theme/navigation_preferences.dart';
 import '../theme/surface_policy.dart';
 import '../theme/theme_controller.dart';
 
@@ -63,6 +65,8 @@ class LiquidGlassSurface extends ConsumerStatefulWidget {
     this.vibrancy = 1.5,
     this.highlightAlpha = 0.6,
     this.innerShadowAlpha = 0.0,
+    this.touchOffsetNormalized,
+    this.readabilityScrimAlpha = 0.0,
   });
 
   final Widget child;
@@ -87,6 +91,12 @@ class LiquidGlassSurface extends ConsumerStatefulWidget {
   final double vibrancy;
   final double highlightAlpha;
   final double innerShadowAlpha;
+
+  /// Optional normalized touch point `(-1..1, -1..1)` driving pointer-following sheen under content.
+  final Offset? touchOffsetNormalized;
+
+  /// Optional readability protection scrim drawn between backdrop and foreground content.
+  final double readabilityScrimAlpha;
 
   @override
   ConsumerState<LiquidGlassSurface> createState() => _LiquidGlassSurfaceState();
@@ -168,6 +178,52 @@ class _LiquidGlassSurfaceState extends ConsumerState<LiquidGlassSurface> {
     final paddedChild = widget.padding != null
         ? Padding(padding: widget.padding!, child: widget.child)
         : widget.child;
+
+    // Content (icons, labels, badges) ALWAYS paints above backdrop/sheen/scrim.
+    Widget wrapOverlays(Widget content) {
+      final hasScrim = widget.readabilityScrimAlpha > 0.005;
+      final hasTouchSheen = widget.touchOffsetNormalized != null;
+      if (!hasScrim && !hasTouchSheen) return content;
+      final scrimColor =
+          isDark ? Colors.black : Colors.white;
+      final touch = widget.touchOffsetNormalized;
+      return Stack(
+        fit: StackFit.passthrough,
+        children: [
+          if (hasScrim)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: ColoredBox(
+                  color: scrimColor.withValues(
+                    alpha: widget.readabilityScrimAlpha.clamp(0.0, 0.35),
+                  ),
+                ),
+              ),
+            ),
+          if (hasTouchSheen && touch != null)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: Alignment(
+                        touch.dx.clamp(-1.0, 1.0),
+                        touch.dy.clamp(-1.0, 1.0),
+                      ),
+                      radius: 0.95,
+                      colors: [
+                        Colors.white.withValues(alpha: isDark ? 0.24 : 0.42),
+                        Colors.white.withValues(alpha: 0.0),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          content,
+        ],
+      );
+    }
 
     // 关闭液态玻璃、开启减少动态效果或强制实底时回退简洁胶囊/圆角卡片。
     if (!useGlass || widget.forceSolid) {
@@ -284,7 +340,7 @@ class _LiquidGlassSurfaceState extends ConsumerState<LiquidGlassSurface> {
                     shader,
                     filterQuality: FilterQuality.medium,
                   ),
-                  child: paddedChild,
+                  child: wrapOverlays(paddedChild),
                 ),
               );
             },
@@ -332,7 +388,7 @@ class _LiquidGlassSurfaceState extends ConsumerState<LiquidGlassSurface> {
                 width: 0.9,
               ),
             ),
-            child: paddedChild,
+            child: wrapOverlays(paddedChild),
           ),
         ),
       ),
@@ -341,7 +397,7 @@ class _LiquidGlassSurfaceState extends ConsumerState<LiquidGlassSurface> {
 }
 
 /// 统一液态玻璃底部抽屉容器（含顶部拖拽指示条）。
-class LiquidGlassSheet extends StatelessWidget {
+class LiquidGlassSheet extends ConsumerWidget {
   const LiquidGlassSheet({
     super.key,
     required this.child,
@@ -354,8 +410,19 @@ class LiquidGlassSheet extends StatelessWidget {
   final double maxWidth;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final semantic = context.semantic;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final glassEnabled =
+        ref.watch(themeControllerProvider.select((s) => s.glassEnabled));
+    final navPrefs = ref.watch(navigationPreferencesProvider);
+    final spec = GlassSpecResolver.resolve(
+      role: GlassSurfaceRole.sheet,
+      isDark: isDark,
+      prefs: navPrefs,
+      globalGlassEnabled: glassEnabled,
+      disableAnimations: MediaQuery.disableAnimationsOf(context),
+    );
     final media = MediaQuery.of(context);
     final maxH = (media.size.height - media.viewInsets.bottom - media.padding.top - 24)
         .clamp(160.0, double.infinity);
@@ -371,10 +438,14 @@ class LiquidGlassSheet extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
           child: LiquidGlassSurface(
             borderRadius: SurfacePolicy.sheetTopRadius,
-            refractionHeightDp: 14,
-            refractionAmountDp: 12,
-            blurRadiusDp: 4,
-            highlightAlpha: 0.55,
+            forceSolid: spec.forceSolid,
+            tintAlpha: spec.tintAlpha,
+            refractionHeightDp: spec.refractionHeightDp,
+            refractionAmountDp: spec.refractionAmountDp,
+            blurRadiusDp: spec.blurRadiusDp,
+            vibrancy: spec.vibrancy,
+            highlightAlpha: spec.highlightAlpha,
+            readabilityScrimAlpha: spec.readabilityScrimAlpha,
             padding: padding,
             child: Column(
               mainAxisSize: MainAxisSize.min,
