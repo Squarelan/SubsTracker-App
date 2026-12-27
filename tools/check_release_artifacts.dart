@@ -1,35 +1,92 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
-/// 发布前工程与产物校验脚本：
-/// - `--check-project`：检查 pubspec 版本与递增 buildNumber、Android 签名门禁、CI 校验与 iOS App Group/BGTask 一致性；
-/// - `--apk-dir <dir>`：核对目录中的 `.apk` 与 `SHA256SUMS.txt`；
-/// - `--ipa <path>`：核对指定 `.ipa` 存在性及 SHA-256（若同目录有 `SHA256SUMS.txt`）。
+/// Strict release project & artifact verifier for SubsTracker App.
+///
+/// Modes:
+/// - `--check-project`: validates pubspec version/buildNumber, Android signing/versionCode config,
+///   release workflow gates, and iOS BGTask/URL scheme/App Group alignment.
+/// - `--apk-dir <dir>` / `--apk <path>`: runs REAL `aapt2` and `apksigner` checks on every APK.
+///   Missing `aapt2` or `apksigner` is a HARD FAILURE (exit 1), never skipped.
+/// - `--ipa <path>`: parses the IPA ZIP directly in Dart, verifies main app + WidgetKit `.appex`
+///   existence, matching Bundle ID / `CFBundleShortVersionString` / `CFBundleVersion`, URL scheme,
+///   BGTask identifier, and App Group (when entitlements are present).
+/// - `--verify-checksums` / `--checksums <path>`: strictly verifies `SHA256SUMS.txt` covers every
+///   target artifact and matches every SHA-256 hash.
 Future<void> main(List<String> args) async {
-  final checkProject = args.contains('--check-project');
-  final apkDir = _argValue(args, '--apk-dir');
-  final ipaPath = _argValue(args, '--ipa');
+  final parsed = parseCliArgs(args);
+  if (parsed.error != null) {
+    stderr.writeln('Error: ${parsed.error}');
+    stderr.writeln(_usageText);
+    exitCode = 2;
+    return;
+  }
 
-  if (!checkProject && apkDir == null && ipaPath == null) {
-    stderr.writeln(
-      'Usage: dart run tools/check_release_artifacts.dart '
-      '[--check-project] [--apk-dir <dir>] [--ipa <path>]',
-    );
+  final opts = parsed.options!;
+  if (!opts.checkProject &&
+      opts.apkDirs.isEmpty &&
+      opts.apkFiles.isEmpty &&
+      opts.ipaFiles.isEmpty &&
+      !opts.verifyChecksums &&
+      opts.checksumsPath == null) {
+    stderr.writeln(_usageText);
     exitCode = 2;
     return;
   }
 
   final errors = <String>[];
+  if (opts.checkProject) {
+    verifyProjectFiles(Directory.current, errors);
+  }
 
-  if (checkProject) {
-    _checkProjectFiles(errors);
+  final targetApks = <File>[...opts.apkFiles.map(File.new)];
+  for (final dirPath in opts.apkDirs) {
+    final dir = Directory(dirPath);
+    if (!dir.existsSync()) {
+      errors.add('APK directory does not exist: $dirPath');
+      continue;
+    }
+    final found = dir
+        .listSync()
+        .whereType<File>()
+        .where((f) => f.path.toLowerCase().endsWith('.apk'))
+        .toList()
+      ..sort((a, b) => a.path.compareTo(b.path));
+    if (found.isEmpty) {
+      errors.add('No APK files found in $dirPath');
+      continue;
+    }
+    targetApks.addAll(found);
   }
-  if (apkDir != null) {
-    await _checkApkDir(Directory(apkDir), errors);
+
+  final targetIpas = <File>[...opts.ipaFiles.map(File.new)];
+
+  if (targetApks.isNotEmpty) {
+    await verifyApks(
+      targetApks,
+      options: opts,
+      errors: errors,
+    );
   }
-  if (ipaPath != null) {
-    await _checkIpa(File(ipaPath), errors);
+
+  if (targetIpas.isNotEmpty) {
+    await verifyIpas(
+      targetIpas,
+      options: opts,
+      errors: errors,
+    );
+  }
+
+  if (opts.verifyChecksums || opts.checksumsPath != null) {
+    await verifyChecksumsFile(
+      options: opts,
+      targetApks: targetApks,
+      targetIpas: targetIpas,
+      errors: errors,
+    );
   }
 
   if (errors.isNotEmpty) {
@@ -44,32 +101,231 @@ Future<void> main(List<String> args) async {
   stdout.writeln('Release artifact check PASSED.');
 }
 
-String? _argValue(List<String> args, String flag) {
-  final idx = args.indexOf(flag);
-  if (idx == -1 || idx + 1 >= args.length) return null;
-  return args[idx + 1];
+const String _usageText =
+    'Usage: dart run tools/check_release_artifacts.dart '
+    '[--check-project] [--apk-dir <dir>] [--apk <path>] [--ipa <path>] '
+    '[--checksums <path>] [--verify-checksums] '
+    '[--expect-package <id>] [--expect-version <ver>] '
+    '[--min-version-code <int>] [--expect-version-code <int>] '
+    '[--expect-cert-sha256 <hex>] [--disallow-debug-signing] '
+    '[--expect-ios-bundle-id <id>] [--expect-ios-app-group <group>] '
+    '[--aapt2 <path>] [--apksigner <path>]';
+
+class CliOptions {
+  const CliOptions({
+    this.checkProject = false,
+    this.apkDirs = const [],
+    this.apkFiles = const [],
+    this.ipaFiles = const [],
+    this.checksumsPath,
+    this.verifyChecksums = false,
+    this.expectPackage = 'dev.sqdevs.substracker',
+    this.expectVersion,
+    this.minVersionCode,
+    this.expectVersionCode,
+    this.expectCertSha256,
+    this.disallowDebugSigning = false,
+    this.expectIosBundleId = 'dev.sqdevs.substracker',
+    this.expectIosAppGroup = 'group.dev.sqdevs.substracker',
+    this.aapt2Path,
+    this.apksignerPath,
+  });
+
+  final bool checkProject;
+  final List<String> apkDirs;
+  final List<String> apkFiles;
+  final List<String> ipaFiles;
+  final String? checksumsPath;
+  final bool verifyChecksums;
+  final String expectPackage;
+  final String? expectVersion;
+  final int? minVersionCode;
+  final int? expectVersionCode;
+  final String? expectCertSha256;
+  final bool disallowDebugSigning;
+  final String expectIosBundleId;
+  final String expectIosAppGroup;
+  final String? aapt2Path;
+  final String? apksignerPath;
 }
 
-void _checkProjectFiles(List<String> errors) {
-  final pubspecFile = File('pubspec.yaml');
+class CliParseResult {
+  const CliParseResult.ok(this.options) : error = null;
+  const CliParseResult.err(this.error) : options = null;
+  final CliOptions? options;
+  final String? error;
+}
+
+CliParseResult parseCliArgs(List<String> args) {
+  var checkProject = false;
+  final apkDirs = <String>[];
+  final apkFiles = <String>[];
+  final ipaFiles = <String>[];
+  String? checksumsPath;
+  var verifyChecksums = false;
+  var expectPackage = 'dev.sqdevs.substracker';
+  String? expectVersion;
+  int? minVersionCode;
+  int? expectVersionCode;
+  String? expectCertSha256;
+  var disallowDebugSigning = false;
+  var expectIosBundleId = 'dev.sqdevs.substracker';
+  var expectIosAppGroup = 'group.dev.sqdevs.substracker';
+  String? aapt2Path;
+  String? apksignerPath;
+
+  String? takeValue(int idx, String flag) {
+    if (idx + 1 >= args.length) return null;
+    final val = args[idx + 1];
+    if (val.startsWith('--')) return null;
+    return val;
+  }
+
+  for (var i = 0; i < args.length; i++) {
+    final arg = args[i];
+    switch (arg) {
+      case '--check-project':
+        checkProject = true;
+      case '--verify-checksums':
+        verifyChecksums = true;
+      case '--disallow-debug-signing':
+        disallowDebugSigning = true;
+      case '--apk-dir':
+        final v = takeValue(i, arg);
+        if (v == null) return CliParseResult.err('Missing value for $arg');
+        apkDirs.add(v);
+        i++;
+      case '--apk':
+        final v = takeValue(i, arg);
+        if (v == null) return CliParseResult.err('Missing value for $arg');
+        apkFiles.add(v);
+        i++;
+      case '--ipa':
+        final v = takeValue(i, arg);
+        if (v == null) return CliParseResult.err('Missing value for $arg');
+        ipaFiles.add(v);
+        i++;
+      case '--checksums':
+        final v = takeValue(i, arg);
+        if (v == null) return CliParseResult.err('Missing value for $arg');
+        checksumsPath = v;
+        verifyChecksums = true;
+        i++;
+      case '--expect-package':
+        final v = takeValue(i, arg);
+        if (v == null) return CliParseResult.err('Missing value for $arg');
+        expectPackage = v;
+        i++;
+      case '--expect-version':
+        final v = takeValue(i, arg);
+        if (v == null) return CliParseResult.err('Missing value for $arg');
+        expectVersion = v;
+        i++;
+      case '--min-version-code':
+        final v = takeValue(i, arg);
+        if (v == null) return CliParseResult.err('Missing value for $arg');
+        final parsed = int.tryParse(v);
+        if (parsed == null || parsed <= 0) {
+          return CliParseResult.err('Invalid integer for $arg: $v');
+        }
+        minVersionCode = parsed;
+        i++;
+      case '--expect-version-code':
+        final v = takeValue(i, arg);
+        if (v == null) return CliParseResult.err('Missing value for $arg');
+        final parsed = int.tryParse(v);
+        if (parsed == null || parsed <= 0) {
+          return CliParseResult.err('Invalid integer for $arg: $v');
+        }
+        expectVersionCode = parsed;
+        i++;
+      case '--expect-cert-sha256':
+        final v = takeValue(i, arg);
+        if (v == null) return CliParseResult.err('Missing value for $arg');
+        final normalized = normalizeSha256(v);
+        if (normalized == null) {
+          return CliParseResult.err('Invalid SHA-256 fingerprint for $arg: $v');
+        }
+        expectCertSha256 = normalized;
+        i++;
+      case '--expect-ios-bundle-id':
+        final v = takeValue(i, arg);
+        if (v == null) return CliParseResult.err('Missing value for $arg');
+        expectIosBundleId = v;
+        i++;
+      case '--expect-ios-app-group':
+        final v = takeValue(i, arg);
+        if (v == null) return CliParseResult.err('Missing value for $arg');
+        expectIosAppGroup = v;
+        i++;
+      case '--aapt2':
+        final v = takeValue(i, arg);
+        if (v == null) return CliParseResult.err('Missing value for $arg');
+        aapt2Path = v;
+        i++;
+      case '--apksigner':
+        final v = takeValue(i, arg);
+        if (v == null) return CliParseResult.err('Missing value for $arg');
+        apksignerPath = v;
+        i++;
+      default:
+        return CliParseResult.err('Unknown argument: $arg');
+    }
+  }
+
+  return CliParseResult.ok(
+    CliOptions(
+      checkProject: checkProject,
+      apkDirs: apkDirs,
+      apkFiles: apkFiles,
+      ipaFiles: ipaFiles,
+      checksumsPath: checksumsPath,
+      verifyChecksums: verifyChecksums,
+      expectPackage: expectPackage,
+      expectVersion: expectVersion,
+      minVersionCode: minVersionCode,
+      expectVersionCode: expectVersionCode,
+      expectCertSha256: expectCertSha256,
+      disallowDebugSigning: disallowDebugSigning,
+      expectIosBundleId: expectIosBundleId,
+      expectIosAppGroup: expectIosAppGroup,
+      aapt2Path: aapt2Path,
+      apksignerPath: apksignerPath,
+    ),
+  );
+}
+
+String? normalizeSha256(String raw) {
+  final cleaned = raw.replaceAll(':', '').replaceAll(' ', '').trim().toLowerCase();
+  if (RegExp(r'^[0-9a-f]{64}$').hasMatch(cleaned)) return cleaned;
+  return null;
+}
+
+void verifyProjectFiles(Directory root, List<String> errors) {
+  File rel(String p) => File('${root.path}${Platform.pathSeparator}$p');
+
+  final pubspecFile = rel('pubspec.yaml');
   if (!pubspecFile.existsSync()) {
     errors.add('pubspec.yaml not found');
     return;
   }
   final pubspec = pubspecFile.readAsStringSync();
-  final verMatch =
-      RegExp(r'^version:\s*(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\+(\d+)\s*$', multiLine: true)
-          .firstMatch(pubspec);
+  final verMatch = RegExp(
+    r'^version:\s*(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\+(\d+)\s*$',
+    multiLine: true,
+  ).firstMatch(pubspec);
   if (verMatch == null) {
     errors.add('pubspec.yaml version must follow SemVer+buildNumber format');
   } else {
     final buildNumber = int.parse(verMatch.group(2)!);
     if (buildNumber < 2002) {
-      errors.add('pubspec.yaml buildNumber ($buildNumber) must be >= 2002 for monotonic upgrade');
+      errors.add(
+        'pubspec.yaml buildNumber ($buildNumber) must be >= 2002 for monotonic upgrade',
+      );
     }
   }
 
-  final gradleFile = File('android/app/build.gradle.kts');
+  final gradleFile = rel('android/app/build.gradle.kts');
   if (!gradleFile.existsSync()) {
     errors.add('android/app/build.gradle.kts not found');
   } else {
@@ -81,104 +337,732 @@ void _checkProjectFiles(List<String> errors) {
     }
   }
 
-  final releaseYml = File('.github/workflows/release.yml');
+  final releaseYml = rel('.github/workflows/release.yml');
   if (!releaseYml.existsSync()) {
     errors.add('.github/workflows/release.yml not found');
   } else {
     final wf = releaseYml.readAsStringSync();
-    for (final token in ['apksigner', 'setup_widget_extension.rb', 'SHA256SUMS.txt']) {
+    for (final token in [
+      'check_release_artifacts.dart',
+      'setup_widget_extension.rb',
+      'SHA256SUMS.txt',
+      '--expect-version-code',
+      '--verify-checksums',
+    ]) {
       if (!wf.contains(token)) {
         errors.add('.github/workflows/release.yml missing "$token"');
       }
     }
+    if (wf.contains('--split-per-abi')) {
+      errors.add(
+        '.github/workflows/release.yml must not use --split-per-abi (adds +2000 ABI versionCode offset)',
+      );
+    }
+    if (RegExp(r'check_release_artifacts\.dart.*\|\|\s*true').hasMatch(wf)) {
+      errors.add(
+        '.github/workflows/release.yml must not swallow check_release_artifacts.dart errors with || true',
+      );
+    }
   }
 
-  final infoPlist = File('ios/Runner/Info.plist');
+  final infoPlist = rel('ios/Runner/Info.plist');
   if (!infoPlist.existsSync()) {
     errors.add('ios/Runner/Info.plist not found');
   } else {
     final plist = infoPlist.readAsStringSync();
     if (!plist.contains('dev.sqdevs.substracker.refresh')) {
-      errors.add('ios/Runner/Info.plist missing BGTask identifier dev.sqdevs.substracker.refresh');
+      errors.add(
+        'ios/Runner/Info.plist missing BGTask identifier dev.sqdevs.substracker.refresh',
+      );
     }
     if (!plist.contains('<string>substracker</string>')) {
       errors.add('ios/Runner/Info.plist missing substracker URL scheme');
     }
   }
 
-  final widgetSwift = File('ios/SubsTrackerWidget/SubsTrackerWidget.swift');
+  final widgetSwift = rel('ios/SubsTrackerWidget/SubsTrackerWidget.swift');
   if (!widgetSwift.existsSync()) {
     errors.add('ios/SubsTrackerWidget/SubsTrackerWidget.swift not found');
   } else {
     final swift = widgetSwift.readAsStringSync();
     if (!swift.contains('group.dev.sqdevs.substracker')) {
-      errors.add('SubsTrackerWidget.swift missing App Group group.dev.sqdevs.substracker');
+      errors.add(
+        'SubsTrackerWidget.swift missing App Group group.dev.sqdevs.substracker',
+      );
     }
   }
 }
 
-Future<void> _checkApkDir(Directory dir, List<String> errors) async {
-  if (!dir.existsSync()) {
-    errors.add('APK directory does not exist: ${dir.path}');
+class ApkMetadata {
+  const ApkMetadata({
+    required this.packageName,
+    required this.versionCode,
+    required this.versionName,
+    required this.nativeAbis,
+  });
+
+  final String packageName;
+  final int versionCode;
+  final String versionName;
+  final Set<String> nativeAbis;
+}
+
+ApkMetadata? parseAapt2BadgingAndList({
+  required String badgingOutput,
+  required String listOutput,
+}) {
+  final pkgMatch = RegExp(
+    r"package:\s+name='([^']+)'\s+versionCode='(\d+)'\s+versionName='([^']*)'",
+  ).firstMatch(badgingOutput);
+  if (pkgMatch == null) return null;
+
+  final abis = <String>{};
+  final nativeLine =
+      RegExp(r"native-code:\s*(.+)", multiLine: true).firstMatch(badgingOutput);
+  if (nativeLine != null) {
+    for (final m in RegExp(r"'([^']+)'").allMatches(nativeLine.group(1)!)) {
+      abis.add(m.group(1)!);
+    }
+  }
+  for (final line in listOutput.split(RegExp(r'\r?\n'))) {
+    final m = RegExp(r'^lib/([^/]+)/').firstMatch(line.trim());
+    if (m != null) {
+      abis.add(m.group(1)!);
+    }
+  }
+
+  return ApkMetadata(
+    packageName: pkgMatch.group(1)!,
+    versionCode: int.parse(pkgMatch.group(2)!),
+    versionName: pkgMatch.group(3)!,
+    nativeAbis: abis,
+  );
+}
+
+class ApkCertInfo {
+  const ApkCertInfo({
+    required this.sha256,
+    required this.dn,
+  });
+
+  final String sha256;
+  final String dn;
+}
+
+ApkCertInfo? parseApksignerCertOutput(String output) {
+  final shaMatch = RegExp(
+    r'certificate SHA-256 digest:\s*([0-9a-fA-F:]+)',
+    caseSensitive: false,
+  ).firstMatch(output);
+  if (shaMatch == null) return null;
+  final normalized = normalizeSha256(shaMatch.group(1)!);
+  if (normalized == null) return null;
+  final dnMatch = RegExp(
+    r'certificate DN:\s*(.+)',
+    caseSensitive: false,
+  ).firstMatch(output);
+  return ApkCertInfo(
+    sha256: normalized,
+    dn: dnMatch?.group(1)?.trim() ?? '',
+  );
+}
+
+String? _discoverBuildTool(String baseName, {String? explicit}) {
+  if (explicit != null && explicit.isNotEmpty) {
+    final f = File(explicit);
+    return f.existsSync() ? f.path : null;
+  }
+  final candidates = Platform.isWindows
+      ? ['$baseName.exe', '$baseName.bat', baseName]
+      : [baseName];
+
+  final sdkRoots = <String>[
+    if (Platform.environment['ANDROID_HOME']?.isNotEmpty == true)
+      Platform.environment['ANDROID_HOME']!,
+    if (Platform.environment['ANDROID_SDK_ROOT']?.isNotEmpty == true)
+      Platform.environment['ANDROID_SDK_ROOT']!,
+    if (Platform.isWindows) r'D:\dev\Android\Sdk',
+    if (Platform.isWindows && Platform.environment['LOCALAPPDATA'] != null)
+      '${Platform.environment['LOCALAPPDATA']}\\Android\\Sdk',
+  ];
+
+  for (final root in sdkRoots) {
+    final btDir = Directory('$root${Platform.pathSeparator}build-tools');
+    if (!btDir.existsSync()) continue;
+    final versions = btDir.listSync().whereType<Directory>().toList()
+      ..sort((a, b) => b.path.compareTo(a.path));
+    for (final vDir in versions) {
+      for (final name in candidates) {
+        final f = File('${vDir.path}${Platform.pathSeparator}$name');
+        if (f.existsSync()) return f.path;
+      }
+    }
+  }
+
+  final pathEnv = Platform.environment['PATH'] ?? '';
+  final sep = Platform.isWindows ? ';' : ':';
+  for (final p in pathEnv.split(sep)) {
+    if (p.trim().isEmpty) continue;
+    for (final name in candidates) {
+      final f = File('$p${Platform.pathSeparator}$name');
+      if (f.existsSync()) return f.path;
+    }
+  }
+  return null;
+}
+
+Future<void> verifyApks(
+  List<File> apkFiles, {
+  required CliOptions options,
+  required List<String> errors,
+}) async {
+  final aapt2 = _discoverBuildTool('aapt2', explicit: options.aapt2Path);
+  if (aapt2 == null) {
+    errors.add('Required tool "aapt2" not found (cannot verify APK metadata)');
     return;
   }
-  final apks = dir
-      .listSync()
-      .whereType<File>()
-      .where((f) => f.path.toLowerCase().endsWith('.apk'))
-      .toList();
-  if (apks.isEmpty) {
-    errors.add('No APK files found in ${dir.path}');
+  final apksigner =
+      _discoverBuildTool('apksigner', explicit: options.apksignerPath);
+  if (apksigner == null) {
+    errors.add(
+      'Required tool "apksigner" not found (cannot verify APK signature)',
+    );
     return;
   }
-  final sumsFile = File('${dir.path}${Platform.pathSeparator}SHA256SUMS.txt');
-  final expected = _parseChecksums(sumsFile);
-  for (final apk in apks) {
+
+  final seenCerts = <String, String>{};
+  for (final apk in apkFiles) {
+    if (!apk.existsSync()) {
+      errors.add('APK file does not exist: ${apk.path}');
+      continue;
+    }
     final name = apk.uri.pathSegments.last;
-    final actual = (await sha256.bind(apk.openRead()).first).toString();
-    final want = expected[name.toLowerCase()];
-    if (want == null) {
-      errors.add('Missing SHA256SUMS entry for $name');
-    } else if (want != actual.toLowerCase()) {
-      errors.add('SHA-256 mismatch for $name');
+
+    final badgingRes = await Process.run(aapt2, ['dump', 'badging', apk.path]);
+    if (badgingRes.exitCode != 0) {
+      errors.add('aapt2 dump badging failed for $name: ${badgingRes.stderr}');
+      continue;
+    }
+    final listRes = await Process.run(aapt2, ['list', apk.path]);
+    if (listRes.exitCode != 0) {
+      errors.add('aapt2 list failed for $name: ${listRes.stderr}');
+      continue;
+    }
+    final meta = parseAapt2BadgingAndList(
+      badgingOutput: badgingRes.stdout.toString(),
+      listOutput: listRes.stdout.toString(),
+    );
+    if (meta == null) {
+      errors.add('Could not parse package metadata from aapt2 output for $name');
+      continue;
+    }
+
+    validateApkMetadata(name, meta, options, errors);
+
+    final signRes = await Process.run(
+      apksigner,
+      ['verify', '--print-certs', apk.path],
+      runInShell: Platform.isWindows && apksigner.toLowerCase().endsWith('.bat'),
+    );
+    if (signRes.exitCode != 0) {
+      errors.add(
+        'apksigner verification failed for $name: ${signRes.stderr} ${signRes.stdout}',
+      );
+      continue;
+    }
+    final cert = parseApksignerCertOutput(
+      '${signRes.stdout}\n${signRes.stderr}',
+    );
+    if (cert == null) {
+      errors.add('Could not parse signing certificate SHA-256 for $name');
+      continue;
+    }
+
+    validateApkCertificate(name, cert, options, seenCerts, errors);
+  }
+}
+
+void validateApkMetadata(
+  String fileName,
+  ApkMetadata meta,
+  CliOptions options,
+  List<String> errors,
+) {
+  if (meta.packageName != options.expectPackage) {
+    errors.add(
+      '$fileName package "${meta.packageName}" != expected "${options.expectPackage}"',
+    );
+  }
+  if (options.expectVersion != null &&
+      meta.versionName != options.expectVersion) {
+    errors.add(
+      '$fileName versionName "${meta.versionName}" != expected "${options.expectVersion}"',
+    );
+  }
+  if (options.minVersionCode != null &&
+      meta.versionCode < options.minVersionCode!) {
+    errors.add(
+      '$fileName versionCode ${meta.versionCode} < min ${options.minVersionCode}',
+    );
+  }
+  if (options.expectVersionCode != null &&
+      meta.versionCode != options.expectVersionCode) {
+    errors.add(
+      '$fileName versionCode ${meta.versionCode} != expected ${options.expectVersionCode}',
+    );
+  }
+
+  final lower = fileName.toLowerCase();
+  if (lower.contains('arm64-v8a')) {
+    if (!meta.nativeAbis.contains('arm64-v8a')) {
+      errors.add('$fileName missing required arm64-v8a native libs');
+    }
+    final extraAbis =
+        meta.nativeAbis.where((a) => a != 'arm64-v8a').toList()..sort();
+    if (extraAbis.isNotEmpty) {
+      errors.add(
+        '$fileName should contain only arm64-v8a, found extra ABIs: $extraAbis',
+      );
+    }
+  } else if (lower.contains('universal')) {
+    if (!meta.nativeAbis.contains('arm64-v8a') ||
+        !meta.nativeAbis.contains('armeabi-v7a')) {
+      errors.add(
+        '$fileName must contain both arm64-v8a and armeabi-v7a, found: ${meta.nativeAbis}',
+      );
     }
   }
 }
 
-Future<void> _checkIpa(File file, List<String> errors) async {
-  if (!file.existsSync()) {
-    errors.add('IPA file does not exist: ${file.path}');
-    return;
+void validateApkCertificate(
+  String fileName,
+  ApkCertInfo cert,
+  CliOptions options,
+  Map<String, String> seenCerts,
+  List<String> errors,
+) {
+  if (options.disallowDebugSigning &&
+      cert.dn.toLowerCase().contains('cn=android debug')) {
+    errors.add('$fileName is signed with Android Debug certificate (${cert.dn})');
   }
-  if (await file.length() == 0) {
-    errors.add('IPA file is empty: ${file.path}');
-    return;
+  if (options.expectCertSha256 != null &&
+      cert.sha256 != options.expectCertSha256) {
+    errors.add(
+      '$fileName cert SHA-256 ${cert.sha256} != expected ${options.expectCertSha256}',
+    );
   }
-  final sumsFile =
-      File('${file.parent.path}${Platform.pathSeparator}SHA256SUMS.txt');
-  if (sumsFile.existsSync()) {
-    final expected = _parseChecksums(sumsFile);
-    final name = file.uri.pathSegments.last.toLowerCase();
-    final want = expected[name];
-    if (want != null) {
-      final actual = (await sha256.bind(file.openRead()).first).toString();
-      if (want != actual.toLowerCase()) {
-        errors.add('SHA-256 mismatch for ${file.uri.pathSegments.last}');
+  if (seenCerts.isNotEmpty) {
+    final firstEntry = seenCerts.entries.first;
+    if (firstEntry.value != cert.sha256) {
+      errors.add(
+        '$fileName cert SHA-256 (${cert.sha256}) does not match ${firstEntry.key} (${firstEntry.value})',
+      );
+    }
+  }
+  seenCerts[fileName] = cert.sha256;
+}
+
+Future<void> verifyIpas(
+  List<File> ipaFiles, {
+  required CliOptions options,
+  required List<String> errors,
+}) async {
+  for (final ipa in ipaFiles) {
+    if (!ipa.existsSync()) {
+      errors.add('IPA file does not exist: ${ipa.path}');
+      continue;
+    }
+    final name = ipa.uri.pathSegments.last;
+    final bytes = await ipa.readAsBytes();
+    final entries = readZipEntries(bytes);
+    if (entries == null || entries.isEmpty) {
+      errors.add('$name is not a valid readable ZIP/IPA archive');
+      continue;
+    }
+
+    final mainEntryName = entries.keys.cast<String?>().firstWhere(
+          (k) => RegExp(r'^Payload/[^/]+\.app/Info\.plist$').hasMatch(k!),
+          orElse: () => null,
+        );
+    final widgetEntryName = entries.keys.cast<String?>().firstWhere(
+          (k) => RegExp(
+            r'^Payload/[^/]+\.app/PlugIns/SubsTrackerWidgetExtension\.appex/Info\.plist$',
+          ).hasMatch(k!),
+          orElse: () => null,
+        );
+
+    if (mainEntryName == null) {
+      errors.add('$name missing Payload/*.app/Info.plist');
+      continue;
+    }
+    if (widgetEntryName == null) {
+      errors.add(
+        '$name missing Payload/*.app/PlugIns/SubsTrackerWidgetExtension.appex/Info.plist',
+      );
+      continue;
+    }
+
+    final mainPlist = await _decodePlistBytes(entries[mainEntryName]!, '$name:$mainEntryName', errors);
+    final widgetPlist =
+        await _decodePlistBytes(entries[widgetEntryName]!, '$name:$widgetEntryName', errors);
+    if (mainPlist == null || widgetPlist == null) continue;
+
+    validateIpaPlists(name, mainPlist, widgetPlist, options, errors);
+  }
+}
+
+void validateIpaPlists(
+  String fileName,
+  Map<String, dynamic> mainPlist,
+  Map<String, dynamic> widgetPlist,
+  CliOptions options,
+  List<String> errors,
+) {
+  final mainId = mainPlist['CFBundleIdentifier']?.toString() ?? '';
+  final widgetId = widgetPlist['CFBundleIdentifier']?.toString() ?? '';
+  final mainVer = mainPlist['CFBundleShortVersionString']?.toString() ?? '';
+  final widgetVer = widgetPlist['CFBundleShortVersionString']?.toString() ?? '';
+  final mainBuild = mainPlist['CFBundleVersion']?.toString() ?? '';
+  final widgetBuild = widgetPlist['CFBundleVersion']?.toString() ?? '';
+
+  if (mainId != options.expectIosBundleId) {
+    errors.add(
+      '$fileName main CFBundleIdentifier "$mainId" != expected "${options.expectIosBundleId}"',
+    );
+  }
+  final expectedWidgetId = '${options.expectIosBundleId}.widget';
+  if (widgetId != expectedWidgetId) {
+    errors.add(
+      '$fileName widget CFBundleIdentifier "$widgetId" != expected "$expectedWidgetId"',
+    );
+  }
+  if (mainVer.isEmpty || widgetVer.isEmpty || mainVer != widgetVer) {
+    errors.add(
+      '$fileName version mismatch: main "$mainVer" vs widget "$widgetVer"',
+    );
+  }
+  if (mainBuild.isEmpty || widgetBuild.isEmpty || mainBuild != widgetBuild) {
+    errors.add(
+      '$fileName build mismatch: main "$mainBuild" vs widget "$widgetBuild"',
+    );
+  }
+  if (options.expectVersion != null && mainVer != options.expectVersion) {
+    errors.add(
+      '$fileName CFBundleShortVersionString "$mainVer" != expected "${options.expectVersion}"',
+    );
+  }
+  if (options.minVersionCode != null) {
+    final parsedBuild = int.tryParse(mainBuild);
+    if (parsedBuild == null || parsedBuild < options.minVersionCode!) {
+      errors.add(
+        '$fileName CFBundleVersion "$mainBuild" < min ${options.minVersionCode}',
+      );
+    }
+  }
+  if (options.expectVersionCode != null) {
+    final parsedBuild = int.tryParse(mainBuild);
+    if (parsedBuild == null || parsedBuild != options.expectVersionCode) {
+      errors.add(
+        '$fileName CFBundleVersion "$mainBuild" != expected ${options.expectVersionCode}',
+      );
+    }
+  }
+
+  final urlTypes = mainPlist['CFBundleURLTypes'];
+  var hasScheme = false;
+  if (urlTypes is List) {
+    for (final entry in urlTypes) {
+      if (entry is Map) {
+        final schemes = entry['CFBundleURLSchemes'];
+        if (schemes is List && schemes.contains('substracker')) {
+          hasScheme = true;
+        }
+      }
+    }
+  }
+  if (!hasScheme) {
+    errors.add('$fileName main Info.plist missing substracker URL scheme');
+  }
+
+  final bgIds = mainPlist['BGTaskSchedulerPermittedIdentifiers'];
+  final expectedBg = '${options.expectIosBundleId}.refresh';
+  if (bgIds is! List ||
+      (!bgIds.contains(expectedBg) &&
+          !bgIds.contains('dev.sqdevs.substracker.refresh'))) {
+    errors.add(
+      '$fileName main Info.plist missing BGTaskSchedulerPermittedIdentifiers "$expectedBg"',
+    );
+  }
+
+  final appGroupMain = mainPlist['AppGroup']?.toString();
+  final appGroupWidget = widgetPlist['AppGroup']?.toString();
+  if (appGroupMain != null && appGroupMain != options.expectIosAppGroup) {
+    errors.add(
+      '$fileName main AppGroup "$appGroupMain" != expected "${options.expectIosAppGroup}"',
+    );
+  }
+  if (appGroupWidget != null && appGroupWidget != options.expectIosAppGroup) {
+    errors.add(
+      '$fileName widget AppGroup "$appGroupWidget" != expected "${options.expectIosAppGroup}"',
+    );
+  }
+}
+
+Future<Map<String, dynamic>?> _decodePlistBytes(
+  Uint8List raw,
+  String label,
+  List<String> errors,
+) async {
+  final header = raw.length >= 6 ? ascii.decode(raw.sublist(0, 6), allowInvalid: true) : '';
+  String xml;
+  if (header == 'bplist') {
+    if (!Platform.isMacOS) {
+      errors.add('$label is binary plist and plutil is unavailable on ${Platform.operatingSystem}');
+      return null;
+    }
+    final tmp = File('${Directory.systemTemp.path}/check_plist_${DateTime.now().microsecondsSinceEpoch}.plist');
+    await tmp.writeAsBytes(raw);
+    try {
+      final res = await Process.run('plutil', ['-convert', 'xml1', '-o', '-', tmp.path]);
+      if (res.exitCode != 0) {
+        errors.add('plutil failed on $label: ${res.stderr}');
+        return null;
+      }
+      xml = res.stdout.toString();
+    } finally {
+      if (tmp.existsSync()) tmp.deleteSync();
+    }
+  } else {
+    xml = utf8.decode(raw, allowMalformed: true);
+  }
+  final parsed = parseXmlPlist(xml);
+  if (parsed == null) {
+    errors.add('Failed to parse XML plist: $label');
+  }
+  return parsed;
+}
+
+/// Minimal strict XML plist parser supporting dict/key/string/integer/bool/array.
+Map<String, dynamic>? parseXmlPlist(String xml) {
+  final dictStart = xml.indexOf('<dict');
+  if (dictStart < 0) return null;
+  final startTagEnd = xml.indexOf('>', dictStart);
+  if (startTagEnd < 0) return null;
+  final pos = _PlistCursor(xml, startTagEnd + 1);
+  final result = _parsePlistDict(pos);
+  return result;
+}
+
+class _PlistCursor {
+  _PlistCursor(this.src, this.i);
+  final String src;
+  int i;
+  void skipWs() {
+    while (i < src.length) {
+      final c = src.codeUnitAt(i);
+      if (c == 32 || c == 9 || c == 10 || c == 13) {
+        i++;
+      } else {
+        break;
       }
     }
   }
 }
 
-Map<String, String> _parseChecksums(File sumsFile) {
-  if (!sumsFile.existsSync()) return const {};
-  final map = <String, String>{};
-  for (final line in sumsFile.readAsLinesSync()) {
-    final m =
-        RegExp(r'^([0-9a-fA-F]{64})\s+\*?(.+)$').firstMatch(line.trim());
-    if (m != null) {
-      final name = m.group(2)!.trim().split('/').last.toLowerCase();
-      map[name] = m.group(1)!.toLowerCase();
+Map<String, dynamic>? _parsePlistDict(_PlistCursor c) {
+  final map = <String, dynamic>{};
+  while (true) {
+    c.skipWs();
+    if (c.src.startsWith('</dict>', c.i)) {
+      c.i += 7;
+      return map;
+    }
+    if (!c.src.startsWith('<key>', c.i)) return null;
+    c.i += 5;
+    final keyEnd = c.src.indexOf('</key>', c.i);
+    if (keyEnd < 0) return null;
+    final key = c.src.substring(c.i, keyEnd).trim();
+    c.i = keyEnd + 6;
+    c.skipWs();
+    map[key] = _parsePlistValue(c);
+  }
+}
+
+dynamic _parsePlistValue(_PlistCursor c) {
+  c.skipWs();
+  if (c.src.startsWith('<string>', c.i)) {
+    c.i += 8;
+    final end = c.src.indexOf('</string>', c.i);
+    if (end < 0) return '';
+    final val = c.src.substring(c.i, end);
+    c.i = end + 9;
+    return val;
+  }
+  if (c.src.startsWith('<string/>', c.i)) {
+    c.i += 9;
+    return '';
+  }
+  if (c.src.startsWith('<integer>', c.i)) {
+    c.i += 9;
+    final end = c.src.indexOf('</integer>', c.i);
+    if (end < 0) return 0;
+    final val = int.tryParse(c.src.substring(c.i, end).trim()) ?? 0;
+    c.i = end + 10;
+    return val;
+  }
+  if (c.src.startsWith('<true/>', c.i)) {
+    c.i += 7;
+    return true;
+  }
+  if (c.src.startsWith('<false/>', c.i)) {
+    c.i += 8;
+    return false;
+  }
+  if (c.src.startsWith('<dict>', c.i)) {
+    c.i += 6;
+    return _parsePlistDict(c);
+  }
+  if (c.src.startsWith('<dict/>', c.i)) {
+    c.i += 7;
+    return <String, dynamic>{};
+  }
+  if (c.src.startsWith('<array>', c.i)) {
+    c.i += 7;
+    final list = <dynamic>[];
+    while (true) {
+      c.skipWs();
+      if (c.src.startsWith('</array>', c.i)) {
+        c.i += 8;
+        return list;
+      }
+      if (c.i >= c.src.length) return list;
+      list.add(_parsePlistValue(c));
     }
   }
-  return map;
+  if (c.src.startsWith('<array/>', c.i)) {
+    c.i += 8;
+    return <dynamic>[];
+  }
+  final nextClose = c.src.indexOf('>', c.i);
+  if (nextClose >= 0) c.i = nextClose + 1;
+  return null;
+}
+
+/// Pure-Dart ZIP reader supporting stored (0) and deflated (8) entries.
+Map<String, Uint8List>? readZipEntries(Uint8List bytes) {
+  final bd = ByteData.sublistView(bytes);
+  var eocd = -1;
+  final minOff = (bytes.length - 65557).clamp(0, bytes.length);
+  for (var i = bytes.length - 22; i >= minOff; i--) {
+    if (bd.getUint32(i, Endian.little) == 0x06054b50) {
+      eocd = i;
+      break;
+    }
+  }
+  if (eocd < 0) return null;
+
+  final totalEntries = bd.getUint16(eocd + 10, Endian.little);
+  final cdOffset = bd.getUint32(eocd + 16, Endian.little);
+  var pos = cdOffset;
+  final out = <String, Uint8List>{};
+
+  for (var n = 0; n < totalEntries; n++) {
+    if (pos + 46 > bytes.length || bd.getUint32(pos, Endian.little) != 0x02014b50) {
+      return null;
+    }
+    final method = bd.getUint16(pos + 10, Endian.little);
+    final compressedSize = bd.getUint32(pos + 20, Endian.little);
+    final nameLen = bd.getUint16(pos + 28, Endian.little);
+    final extraLen = bd.getUint16(pos + 30, Endian.little);
+    final commentLen = bd.getUint16(pos + 32, Endian.little);
+    final localHeaderOffset = bd.getUint32(pos + 42, Endian.little);
+    final name = utf8.decode(bytes.sublist(pos + 46, pos + 46 + nameLen));
+    pos += 46 + nameLen + extraLen + commentLen;
+
+    if (name.endsWith('/')) continue;
+    if (localHeaderOffset + 30 > bytes.length ||
+        bd.getUint32(localHeaderOffset, Endian.little) != 0x04034b50) {
+      return null;
+    }
+    final localNameLen = bd.getUint16(localHeaderOffset + 26, Endian.little);
+    final localExtraLen = bd.getUint16(localHeaderOffset + 28, Endian.little);
+    final dataStart = localHeaderOffset + 30 + localNameLen + localExtraLen;
+    if (dataStart + compressedSize > bytes.length) return null;
+    final comp = bytes.sublist(dataStart, dataStart + compressedSize);
+    if (method == 0) {
+      out[name] = comp;
+    } else if (method == 8) {
+      out[name] = Uint8List.fromList(ZLibDecoder(raw: true).convert(comp));
+    }
+  }
+  return out;
+}
+
+Future<void> verifyChecksumsFile({
+  required CliOptions options,
+  required List<File> targetApks,
+  required List<File> targetIpas,
+  required List<String> errors,
+}) async {
+  File? sumsFile;
+  if (options.checksumsPath != null) {
+    sumsFile = File(options.checksumsPath!);
+  } else if (options.apkDirs.isNotEmpty) {
+    sumsFile = File('${options.apkDirs.first}${Platform.pathSeparator}SHA256SUMS.txt');
+  } else if (targetApks.isNotEmpty) {
+    sumsFile = File('${targetApks.first.parent.path}${Platform.pathSeparator}SHA256SUMS.txt');
+  } else if (targetIpas.isNotEmpty) {
+    sumsFile = File('${targetIpas.first.parent.path}${Platform.pathSeparator}SHA256SUMS.txt');
+  }
+
+  if (sumsFile == null || !sumsFile.existsSync()) {
+    errors.add('SHA256SUMS.txt not found: ${sumsFile?.path ?? '<unspecified>'}');
+    return;
+  }
+
+  final expected = <String, String>{};
+  for (final line in sumsFile.readAsLinesSync()) {
+    final trimmed = line.trim();
+    if (trimmed.isEmpty) continue;
+    final m = RegExp(r'^([0-9a-fA-F]{64})\s+\*?(.+)$').firstMatch(trimmed);
+    if (m == null) {
+      errors.add('Malformed line in ${sumsFile.path}: $trimmed');
+      continue;
+    }
+    final name = m.group(2)!.trim().split(RegExp(r'[/\\]')).last;
+    expected[name.toLowerCase()] = m.group(1)!.toLowerCase();
+  }
+
+  if (expected.isEmpty) {
+    errors.add('SHA256SUMS.txt is empty: ${sumsFile.path}');
+    return;
+  }
+
+  final baseDir = sumsFile.parent;
+  final filesToCheck = <String, File>{};
+  for (final f in [...targetApks, ...targetIpas]) {
+    filesToCheck[f.uri.pathSegments.last.toLowerCase()] = f;
+  }
+  for (final entry in expected.entries) {
+    if (!filesToCheck.containsKey(entry.key)) {
+      filesToCheck[entry.key] = File('${baseDir.path}${Platform.pathSeparator}${entry.key}');
+    }
+  }
+
+  for (final f in filesToCheck.values) {
+    final name = f.uri.pathSegments.last;
+    final want = expected[name.toLowerCase()];
+    if (want == null) {
+      errors.add('Missing SHA256SUMS.txt entry for $name');
+      continue;
+    }
+    if (!f.existsSync()) {
+      errors.add('Checksum entry references missing file: $name');
+      continue;
+    }
+    final actual = (await sha256.bind(f.openRead()).first).toString();
+    if (actual.toLowerCase() != want) {
+      errors.add('SHA-256 mismatch for $name: actual $actual != expected $want');
+    }
+  }
 }

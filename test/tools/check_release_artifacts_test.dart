@@ -1,0 +1,283 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../tools/check_release_artifacts.dart' as checker;
+
+Uint8List _buildMinimalZip(Map<String, List<int>> files) {
+  final out = BytesBuilder();
+  final central = BytesBuilder();
+  var offset = 0;
+
+  for (final entry in files.entries) {
+    final nameBytes = utf8.encode(entry.key);
+    final data = entry.value;
+
+    final local = ByteData(30);
+    local.setUint32(0, 0x04034b50, Endian.little);
+    local.setUint16(4, 20, Endian.little);
+    local.setUint16(8, 0, Endian.little); // stored
+    local.setUint32(18, data.length, Endian.little);
+    local.setUint32(22, data.length, Endian.little);
+    local.setUint16(26, nameBytes.length, Endian.little);
+    out.add(local.buffer.asUint8List());
+    out.add(nameBytes);
+    out.add(data);
+
+    final cd = ByteData(46);
+    cd.setUint32(0, 0x02014b50, Endian.little);
+    cd.setUint16(4, 20, Endian.little);
+    cd.setUint16(6, 20, Endian.little);
+    cd.setUint16(10, 0, Endian.little);
+    cd.setUint32(20, data.length, Endian.little);
+    cd.setUint32(24, data.length, Endian.little);
+    cd.setUint16(28, nameBytes.length, Endian.little);
+    cd.setUint32(42, offset, Endian.little);
+    central.add(cd.buffer.asUint8List());
+    central.add(nameBytes);
+
+    offset += 30 + nameBytes.length + data.length;
+  }
+
+  final cdBytes = central.toBytes();
+  final eocd = ByteData(22);
+  eocd.setUint32(0, 0x06054b50, Endian.little);
+  eocd.setUint16(8, files.length, Endian.little);
+  eocd.setUint16(10, files.length, Endian.little);
+  eocd.setUint32(12, cdBytes.length, Endian.little);
+  eocd.setUint32(16, offset, Endian.little);
+
+  out.add(cdBytes);
+  out.add(eocd.buffer.asUint8List());
+  return out.toBytes();
+}
+
+String _plist({
+  required String bundleId,
+  required String version,
+  required String build,
+  bool includeSchemeAndBg = false,
+  String? appGroup,
+}) {
+  final extra = includeSchemeAndBg
+      ? '''
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLSchemes</key>
+      <array><string>substracker</string></array>
+    </dict>
+  </array>
+  <key>BGTaskSchedulerPermittedIdentifiers</key>
+  <array><string>$bundleId.refresh</string></array>'''
+      : '';
+  final groupXml = appGroup != null
+      ? '<key>AppGroup</key><string>$appGroup</string>'
+      : '';
+  return '''<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key>
+  <string>$bundleId</string>
+  <key>CFBundleShortVersionString</key>
+  <string>$version</string>
+  <key>CFBundleVersion</key>
+  <string>$build</string>
+  $groupXml
+  $extra
+</dict>
+</plist>''';
+}
+
+void main() {
+  test('CLI rejects unknown flags and invalid version codes', () {
+    expect(checker.parseCliArgs(['--unknown-flag']).error, isNotNull);
+    expect(checker.parseCliArgs(['--expect-version']).error, isNotNull);
+    expect(checker.parseCliArgs(['--min-version-code', 'abc']).error, isNotNull);
+    expect(checker.parseCliArgs(['--expect-cert-sha256', '1234']).error, isNotNull);
+  });
+
+  test('rejects v1.0.0 APK metadata (versionCode 2001 and 1) against 1.1.0 / min 2002', () {
+    final opts = checker.parseCliArgs([
+      '--expect-version',
+      '1.1.0',
+      '--min-version-code',
+      '2002',
+    ]).options!;
+
+    final arm64Old = checker.parseAapt2BadgingAndList(
+      badgingOutput:
+          "package: name='dev.sqdevs.substracker' versionCode='2001' versionName='1.0.0'\nnative-code: 'arm64-v8a'\n",
+      listOutput: 'lib/arm64-v8a/libapp.so\n',
+    )!;
+    final errors1 = <String>[];
+    checker.validateApkMetadata(
+      'SubsTracker-v1.0.0-arm64-v8a.apk',
+      arm64Old,
+      opts,
+      errors1,
+    );
+    expect(errors1, isNotEmpty);
+    expect(errors1.any((e) => e.contains('versionName')), isTrue);
+    expect(errors1.any((e) => e.contains('versionCode')), isTrue);
+
+    final universalOld = checker.parseAapt2BadgingAndList(
+      badgingOutput:
+          "package: name='dev.sqdevs.substracker' versionCode='1' versionName='1.0.0'\nnative-code: 'arm64-v8a' 'armeabi-v7a'\n",
+      listOutput: 'lib/arm64-v8a/libapp.so\nlib/armeabi-v7a/libapp.so\n',
+    )!;
+    final errors2 = <String>[];
+    checker.validateApkMetadata(
+      'SubsTracker-v1.0.0-universal.apk',
+      universalOld,
+      opts,
+      errors2,
+    );
+    expect(errors2.any((e) => e.contains('versionCode 1 < min 2002')), isTrue);
+  });
+
+  test('validates ABI contract, cert pin, debug disallow, and cert consistency', () {
+    final opts = checker.parseCliArgs([
+      '--expect-version',
+      '1.1.0',
+      '--expect-version-code',
+      '2002',
+      '--expect-cert-sha256',
+      'aa' * 32,
+      '--disallow-debug-signing',
+    ]).options!;
+
+    // Wrong ABI in arm64 package
+    final badArm64 = checker.ApkMetadata(
+      packageName: 'dev.sqdevs.substracker',
+      versionCode: 2002,
+      versionName: '1.1.0',
+      nativeAbis: {'arm64-v8a', 'armeabi-v7a'},
+    );
+    final abiErrors = <String>[];
+    checker.validateApkMetadata(
+      'SubsTracker-v1.1.0-arm64-v8a.apk',
+      badArm64,
+      opts,
+      abiErrors,
+    );
+    expect(abiErrors.any((e) => e.contains('only arm64-v8a')), isTrue);
+
+    // Universal missing armeabi-v7a
+    final badUni = checker.ApkMetadata(
+      packageName: 'dev.sqdevs.substracker',
+      versionCode: 2002,
+      versionName: '1.1.0',
+      nativeAbis: {'arm64-v8a'},
+    );
+    final uniErrors = <String>[];
+    checker.validateApkMetadata(
+      'SubsTracker-v1.1.0-universal.apk',
+      badUni,
+      opts,
+      uniErrors,
+    );
+    expect(uniErrors.any((e) => e.contains('armeabi-v7a')), isTrue);
+
+    // Debug cert rejected + cert pin mismatch rejected
+    final certErrors = <String>[];
+    checker.validateApkCertificate(
+      'a.apk',
+      checker.ApkCertInfo(sha256: 'bb' * 32, dn: 'CN=Android Debug,O=Android,C=US'),
+      opts,
+      {},
+      certErrors,
+    );
+    expect(certErrors.any((e) => e.contains('Android Debug')), isTrue);
+    expect(certErrors.any((e) => e.contains('!= expected')), isTrue);
+  });
+
+  test('missing aapt2/apksigner fails loudly rather than silently passing', () async {
+    final dir = Directory.systemTemp.createTempSync('check_apk_missing_tool_');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final apk = File('${dir.path}${Platform.pathSeparator}fake.apk')
+      ..writeAsBytesSync([1, 2, 3]);
+    final errors = <String>[];
+    await checker.verifyApks(
+      [apk],
+      options: const checker.CliOptions(
+        aapt2Path: 'Z:/nonexistent/aapt2.exe',
+        apksignerPath: 'Z:/nonexistent/apksigner.bat',
+      ),
+      errors: errors,
+    );
+    expect(errors.any((e) => e.contains('aapt2')), isTrue);
+  });
+
+  test('IPA verification checks main app + widget extension identity and versions', () async {
+    final dir = Directory.systemTemp.createTempSync('check_ipa_');
+    addTearDown(() => dir.deleteSync(recursive: true));
+
+    final opts = checker.parseCliArgs([
+      '--expect-version',
+      '1.1.0',
+      '--expect-version-code',
+      '2002',
+      '--expect-ios-bundle-id',
+      'dev.sqdevs.substracker',
+      '--expect-ios-app-group',
+      'group.dev.sqdevs.substracker',
+    ]).options!;
+
+    // Valid IPA
+    final goodZip = _buildMinimalZip({
+      'Payload/Runner.app/Info.plist': utf8.encode(
+        _plist(
+          bundleId: 'dev.sqdevs.substracker',
+          version: '1.1.0',
+          build: '2002',
+          includeSchemeAndBg: true,
+          appGroup: 'group.dev.sqdevs.substracker',
+        ),
+      ),
+      'Payload/Runner.app/PlugIns/SubsTrackerWidgetExtension.appex/Info.plist':
+          utf8.encode(
+        _plist(
+          bundleId: 'dev.sqdevs.substracker.widget',
+          version: '1.1.0',
+          build: '2002',
+          appGroup: 'group.dev.sqdevs.substracker',
+        ),
+      ),
+    });
+    final goodIpa = File('${dir.path}${Platform.pathSeparator}good.ipa')
+      ..writeAsBytesSync(goodZip);
+    final goodErrors = <String>[];
+    await checker.verifyIpas([goodIpa], options: opts, errors: goodErrors);
+    expect(goodErrors, isEmpty);
+
+    // Mismatched widget version
+    final badZip = _buildMinimalZip({
+      'Payload/Runner.app/Info.plist': utf8.encode(
+        _plist(
+          bundleId: 'dev.sqdevs.substracker',
+          version: '1.1.0',
+          build: '2002',
+          includeSchemeAndBg: true,
+        ),
+      ),
+      'Payload/Runner.app/PlugIns/SubsTrackerWidgetExtension.appex/Info.plist':
+          utf8.encode(
+        _plist(
+          bundleId: 'dev.sqdevs.substracker.wrong',
+          version: '1.0.0',
+          build: '2001',
+        ),
+      ),
+    });
+    final badIpa = File('${dir.path}${Platform.pathSeparator}bad.ipa')
+      ..writeAsBytesSync(badZip);
+    final badErrors = <String>[];
+    await checker.verifyIpas([badIpa], options: opts, errors: badErrors);
+    expect(badErrors.any((e) => e.contains('widget CFBundleIdentifier')), isTrue);
+    expect(badErrors.any((e) => e.contains('version mismatch')), isTrue);
+    expect(badErrors.any((e) => e.contains('build mismatch')), isTrue);
+  });
+}
