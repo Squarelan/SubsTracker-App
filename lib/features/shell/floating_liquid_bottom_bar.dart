@@ -506,7 +506,9 @@ class _FloatingLiquidBottomBarState
                               child: Transform.scale(
                                 scaleX: dropletScaleX,
                                 scaleY: dropletScaleY,
-                                child: !indicatorSpec.forceSolid
+                                // Live refractive BackdropFilter on the indicator only while dragging/pressing
+                                // to eliminate nested double-BackdropFilter GPU passes during list scrolling.
+                                child: !indicatorSpec.forceSolid && (_isDragging || p >= 0.02)
                                     ? LiquidGlassSurface(
                                         borderRadius: null,
                                         clearStyle: true,
@@ -535,9 +537,35 @@ class _FloatingLiquidBottomBarState
                                       )
                                     : DecoratedBox(
                                         decoration: BoxDecoration(
-                                          color: accent.withValues(alpha: 0.16),
                                           borderRadius:
                                               BorderRadius.circular(999),
+                                          gradient: LinearGradient(
+                                            begin: Alignment.topLeft,
+                                            end: Alignment.bottomRight,
+                                            colors: indicatorSpec.forceSolid
+                                                ? [
+                                                    accent.withValues(alpha: 0.16),
+                                                    accent.withValues(alpha: 0.16),
+                                                  ]
+                                                : (isDark
+                                                    ? [
+                                                        Colors.white.withValues(alpha: 0.18),
+                                                        Colors.white.withValues(alpha: 0.09),
+                                                      ]
+                                                    : [
+                                                        accent.withValues(alpha: 0.16),
+                                                        accent.withValues(alpha: 0.08),
+                                                      ]),
+                                          ),
+                                          border: indicatorSpec.forceSolid
+                                              ? null
+                                              : Border.all(
+                                                  color: Colors.white.withValues(
+                                                    alpha: (isDark ? 0.22 : 0.65) *
+                                                        indicatorSpec.highlightAlpha.clamp(0.4, 1.2),
+                                                  ),
+                                                  width: 0.85,
+                                                ),
                                         ),
                                       ),
                               ),

@@ -226,14 +226,17 @@ class _GlassIconButtonState extends ConsumerState<GlassIconButton> {
           )
         : Icon(widget.icon, size: widget.iconSize, color: fg);
 
+    final opaqueHeader = GlassOpaqueBackdropScope.isOpaqueOf(context);
     Widget visualCircle;
-    if (isSubtle || spec.forceSolid || !_enabled) {
+    if (isSubtle || spec.forceSolid || !_enabled || opaqueHeader) {
       final highlightColor = isDark
           ? Colors.white.withValues(alpha: _visuallyPressed ? 0.28 : 0.14)
           : Colors.white.withValues(alpha: _visuallyPressed ? 0.90 : 0.72);
       final subtleBorder = isDark
           ? Colors.white.withValues(alpha: _visuallyPressed ? 0.22 : 0.12)
           : Colors.black.withValues(alpha: _visuallyPressed ? 0.14 : 0.08);
+      final touch = _visuallyPressed ? _touchNormalized : null;
+      final useGlassLook = opaqueHeader && !isSubtle && !spec.forceSolid && _enabled;
       visualCircle = Container(
         width: widget.diameter,
         height: widget.diameter,
@@ -244,15 +247,19 @@ class _GlassIconButtonState extends ConsumerState<GlassIconButton> {
             end: Alignment.bottomRight,
             colors: !_enabled
                 ? [semantic.fill2, semantic.fill2]
-                : isSubtle
+                : (isSubtle || useGlassLook)
                     ? [
                         baseTint.withValues(
                           alpha: _visuallyPressed
-                              ? (isDark ? 0.56 : 0.92)
-                              : spec.tintAlpha,
+                              ? (isDark ? 0.62 : 0.94)
+                              : (widget.tone == GlassActionTone.accent
+                                  ? (isDark ? 0.90 : 0.96)
+                                  : spec.tintAlpha.clamp(0.42, 0.92)),
                         ),
                         baseTint.withValues(
-                          alpha: (spec.tintAlpha * 0.75).clamp(0.12, 0.95),
+                          alpha: widget.tone == GlassActionTone.accent
+                              ? (isDark ? 0.76 : 0.86)
+                              : (spec.tintAlpha * 0.78).clamp(0.18, 0.90),
                         ),
                       ]
                     : [
@@ -279,8 +286,32 @@ class _GlassIconButtonState extends ConsumerState<GlassIconButton> {
                   ),
                 ],
         ),
-        alignment: Alignment.center,
-        child: iconCore,
+        clipBehavior: touch != null ? Clip.antiAlias : Clip.none,
+        child: touch != null
+            ? Stack(
+                fit: StackFit.expand,
+                children: [
+                  IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: RadialGradient(
+                          center: Alignment(
+                            touch.dx.clamp(-1.0, 1.0),
+                            touch.dy.clamp(-1.0, 1.0),
+                          ),
+                          radius: 0.95,
+                          colors: [
+                            Colors.white.withValues(alpha: isDark ? 0.26 : 0.44),
+                            Colors.white.withValues(alpha: 0.0),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  Center(child: iconCore),
+                ],
+              )
+            : Center(child: iconCore),
       );
     } else {
       visualCircle = SizedBox(
@@ -638,13 +669,15 @@ class _GlassCapsuleButtonState extends ConsumerState<GlassCapsuleButton> {
       ],
     );
 
+    final opaqueHeader = GlassOpaqueBackdropScope.isOpaqueOf(context);
     final Widget pill;
-    if (spec.forceSolid || !_enabled) {
+    if (spec.forceSolid || !_enabled || opaqueHeader) {
       final borderColor = !_enabled
           ? semantic.border
           : (widget.tone == GlassActionTone.neutral
               ? semantic.borderHover
-              : Colors.white.withValues(alpha: isDark ? 0.22 : 0.34));
+              : Colors.white.withValues(alpha: isDark ? 0.24 : 0.36));
+      final touch = _visuallyPressed ? _touchNormalized : null;
       pill = ConstrainedBox(
         constraints: BoxConstraints(
           minWidth: minW,
@@ -652,7 +685,20 @@ class _GlassCapsuleButtonState extends ConsumerState<GlassCapsuleButton> {
         ),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: !_enabled ? semantic.fill2 : effectiveBg,
+            color: !_enabled ? semantic.fill2 : null,
+            gradient: !_enabled
+                ? null
+                : LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      Color.alphaBlend(
+                        Colors.white.withValues(alpha: isDark ? 0.12 : 0.22),
+                        effectiveBg,
+                      ),
+                      effectiveBg,
+                    ],
+                  ),
             borderRadius: BorderRadius.circular(999),
             border: Border.all(color: borderColor, width: 0.9),
             boxShadow: (!_enabled || widget.tone == GlassActionTone.neutral)
@@ -665,12 +711,41 @@ class _GlassCapsuleButtonState extends ConsumerState<GlassCapsuleButton> {
                     ),
                   ],
           ),
-          child: Padding(
-            padding: pad,
-            child: Center(
-              widthFactor: widget.expand ? null : 1.0,
-              heightFactor: 1.0,
-              child: content,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: Stack(
+              fit: StackFit.passthrough,
+              alignment: Alignment.center,
+              children: [
+                if (touch != null)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: RadialGradient(
+                            center: Alignment(
+                              touch.dx.clamp(-1.0, 1.0),
+                              touch.dy.clamp(-1.0, 1.0),
+                            ),
+                            radius: 0.95,
+                            colors: [
+                              Colors.white.withValues(alpha: isDark ? 0.22 : 0.38),
+                              Colors.white.withValues(alpha: 0.0),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                Padding(
+                  padding: pad,
+                  child: Center(
+                    widthFactor: widget.expand ? null : 1.0,
+                    heightFactor: 1.0,
+                    child: content,
+                  ),
+                ),
+              ],
             ),
           ),
         ),

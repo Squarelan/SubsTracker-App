@@ -3,6 +3,7 @@ import 'dart:ui' show lerpDouble;
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
+import 'liquid_glass.dart';
 
 /// Miuix 风格折叠头部 Sliver：
 /// - 同一滚动容器驱动大标题（30sp）与紧凑标题（20sp）连续联动；
@@ -165,10 +166,12 @@ class _MiuixHeaderDelegate extends SliverPersistentHeaderDelegate {
                 )
               : null,
         ),
-        child: Stack(
-          fit: StackFit.expand,
-          clipBehavior: Clip.hardEdge,
-          children: [
+        child: GlassOpaqueBackdropScope(
+          opaqueBackdrop: true,
+          child: Stack(
+            fit: StackFit.expand,
+            clipBehavior: Clip.hardEdge,
+            children: [
             // 顶部工具栏（左侧可选返回 + 右侧操作按钮始终固定可点）
             Positioned(
               top: topPadding,
@@ -304,7 +307,8 @@ class _MiuixHeaderDelegate extends SliverPersistentHeaderDelegate {
                   ),
                 ),
               ),
-          ],
+            ],
+          ),
         ),
       ),
     );

@@ -245,4 +245,42 @@ void main() {
     expect(container.read(navigationPreferencesProvider).hidden, {DockId.dashboard});
     expect(container.read(navigationPreferencesProvider).search, DockSearch.detached);
   });
+
+  testWidgets('V12 scroll BackdropFilter budget stays constant (<=1 top, <=2 detached) idle',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({'subs_theme_glass': true});
+    final prefs = await SharedPreferences.getInstance();
+
+    Future<int> countFor(DockSearch search) async {
+      final p = NavigationPreferences(search: search, floating: true);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+          child: MaterialApp(
+            theme: AppTheme.build(
+              preset: AppThemePreset.classicBlueBlack,
+              brightness: Brightness.dark,
+            ),
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.bottomCenter,
+                child: FloatingLiquidBottomBar(
+                  items: buildConfiguredNavigationItems(prefs: p, hasUpdate: false),
+                  selectedId: DockId.subscriptions,
+                  prefsOverride: p,
+                  onSelectedId: (_) {},
+                  onSearchTap: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return find.byType(BackdropFilter).evaluate().length;
+    }
+
+    expect(await countFor(DockSearch.top), lessThanOrEqualTo(1));
+    expect(await countFor(DockSearch.detached), lessThanOrEqualTo(2));
+  });
 }

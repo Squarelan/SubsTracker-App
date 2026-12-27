@@ -102,13 +102,51 @@ class LiquidGlassSurface extends ConsumerStatefulWidget {
   ConsumerState<LiquidGlassSurface> createState() => _LiquidGlassSurfaceState();
 }
 
+/// Marks a solid opaque backdrop subtree (e.g. pinned header bar) so nested glass buttons
+/// keep specular gradients, hairline borders, and touch sheen without spawning redundant
+/// GPU [BackdropFilter] framebuffer copies during list scrolling.
+class GlassOpaqueBackdropScope extends InheritedWidget {
+  const GlassOpaqueBackdropScope({
+    super.key,
+    required this.opaqueBackdrop,
+    required super.child,
+  });
+
+  final bool opaqueBackdrop;
+
+  static bool isOpaqueOf(BuildContext context) {
+    return context
+            .dependOnInheritedWidgetOfExactType<GlassOpaqueBackdropScope>()
+            ?.opaqueBackdrop ??
+        false;
+  }
+
+  @override
+  bool updateShouldNotify(covariant GlassOpaqueBackdropScope oldWidget) =>
+      opaqueBackdrop != oldWidget.opaqueBackdrop;
+}
+
 class _LiquidGlassSurfaceState extends ConsumerState<LiquidGlassSurface> {
   MethodChannel? _iosChannel;
   String? _lastParamsSignature;
+  ui.FragmentShader? _cachedShader;
 
   bool get _isIOS => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
   bool get _isAndroid =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  ui.FragmentShader? _ensureShader() {
+    final program = LiquidGlassShaderCache.program;
+    if (program == null) return null;
+    return _cachedShader ??= program.fragmentShader();
+  }
+
+  @override
+  void dispose() {
+    _cachedShader?.dispose();
+    _cachedShader = null;
+    super.dispose();
+  }
 
   Map<String, dynamic> _buildIosParams({
     required bool isDark,
@@ -315,7 +353,10 @@ class _LiquidGlassSurfaceState extends ConsumerState<LiquidGlassSurface> {
                   ? minHalfPx
                   : (widget.borderRadius! * dpr).clamp(0.0, minHalfPx);
 
-              final shader = LiquidGlassShaderCache.program!.fragmentShader();
+              final shader = _ensureShader();
+              if (shader == null) {
+                return paddedChild;
+              }
               shader.setFloat(0, wPx);
               shader.setFloat(1, hPx);
               shader.setFloat(2, radiusPx);
@@ -338,7 +379,7 @@ class _LiquidGlassSurfaceState extends ConsumerState<LiquidGlassSurface> {
                 child: BackdropFilter(
                   filter: ui.ImageFilter.shader(
                     shader,
-                    filterQuality: FilterQuality.medium,
+                    filterQuality: FilterQuality.low,
                   ),
                   child: wrapOverlays(paddedChild),
                 ),
@@ -350,7 +391,7 @@ class _LiquidGlassSurfaceState extends ConsumerState<LiquidGlassSurface> {
     }
 
     // Fallback：高斯模糊磨砂玻璃（Skia / 桌面 / Widget 测试）
-    final fallbackSigma = math.max(3.0, widget.blurRadiusDp * 3.5);
+    final fallbackSigma = (widget.blurRadiusDp * 1.8).clamp(3.0, 14.0);
     return Container(
       margin: widget.margin,
       decoration: BoxDecoration(
