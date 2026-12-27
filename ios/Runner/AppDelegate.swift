@@ -58,6 +58,8 @@ import WidgetKit
             }
           }
           result(nil)
+        } else if call.method == "getNativeGlassCapabilities" {
+          result(NativeLiquidGlassCapabilities.current())
         } else {
           result(FlutterMethodNotImplemented)
         }
@@ -68,6 +70,14 @@ import WidgetKit
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "SubsTrackerLiquidGlass") {
       let factory = NativeLiquidGlassViewFactory(messenger: registrar.messenger())
       registrar.register(factory, withId: "dev.sqdevs.substracker/native_liquid_glass")
+      registrar.register(
+        NativeLiquidGlassButtonViewFactory(messenger: registrar.messenger()),
+        withId: "dev.sqdevs.substracker/native_liquid_glass_button"
+      )
+      registrar.register(
+        NativeLiquidGlassMenuViewFactory(messenger: registrar.messenger()),
+        withId: "dev.sqdevs.substracker/native_liquid_glass_menu"
+      )
     }
   }
 

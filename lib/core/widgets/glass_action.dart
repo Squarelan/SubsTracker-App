@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +8,7 @@ import '../theme/glass_spec.dart';
 import '../theme/navigation_preferences.dart';
 import '../theme/surface_policy.dart';
 import '../theme/theme_controller.dart';
+import 'ios_native_glass_controls.dart';
 import 'liquid_glass.dart';
 
 enum GlassActionTone { neutral, accent, danger, subtleRow }
@@ -214,6 +216,44 @@ class _GlassIconButtonState extends ConsumerState<GlassIconButton> {
         widget.diameter < SurfacePolicy.minTouchTarget
             ? SurfacePolicy.minTouchTarget
             : widget.diameter;
+
+    final iosNativeSupported = !kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.iOS &&
+        (ref.watch(iosNativeGlassControlsSupportedProvider).value ?? false);
+    if (iosNativeSupported &&
+        !isSubtle &&
+        globalGlass &&
+        navPrefs.glassButtons &&
+        !disableAnim &&
+        iconDataToSfSymbol(widget.icon) != null &&
+        widget.badgeCount == 0 &&
+        !widget.showDot) {
+      return Semantics(
+        button: true,
+        enabled: _enabled,
+        label: widget.semanticLabel ?? widget.tooltip,
+        excludeSemantics: true,
+        child: SizedBox(
+          width: targetSize,
+          height: targetSize,
+          child: Center(
+            child: IosNativeGlassButton(
+              isCircle: true,
+              tone: widget.tone.name,
+              isDark: isDark,
+              tintColor: baseTint,
+              enabled: _enabled,
+              loading: widget.loading,
+              icon: widget.icon,
+              accessibilityLabel: widget.semanticLabel ?? widget.tooltip,
+              width: widget.diameter,
+              height: widget.diameter,
+              onPressed: _enabled ? _activate : null,
+            ),
+          ),
+        ),
+      );
+    }
 
     final Widget iconCore = widget.loading
         ? SizedBox(
@@ -621,6 +661,38 @@ class _GlassCapsuleButtonState extends ConsumerState<GlassCapsuleButton> {
 
     final double minH = isToolbar ? 40.0 : 48.0;
     final double minW = isToolbar ? 66.0 : 0.0;
+    final iosNativeSupported = !kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.iOS &&
+        (ref.watch(iosNativeGlassControlsSupportedProvider).value ?? false);
+    if (iosNativeSupported &&
+        globalGlass &&
+        navPrefs.glassButtons &&
+        !disableAnim &&
+        (widget.icon == null || iconDataToSfSymbol(widget.icon) != null)) {
+      final nativeBtn = IosNativeGlassButton(
+        isCircle: false,
+        tone: widget.tone.name,
+        isDark: isDark,
+        tintColor: baseTint,
+        enabled: _enabled,
+        loading: widget.loading,
+        icon: widget.icon,
+        label: widget.label,
+        accessibilityLabel: widget.semanticLabel ?? widget.label,
+        width: widget.expand ? double.infinity : null,
+        height: minH,
+        onPressed: _enabled ? _activate : null,
+      );
+      return Semantics(
+        button: true,
+        enabled: _enabled,
+        label: widget.semanticLabel ?? widget.label,
+        excludeSemantics: true,
+        child: widget.expand
+            ? SizedBox(width: double.infinity, height: minH, child: nativeBtn)
+            : IntrinsicWidth(child: ConstrainedBox(constraints: BoxConstraints(minWidth: minW, minHeight: minH), child: nativeBtn)),
+      );
+    }
     final EdgeInsets pad = isToolbar
         ? const EdgeInsets.symmetric(horizontal: 16, vertical: 8)
         : const EdgeInsets.symmetric(horizontal: 18, vertical: 12);

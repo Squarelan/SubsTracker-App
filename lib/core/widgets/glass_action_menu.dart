@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -8,6 +9,7 @@ import '../theme/glass_spec.dart';
 import '../theme/navigation_preferences.dart';
 import '../theme/theme_controller.dart';
 import 'glass_action.dart';
+import 'ios_native_glass_controls.dart';
 import 'liquid_glass.dart';
 
 @immutable
@@ -93,6 +95,37 @@ class _GlassActionMenuButtonState extends ConsumerState<GlassActionMenuButton> {
 
   @override
   Widget build(BuildContext context) {
+    final globalGlass =
+        ref.watch(themeControllerProvider.select((s) => s.glassEnabled));
+    final navPrefs = ref.watch(navigationPreferencesProvider);
+    final disableAnim = MediaQuery.disableAnimationsOf(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final iosNativeSupported = !kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.iOS &&
+        (ref.watch(iosNativeGlassControlsSupportedProvider).value ?? false);
+    if (iosNativeSupported &&
+        globalGlass &&
+        navPrefs.glassButtons &&
+        !disableAnim &&
+        widget.badgeCount == 0 &&
+        !widget.showDot) {
+      return IosNativeGlassMenuButton(
+        tooltip: widget.tooltip,
+        isDark: isDark,
+        loading: widget.loading,
+        actions: [
+          for (final a in widget.actions)
+            IosNativeGlassMenuPayloadItem(
+              id: a.id,
+              label: a.label,
+              icon: a.icon,
+              isDanger: a.isDanger,
+              badgeText: a.badgeText,
+              onSelected: a.onSelected,
+            ),
+        ],
+      );
+    }
     return GlassIconButton(
       icon: Icons.more_horiz_rounded,
       tooltip: widget.tooltip,
