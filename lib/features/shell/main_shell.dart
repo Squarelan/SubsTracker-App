@@ -192,12 +192,7 @@ class MainShell extends ConsumerWidget {
                 alignment: Alignment.bottomCenter,
                 heightFactor: 1.0,
                 child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    layout.sidePadding,
-                    0,
-                    layout.sidePadding,
-                    layout.bottomGap,
-                  ),
+                  padding: EdgeInsets.only(bottom: layout.bottomGap),
                   child: FloatingLiquidBottomBar(
                     items: barItems,
                     selectedId: selectedBarId,

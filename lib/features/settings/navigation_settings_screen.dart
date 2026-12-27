@@ -467,7 +467,7 @@ class _NavigationSettingsScreenState
                         SliverPersistentHeader(
                           pinned: true,
                           delegate: _StickyPreviewDelegate(
-                            height: _compactPreview ? 140 : 226,
+                            height: preview.heightFor(context) + 16,
                             backgroundColor:
                                 Theme.of(context).scaffoldBackgroundColor,
                             child: Padding(

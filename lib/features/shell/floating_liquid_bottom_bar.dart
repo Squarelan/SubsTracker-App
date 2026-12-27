@@ -356,8 +356,7 @@ class _FloatingLiquidBottomBarState
       disableAnimations: disableAnim,
     );
 
-    final isHidden = !widget.isPreview &&
-        widget.visualState == DockScrollVisualState.hidden &&
+    final isHidden = widget.visualState == DockScrollVisualState.hidden &&
         prefs.effectiveScroll == DockScroll.hide;
     final isCompactVisual =
         widget.visualState == DockScrollVisualState.compact &&

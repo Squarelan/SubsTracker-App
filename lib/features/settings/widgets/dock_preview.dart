@@ -32,6 +32,13 @@ class DockPreview extends StatelessWidget {
   final bool compact;
   final bool hasUpdate;
 
+  double heightFor(BuildContext context) {
+    if (!compact) return 210;
+    final gap = draft.floating ? draft.bottomGap : 0;
+    final toolbar = 36 + MediaQuery.textScalerOf(context).scale(12);
+    return (draft.height + gap + toolbar).clamp(124.0, 210.0).toDouble();
+  }
+
   @override
   Widget build(BuildContext context) {
     final semantic = context.semantic;
@@ -46,7 +53,7 @@ class DockPreview extends StatelessWidget {
         draft.hidden.contains(previewId) ? null : previewId;
 
     return Container(
-      height: compact ? 124 : 210,
+      height: heightFor(context),
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF0E1218) : const Color(0xFFEAF0FA),
         borderRadius: BorderRadius.circular(22),
@@ -130,21 +137,16 @@ class DockPreview extends StatelessWidget {
           Positioned(
             left: 0,
             right: 0,
-            bottom: draft.floating ? draft.bottomGap.toDouble().clamp(6.0, 20.0) : 0,
+            bottom: draft.floating ? draft.bottomGap.toDouble() : 0,
             child: Center(
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: draft.floating && draft.widthPercent == null ? 10 : 0,
-                ),
-                child: FloatingLiquidBottomBar(
-                  items: items,
-                  selectedId: effectiveSelected,
-                  onSelectedId: onPreviewSelect,
-                  prefsOverride: draft,
-                  visualState: visualState,
-                  onSearchTap: onPreviewSearch,
-                  isPreview: true,
-                ),
+              child: FloatingLiquidBottomBar(
+                items: items,
+                selectedId: effectiveSelected,
+                onSelectedId: onPreviewSelect,
+                prefsOverride: draft,
+                visualState: visualState,
+                onSearchTap: onPreviewSearch,
+                isPreview: true,
               ),
             ),
           ),
