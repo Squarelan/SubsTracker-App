@@ -274,9 +274,11 @@ class _SubscriptionDetailBodyState
   }
 
   Future<void> _retryRuleSyncOnly() async {
+    if (!mounted || _selfRefreshCount > 0) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     final stamp = ref.read(activeSessionStampProvider);
     final targetSubId = widget.subscriptionId;
-    if (stamp == null || !mounted) return;
+    if (stamp == null) return;
     final actions = ref.read(reminderRuleActionsProvider);
     _selfRefreshCount++;
     final RuleMutationOutcome outcome;

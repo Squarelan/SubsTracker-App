@@ -91,28 +91,21 @@ class ReminderRuleActions {
         stamp: stamp,
       );
     }
-    var refreshThrew = false;
-    try {
-      await _ref.read(bootstrapControllerProvider.notifier).refresh();
-    } catch (_) {
-      refreshThrew = true;
-    }
+    final result = await _ref
+        .read(bootstrapControllerProvider.notifier)
+        .refreshAndSyncReminders();
     if (!_ref.mounted || _ref.read(activeSessionStampProvider) != stamp) {
       return RuleMutationOutcome(
         status: RuleMutationStatus.sessionChanged,
         stamp: stamp,
       );
     }
-    final bootstrapErr = _ref.read(bootstrapControllerProvider).offlineError;
-    if (refreshThrew || bootstrapErr != null) {
-      return RuleMutationOutcome(
-        status: RuleMutationStatus.syncFailed,
-        error: bootstrapErr,
-        stamp: stamp,
-      );
-    }
     return RuleMutationOutcome(
-      status: RuleMutationStatus.synced,
+      status: switch (result) {
+        BootstrapSyncStatus.synced => RuleMutationStatus.synced,
+        BootstrapSyncStatus.failed => RuleMutationStatus.syncFailed,
+        BootstrapSyncStatus.superseded => RuleMutationStatus.sessionChanged,
+      },
       stamp: stamp,
     );
   }

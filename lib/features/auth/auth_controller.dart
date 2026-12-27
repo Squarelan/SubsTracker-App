@@ -545,6 +545,8 @@ class BootstrapViewState {
   }
 }
 
+enum BootstrapSyncStatus { synced, failed, superseded }
+
 class BootstrapController extends Notifier<BootstrapViewState> {
   int _requestSeq = 0;
   CancelToken? _activeCancel;
@@ -573,56 +575,75 @@ class BootstrapController extends Notifier<BootstrapViewState> {
   }
 
   Future<void> refresh() async {
+    await _refresh(waitForSchedule: false);
+  }
+
+  Future<BootstrapSyncStatus> refreshAndSyncReminders() =>
+      _refresh(waitForSchedule: true);
+
+  Future<BootstrapSyncStatus> _refresh({required bool waitForSchedule}) async {
     final repo = ref.read(bootstrapRepositoryProvider);
     final stamp = ref.read(activeSessionStampProvider);
-    if (repo == null || stamp == null) return;
+    if (repo == null || stamp == null) return BootstrapSyncStatus.failed;
 
     _activeCancel?.cancel('superseded');
     final cancel = CancelToken();
     _activeCancel = cancel;
     final seq = ++_requestSeq;
 
+    bool isCurrent() =>
+        ref.mounted &&
+        seq == _requestSeq &&
+        ref.read(activeSessionStampProvider) == stamp;
+
     state = state.copyWith(isRefreshing: true);
     try {
       final fresh = await repo.fetchAndCache(cancelToken: cancel);
-      if (!ref.mounted ||
-          seq != _requestSeq ||
-          ref.read(activeSessionStampProvider) != stamp) {
-        return;
-      }
+      if (!isCurrent()) return BootstrapSyncStatus.superseded;
       state = BootstrapViewState(
         data: fresh,
         lastSyncedAt: DateTime.now(),
         isRefreshing: false,
       );
-      ref.read(sessionEffectsHandlerProvider)(
+      final schedule = ref.read(sessionEffectsHandlerProvider)(
         SessionEffectEvent(
           kind: SessionEventKind.refreshedBootstrap,
           stamp: stamp,
           bootstrap: fresh,
         ),
       );
-    } on DioException catch (e) {
-      if (e.type == DioExceptionType.cancel) return;
-      if (!ref.mounted ||
-          seq != _requestSeq ||
-          ref.read(activeSessionStampProvider) != stamp) {
-        return;
+      if (schedule == null) return BootstrapSyncStatus.synced;
+      // 常规刷新不阻塞界面。用户修改提醒时等待同一任务，不重复排程。
+      if (!waitForSchedule) {
+        schedule.ignore();
+        return BootstrapSyncStatus.synced;
       }
-      state = state.copyWith(
-        isRefreshing: false,
-        offlineError: e.toString(),
-      );
+      try {
+        final result = await schedule;
+        if (!isCurrent()) return BootstrapSyncStatus.superseded;
+        if (result.skipped) {
+          return result.reason == 'disabled' || result.reason == 'unsupported_platform'
+              ? BootstrapSyncStatus.synced
+              : BootstrapSyncStatus.superseded;
+        }
+        return result.failedCount == 0
+            ? BootstrapSyncStatus.synced
+            : BootstrapSyncStatus.failed;
+      } catch (_) {
+        // 本机排程错误不能把已成功拉取的数据标成离线。
+        return isCurrent()
+            ? BootstrapSyncStatus.failed
+            : BootstrapSyncStatus.superseded;
+      }
     } catch (e) {
-      if (!ref.mounted ||
-          seq != _requestSeq ||
-          ref.read(activeSessionStampProvider) != stamp) {
-        return;
+      if (!isCurrent() || (e is DioException && e.type == DioExceptionType.cancel)) {
+        return BootstrapSyncStatus.superseded;
       }
       state = state.copyWith(
         isRefreshing: false,
         offlineError: e.toString(),
       );
+      return BootstrapSyncStatus.failed;
     }
   }
 }

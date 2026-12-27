@@ -68,17 +68,7 @@ SessionEffectsCallback buildSessionEffectsHandler(Ref ref) {
       case SessionEventKind.refreshedBootstrap:
         final bootstrap = event.bootstrap;
         final stamp = event.stamp;
-        if (bootstrap == null || stamp == null) return;
-        unawaited(
-          reconciler.reconcile(
-            serverId: stamp.serverId,
-            epoch: stamp.epoch,
-            subscriptions: bootstrap.subscriptions,
-            notificationHours: bootstrap.config.notificationHours,
-            timezone: bootstrap.timezone,
-            notifyEveryAllowedHour: bootstrap.config.notifyEveryAllowedHour,
-          ),
-        );
+        if (bootstrap == null || stamp == null) return null;
         final lockEnabled = ref.read(appLockControllerProvider);
         final profile = ref.read(authControllerProvider).activeProfile;
         final dashboard = ref.read(dashboardControllerProvider).stats;
@@ -94,10 +84,18 @@ SessionEffectsCallback buildSessionEffectsHandler(Ref ref) {
             ),
           ),
         );
+        return reconciler.reconcile(
+          serverId: stamp.serverId,
+          epoch: stamp.epoch,
+          subscriptions: bootstrap.subscriptions,
+          notificationHours: bootstrap.config.notificationHours,
+          timezone: bootstrap.timezone,
+          notifyEveryAllowedHour: bootstrap.config.notifyEveryAllowedHour,
+        );
       case SessionEventKind.refreshedDashboard:
         final bootstrap = ref.read(bootstrapControllerProvider).data;
         final dashboard = event.dashboard;
-        if (bootstrap == null || dashboard == null) return;
+        if (bootstrap == null || dashboard == null) return null;
         final lockEnabled = ref.read(appLockControllerProvider);
         final profile = ref.read(authControllerProvider).activeProfile;
         unawaited(
@@ -113,6 +111,7 @@ SessionEffectsCallback buildSessionEffectsHandler(Ref ref) {
           ),
         );
     }
+    return null;
   };
 }
 

@@ -31,6 +31,9 @@ import 'package:substracker_app/features/widgets/widget_sync_service.dart';
 class _FakeGateway implements LocalNotificationGateway {
   bool enabled = true;
   bool supported = true;
+  String? rejectId;
+  bool failInitialization = false;
+  int attemptsForS1 = 0;
   final Map<int, ScheduledLocalReminder> pending = {};
 
   @override
@@ -48,7 +51,9 @@ class _FakeGateway implements LocalNotificationGateway {
   }
 
   @override
-  Future<void> ensureInitialized() async {}
+  Future<void> ensureInitialized() async {
+    if (failInitialization) throw StateError('device scheduling unavailable');
+  }
 
   @override
   Future<void> cancelById(int id) async {
@@ -62,6 +67,8 @@ class _FakeGateway implements LocalNotificationGateway {
 
   @override
   Future<bool> scheduleReminder(ScheduledLocalReminder reminder) async {
+    if (reminder.subscriptionId == 's1') attemptsForS1++;
+    if (reminder.subscriptionId == rejectId) return false;
     pending[reminder.id] = reminder;
     return true;
   }
@@ -248,6 +255,74 @@ Future<void> _pumpDetail(
 
 void main() {
   setUpAll(ensureTimeZonesInitialized);
+
+  for (final failure in ['rejected', 'partial', 'exception', 'disabled']) {
+    testWidgets('device scheduling: $failure, retries without repeating the write', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final gw = _FakeGateway();
+      final backend = _ServerBackend(
+        subs: {
+          's1': _makeSub('s1', 'Demo', ruleEnabled: false),
+          if (failure == 'partial') 's2': _makeSub('s2', 'Other'),
+        },
+        onBootstrap: (subs) async => _makeBootstrap(subs),
+      );
+      final reconciler = ScheduleReconciler(
+        prefs: prefs,
+        gateway: gw,
+        nowProvider: () => DateTime.utc(2026, 12, 10, 8),
+      )..setActiveSession('A', 1);
+
+      final c = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          authControllerProvider.overrideWith(_SignedIn.new),
+          subscriptionRepositoryProvider.overrideWithValue(backend),
+          bootstrapRepositoryProvider.overrideWithValue(backend),
+          dashboardRepositoryProvider.overrideWithValue(null),
+          widgetSyncServiceProvider.overrideWithValue(_NoopWidgets()),
+          appScheduleReconcilerProvider.overrideWithValue(reconciler),
+          sessionEffectsHandlerProvider.overrideWith(buildSessionEffectsHandler),
+        ],
+      );
+      addTearDown(c.dispose);
+      c.read(activeSessionStampProvider.notifier).activate('A');
+
+      await _pumpDetail(tester, c, 's1');
+
+      gw.enabled = failure != 'disabled';
+      gw.rejectId = failure == 'exception' ? null : 's1';
+      gw.failInitialization = failure == 'exception';
+      final toggle = find.byType(Switch);
+      await tester.ensureVisible(toggle);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(backend.writeCalls, 1);
+      expect(tester.widget<Switch>(toggle).value, isTrue);
+      if (failure == 'disabled') {
+        expect(gw.pending, isEmpty);
+        expect(find.text('重试同步'), findsNothing);
+        return;
+      }
+      if (failure == 'partial') {
+        expect(gw.pending.values.single.subscriptionId, 's2');
+      } else {
+        expect(gw.pending, isEmpty);
+      }
+      expect(find.text('已保存，提醒同步失败'), findsWidgets);
+      expect(backend.bootstrapCalls, 2);
+      gw.rejectId = null;
+      gw.failInitialization = false;
+      await tester.tap(find.widgetWithText(TextButton, '重试同步').first);
+      await tester.pumpAndSettle();
+      expect(backend.writeCalls, 1);
+      expect(backend.bootstrapCalls, 3);
+      expect(gw.pending.values.map((r) => r.subscriptionId), contains('s1'));
+      expect(gw.attemptsForS1, failure == 'exception' ? 1 : 2);
+      expect(find.text('提醒状态已同步'), findsOneWidget);
+    });
+  }
 
   testWidgets('toggling rule OFF then ON automatically clears and restores pending notifications',
       (tester) async {

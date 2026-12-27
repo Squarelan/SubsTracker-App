@@ -159,7 +159,10 @@ void main() {
       overrides: [
         sharedPreferencesProvider.overrideWithValue(prefs),
         tokenStoreProvider.overrideWithValue(store),
-        sessionEffectsHandlerProvider.overrideWithValue(events.add),
+        sessionEffectsHandlerProvider.overrideWithValue((event) {
+          events.add(event);
+          return null;
+        }),
         apiClientProvider.overrideWith((ref) {
           final id = ref.watch(
             authControllerProvider.select((s) => s.activeProfile?.id),
