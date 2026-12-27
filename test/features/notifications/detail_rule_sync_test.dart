@@ -9,6 +9,7 @@ import 'package:substracker_app/core/domain/date_utils.dart';
 import 'package:substracker_app/core/domain/local_reminder_scheduler.dart';
 import 'package:substracker_app/core/domain/widget_snapshot.dart';
 import 'package:substracker_app/core/network/api_client.dart';
+import 'package:substracker_app/core/routing/app_router.dart';
 import 'package:substracker_app/core/routing/session_bindings.dart';
 import 'package:substracker_app/core/storage/snapshot_cache.dart';
 import 'package:substracker_app/core/theme/app_theme.dart';
@@ -92,6 +93,7 @@ class _ServerBackend extends Fake
   int bootstrapCalls = 0;
   bool failNextWrite = false;
   Completer<void>? writeGate;
+  Completer<void>? ackGate;
 
   @override
   CachedSnapshot<BootstrapData>? loadCached() => null;
@@ -153,6 +155,40 @@ class _ServerBackend extends Fake
       reminderRules: nextRules,
     );
     return updatedRule;
+  }
+
+  @override
+  Future<void> acknowledgeRule(String subId, String ruleId) async {
+    writeCalls++;
+    if (ackGate != null) {
+      final gate = ackGate!;
+      ackGate = null;
+      await gate.future;
+    }
+    final sub = subs[subId]!;
+    final nextRules = sub.reminderRules.map((r) {
+      if (r.id != ruleId) return r;
+      return ReminderRule(
+        id: r.id,
+        type: r.type,
+        value: r.value,
+        unit: r.unit,
+        matchMode: r.matchMode,
+        repeatInWindow: r.repeatInWindow,
+        repeatInterval: r.repeatInterval,
+        repeatUntil: r.repeatUntil,
+        isEnabled: r.isEnabled,
+        createdAt: r.createdAt,
+        acknowledgedAt: '2026-12-10T08:01:00Z',
+      );
+    }).toList();
+    subs[subId] = Subscription(
+      id: sub.id,
+      name: sub.name,
+      expiryDate: sub.expiryDate,
+      isActive: sub.isActive,
+      reminderRules: nextRules,
+    );
   }
 }
 
@@ -459,5 +495,268 @@ void main() {
 
     expect(gw.pending.length, 1);
     expect(gw.pending.values.single.subscriptionId, 'sub-other');
+  });
+
+  testWidgets('acknowledging overdue rule then immediately leaving detail clears only overdue pending',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final gw = _FakeGateway();
+    final ackGate = Completer<void>();
+    final backend = _ServerBackend(
+      subs: {
+        'sub-ov': const Subscription(
+          id: 'sub-ov',
+          name: 'Overdue Sub',
+          expiryDate: '2026-12-08T00:00:00Z',
+          isActive: true,
+          reminderRules: [
+            ReminderRule(
+              id: 'r-ov',
+              type: 'after_expiry',
+              value: 24,
+              unit: 'hours',
+              repeatInterval: 24,
+              repeatUntil: 'acknowledged',
+            ),
+          ],
+        ),
+        'sub-keep': _makeSub('sub-keep', 'Keep Sub'),
+      },
+      onBootstrap: (subs) async => _makeBootstrap(subs),
+    );
+    final reconciler = ScheduleReconciler(
+      prefs: prefs,
+      gateway: gw,
+      nowProvider: () => DateTime.utc(2026, 12, 10, 8),
+    )..setActiveSession('A', 1);
+
+    final c = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        authControllerProvider.overrideWith(_SignedIn.new),
+        subscriptionRepositoryProvider.overrideWithValue(backend),
+        bootstrapRepositoryProvider.overrideWithValue(backend),
+        dashboardRepositoryProvider.overrideWithValue(null),
+        widgetSyncServiceProvider.overrideWithValue(_NoopWidgets()),
+        appScheduleReconcilerProvider.overrideWithValue(reconciler),
+        sessionEffectsHandlerProvider.overrideWith(buildSessionEffectsHandler),
+      ],
+    );
+    addTearDown(c.dispose);
+    c.read(activeSessionStampProvider.notifier).activate('A');
+
+    tester.view.physicalSize = const Size(420, 1250);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: MaterialApp.router(
+          theme: AppTheme.build(
+            preset: AppThemePreset.vercelBlack,
+            brightness: Brightness.light,
+          ),
+          routerConfig: c.read(appRouterProvider),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      gw.pending.values.where((r) => r.subscriptionId == 'sub-ov'),
+      isNotEmpty,
+    );
+    expect(
+      gw.pending.values.where((r) => r.subscriptionId == 'sub-keep').length,
+      1,
+    );
+
+    await tester.tap(find.text('Overdue Sub'));
+    await tester.pumpAndSettle();
+
+    final ackBtn = find.text('确认逾期不再催促');
+    await tester.scrollUntilVisible(
+      ackBtn,
+      150,
+      scrollable: find
+          .descendant(
+            of: find.byType(SubscriptionDetailBody),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    backend.ackGate = ackGate;
+    await tester.tap(ackBtn);
+    await tester.pump();
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+
+    expect(
+      c.read(appRouterProvider).routerDelegate.currentConfiguration.uri.path,
+      '/subscriptions',
+    );
+    expect(find.byType(SubscriptionDetailBody), findsNothing);
+    expect(
+      gw.pending.values.where((r) => r.subscriptionId == 'sub-ov'),
+      isNotEmpty,
+    );
+
+    ackGate.complete();
+    await tester.pumpAndSettle();
+
+    expect(
+      gw.pending.values.where((r) => r.subscriptionId == 'sub-ov'),
+      isEmpty,
+    );
+    expect(
+      gw.pending.values.where((r) => r.subscriptionId == 'sub-keep').length,
+      1,
+    );
+  });
+
+  testWidgets('switching tablet master-detail subscription mid-toggle still clears old sub and keeps new sub clean',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final gw = _FakeGateway();
+    final gate = Completer<void>();
+    final selectedId = ValueNotifier<String>('sub-1');
+    addTearDown(selectedId.dispose);
+    final backend = _ServerBackend(
+      subs: {
+        'sub-1': _makeSub('sub-1', 'First Sub'),
+        'sub-2': _makeSub('sub-2', 'Second Sub'),
+      },
+      onBootstrap: (subs) async => _makeBootstrap(subs),
+    );
+    final reconciler = ScheduleReconciler(
+      prefs: prefs,
+      gateway: gw,
+      nowProvider: () => DateTime.utc(2026, 12, 10, 8),
+    )..setActiveSession('A', 1);
+
+    final c = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        authControllerProvider.overrideWith(_SignedIn.new),
+        subscriptionRepositoryProvider.overrideWithValue(backend),
+        bootstrapRepositoryProvider.overrideWithValue(backend),
+        dashboardRepositoryProvider.overrideWithValue(null),
+        widgetSyncServiceProvider.overrideWithValue(_NoopWidgets()),
+        appScheduleReconcilerProvider.overrideWithValue(reconciler),
+        sessionEffectsHandlerProvider.overrideWith(buildSessionEffectsHandler),
+      ],
+    );
+    addTearDown(c.dispose);
+    c.read(activeSessionStampProvider.notifier).activate('A');
+
+    tester.view.physicalSize = const Size(420, 1250);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: MaterialApp(
+          theme: AppTheme.build(
+            preset: AppThemePreset.vercelBlack,
+            brightness: Brightness.light,
+          ),
+          home: Scaffold(
+            body: ValueListenableBuilder<String>(
+              valueListenable: selectedId,
+              builder: (_, id, _) => SubscriptionDetailBody(
+                subscriptionId: id,
+                embedded: true,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(gw.pending.length, 2);
+
+    backend.writeGate = gate;
+    await tester.tap(find.byType(Switch));
+    await tester.pump();
+
+    // Switch tablet detail pane from sub-1 -> sub-2 before sub-1 write completes.
+    selectedId.value = 'sub-2';
+    await tester.pumpAndSettle();
+    expect(find.text('Second Sub'), findsWidgets);
+
+    gate.complete();
+    await tester.pumpAndSettle();
+
+    expect(
+      gw.pending.values.where((r) => r.subscriptionId == 'sub-1'),
+      isEmpty,
+    );
+    expect(
+      gw.pending.values.where((r) => r.subscriptionId == 'sub-2').length,
+      1,
+    );
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+    expect(find.text('已保存，提醒同步失败'), findsNothing);
+    expect(find.textContaining('更新规则失败'), findsNothing);
+  });
+
+  testWidgets('logging out while toggle write is in flight skips post-write refresh and keeps queue empty',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final gw = _FakeGateway();
+    final gate = Completer<void>();
+    final backend = _ServerBackend(
+      subs: {'s1': _makeSub('s1', 'Demo')},
+      onBootstrap: (subs) async => _makeBootstrap(subs),
+    );
+    final reconciler = ScheduleReconciler(
+      prefs: prefs,
+      gateway: gw,
+      nowProvider: () => DateTime.utc(2026, 12, 10, 8),
+    )..setActiveSession('A', 1);
+
+    final c = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        authControllerProvider.overrideWith(_SignedIn.new),
+        subscriptionRepositoryProvider.overrideWithValue(backend),
+        bootstrapRepositoryProvider.overrideWithValue(backend),
+        dashboardRepositoryProvider.overrideWithValue(null),
+        widgetSyncServiceProvider.overrideWithValue(_NoopWidgets()),
+        appScheduleReconcilerProvider.overrideWithValue(reconciler),
+        sessionEffectsHandlerProvider.overrideWith(buildSessionEffectsHandler),
+      ],
+    );
+    addTearDown(c.dispose);
+    c.read(activeSessionStampProvider.notifier).activate('A');
+
+    await _pumpDetail(tester, c, 's1');
+    expect(gw.pending.length, 1);
+
+    backend.writeGate = gate;
+    await tester.tap(find.byType(Switch));
+    await tester.pump();
+
+    final bootstrapBeforeLogout = backend.bootstrapCalls;
+    c.read(activeSessionStampProvider.notifier).clear();
+    c.read(sessionEffectsHandlerProvider)(
+      const SessionEffectEvent(
+        kind: SessionEventKind.loggedOut,
+        previousServerId: 'A',
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(gw.pending, isEmpty);
+
+    gate.complete();
+    await tester.pumpAndSettle();
+
+    expect(backend.bootstrapCalls, bootstrapBeforeLogout);
+    expect(gw.pending, isEmpty);
   });
 }
