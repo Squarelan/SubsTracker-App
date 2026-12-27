@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:substracker_app/core/domain/date_utils.dart';
+import 'package:substracker_app/core/domain/local_reminder_scheduler.dart';
 import 'package:substracker_app/core/network/api_client.dart';
 import 'package:substracker_app/core/routing/app_router.dart';
 import 'package:substracker_app/core/routing/session_bindings.dart';
@@ -24,7 +25,9 @@ import 'package:substracker_app/data/repositories/subscription_repository.dart';
 import 'package:substracker_app/features/auth/auth_controller.dart';
 import 'package:substracker_app/features/auth/session_effects.dart';
 import 'package:substracker_app/features/auth/session_scope.dart';
+import 'package:substracker_app/features/notifications/schedule_reconciler.dart';
 import 'package:substracker_app/features/settings/backup_restore_screen.dart';
+import 'package:substracker_app/features/subscriptions/subscription_detail_body.dart';
 
 class _FakeApiClient extends Fake implements ApiClient {}
 
@@ -81,6 +84,8 @@ class _StatefulFakeBackend {
   int renewCalls = 0;
   int updatePaymentCalls = 0;
   int deletePaymentCalls = 0;
+  int updateSubCalls = 0;
+  int ackCalls = 0;
 
   Map<String, dynamic> configRaw = {
     'ENABLED_NOTIFIERS': ['bark'],
@@ -197,7 +202,92 @@ class _LiveSubRepo extends SubscriptionRepository {
   Future<Subscription> getById(String id) async => backend.hydrate(id);
 
   @override
-  Future<List<ReminderRule>> getReminders(String subId) async => const [];
+  Future<List<ReminderRule>> getReminders(String subId) async =>
+      List<ReminderRule>.from(backend.subs[subId]?.reminderRules ?? const []);
+
+  @override
+  Future<Subscription> update(String id, Map<String, dynamic> payload) async {
+    backend.updateSubCalls++;
+    final s = backend.subs[id]!;
+    final rawRules = payload['reminderRules'];
+    final nextRules = rawRules is List
+        ? rawRules
+            .whereType<Map>()
+            .map((e) => ReminderRule.fromJson(Map<String, dynamic>.from(e)))
+            .toList()
+        : s.reminderRules;
+    final rawExp = payload['expiryDate'] as String?;
+    final normalizedExp = rawExp != null && RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(rawExp)
+        ? '${rawExp}T00:00:00Z'
+        : (rawExp ?? s.expiryDate);
+    backend.subs[id] = Subscription(
+      id: s.id,
+      name: payload['name'] as String? ?? s.name,
+      subscriptionMode: s.subscriptionMode,
+      customType: s.customType,
+      category: payload['category'] as String? ?? s.category,
+      startDate: s.startDate,
+      expiryDate: normalizedExp,
+      periodValue: (payload['periodValue'] as num?)?.toInt() ?? s.periodValue,
+      periodUnit: payload['periodUnit'] as String? ?? s.periodUnit,
+      endOfMonth: s.endOfMonth,
+      notes: payload['notes'] as String? ?? s.notes,
+      amount: (payload['amount'] as num?)?.toDouble() ?? s.amount,
+      currency: payload['currency'] as String? ?? s.currency,
+      lastPaymentDate: s.lastPaymentDate,
+      isActive: payload['isActive'] as bool? ?? s.isActive,
+      autoRenew: s.autoRenew,
+      useLunar: s.useLunar,
+      reminderRules: nextRules,
+    );
+    return backend.hydrate(id);
+  }
+
+  @override
+  Future<void> acknowledgeRule(String subId, String ruleId) async {
+    backend.ackCalls++;
+    final s = backend.subs[subId]!;
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    final updatedRules = s.reminderRules
+        .map(
+          (r) => r.id == ruleId
+              ? ReminderRule(
+                  id: r.id,
+                  type: r.type,
+                  value: r.value,
+                  unit: r.unit,
+                  matchMode: r.matchMode,
+                  repeatInWindow: r.repeatInWindow,
+                  repeatInterval: r.repeatInterval,
+                  repeatUntil: r.repeatUntil,
+                  isEnabled: r.isEnabled,
+                  createdAt: r.createdAt,
+                  acknowledgedAt: nowIso,
+                )
+              : r,
+        )
+        .toList();
+    backend.subs[subId] = Subscription(
+      id: s.id,
+      name: s.name,
+      subscriptionMode: s.subscriptionMode,
+      customType: s.customType,
+      category: s.category,
+      startDate: s.startDate,
+      expiryDate: s.expiryDate,
+      periodValue: s.periodValue,
+      periodUnit: s.periodUnit,
+      endOfMonth: s.endOfMonth,
+      notes: s.notes,
+      amount: s.amount,
+      currency: s.currency,
+      lastPaymentDate: s.lastPaymentDate,
+      isActive: s.isActive,
+      autoRenew: s.autoRenew,
+      useLunar: s.useLunar,
+      reminderRules: updatedRules,
+    );
+  }
 
   @override
   Future<Subscription> renew(
@@ -632,4 +722,228 @@ void main() {
     expect(find.textContaining('配置已恢复：是'), findsOneWidget);
     expect(find.textContaining('密钥已应用：否'), findsOneWidget);
   });
+
+  testWidgets(
+      'J07 + X09-A UI-driven: edit rule once -> every_hour -> overdue 24h -> acknowledge button -> reconcile',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({'subs_glass_enabled': false});
+    final prefs = await SharedPreferences.getInstance();
+    final backend = _StatefulFakeBackend();
+    backend.subs['sub-due-today'] = const Subscription(
+      id: 'sub-due-today',
+      name: 'Today Sub',
+      category: 'Cloud',
+      expiryDate: '2026-12-10T12:00:00Z',
+      amount: 30,
+      currency: 'CNY',
+      isActive: true,
+      periodValue: 1,
+      periodUnit: 'month',
+      reminderRules: [],
+    );
+    backend.subs['sub-overdue'] = const Subscription(
+      id: 'sub-overdue',
+      name: 'Overdue Sub',
+      category: 'Cloud',
+      expiryDate: '2026-12-08T00:00:00Z',
+      amount: 20,
+      currency: 'CNY',
+      isActive: true,
+      periodValue: 1,
+      periodUnit: 'month',
+      reminderRules: [],
+    );
+
+    final gw = _MemoryNotificationGateway();
+    final reconciler = ScheduleReconciler(
+      prefs: prefs,
+      gateway: gw,
+      nowProvider: () => DateTime.utc(2026, 12, 10, 8),
+    )..setActiveSession('srv-a', 1);
+
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        authControllerProvider.overrideWith(_FakeAuth.new),
+        bootstrapControllerProvider.overrideWith(() => _LiveBootstrap(backend)),
+        dashboardControllerProvider.overrideWith(() => _LiveDashboard(backend)),
+        subscriptionRepositoryProvider.overrideWithValue(_LiveSubRepo(backend)),
+        configRepositoryProvider.overrideWithValue(_LiveConfigRepo(backend)),
+        sessionEffectsHandlerProvider.overrideWith(buildSessionEffectsHandler),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.read(activeSessionStampProvider.notifier).activate('srv-a');
+
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final router = container.read(appRouterProvider);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(
+          theme: AppTheme.build(
+            preset: AppThemePreset.vercelBlack,
+            brightness: Brightness.light,
+          ),
+          routerConfig: router,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Future<List<DateTime>> reconcileFor(String subId) async {
+      await reconciler.reconcile(
+        serverId: 'srv-a',
+        epoch: 1,
+        subscriptions: container
+            .read(bootstrapControllerProvider)
+            .data!
+            .subscriptions
+            .where((s) => s.id == subId)
+            .toList(),
+        notificationHours: const ['09:00', '18:00'],
+        timezone: 'UTC',
+        notifyEveryAllowedHour: false,
+      );
+      return gw.pending.values
+          .where((r) => r.subscriptionId == subId)
+          .map((r) => r.scheduledAtUtc.toUtc())
+          .toList()
+        ..sort();
+    }
+
+    // 1. Add on_expiry (once) via real SubscriptionFormScreen + rule sheet
+    router.go('/subscriptions/sub-due-today/edit');
+    await tester.pumpAndSettle();
+    final addRuleBtn = find.text('添加规则');
+    await tester.scrollUntilVisible(
+      addRuleBtn,
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(addRuleBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('当天'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('每天仅一次'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('保存规则'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('sub_form_save_button')));
+    await tester.pumpAndSettle();
+    expect(backend.updateSubCalls, 1);
+
+    final onceTimes = await reconcileFor('sub-due-today');
+    expect(onceTimes, [DateTime.utc(2026, 12, 10, 9)]);
+
+    // 2. Edit rule from once -> every_hour via real UI controls
+    router.go('/subscriptions/sub-due-today/edit');
+    await tester.pumpAndSettle();
+    final ruleTile = find.text('到期当天 · 每天1次');
+    await tester.scrollUntilVisible(
+      ruleTile,
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(ruleTile);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('每个允许时段'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('保存规则'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('sub_form_save_button')));
+    await tester.pumpAndSettle();
+    expect(backend.updateSubCalls, 2);
+
+    final everyHourTimes = await reconcileFor('sub-due-today');
+    expect(everyHourTimes, [
+      DateTime.utc(2026, 12, 10, 9),
+      DateTime.utc(2026, 12, 10, 18),
+    ]);
+
+    // 3. Add overdue 24h repeatUntil=acknowledged rule via real UI controls
+    router.go('/subscriptions/sub-overdue/edit');
+    await tester.pumpAndSettle();
+    final addOverdueBtn = find.text('添加规则');
+    await tester.scrollUntilVisible(
+      addOverdueBtn,
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(addOverdueBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('逾期后'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('rule_number_field')), '24');
+    await tester.tap(find.text('直到确认'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('保存规则'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('sub_form_save_button')));
+    await tester.pumpAndSettle();
+    expect(backend.updateSubCalls, 3);
+
+    final overdueTimes = await reconcileFor('sub-overdue');
+    expect(overdueTimes.length, greaterThanOrEqualTo(2));
+    expect(overdueTimes.first, DateTime.utc(2026, 12, 10, 9));
+    expect(overdueTimes[1].difference(overdueTimes.first).inHours, 24);
+
+    // 4. Acknowledge via real button in SubscriptionDetailScreen -> reconcile emits 0 slots
+    router.go('/subscriptions/sub-overdue');
+    await tester.pumpAndSettle();
+    final ackBtn = find.text('确认逾期不再催促');
+    final detailScrollable = find
+        .descendant(
+          of: find.byType(SubscriptionDetailBody),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      ackBtn,
+      150,
+      scrollable: detailScrollable,
+    );
+    await tester.tap(ackBtn);
+    await tester.pumpAndSettle();
+    expect(backend.ackCalls, 1);
+    expect(find.text('已确认逾期提醒'), findsOneWidget);
+
+    final afterAckTimes = await reconcileFor('sub-overdue');
+    expect(afterAckTimes, isEmpty);
+  });
+}
+
+class _MemoryNotificationGateway implements LocalNotificationGateway {
+  bool enabled = true;
+  final Map<int, ScheduledLocalReminder> pending = {};
+
+  @override
+  bool get isEnabled => enabled;
+
+  @override
+  bool get isSupported => true;
+
+  @override
+  int get platformMaxSlots => 60;
+
+  @override
+  Future<void> setEnabledFlag(bool value) async => enabled = value;
+
+  @override
+  Future<void> ensureInitialized() async {}
+
+  @override
+  Future<void> cancelById(int id) async => pending.remove(id);
+
+  @override
+  Future<void> cancelAllPending() async => pending.clear();
+
+  @override
+  Future<bool> scheduleReminder(ScheduledLocalReminder reminder) async {
+    pending[reminder.id] = reminder;
+    return true;
+  }
 }

@@ -56,6 +56,7 @@ class _SubscriptionDetailBodyState
   List<ReminderRule>? _rules;
   bool _loading = false;
   bool _loadingRules = false;
+  bool _selfRefreshing = false;
   bool _notFound = false;
   String? _error;
   String? _rulesError;
@@ -197,11 +198,16 @@ class _SubscriptionDetailBodyState
   }
 
   Future<void> _refreshAll() async {
-    await Future.wait([
-      _loadAll(),
-      ref.read(bootstrapControllerProvider.notifier).refresh(),
-      ref.read(dashboardControllerProvider.notifier).refresh(),
-    ]);
+    _selfRefreshing = true;
+    try {
+      await Future.wait([
+        _loadAll(),
+        ref.read(bootstrapControllerProvider.notifier).refresh(),
+        ref.read(dashboardControllerProvider.notifier).refresh(),
+      ]);
+    } finally {
+      _selfRefreshing = false;
+    }
   }
 
   Future<void> _toggleRule(
@@ -229,7 +235,15 @@ class _SubscriptionDetailBodyState
     try {
       await repo.acknowledgeRule(sub.id, rule.id);
       HapticFeedback.mediumImpact();
-      await _loadReminders();
+      _selfRefreshing = true;
+      try {
+        await Future.wait([
+          _loadReminders(),
+          ref.read(bootstrapControllerProvider.notifier).refresh(),
+        ]);
+      } finally {
+        _selfRefreshing = false;
+      }
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(const SnackBar(content: Text('已确认逾期提醒，停止重复催促')));
@@ -349,6 +363,14 @@ class _SubscriptionDetailBodyState
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<BootstrapViewState>(bootstrapControllerProvider, (prev, next) {
+      if (!_selfRefreshing &&
+          next.data != null &&
+          !identical(prev?.data, next.data)) {
+        Future.microtask(_loadAll);
+      }
+    });
+
     final currentStamp = ref.watch(activeSessionStampProvider);
     if (currentStamp != _lastStamp) {
       _lastStamp = currentStamp;
