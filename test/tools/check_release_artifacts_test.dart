@@ -59,7 +59,6 @@ String _plist({
   required String version,
   required String build,
   bool includeSchemeAndBg = false,
-  String? appGroup,
 }) {
   final extra = includeSchemeAndBg
       ? '''
@@ -73,9 +72,6 @@ String _plist({
   <key>BGTaskSchedulerPermittedIdentifiers</key>
   <array><string>$bundleId.refresh</string></array>'''
       : '';
-  final groupXml = appGroup != null
-      ? '<key>AppGroup</key><string>$appGroup</string>'
-      : '';
   return '''<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0">
 <dict>
@@ -85,7 +81,6 @@ String _plist({
   <string>$version</string>
   <key>CFBundleVersion</key>
   <string>$build</string>
-  $groupXml
   $extra
 </dict>
 </plist>''';
@@ -255,6 +250,10 @@ void main() {
     addTearDown(() => dir.deleteSync(recursive: true));
 
     final opts = checker.parseCliArgs([
+      '--ipa-signing-mode',
+      'unsigned',
+      '--ios-project-root',
+      Directory.current.path,
       '--expect-version',
       '1.1.0',
       '--expect-version-code',
@@ -273,7 +272,6 @@ void main() {
           version: '1.1.0',
           build: '2002',
           includeSchemeAndBg: true,
-          appGroup: 'group.dev.sqdevs.substracker',
         ),
       ),
       'Payload/Runner.app/PlugIns/SubsTrackerWidgetExtension.appex/Info.plist':
@@ -282,7 +280,6 @@ void main() {
           bundleId: 'dev.sqdevs.substracker.widget',
           version: '1.1.0',
           build: '2002',
-          appGroup: 'group.dev.sqdevs.substracker',
         ),
       ),
     });

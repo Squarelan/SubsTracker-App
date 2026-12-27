@@ -109,6 +109,7 @@ const String _usageText =
     '[--min-version-code <int>] [--expect-version-code <int>] '
     '[--expect-cert-sha256 <hex>] [--disallow-debug-signing] '
     '[--expect-ios-bundle-id <id>] [--expect-ios-app-group <group>] '
+    '[--ipa-signing-mode <auto|signed|unsigned>] [--ios-project-root <dir>] '
     '[--aapt2 <path>] [--apksigner <path>]';
 
 class CliOptions {
@@ -127,6 +128,8 @@ class CliOptions {
     this.disallowDebugSigning = false,
     this.expectIosBundleId = 'dev.sqdevs.substracker',
     this.expectIosAppGroup = 'group.dev.sqdevs.substracker',
+    this.ipaSigningMode = 'auto',
+    this.iosProjectRoot,
     this.aapt2Path,
     this.apksignerPath,
   });
@@ -145,6 +148,8 @@ class CliOptions {
   final bool disallowDebugSigning;
   final String expectIosBundleId;
   final String expectIosAppGroup;
+  final String ipaSigningMode;
+  final String? iosProjectRoot;
   final String? aapt2Path;
   final String? apksignerPath;
 }
@@ -171,6 +176,8 @@ CliParseResult parseCliArgs(List<String> args) {
   var disallowDebugSigning = false;
   var expectIosBundleId = 'dev.sqdevs.substracker';
   var expectIosAppGroup = 'group.dev.sqdevs.substracker';
+  var ipaSigningMode = 'auto';
+  String? iosProjectRoot;
   String? aapt2Path;
   String? apksignerPath;
 
@@ -258,6 +265,24 @@ CliParseResult parseCliArgs(List<String> args) {
         if (v == null) return CliParseResult.err('Missing value for $arg');
         expectIosAppGroup = v;
         i++;
+      case '--ipa-signing-mode':
+        final v = takeValue(i, arg);
+        if (v == null) return CliParseResult.err('Missing value for $arg');
+        final normalized = v.trim().toLowerCase();
+        if (normalized != 'auto' &&
+            normalized != 'signed' &&
+            normalized != 'unsigned') {
+          return CliParseResult.err(
+            'Invalid value for $arg: $v (expected auto|signed|unsigned)',
+          );
+        }
+        ipaSigningMode = normalized;
+        i++;
+      case '--ios-project-root':
+        final v = takeValue(i, arg);
+        if (v == null) return CliParseResult.err('Missing value for $arg');
+        iosProjectRoot = v;
+        i++;
       case '--aapt2':
         final v = takeValue(i, arg);
         if (v == null) return CliParseResult.err('Missing value for $arg');
@@ -289,6 +314,8 @@ CliParseResult parseCliArgs(List<String> args) {
       disallowDebugSigning: disallowDebugSigning,
       expectIosBundleId: expectIosBundleId,
       expectIosAppGroup: expectIosAppGroup,
+      ipaSigningMode: ipaSigningMode,
+      iosProjectRoot: iosProjectRoot,
       aapt2Path: aapt2Path,
       apksignerPath: apksignerPath,
     ),
@@ -380,17 +407,12 @@ void verifyProjectFiles(Directory root, List<String> errors) {
     }
   }
 
-  final widgetSwift = rel('ios/SubsTrackerWidget/SubsTrackerWidget.swift');
-  if (!widgetSwift.existsSync()) {
-    errors.add('ios/SubsTrackerWidget/SubsTrackerWidget.swift not found');
-  } else {
-    final swift = widgetSwift.readAsStringSync();
-    if (!swift.contains('group.dev.sqdevs.substracker')) {
-      errors.add(
-        'SubsTrackerWidget.swift missing App Group group.dev.sqdevs.substracker',
-      );
-    }
-  }
+  verifyUnsignedIosBuildAppGroupConfig(
+    fileName: 'project',
+    iosProjectRoot: root,
+    expectedAppGroup: 'group.dev.sqdevs.substracker',
+    errors: errors,
+  );
 }
 
 class ApkMetadata {
@@ -675,6 +697,216 @@ void validateApkCertificate(
   seenCerts[fileName] = cert.sha256;
 }
 
+class IosEntitlementEvidence {
+  const IosEntitlementEvidence({
+    required this.mainGroups,
+    required this.widgetGroups,
+    required this.source,
+  });
+
+  final List<String>? mainGroups;
+  final List<String>? widgetGroups;
+  final String source;
+}
+
+List<String>? extractApplicationGroupsFromEntitlementsPlist(
+  Map<String, dynamic> plist,
+) {
+  final raw = plist['com.apple.security.application-groups'];
+  if (raw is! List) return null;
+  return raw
+      .map((e) => e.toString().trim())
+      .where((e) => e.isNotEmpty)
+      .toList();
+}
+
+void validateSignedAppGroupEntitlements({
+  required String fileName,
+  required IosEntitlementEvidence evidence,
+  required String expectedAppGroup,
+  required List<String> errors,
+}) {
+  final mainGroups = evidence.mainGroups;
+  final widgetGroups = evidence.widgetGroups;
+  if (mainGroups == null || mainGroups.isEmpty) {
+    errors.add(
+      '$fileName missing com.apple.security.application-groups entitlement evidence in main app (${evidence.source})',
+    );
+  }
+  if (widgetGroups == null || widgetGroups.isEmpty) {
+    errors.add(
+      '$fileName missing com.apple.security.application-groups entitlement evidence in widget extension (${evidence.source})',
+    );
+  }
+  if (mainGroups == null ||
+      mainGroups.isEmpty ||
+      widgetGroups == null ||
+      widgetGroups.isEmpty) {
+    return;
+  }
+  final mainSet = mainGroups.toSet();
+  final widgetSet = widgetGroups.toSet();
+  if (mainSet.length != widgetSet.length || !mainSet.containsAll(widgetSet)) {
+    errors.add(
+      '$fileName App Group mismatch between main app ($mainSet) and widget extension ($widgetSet) (${evidence.source})',
+    );
+  }
+  if (!mainSet.contains(expectedAppGroup)) {
+    errors.add(
+      '$fileName main app App Groups ($mainSet) does not contain expected App Group "$expectedAppGroup" (${evidence.source})',
+    );
+  }
+  if (!widgetSet.contains(expectedAppGroup)) {
+    errors.add(
+      '$fileName widget extension App Groups ($widgetSet) does not contain expected App Group "$expectedAppGroup" (${evidence.source})',
+    );
+  }
+}
+
+void verifyUnsignedIosBuildAppGroupConfig({
+  required String fileName,
+  required Directory iosProjectRoot,
+  required String expectedAppGroup,
+  required List<String> errors,
+}) {
+  File rel(String p) =>
+      File('${iosProjectRoot.path}${Platform.pathSeparator}$p');
+  final runnerEntFile = rel('ios/Runner/Runner.entitlements');
+  final widgetEntFile =
+      rel('ios/SubsTrackerWidget/SubsTrackerWidget.entitlements');
+  final widgetSwiftFile = rel('ios/SubsTrackerWidget/SubsTrackerWidget.swift');
+
+  List<String>? mainGroups;
+  List<String>? widgetGroups;
+
+  if (!runnerEntFile.existsSync()) {
+    errors.add('$fileName missing ios/Runner/Runner.entitlements');
+  } else {
+    final parsed = parseXmlPlist(runnerEntFile.readAsStringSync());
+    if (parsed == null) {
+      errors.add('$fileName failed to parse ios/Runner/Runner.entitlements');
+    } else {
+      mainGroups = extractApplicationGroupsFromEntitlementsPlist(parsed);
+    }
+  }
+
+  if (!widgetEntFile.existsSync()) {
+    errors.add(
+      '$fileName missing ios/SubsTrackerWidget/SubsTrackerWidget.entitlements',
+    );
+  } else {
+    final parsed = parseXmlPlist(widgetEntFile.readAsStringSync());
+    if (parsed == null) {
+      errors.add(
+        '$fileName failed to parse ios/SubsTrackerWidget/SubsTrackerWidget.entitlements',
+      );
+    } else {
+      widgetGroups = extractApplicationGroupsFromEntitlementsPlist(parsed);
+    }
+  }
+
+  validateSignedAppGroupEntitlements(
+    fileName: fileName,
+    evidence: IosEntitlementEvidence(
+      mainGroups: mainGroups,
+      widgetGroups: widgetGroups,
+      source: 'ios/*.entitlements build config',
+    ),
+    expectedAppGroup: expectedAppGroup,
+    errors: errors,
+  );
+
+  if (!widgetSwiftFile.existsSync()) {
+    errors.add(
+      '$fileName missing ios/SubsTrackerWidget/SubsTrackerWidget.swift',
+    );
+  } else {
+    final swift = widgetSwiftFile.readAsStringSync();
+    final match =
+        RegExp(r'kAppGroupId\s*=\s*"([^"]+)"').firstMatch(swift);
+    if (match == null) {
+      errors.add(
+        '$fileName SubsTrackerWidget.swift missing kAppGroupId constant',
+      );
+    } else if (match.group(1) != expectedAppGroup) {
+      errors.add(
+        '$fileName SubsTrackerWidget.swift kAppGroupId "${match.group(1)}" != expected "$expectedAppGroup"',
+      );
+    }
+  }
+}
+
+Future<IosEntitlementEvidence?> _readCodesignAppGroupEvidence(
+  String fileName,
+  Map<String, Uint8List> entries,
+  List<String> errors,
+) async {
+  if (!Platform.isMacOS) {
+    errors.add(
+      '$fileName is configured for signed IPA verification, but codesign is unavailable on ${Platform.operatingSystem} to verify com.apple.security.application-groups',
+    );
+    return null;
+  }
+
+  final tmpDir =
+      Directory.systemTemp.createTempSync('check_ipa_codesign_');
+  try {
+    String? appRel;
+    String? widgetRel;
+    for (final entry in entries.entries) {
+      final path = entry.key;
+      if (!path.startsWith('Payload/')) continue;
+      if (path.contains('..')) continue;
+      final outFile = File(
+        '${tmpDir.path}${Platform.pathSeparator}${path.replaceAll('/', Platform.pathSeparator)}',
+      );
+      outFile.parent.createSync(recursive: true);
+      outFile.writeAsBytesSync(entry.value);
+      final appMatch = RegExp(r'^(Payload/[^/]+\.app)/').firstMatch(path);
+      if (appMatch != null) appRel ??= appMatch.group(1);
+      final wMatch = RegExp(
+        r'^(Payload/[^/]+\.app/PlugIns/SubsTrackerWidgetExtension\.appex)/',
+      ).firstMatch(path);
+      if (wMatch != null) widgetRel ??= wMatch.group(1);
+    }
+    if (appRel == null || widgetRel == null) {
+      errors.add('$fileName failed to locate .app/.appex bundles for codesign');
+      return null;
+    }
+
+    Future<List<String>?> readGroups(String relPath, String label) async {
+      final target =
+          '${tmpDir.path}${Platform.pathSeparator}${relPath.replaceAll('/', Platform.pathSeparator)}';
+      final res = await Process.run(
+        'codesign',
+        ['-d', '--entitlements', ':-', target],
+      );
+      if (res.exitCode != 0) {
+        errors.add(
+          '$fileName codesign failed for $label: ${res.stderr} ${res.stdout}',
+        );
+        return null;
+      }
+      final parsed = parseXmlPlist(res.stdout.toString());
+      if (parsed == null) {
+        errors.add('$fileName could not parse entitlements plist from $label');
+        return null;
+      }
+      return extractApplicationGroupsFromEntitlementsPlist(parsed);
+    }
+
+    final mainGroups = await readGroups(appRel, 'main app');
+    final widgetGroups = await readGroups(widgetRel, 'widget extension');
+    return IosEntitlementEvidence(
+      mainGroups: mainGroups,
+      widgetGroups: widgetGroups,
+      source: 'codesign entitlements',
+    );
+  } finally {
+    if (tmpDir.existsSync()) tmpDir.deleteSync(recursive: true);
+  }
+}
+
 Future<void> verifyIpas(
   List<File> ipaFiles, {
   required CliOptions options,
@@ -721,6 +953,41 @@ Future<void> verifyIpas(
     if (mainPlist == null || widgetPlist == null) continue;
 
     validateIpaPlists(name, mainPlist, widgetPlist, options, errors);
+
+    final hasSignature = entries.keys.any(
+      (k) => RegExp(
+        r'^Payload/[^/]+\.app/(_CodeSignature/CodeResources|embedded\.mobileprovision)$',
+      ).hasMatch(k),
+    );
+    final effectiveMode = switch (options.ipaSigningMode) {
+      'signed' => 'signed',
+      'unsigned' => 'unsigned',
+      _ => hasSignature ? 'signed' : 'unsigned',
+    };
+
+    if (effectiveMode == 'signed') {
+      final evidence = await _readCodesignAppGroupEvidence(name, entries, errors);
+      if (evidence != null) {
+        validateSignedAppGroupEntitlements(
+          fileName: name,
+          evidence: evidence,
+          expectedAppGroup: options.expectIosAppGroup,
+          errors: errors,
+        );
+      }
+    } else {
+      final rootDir = Directory(options.iosProjectRoot ?? Directory.current.path);
+      verifyUnsignedIosBuildAppGroupConfig(
+        fileName: name,
+        iosProjectRoot: rootDir,
+        expectedAppGroup: options.expectIosAppGroup,
+        errors: errors,
+      );
+      stdout.writeln(
+        'NOTE: $name is unsigned — verified build-injected App Group config '
+        '(${options.expectIosAppGroup}), code-signed entitlements UNVERIFIED.',
+      );
+    }
   }
 }
 
@@ -804,19 +1071,6 @@ void validateIpaPlists(
           !bgIds.contains('dev.sqdevs.substracker.refresh'))) {
     errors.add(
       '$fileName main Info.plist missing BGTaskSchedulerPermittedIdentifiers "$expectedBg"',
-    );
-  }
-
-  final appGroupMain = mainPlist['AppGroup']?.toString();
-  final appGroupWidget = widgetPlist['AppGroup']?.toString();
-  if (appGroupMain != null && appGroupMain != options.expectIosAppGroup) {
-    errors.add(
-      '$fileName main AppGroup "$appGroupMain" != expected "${options.expectIosAppGroup}"',
-    );
-  }
-  if (appGroupWidget != null && appGroupWidget != options.expectIosAppGroup) {
-    errors.add(
-      '$fileName widget AppGroup "$appGroupWidget" != expected "${options.expectIosAppGroup}"',
     );
   }
 }

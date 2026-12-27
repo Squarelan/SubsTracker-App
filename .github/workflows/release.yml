@@ -237,8 +237,14 @@ jobs:
       - name: Verify IPA main app & WidgetKit extension metadata
         run: |
           for ipa in dist/*.ipa; do
+            SIGN_MODE="unsigned"
+            case "$ipa" in
+              *-signed.ipa) SIGN_MODE="signed" ;;
+            esac
             dart run tools/check_release_artifacts.dart \
               --ipa "$ipa" \
+              --ipa-signing-mode "$SIGN_MODE" \
+              --ios-project-root . \
               --expect-version "$BUILD_NAME" \
               --expect-version-code "$BUILD_NUMBER" \
               --min-version-code 2002 \
