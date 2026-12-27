@@ -1,4 +1,4 @@
-# SubsTracker App — 第五轮独立复核收尾（生命周期解耦与远期固定提醒）与全量验收报告
+# SubsTracker App — Miuix 交互重构 V2 · 首轮两段交互路径（批次 A + B + C）与验收报告
 
 - **重构分支**：`refactor/miuix-full-app`（基于 `a65e05c`）
 - **候选版本**：`1.1.0+2002`（`pubspec.yaml`，基线 `tools/release_baseline.json` 最高已发编号 `2001`）
@@ -74,17 +74,71 @@
 | `8da90de` | `test(journeys): verify automatic schedule reconciliation in J07 and X09-A` |
 | `e66c70d` | `docs(qa): record recheck-4 reminder auto-sync and web-aligned range fixes`（另含 `detail_rule_sync_test.dart` `_subs`→`subs` 兼容稳定版 Dart SDK 的 `prefer_initializing_formals` 修复） |
 
-### 第五轮复核修复（本轮，3 提交）
+### 第五轮复核修复（3 提交）
 
 | 提交 | 说明 |
 | --- | --- |
 | `33ba379` | `fix(reminders): decouple post-mutation schedule sync from detail page lifecycle` |
 | `2a532af` | `fix(reminders): retain distant fixed-date reminders outside rolling horizon` |
-| *(本提交)* | `docs(qa): record recheck-5 decoupled rule sync, distant exact reminders and debug apk` |
+| `75d5dcf` | `docs(qa): record recheck-5 decoupled rule sync, distant exact reminders and debug apk` |
+
+### Miuix 交互重构 V2 · 首轮两段交互路径（批次 A + B + C，本轮）
+
+| 提交 | 批次 | 说明 |
+| --- | --- | --- |
+| `af65e5b` | A | `feat(shell): unify layout metrics, bottom avoidance and collapsing header` |
+| `439f99e` | B | `feat(subscriptions): unify collapsing header, search-filter lifecycle and anchor restoration` |
+| `b31ca38` | C | `feat(settings): unify collapsing headers, preference rows and Bark unsaved-back guard` |
+| `f5cc9a2` | A/B/C | `test(v2): add tablet script-4 test and real-device integration walkthroughs` |
+| `d15a28a` | 实机 | `test(integration): pace real-device walkthrough pauses in wall-clock time` |
+| *(本提交)* | QA | `docs(qa): record Miuix V2 milestone-1 slices, tests and Android device recordings` |
 
 ---
 
-## 二、第五轮独立复核修复与证据
+## 二、Miuix 交互重构 V2 · 首轮交付与实机证据（批次 A + B + C）
+
+### 1. 前后交互差异摘要
+
+- **统一壳层与底部避让（`af65e5b`）**：新增 `ShellLayoutScope`、`ShellChromeController`、`AdaptivePageScaffold` 与 `MiuixCollapsingHeaderSliver`；由 `MainShell` 统一输出底栏可见性（根页面且非搜索、非键盘弹出）与 `contentBottomPadding`，移除订阅页与设置页各自硬编码的 `160` / `92` / `78` 补偿。重复点按当前根标签仅通知回顶展开，不触发额外刷新。
+- **订阅折叠头部与搜索/筛选/续订返回（`439f99e`）**：
+  - 浏览态大标题 `30sp` 随上滑连续收为紧凑 `20sp` + 数量徽章 + 紧凑搜索图标，隐藏控件同步退出点击区与读屏顺序；矮横屏直接紧凑形态。
+  - 新建入口从悬浮 FAB 移至右上角 `+`（保留 `Key('add_subscription_fab')` 与「新建订阅」语义标签），不再遮挡末行内容。
+  - 区分搜索草稿（`searchDraft`）、已提交查询（`searchQuery`）、筛选草稿与进入前锚点快照；进入搜索自动隐藏主导航并弹出键盘，输入即时本地预览不发请求；筛选面板采用统一三分结构 `AdaptiveSheet`（实时命中条数、重置仅改草稿、取消保留搜索词）；取消搜索按锚点恢复（误差 ≤ 4 逻辑像素）。
+  - 临期钻取进入时暂存原条件并清空当前搜索词以免误过滤；续订离开临期返回列表时展示绿色「已移出临期列表」反馈；宽屏过滤隐藏选中项显示「当前订阅不在筛选结果中」并提供「清除筛选」操作。
+- **设置、通知渠道与 Bark 未保存返回（`b31ca38`）**：
+  - 新增 `PreferenceNavigationRow` / `PreferenceSwitchRow` / `PreferenceOptionRow` / `PreferenceDangerRow` 统一四类交互语义。
+  - 设置首页与通知渠道列表升级为 `MiuixCollapsingHeaderSliver`，返回子页保持滚动位置；渠道摘要区分「已启用」与「已配置」计数。
+  - Bark 等渠道详情页建立基线快照与 `PopScope` 未保存确认（「继续编辑」保留输入 / 「放弃」返回列表）；工具栏返回与系统返回共用同一保护；保存成功后清空脏状态；底部操作栏随软键盘上抬。渠道开关保存失败仅原地回滚开关，不跳页。
+
+### 2. 自动化测试与校验结果
+
+- 基线确认（`41c0ae1`）：`179 / 179` 通过（日志 `miuix-v2-slice1-evidence/logs/baseline-179.txt`）。
+- 批次 A+B+C 完成后（`f5cc9a2`）：
+  - `flutter analyze --no-pub`：**0 issues**（`ANALYZE_EXIT=0`）
+  - `flutter test --no-pub -r expanded`：**189 / 189 全部通过**（`TEST_EXIT=0`，新增 10 项 shell/折叠头/Script 1–6 行为与几何测试）
+  - `dart run tools/check_release_artifacts.dart --check-project`：**PASSED**（`PROJECT_CHECK_EXIT=0`）
+  - 完整日志：`miuix-v2-slice1-evidence/logs/test-and-analyze.txt`
+
+### 3. Android 13 真机集成验证与连续录屏
+
+- **设备**：`22021211RC`（`34e2490d`，Android 13 / API 33，`1080×2400`）
+- **运行脚本**：`integration_test/miuix_v2_slices_test.dart`（日志 `miuix-v2-slice1-evidence/logs/device-integration-34e2490d.txt`）
+  - `slice1_subscriptions_flow`：**PASSED（`SLICE1_EXIT=0`）** — 录屏 `miuix-v2-slice1-evidence/recordings/phone_subscriptions_search_filter_renew.mp4`（`4,530,244` 字节）。已抽帧核验：折叠头 `订阅 40 项` → 搜索态隐藏底栏 + 中文键盘输入「云」→ 筛选草稿面板取消保留查询 → 取消搜索回锚点 → 临期钻取 → 详情页续订弹层确认续订。
+  - `slice2_settings_bark_flow`：**PASSED（`SLICE2_EXIT=0`）** — 录屏 `miuix-v2-slice1-evidence/recordings/phone_settings_bark_unsaved_back.mp4`（`10,009,000` 字节）。已抽帧核验：设置页 → 通知渠道（已启用/已配置分列）→ Bark 详情输入密钥 → 返回弹出「放弃未保存的更改？」→ 继续编辑保留输入 → 放弃返回列表 → 开关失败提示「切换失败，已回滚」并原地恢复开关。
+- **当前版本 Android Debug APK（源提交 `f5cc9a2`）**：
+  - `miuix-v2-slice1-evidence/apks/debug/app-debug.apk`（`181,931,043` 字节）
+  - SHA-256：`3064104de851e2421043b54b984a90059e88d9f0bda52e285097bd127cd9a653`
+  - 校验清单与构建日志：`SHA256SUMS.txt`、`logs/android-debug-build.txt`
+
+### 4. 当前已知缺口（下一阶段推进）
+
+- 批次 **D**（详情/编辑/续费/双历/算式/支付/规则全面复用统一组件）、**E**（仪表盘、日志、设置其余子页、登录与应用锁、更新弹层推广）、**F**（全量连续操作与几何验收收尾）尚未实施。
+- 本轮真机录屏覆盖 Android 手机竖屏两段核心路径；**平板实机旋转**、**iOS 真机/模拟器边缘返回与录屏** 及 **1.5× 真机字体录屏** 待后续批次补齐。
+- 集成测试数据源与仓库仍为受控内存替身，不等同连接生产服务端或操作系统真实闹钟回执。
+
+---
+
+## 二之二、第五轮独立复核修复与证据（摘要保留）
 
 ### 0. 修复前基线探针复现（3 项预期失败）
 
@@ -117,7 +171,7 @@
 
 ---
 
-## 二之二、第四轮独立复核修复与证据（摘要保留）
+## 二之三、第四轮独立复核修复与证据（摘要保留）
 
 ### 0. 修复前基线探针与 Web 语义对照
 
@@ -157,7 +211,7 @@
 
 ---
 
-## 二之三、第三轮复核修复与证据（摘要保留）
+## 二之四、第三轮复核修复与证据（摘要保留）
 
 ### 0. 修复前基线探针复现（2 项预期失败）
 
@@ -194,7 +248,7 @@
 
 ---
 
-## 二之四、第二轮复核缺陷修复与证据（摘要保留）
+## 二之五、第二轮复核缺陷修复与证据（摘要保留）
 
 ### 0. 修复前基线探针复现（3 项预期失败）
 
@@ -282,14 +336,14 @@
 
 - **Flutter / Dart**：Flutter `3.50.4` / Dart `3.14.4`
 - **静态分析**：`flutter analyze --no-pub` — **0 issues**（`ANALYZE_EXIT=0`）
-- **全量测试**：`flutter test --no-pub -r expanded` — **175 / 175 全部通过**（`TEST_EXIT=0`，原 166 项 + 第五轮新增 9 项回归、生命周期与远期固定提醒测试）
+- **全量测试**：`flutter test --no-pub -r expanded` — **189 / 189 全部通过**（`TEST_EXIT=0`，`41c0ae1` 基线 179 项 + V2 首轮新增 10 项交互与几何测试）
 - **发布工程校验**：`dart run tools/check_release_artifacts.dart --check-project` — **PASSED**（`PROJECT_CHECK_EXIT=0`）
-- **第五轮证据目录**：`C:\Users\70436\.gemini\antigravity\brain\3d1ccf40-9d2a-4c48-8ac9-17e86296fe3e\recheck5-evidence\`
-  - `logs/baseline-probes.txt`（修复前 3 项预期失败原始输出）
-  - `logs/test-and-analyze.txt`（全量 `flutter analyze` 0 issues / `flutter test` 175/175 / `--check-project` PASSED）
-  - `logs/android-debug-build.txt`（源提交 `2a532af` 的 Android Debug 构建、`aapt2` 与 `apksigner` 输出）
-  - `apks/debug/app-debug.apk` 与 `apks/debug/SHA256SUMS.txt`
+- **Miuix V2 首轮证据目录**：`C:\Users\70436\.gemini\antigravity\brain\3d1ccf40-9d2a-4c48-8ac9-17e86296fe3e\miuix-v2-slice1-evidence\`
+  - `logs/baseline-179.txt`、`logs/test-and-analyze.txt`、`logs/android-debug-build.txt`、`logs/device-integration-34e2490d.txt`
+  - `recordings/phone_subscriptions_search_filter_renew.mp4`、`recordings/phone_settings_bark_unsaved_back.mp4`
+  - `apks/debug/app-debug.apk`、`apks/debug/SHA256SUMS.txt`
 - **保留的历史证据目录**（均完整未改动）：
+  - `recheck5-evidence/`：源提交 `2a532af` 的 Debug APK、基线 3 项失败探针、`test-and-analyze.txt`（175/175）
   - `recheck4-evidence/`：`logs/baseline-probes.txt`、`logs/web-parity.txt`、`logs/test-and-analyze.txt`（166/166）
   - `recheck3-evidence/`：`logs/baseline-coincident-probe.txt`、`logs/release-baseline-checks.txt`、`logs/test-and-analyze.txt`（154/154）、`screenshots/P03_subscriptions_short_landscape*.png`
   - `recheck2-evidence/`：源提交 `3c82535` 的 5 个 APK、校验清单、日志与 12 张无障碍专项截图
