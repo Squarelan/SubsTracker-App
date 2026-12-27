@@ -4,18 +4,23 @@ import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:substracker_app/core/domain/date_utils.dart';
+import 'package:substracker_app/core/network/api_client.dart';
+import 'package:substracker_app/core/routing/app_router.dart';
+import 'package:substracker_app/core/routing/session_bindings.dart';
 import 'package:substracker_app/core/theme/app_theme.dart';
 import 'package:substracker_app/core/theme/theme_controller.dart';
 import 'package:substracker_app/data/models/bootstrap_data.dart';
 import 'package:substracker_app/data/models/dashboard_stats.dart';
+import 'package:substracker_app/data/models/reminder_rule.dart';
 import 'package:substracker_app/data/models/safe_config.dart';
 import 'package:substracker_app/data/models/server_profile.dart';
 import 'package:substracker_app/data/models/subscription.dart';
+import 'package:substracker_app/data/repositories/subscription_repository.dart';
 import 'package:substracker_app/features/auth/auth_controller.dart';
+import 'package:substracker_app/features/auth/session_effects.dart';
 import 'package:substracker_app/features/auth/session_scope.dart';
-import 'package:substracker_app/features/dashboard/dashboard_screen.dart';
-import 'package:substracker_app/features/settings/settings_screen.dart';
-import 'package:substracker_app/features/subscriptions/subscription_workspace.dart';
+
+class _FakeApiClient extends Fake implements ApiClient {}
 
 class _MockAuth extends AuthController {
   _MockAuth(this._initial);
@@ -47,21 +52,24 @@ class _MockDashboard extends DashboardController {
   Future<void> refresh() async {}
 }
 
-class _FixedScope extends SessionScopeController {
-  _FixedScope(this._stamp);
-  final SessionStamp? _stamp;
+class _MockSubRepo extends SubscriptionRepository {
+  _MockSubRepo(this._sub) : super(_FakeApiClient());
+  final Subscription _sub;
 
   @override
-  SessionStamp? build() => _stamp;
+  Future<Subscription> getById(String id) async => _sub;
+
+  @override
+  Future<List<ReminderRule>> getReminders(String subId) async => const [];
 }
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ensureTimeZonesInitialized);
 
-  testWidgets('journey: workspace, dashboard metrics, and settings render cleanly',
+  testWidgets('chained journey across single live GoRouter tree',
       (tester) async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'subs_glass_enabled': false});
     final prefs = await SharedPreferences.getInstance();
     final soon =
         DateTime.now().toUtc().add(const Duration(days: 3)).toIso8601String();
@@ -72,8 +80,17 @@ void main() {
       baseUrl: 'https://a.example.invalid',
       username: 'admin',
     );
+    final sub = Subscription(
+      id: 'sub-a1',
+      name: 'Cloud VPS',
+      category: 'Cloud',
+      expiryDate: soon,
+      amount: 45,
+      currency: 'CNY',
+      isActive: true,
+    );
     final bootstrap = BootstrapData(
-      version: '3.0.0',
+      version: '3.1.0',
       serverTime: DateTime.now().toUtc().toIso8601String(),
       timezone: 'Asia/Shanghai',
       config: const SafeConfig({
@@ -81,17 +98,7 @@ void main() {
         'TIMEZONE': 'Asia/Shanghai',
       }),
       categories: const ['Cloud'],
-      subscriptions: [
-        Subscription(
-          id: 'sub-a1',
-          name: 'Cloud VPS',
-          category: 'Cloud',
-          expiryDate: soon,
-          amount: 45,
-          currency: 'CNY',
-          isActive: true,
-        ),
-      ],
+      subscriptions: [sub],
     );
     const stats = DashboardStats(
       monthlyExpense: MonthlyExpense(amount: 210.50),
@@ -109,45 +116,53 @@ void main() {
       ],
     );
 
-    Widget wrap(Widget home) => ProviderScope(
-          overrides: [
-            sharedPreferencesProvider.overrideWithValue(prefs),
-            authControllerProvider.overrideWith(
-              () => _MockAuth(
-                const AuthState(
-                  status: AuthStatus.authenticated,
-                  profiles: [profileA],
-                  activeProfile: profileA,
-                ),
-              ),
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        authControllerProvider.overrideWith(
+          () => _MockAuth(
+            const AuthState(
+              status: AuthStatus.authenticated,
+              profiles: [profileA],
+              activeProfile: profileA,
             ),
-            bootstrapControllerProvider
-                .overrideWith(() => _MockBootstrap(bootstrap)),
-            dashboardControllerProvider
-                .overrideWith(() => _MockDashboard(stats)),
-            activeSessionStampProvider.overrideWith(
-              () => _FixedScope(const SessionStamp(serverId: 'srv-a', epoch: 1)),
-            ),
-          ],
-          child: MaterialApp(
-            theme: AppTheme.build(
-              preset: AppThemePreset.vercelBlack,
-              brightness: Brightness.light,
-            ),
-            home: home,
           ),
-        );
+        ),
+        bootstrapControllerProvider.overrideWith(() => _MockBootstrap(bootstrap)),
+        dashboardControllerProvider.overrideWith(() => _MockDashboard(stats)),
+        subscriptionRepositoryProvider.overrideWithValue(_MockSubRepo(sub)),
+        sessionEffectsHandlerProvider.overrideWith(buildSessionEffectsHandler),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.read(activeSessionStampProvider.notifier).activate('srv-a');
 
-    await tester.pumpWidget(wrap(const SubscriptionWorkspace()));
+    final router = container.read(appRouterProvider);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(
+          theme: AppTheme.build(
+            preset: AppThemePreset.vercelBlack,
+            brightness: Brightness.light,
+          ),
+          routerConfig: router,
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Cloud VPS'), findsOneWidget);
 
-    await tester.pumpWidget(wrap(const DashboardScreen()));
+    router.go('/dashboard');
     await tester.pumpAndSettle();
     expect(find.text('¥210.50'), findsOneWidget);
     expect(find.text('¥188.20'), findsOneWidget);
 
-    await tester.pumpWidget(wrap(const SettingsScreen()));
+    await tester.tap(find.byKey(const Key('dashboard_due_soon_pill')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('临期钻取'), findsOneWidget);
+
+    router.go('/settings');
     await tester.pumpAndSettle();
     expect(find.text('账号与服务器'), findsOneWidget);
   });
