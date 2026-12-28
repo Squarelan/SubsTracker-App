@@ -65,62 +65,12 @@ struct AppRoot: View {
                     lockController.onColdLaunch(lockEnabled: true)
                 }
                 let stream = await deps.coordinator.updates()
-                let listener = Task {
-                    for await next in stream {
-                        let prevStamp = activeStamp
-                        if case .authenticated(let profile, let stamp) = next {
-                            if prevStamp != stamp {
-                                router.resetForSessionChange()
-                                bootstrapStore.bind(
-                                    stamp: stamp,
-                                    coordinator: deps.coordinator,
-                                    snapshotStore: deps.snapshotStore,
-                                    nowProvider: deps.nowProvider
-                                )
-                            }
-                            sessionStatus = next
-                            previousAuthenticatedServerID = profile.id
-                            profiles = await deps.coordinator.currentProfiles()
-                            if pendingSwitchServerID == profile.id {
-                                pendingSwitchServerID = nil
-                            }
-                            consumePendingDeepLinkIfReady()
-                        } else {
-                            lockController.onSessionInvalidated()
-                            router.resetForSessionChange()
-                            bootstrapStore.bind(
-                                stamp: nil,
-                                coordinator: deps.coordinator,
-                                snapshotStore: deps.snapshotStore,
-                                nowProvider: deps.nowProvider
-                            )
-                            sessionStatus = next
-                            profiles = await deps.coordinator.currentProfiles()
-                        }
-                    }
+                Task {
+                    await deps.coordinator.restoreSession()
                 }
-                await deps.coordinator.restoreSession()
-                let settled = await deps.coordinator.currentStatus()
-                if sessionStatus != settled {
-                    if case .authenticated(let profile, let stamp) = settled {
-                        if activeStamp != stamp {
-                            router.resetForSessionChange()
-                            bootstrapStore.bind(
-                                stamp: stamp,
-                                coordinator: deps.coordinator,
-                                snapshotStore: deps.snapshotStore,
-                                nowProvider: deps.nowProvider
-                            )
-                        }
-                        sessionStatus = settled
-                        previousAuthenticatedServerID = profile.id
-                    } else {
-                        sessionStatus = settled
-                    }
-                    profiles = await deps.coordinator.currentProfiles()
-                    consumePendingDeepLinkIfReady()
+                for await next in stream {
+                    await applySessionStatus(next)
                 }
-                _ = listener
             }
             .onOpenURL { url in
                 guard let parsed = DeepLinkParser.parse(url, acceptedSchemes: acceptedSchemes) else { return }
@@ -426,6 +376,40 @@ struct AppRoot: View {
             case .subscriptionDetail:
                 EmptyView()
             }
+        }
+    }
+
+    @MainActor
+    private func applySessionStatus(_ next: SessionStatus) async {
+        let prevStamp = activeStamp
+        if case .authenticated(let profile, let stamp) = next {
+            if prevStamp != stamp {
+                router.resetForSessionChange()
+                bootstrapStore.bind(
+                    stamp: stamp,
+                    coordinator: deps.coordinator,
+                    snapshotStore: deps.snapshotStore,
+                    nowProvider: deps.nowProvider
+                )
+            }
+            sessionStatus = next
+            previousAuthenticatedServerID = profile.id
+            profiles = await deps.coordinator.currentProfiles()
+            if pendingSwitchServerID == profile.id {
+                pendingSwitchServerID = nil
+            }
+            consumePendingDeepLinkIfReady()
+        } else {
+            lockController.onSessionInvalidated()
+            router.resetForSessionChange()
+            bootstrapStore.bind(
+                stamp: nil,
+                coordinator: deps.coordinator,
+                snapshotStore: deps.snapshotStore,
+                nowProvider: deps.nowProvider
+            )
+            sessionStatus = next
+            profiles = await deps.coordinator.currentProfiles()
         }
     }
 

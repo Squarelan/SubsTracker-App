@@ -75,10 +75,17 @@ public final class WidgetWriter: WidgetClearing, @unchecked Sendable {
         return true
     }
 
+    private func reloadWidgetsIfLive() {
+        guard userDefaultsProvider() == nil else { return }
+        DispatchQueue.global(qos: .utility).async {
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+    }
+
     public func write(payload: WidgetSnapshotPayload) {
         guard let defaults = store(), let raw = try? payload.encodeJSON() else { return }
         defaults.set(raw, forKey: WidgetSnapshotPayload.storageKey)
-        WidgetCenter.shared.reloadAllTimelines()
+        reloadWidgetsIfLive()
     }
 
     public func clearSnapshot() async {
@@ -89,6 +96,6 @@ public final class WidgetWriter: WidgetClearing, @unchecked Sendable {
         lock.unlock()
         guard let defaults = store() else { return }
         defaults.removeObject(forKey: WidgetSnapshotPayload.storageKey)
-        WidgetCenter.shared.reloadAllTimelines()
+        reloadWidgetsIfLive()
     }
 }
