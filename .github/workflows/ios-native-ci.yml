@@ -4,13 +4,14 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: 'macOS Runner（默认 macos-26）'
+        description: 'macOS Runner（默认 macos-26-intel）'
         required: false
         type: choice
-        default: 'macos-26'
+        default: 'macos-26-intel'
         options:
-          - macos-26
           - macos-26-intel
+          - macos-26
+          - macos-15-intel
           - macos-15
   push:
     branches:
@@ -31,7 +32,7 @@ permissions:
 jobs:
   ios-native-verify:
     name: Build, Test & Verify Bundle (Preview)
-    runs-on: ${{ github.event.inputs.runner || 'macos-26' }}
+    runs-on: ${{ github.event.inputs.runner || 'macos-26-intel' }}
     timeout-minutes: 45
     steps:
       - name: Checkout repository

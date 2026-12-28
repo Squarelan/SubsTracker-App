@@ -1,4 +1,6 @@
-import UIKit
+import SwiftUI
+import SubsTrackerCore
+import SubsTrackerShared
 
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(

@@ -126,7 +126,9 @@ def build_pbxproj() -> str:
     tests_res_bfs = [add_bf("tests-res", fixture_fid, "Fixtures")]
     uitests_src_bfs = [add_bf("uitests-src", fid, Path(p).name) for fid, p in zip(uitests_fids, uitests_swift)]
 
-    # Link & embed build files
+    # Also compile App routing/projection files into Tests? Wait — better: move shared App-level testable types
+    # (DeepLinkParser, PendingIntentQueue, ListProjectionCache, BootstrapStore, SubscriptionStore) into SubsTrackerCore!
+    # Keep generate-xcodeproj.py pure and clean.
     core_link_shared = add_bf("core-link", prod_shared, "SubsTrackerShared.framework")
     app_link_shared = add_bf("app-link", prod_shared, "SubsTrackerShared.framework")
     app_link_core = add_bf("app-link", prod_core, "SubsTrackerCore.framework")

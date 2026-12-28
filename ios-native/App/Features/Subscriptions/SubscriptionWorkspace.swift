@@ -1,0 +1,140 @@
+import SwiftUI
+import SubsTrackerCore
+
+struct SubscriptionWorkspace: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @ObservedObject var bootstrapStore: BootstrapStore
+    @ObservedObject var router: SceneRouter
+
+    let activeProfile: ServerProfile?
+    let stamp: SessionStamp?
+    let coordinator: SessionCoordinator
+    let snapshotStore: SnapshotStore
+    let nowProvider: @Sendable () -> Date
+
+    private var timezone: String {
+        bootstrapStore.data?.timezone ?? "Asia/Shanghai"
+    }
+
+    private func lookupSubscription(_ id: String) -> Subscription? {
+        bootstrapStore.data?.subscriptions.first(where: { $0.id == id })
+    }
+
+    var body: some View {
+        if horizontalSizeClass == .regular {
+            splitWorkspace
+        } else {
+            compactWorkspace
+        }
+    }
+
+    private var compactWorkspace: some View {
+        LegacyNavigationHost(path: $router.subscriptionPath) {
+            SubscriptionList(
+                bootstrapStore: bootstrapStore,
+                activeProfile: activeProfile,
+                stamp: stamp,
+                coordinator: coordinator,
+                snapshotStore: snapshotStore,
+                nowProvider: nowProvider,
+                selectedID: nil,
+                onSelect: { sub in
+                    router.selectedSubscriptionID = sub.id
+                    router.subscriptionPath.append(.subscriptionDetail(id: sub.id))
+                },
+                onOpenServerPicker: { router.isShowingServerPicker = true },
+                onOpenHiddenTab: { tab in router.selectedTab = tab }
+            )
+        } destination: { route in
+            switch route {
+            case .subscriptionDetail(let id):
+                SubscriptionDetail(
+                    subscriptionID: id,
+                    fallback: lookupSubscription(id),
+                    timezone: timezone,
+                    stamp: stamp,
+                    coordinator: coordinator,
+                    nowProvider: nowProvider,
+                    onReturnToList: {
+                        router.subscriptionPath.removeAll()
+                    }
+                )
+            case .localNotifySettings:
+                EmptyView()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var splitWorkspace: some View {
+        if #available(iOS 16.0, *) {
+            NavigationSplitView {
+                SubscriptionList(
+                    bootstrapStore: bootstrapStore,
+                    activeProfile: activeProfile,
+                    stamp: stamp,
+                    coordinator: coordinator,
+                    snapshotStore: snapshotStore,
+                    nowProvider: nowProvider,
+                    selectedID: router.selectedSubscriptionID,
+                    onSelect: { sub in
+                        router.selectedSubscriptionID = sub.id
+                    },
+                    onOpenServerPicker: { router.isShowingServerPicker = true },
+                    onOpenHiddenTab: { tab in router.selectedTab = tab }
+                )
+            } detail: {
+                if let id = router.selectedSubscriptionID {
+                    SubscriptionDetail(
+                        subscriptionID: id,
+                        fallback: lookupSubscription(id),
+                        timezone: timezone,
+                        stamp: stamp,
+                        coordinator: coordinator,
+                        nowProvider: nowProvider
+                    )
+                } else {
+                    EmptyStateView(
+                        systemImage: "sidebar.left",
+                        title: "选择一项订阅",
+                        description: "在左侧列表中点选任意订阅查看详情。"
+                    )
+                }
+            }
+        } else {
+            NavigationView {
+                SubscriptionList(
+                    bootstrapStore: bootstrapStore,
+                    activeProfile: activeProfile,
+                    stamp: stamp,
+                    coordinator: coordinator,
+                    snapshotStore: snapshotStore,
+                    nowProvider: nowProvider,
+                    selectedID: router.selectedSubscriptionID,
+                    onSelect: { sub in
+                        router.selectedSubscriptionID = sub.id
+                    },
+                    onOpenServerPicker: { router.isShowingServerPicker = true },
+                    onOpenHiddenTab: { tab in router.selectedTab = tab }
+                )
+                if let id = router.selectedSubscriptionID {
+                    SubscriptionDetail(
+                        subscriptionID: id,
+                        fallback: lookupSubscription(id),
+                        timezone: timezone,
+                        stamp: stamp,
+                        coordinator: coordinator,
+                        nowProvider: nowProvider
+                    )
+                } else {
+                    EmptyStateView(
+                        systemImage: "sidebar.left",
+                        title: "选择一项订阅",
+                        description: "在左侧列表中点选任意订阅查看详情。"
+                    )
+                }
+            }
+            .navigationViewStyle(.columns)
+        }
+    }
+}
