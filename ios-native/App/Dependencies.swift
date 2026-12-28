@@ -214,8 +214,11 @@ final class FixtureBackendStore: @unchecked Sendable {
     func bootstrapData(isB: Bool) -> Data {
         lock.lock()
         defer { lock.unlock() }
-        let env = BootstrapEnvelope(success: true, data: get(isB), message: nil)
-        return (try? JSONEncoder().encode(env)) ?? Data()
+        struct Env: Encodable {
+            let success: Bool
+            let data: BootstrapData
+        }
+        return (try? JSONEncoder().encode(Env(success: true, data: get(isB)))) ?? Data()
     }
 
     func getSubscription(isB: Bool, id: String) -> Data? {
