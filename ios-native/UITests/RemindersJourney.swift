@@ -86,7 +86,7 @@ final class RemindersJourney: XCTestCase {
 
         let enableSwitch = app.switches["local_notify_enable_toggle"]
         XCTAssertTrue(enableSwitch.waitForExistence(timeout: 6))
-        enableSwitch.tap()
+        enableSwitch.coordinate(withNormalizedOffset: CGVector(dx: 0.90, dy: 0.5)).tap()
         sleep(2)
 
         let totalLabel = app.staticTexts["local_notify_total_count"]
