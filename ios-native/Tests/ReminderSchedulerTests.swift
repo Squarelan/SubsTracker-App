@@ -179,36 +179,37 @@ final class ReminderSchedulerTests: XCTestCase {
     }
 
     func testReminderWriteEndpointsAndTemplateSave() async throws {
-        StubURLProtocol.reset()
-        StubURLProtocol.route = { req in
-            let path = req.url?.path ?? ""
+        StubURLProtocol.setHandler { req in
+            let url = req.url ?? URL(string: "https://a.fixture.invalid")!
+            let path = url.path
             let method = req.httpMethod ?? "GET"
+            func resp(_ status: Int, _ body: String) -> (HTTPURLResponse, Data) {
+                (HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!, Data(body.utf8))
+            }
             if path == "/api/subscriptions/sub-1/acknowledge/r1" && method == "POST" {
-                return (200, Data(#"{"success":true}"#.utf8))
+                return resp(200, #"{"success":true}"#)
             }
             if path == "/api/subscriptions/sub-1/reminders" && method == "POST" {
-                return (200, Data(#"{"success":true}"#.utf8))
+                return resp(200, #"{"success":true}"#)
             }
             if path == "/api/subscriptions/sub-1/reminders" && method == "PUT" {
-                return (200, Data(#"{"success":true,"rules":[{"id":"r-new","type":"before_expiry","value":5,"unit":"days","isEnabled":true}]}"#.utf8))
+                return resp(200, #"{"success":true,"rules":[{"id":"r-new","type":"before_expiry","value":5,"unit":"days","isEnabled":true}]}"#)
             }
             if path == "/api/subscriptions/sub-1/reminders/r-new" && method == "PUT" {
-                return (200, Data(#"{"success":true,"rule":{"id":"r-new","type":"before_expiry","value":5,"unit":"days","isEnabled":false}}"#.utf8))
+                return resp(200, #"{"success":true,"rule":{"id":"r-new","type":"before_expiry","value":5,"unit":"days","isEnabled":false}}"#)
             }
             if path == "/api/subscriptions/sub-1/reminders/r-new" && method == "DELETE" {
-                return (200, Data(#"{"success":true}"#.utf8))
+                return resp(200, #"{"success":true}"#)
             }
             if path == "/api/config" && method == "POST" {
-                return (200, Data(#"{"success":true,"config":{"REMINDER_RULE_TEMPLATES":[{"id":"tpl-1","name":"默认","rules":[{"id":"r1","type":"before_expiry","value":3,"unit":"days","isEnabled":true}]}]}}"#.utf8))
+                return resp(200, #"{"success":true,"config":{"REMINDER_RULE_TEMPLATES":[{"id":"tpl-1","name":"默认","rules":[{"id":"r1","type":"before_expiry","value":3,"unit":"days","isEnabled":true}]}]}}"#)
             }
-            return (404, Data(#"{"success":false}"#.utf8))
+            return resp(404, #"{"success":false}"#)
         }
 
-        let cfg = URLSessionConfiguration.ephemeral
-        cfg.protocolClasses = [StubURLProtocol.self]
         let creds = InMemoryCredentialStore()
         try creds.saveSession(serverID: "srv-a", session: AuthSession(token: "t", expiresAt: fixedNow.addingTimeInterval(3600), expiresInSeconds: 3600))
-        let client = APIClient(serverID: "srv-a", baseURL: "https://a.fixture.invalid", tokenStore: creds, session: URLSession(configuration: cfg), epoch: 1, nowProvider: { self.fixedNow })
+        let client = APIClient(serverID: "srv-a", baseURL: "https://a.fixture.invalid", tokenStore: creds, session: StubURLProtocol.makeSession(), epoch: 1, nowProvider: { self.fixedNow })
         let subRepo = SubscriptionRepository(client: client)
         let cfgRepo = ConfigRepository(client: client)
 
