@@ -17,6 +17,12 @@ struct AmountInputSection: View {
         return ExprParser.evaluate(trimmed)
     }
 
+    private func shouldShowPreview(_ preview: ExprResult) -> Bool {
+        if !preview.ok { return true }
+        if let v = preview.value, v < 0 { return true }
+        return amountText.contains(where: { "+-*/×÷()".contains($0) })
+    }
+
     var body: some View {
         Section {
             Picker("币种", selection: $currency) {
@@ -47,7 +53,7 @@ struct AmountInputSection: View {
                 .accessibilityIdentifier("editor_math_keypad_button")
             }
 
-            if let preview {
+            if let preview, shouldShowPreview(preview) {
                 HStack {
                     if preview.ok, let val = preview.value, let formatted = preview.formatted {
                         if val < 0 {

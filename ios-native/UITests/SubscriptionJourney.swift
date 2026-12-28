@@ -130,10 +130,11 @@ final class SubscriptionJourney: XCTestCase {
         app.buttons["filter_apply_button"].tap()
         XCTAssertTrue(app.buttons["sub_row_sub-shared-1"].waitForExistence(timeout: 6))
 
-        // 5. Open native detail view (direct refresh button, no redundant menu) & swipe back
+        // 5. Open native detail view (edit + more menu toolbar) & swipe back
         app.buttons["sub_row_sub-shared-1"].tap()
         XCTAssertTrue(app.navigationBars["A-iCloud+ 家庭"].waitForExistence(timeout: 6))
-        XCTAssertTrue(app.buttons["detail_refresh_button"].exists)
+        XCTAssertTrue(app.buttons["detail_edit_button"].exists)
+        XCTAssertTrue(app.buttons["detail_more_button"].exists)
         snap("p2-iphone-04-detail")
 
         let leftEdge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5))

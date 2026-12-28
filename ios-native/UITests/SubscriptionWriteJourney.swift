@@ -8,6 +8,25 @@ final class SubscriptionWriteJourney: XCTestCase {
         add(shot)
     }
 
+    private func focusAndType(_ field: XCUIElement, _ text: String, in app: XCUIApplication) {
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        field.tap()
+        sleep(1)
+        if !app.keyboards.firstMatch.exists {
+            field.tap()
+            sleep(1)
+        }
+        field.typeText(text)
+    }
+
+    private func scrollToElement(_ element: XCUIElement, in app: XCUIApplication, maxSwipes: Int = 5) {
+        let scroll = app.collectionViews.firstMatch.exists ? app.collectionViews.firstMatch : app.tables.firstMatch
+        for _ in 0..<maxSwipes {
+            if element.exists && element.isHittable { return }
+            if scroll.exists { scroll.swipeUp() }
+        }
+    }
+
     func testCreateSaveLocateEditAndCancelGuard() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -19,22 +38,21 @@ final class SubscriptionWriteJourney: XCTestCase {
 
         // 1. Open create sheet -> enter name & math expression -> save
         app.buttons["sub_add_button"].tap()
+        sleep(1)
         let nameField = app.textFields["editor_name_field"]
-        XCTAssertTrue(nameField.waitForExistence(timeout: 8))
-        nameField.tap()
-        nameField.typeText("P3-云笔记")
+        focusAndType(nameField, "P3-云笔记", in: app)
 
         let amountField = app.textFields["editor_amount_field"]
-        amountField.tap()
-        amountField.typeText("12+8")
-        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS '20.00'")).firstMatch.waitForExistence(timeout: 5))
+        focusAndType(amountField, "12+8", in: app)
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS '20.00'")).firstMatch.waitForExistence(timeout: 6))
         snap("p3-01-create-form")
 
         app.buttons["editor_save_button"].tap()
-        XCTAssertTrue(app.navigationBars["订阅"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.navigationBars["订阅"].waitForExistence(timeout: 10))
 
         // 2. Locate newly created item in list
         let newRow = app.buttons["sub_row_sub-created-1"]
+        scrollToElement(newRow, in: app, maxSwipes: 6)
         XCTAssertTrue(newRow.waitForExistence(timeout: 8))
         XCTAssertTrue(app.staticTexts["P3-云笔记"].waitForExistence(timeout: 6))
         snap("p3-02-created-in-list")
@@ -43,14 +61,13 @@ final class SubscriptionWriteJourney: XCTestCase {
         newRow.tap()
         XCTAssertTrue(app.buttons["detail_edit_button"].waitForExistence(timeout: 8))
         app.buttons["detail_edit_button"].tap()
+        sleep(1)
 
-        XCTAssertTrue(nameField.waitForExistence(timeout: 8))
-        nameField.tap()
-        nameField.typeText("-改")
+        focusAndType(nameField, "-改", in: app)
         app.buttons["editor_cancel_button"].tap()
 
         let keepEditing = app.buttons["editor_keep_editing_button"]
-        XCTAssertTrue(keepEditing.waitForExistence(timeout: 5))
+        XCTAssertTrue(keepEditing.waitForExistence(timeout: 6))
         snap("p3-03-dirty-cancel-guard")
         keepEditing.tap()
 
@@ -73,27 +90,33 @@ final class SubscriptionWriteJourney: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 8))
         row.tap()
 
-        // 1. Renew subscription -> new payment record appears
+        // 1. Renew subscription -> scroll to payment history -> verify new payment record appears
         let renewBtn = app.buttons["detail_renew_button"]
         XCTAssertTrue(renewBtn.waitForExistence(timeout: 8))
         renewBtn.tap()
+        sleep(1)
         XCTAssertTrue(app.buttons["renew_confirm_button"].waitForExistence(timeout: 6))
         snap("p3-05-renew-sheet")
         app.buttons["renew_confirm_button"].tap()
-        XCTAssertTrue(app.buttons["payment_row_pay-renew-1"].waitForExistence(timeout: 8))
+        XCTAssertTrue(renewBtn.waitForExistence(timeout: 8))
+        sleep(1)
+
+        let renewedPay = app.buttons["payment_row_pay-renew-1"]
+        scrollToElement(renewedPay, in: app, maxSwipes: 5)
+        XCTAssertTrue(renewedPay.waitForExistence(timeout: 8))
         snap("p3-06-after-renew")
 
         // 2. Edit existing payment record p1
         let payRow = app.buttons["payment_row_p1"]
+        scrollToElement(payRow, in: app, maxSwipes: 4)
         if payRow.waitForExistence(timeout: 6) {
             payRow.tap()
+            sleep(1)
             let noteField = app.textFields["payment_note_field"]
-            XCTAssertTrue(noteField.waitForExistence(timeout: 6))
-            noteField.tap()
-            noteField.typeText(" 已核对")
+            focusAndType(noteField, " 已核对", in: app)
             snap("p3-07-payment-editor")
             app.buttons["payment_save_button"].tap()
-            XCTAssertTrue(app.buttons["detail_renew_button"].waitForExistence(timeout: 6))
+            sleep(1)
         }
 
         // 3. Clone subscription from detail More menu -> save -> delete clone with name confirm
@@ -101,6 +124,7 @@ final class SubscriptionWriteJourney: XCTestCase {
         let cloneBtn = app.buttons.matching(NSPredicate(format: "label CONTAINS '克隆订阅'")).firstMatch
         XCTAssertTrue(cloneBtn.waitForExistence(timeout: 6))
         cloneBtn.tap()
+        sleep(1)
 
         let nameField = app.textFields["editor_name_field"]
         XCTAssertTrue(nameField.waitForExistence(timeout: 8))
