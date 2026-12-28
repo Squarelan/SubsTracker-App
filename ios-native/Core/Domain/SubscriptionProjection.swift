@@ -165,7 +165,7 @@ public struct SubscriptionListSnapshot: Equatable, Sendable {
                 case let (l?, r?): cmp = l == r ? 0 : (r < l ? -1 : 1)
                 }
             }
-            if cmp != 0 { return cmp }
+            if cmp != 0 { return cmp < 0 }
             return a.subscription.id < b.subscription.id
         }
         return result

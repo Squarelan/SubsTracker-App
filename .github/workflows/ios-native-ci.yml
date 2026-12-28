@@ -102,6 +102,7 @@ jobs:
       - name: Run unit tests (SubsTrackerNativeTests)
         working-directory: ios-native
         run: |
+          set -euo pipefail
           xcodebuild test \
             -project SubsTrackerNative.xcodeproj \
             -scheme SubsTrackerNative \
@@ -176,6 +177,7 @@ jobs:
       - name: Build unsigned device Preview & verify bundle structure
         working-directory: ios-native
         run: |
+          set -euo pipefail
           DERIVED="$RUNNER_TEMP/ios-native-preview-dd"
           xcodebuild build \
             -project SubsTrackerNative.xcodeproj \

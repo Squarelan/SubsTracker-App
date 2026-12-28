@@ -112,8 +112,8 @@ struct LoginView: View {
         .navigationTitle(showsCancel ? "新增实例" : "SubsTracker")
         .navigationBarTitleDisplayMode(showsCancel ? .inline : .large)
         .toolbar {
-            if showsCancel, let onCancel {
-                ToolbarItem(placement: .cancellationAction) {
+            ToolbarItem(placement: .cancellationAction) {
+                if showsCancel, let onCancel {
                     Button("取消", action: onCancel)
                 }
             }

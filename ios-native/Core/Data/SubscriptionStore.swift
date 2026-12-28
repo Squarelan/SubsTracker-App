@@ -43,72 +43,64 @@ public final class SubscriptionStore: ObservableObject {
         errorMessage = nil
         rulesErrorMessage = nil
 
-        Task { [weak self] in
+        Task { @MainActor [weak self] in
             guard let client = await coordinator.currentClient(),
                   client.currentStamp == stamp else {
-                await MainActor.run { [weak self] in
-                    if self?.detailSeq == dSeq {
-                        self?.isLoadingDetail = false
-                        self?.isLoadingRules = false
-                    }
+                if self?.detailSeq == dSeq {
+                    self?.isLoadingDetail = false
+                    self?.isLoadingRules = false
                 }
                 return
             }
             let repo = SubscriptionRepository(client: client)
 
-            async let detailTask: Void = { [weak self] in
+            async let detailOutcome: Result<Subscription, Error> = {
                 do {
-                    let fetched = try await repo.getByID(id)
-                    guard await coordinator.isCurrent(stamp: stamp),
-                          let self,
-                          self.activeID == id,
-                          self.activeStamp == stamp,
-                          self.detailSeq == dSeq else { return }
+                    return .success(try await repo.getByID(id))
+                } catch {
+                    return .failure(error)
+                }
+            }()
+
+            async let rulesOutcome: Result<[ReminderRule], Error> = {
+                do {
+                    return .success(try await repo.getReminders(subID: id))
+                } catch {
+                    return .failure(error)
+                }
+            }()
+
+            let (dRes, rRes) = await (detailOutcome, rulesOutcome)
+            guard await coordinator.isCurrent(stamp: stamp),
+                  let self,
+                  self.activeID == id,
+                  self.activeStamp == stamp else { return }
+
+            if self.detailSeq == dSeq {
+                switch dRes {
+                case .success(let fetched):
                     self.subscription = fetched
                     self.isNotFound = false
-                    self.isLoadingDetail = false
-                } catch let apiError as APIError {
-                    guard await coordinator.isCurrent(stamp: stamp),
-                          let self,
-                          self.activeID == id,
-                          self.activeStamp == stamp,
-                          self.detailSeq == dSeq else { return }
-                    self.isNotFound = apiError.isNotFound
-                    self.errorMessage = apiError.message
-                    self.isLoadingDetail = false
-                } catch {
-                    guard await coordinator.isCurrent(stamp: stamp),
-                          let self,
-                          self.activeID == id,
-                          self.activeStamp == stamp,
-                          self.detailSeq == dSeq else { return }
-                    self.errorMessage = error.localizedDescription
-                    self.isLoadingDetail = false
+                case .failure(let err):
+                    if let apiError = err as? APIError {
+                        self.isNotFound = apiError.isNotFound
+                        self.errorMessage = apiError.message
+                    } else {
+                        self.errorMessage = err.localizedDescription
+                    }
                 }
-            }()
+                self.isLoadingDetail = false
+            }
 
-            async let rulesTask: Void = { [weak self] in
-                do {
-                    let fetchedRules = try await repo.getReminders(subID: id)
-                    guard await coordinator.isCurrent(stamp: stamp),
-                          let self,
-                          self.activeID == id,
-                          self.activeStamp == stamp,
-                          self.rulesSeq == rSeq else { return }
+            if self.rulesSeq == rSeq {
+                switch rRes {
+                case .success(let fetchedRules):
                     self.rules = fetchedRules
-                    self.isLoadingRules = false
-                } catch {
-                    guard await coordinator.isCurrent(stamp: stamp),
-                          let self,
-                          self.activeID == id,
-                          self.activeStamp == stamp,
-                          self.rulesSeq == rSeq else { return }
-                    self.rulesErrorMessage = error.localizedDescription
-                    self.isLoadingRules = false
+                case .failure(let err):
+                    self.rulesErrorMessage = err.localizedDescription
                 }
-            }()
-
-            _ = await (detailTask, rulesTask)
+                self.isLoadingRules = false
+            }
         }
     }
 }
