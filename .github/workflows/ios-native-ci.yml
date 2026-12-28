@@ -1,0 +1,198 @@
+name: iOS Native CI
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: 'macOS Runner（默认 macos-26）'
+        required: false
+        type: choice
+        default: 'macos-26'
+        options:
+          - macos-26
+          - macos-26-intel
+          - macos-15
+  push:
+    branches:
+      - feat/ios-native
+    paths:
+      - 'ios-native/**'
+      - 'docs/ios-native/**'
+      - '.github/workflows/ios-native-ci.yml'
+  pull_request:
+    paths:
+      - 'ios-native/**'
+      - 'docs/ios-native/**'
+      - '.github/workflows/ios-native-ci.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  ios-native-verify:
+    name: Build, Test & Verify Bundle (Preview)
+    runs-on: ${{ github.event.inputs.runner || 'macos-26' }}
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify whitelist scope against main
+        run: |
+          chmod +x ios-native/Scripts/*.sh
+          bash ios-native/Scripts/verify-scope.sh origin/main
+
+      - name: Inspect Xcode, SDKs and available Simulators
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks
+          xcrun simctl list runtimes available
+          xcrun simctl list devices available
+
+      - name: Select iPhone and iPad simulators
+        id: sims
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, re, subprocess, sys
+
+          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"], text=True))
+          iphones, ipads = [], []
+          for rt, devs in data.get("devices", {}).items():
+              m = re.search(r"iOS[- ](\d+)(?:[.-](\d+))?", rt)
+              if not m:
+                  continue
+              ver = (int(m.group(1)), int(m.group(2) or 0))
+              for d in devs:
+                  if not d.get("isAvailable"):
+                      continue
+                  name = d.get("name", "")
+                  udid = d["udid"]
+                  if name.startswith("iPhone"):
+                      # Prefer standard Pro / regular phone
+                      score = (ver, 1 if "Pro" in name and "Max" not in name else 0, name)
+                      iphones.append((score, name, udid, rt))
+                  elif name.startswith("iPad"):
+                      score = (ver, 1 if "Air" in name or "Pro" in name else 0, name)
+                      ipads.append((score, name, udid, rt))
+          iphones.sort(reverse=True)
+          ipads.sort(reverse=True)
+          if not iphones:
+              print("No iPhone simulator found", file=sys.stderr)
+              sys.exit(1)
+          print(f"iphone_udid={iphones[0][2]}")
+          print(f"iphone_name={iphones[0][1]}")
+          print(f"iphone_runtime={iphones[0][3]}")
+          if ipads:
+              print(f"ipad_udid={ipads[0][2]}")
+              print(f"ipad_name={ipads[0][1]}")
+              print(f"ipad_runtime={ipads[0][3]}")
+          else:
+              print("ipad_udid=")
+              print("ipad_name=")
+              print("ipad_runtime=")
+          PY
+          cat "$GITHUB_OUTPUT"
+
+      - name: Create artifacts directories
+        run: mkdir -p "$RUNNER_TEMP/ios-evidence/screenshots" "$RUNNER_TEMP/ios-evidence/recordings" "$RUNNER_TEMP/ios-evidence/logs"
+
+      - name: Run unit tests (SubsTrackerNativeTests)
+        working-directory: ios-native
+        run: |
+          xcodebuild test \
+            -project SubsTrackerNative.xcodeproj \
+            -scheme SubsTrackerNative \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,id=${{ steps.sims.outputs.iphone_udid }}" \
+            -only-testing:SubsTrackerNativeTests \
+            -resultBundlePath "$RUNNER_TEMP/ios-evidence/unit-tests.xcresult" \
+            2>&1 | tee "$RUNNER_TEMP/ios-evidence/logs/unit-tests.log"
+
+      - name: Run iPhone UI tests with video recording
+        working-directory: ios-native
+        run: |
+          UDID="${{ steps.sims.outputs.iphone_udid }}"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          VIDEO_OUT="$RUNNER_TEMP/ios-evidence/recordings/iphone-journey.mp4"
+          xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$VIDEO_OUT" >/dev/null 2>&1 &
+          REC_PID=$!
+          sleep 1
+          set +e
+          xcodebuild test \
+            -project SubsTrackerNative.xcodeproj \
+            -scheme SubsTrackerNative \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,id=$UDID" \
+            -only-testing:SubsTrackerNativeUITests \
+            -skip-testing:SubsTrackerNativeUITests/AdaptiveJourney \
+            -resultBundlePath "$RUNNER_TEMP/ios-evidence/iphone-ui-tests.xcresult" \
+            2>&1 | tee "$RUNNER_TEMP/ios-evidence/logs/iphone-ui-tests.log"
+          TEST_EXIT=${PIPESTATUS[0]}
+          set -e
+          kill -INT "$REC_PID" 2>/dev/null || true
+          wait "$REC_PID" 2>/dev/null || true
+          xcrun xcresulttool export attachments \
+            --path "$RUNNER_TEMP/ios-evidence/iphone-ui-tests.xcresult" \
+            --output-path "$RUNNER_TEMP/ios-evidence/screenshots/iphone" || true
+          exit "$TEST_EXIT"
+
+      - name: Run iPad AdaptiveJourney UI test (if iPad simulator exists)
+        if: steps.sims.outputs.ipad_udid != ''
+        working-directory: ios-native
+        run: |
+          if ! grep -q "class AdaptiveJourney" UITests/*.swift 2>/dev/null; then
+            echo "AdaptiveJourney not added yet; skipping iPad UI test."
+            exit 0
+          fi
+          UDID="${{ steps.sims.outputs.ipad_udid }}"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          VIDEO_OUT="$RUNNER_TEMP/ios-evidence/recordings/ipad-split.mp4"
+          xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$VIDEO_OUT" >/dev/null 2>&1 &
+          REC_PID=$!
+          sleep 1
+          set +e
+          xcodebuild test \
+            -project SubsTrackerNative.xcodeproj \
+            -scheme SubsTrackerNative \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,id=$UDID" \
+            -only-testing:SubsTrackerNativeUITests/AdaptiveJourney \
+            -resultBundlePath "$RUNNER_TEMP/ios-evidence/ipad-ui-tests.xcresult" \
+            2>&1 | tee "$RUNNER_TEMP/ios-evidence/logs/ipad-ui-tests.log"
+          TEST_EXIT=${PIPESTATUS[0]}
+          set -e
+          kill -INT "$REC_PID" 2>/dev/null || true
+          wait "$REC_PID" 2>/dev/null || true
+          xcrun xcresulttool export attachments \
+            --path "$RUNNER_TEMP/ios-evidence/ipad-ui-tests.xcresult" \
+            --output-path "$RUNNER_TEMP/ios-evidence/screenshots/ipad" || true
+          exit "$TEST_EXIT"
+
+      - name: Build unsigned device Preview & verify bundle structure
+        working-directory: ios-native
+        run: |
+          DERIVED="$RUNNER_TEMP/ios-native-preview-dd"
+          xcodebuild build \
+            -project SubsTrackerNative.xcodeproj \
+            -scheme SubsTrackerNative \
+            -configuration Preview \
+            -sdk iphoneos \
+            -derivedDataPath "$DERIVED" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            2>&1 | tee "$RUNNER_TEMP/ios-evidence/logs/preview-build.log"
+          APP_PATH="$DERIVED/Build/Products/Preview-iphoneos/SubsTrackerNative.app"
+          bash Scripts/verify-bundle.sh "$APP_PATH" preview | tee "$RUNNER_TEMP/ios-evidence/logs/bundle-verify.txt"
+
+      - name: Upload sanitized CI evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-native-ci-evidence
+          path: ${{ runner.temp }}/ios-evidence/
+          retention-days: 14

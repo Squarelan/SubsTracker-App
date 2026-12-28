@@ -1,0 +1,8 @@
+#include "Base.xcconfig"
+
+APP_DISPLAY_NAME = SubsTracker
+APP_BUNDLE_ID = dev.sqdevs.substracker
+WIDGET_BUNDLE_ID = dev.sqdevs.substracker.widget
+APP_GROUP_ID = group.dev.sqdevs.substracker
+APP_URL_SCHEME = substracker
+APP_BGTASK_ID = dev.sqdevs.substracker.refresh

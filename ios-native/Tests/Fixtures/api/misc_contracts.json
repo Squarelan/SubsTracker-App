@@ -1,0 +1,18 @@
+{
+  "dashboard": {
+    "monthlyExpense": {"amount": 21.0, "trend": 0.0, "trendDirection": "flat"},
+    "yearlyExpense": {"amount": 252.0, "monthlyAverage": 21.0},
+    "recurringExpense": {"monthly": 85.0, "yearly": 1020.0, "pricedCount": 5},
+    "exchangeRatesMeta": {"source": "live", "provider": "fixture", "date": "2026-12-28"},
+    "activeSubscriptions": {"active": 5, "total": 6, "expiringSoon": 2},
+    "recentPayments": [],
+    "upcomingRenewals": [],
+    "expenseByType": [],
+    "expenseByCategory": [],
+    "schedulerStatusHistory": [],
+    "timezone": "Asia/Shanghai"
+  },
+  "notificationLogs": {"logs": [], "cursor": null, "hasMore": false, "truncated": false},
+  "schedulerLogs": {"logs": []},
+  "errorEnvelope": {"success": false, "message": "订阅不存在"}
+}

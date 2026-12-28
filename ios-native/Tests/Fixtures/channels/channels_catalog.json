@@ -1,0 +1,16 @@
+{
+  "count": 11,
+  "channels": [
+    {"id": "notifyx", "fields": [{"key": "NOTIFYX_API_KEY", "type": "secret"}]},
+    {"id": "telegram", "fields": [{"key": "TG_BOT_TOKEN", "type": "secret"}, {"key": "TG_CHAT_ID", "type": "text"}, {"key": "TG_TOPIC_ID", "type": "text"}]},
+    {"id": "bark", "fields": [{"key": "BARK_SERVER", "type": "text", "default": "https://api.day.app"}, {"key": "BARK_DEVICE_KEY", "type": "secret"}, {"key": "BARK_IS_ARCHIVE", "type": "boolSwitch"}, {"key": "BARK_DEEPLINK_ENABLED", "type": "boolSwitch"}]},
+    {"id": "email", "fields": [{"key": "RESEND_API_KEY", "type": "secret"}, {"key": "EMAIL_FROM", "type": "text"}, {"key": "EMAIL_FROM_NAME", "type": "text", "default": "订阅提醒系统"}, {"key": "EMAIL_TO", "type": "text"}]},
+    {"id": "wechatbot", "fields": [{"key": "WECHATBOT_WEBHOOK", "type": "secret"}, {"key": "WECHATBOT_MSG_TYPE", "type": "select", "default": "text"}, {"key": "WECHATBOT_AT_MOBILES", "type": "text"}, {"key": "WECHATBOT_AT_ALL", "type": "boolSwitch"}]},
+    {"id": "ntfy", "fields": [{"key": "NTFY_SERVER", "type": "text", "default": "https://ntfy.sh"}, {"key": "NTFY_TOPIC", "type": "text"}, {"key": "NTFY_TOKEN", "type": "secret"}]},
+    {"id": "wpush", "fields": [{"key": "WPUSH_APIKEY", "type": "secret"}, {"key": "WPUSH_CHANNEL", "type": "text"}, {"key": "WPUSH_TOPIC_CODE", "type": "text"}]},
+    {"id": "gotify", "fields": [{"key": "GOTIFY_SERVER_URL", "type": "text"}, {"key": "GOTIFY_APP_TOKEN", "type": "secret"}]},
+    {"id": "serverchan", "fields": [{"key": "SERVERCHAN_SENDKEY", "type": "secret"}]},
+    {"id": "pushplus", "fields": [{"key": "PUSHPLUS_TOKEN", "type": "secret"}, {"key": "PUSHPLUS_TOPIC", "type": "text"}, {"key": "PUSHPLUS_CHANNEL", "type": "text"}]},
+    {"id": "webhook", "fields": [{"key": "WEBHOOK_URL", "type": "secret"}, {"key": "WEBHOOK_METHOD", "type": "select", "default": "POST"}, {"key": "WEBHOOK_HEADERS", "type": "secret"}, {"key": "WEBHOOK_TEMPLATE", "type": "multiline"}]}
+  ]
+}

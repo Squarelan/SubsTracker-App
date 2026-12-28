@@ -1,0 +1,9 @@
+#include "Base.xcconfig"
+
+APP_DISPLAY_NAME = SubsTracker Preview
+APP_BUNDLE_ID = dev.sqdevs.substracker.native.preview
+WIDGET_BUNDLE_ID = dev.sqdevs.substracker.native.preview.widget
+APP_GROUP_ID = group.dev.sqdevs.substracker.native.preview
+APP_URL_SCHEME = substracker-preview
+APP_BGTASK_ID = dev.sqdevs.substracker.native.preview.refresh
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) PREVIEW_BUILD

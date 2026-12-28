@@ -1,0 +1,8 @@
+{
+  "windowDays": 60,
+  "iosBudget": 60,
+  "cases": [
+    {"id": "once-consumed", "repeatInWindow": "once", "expectSingleFire": true},
+    {"id": "every-hour-overdue", "repeatInWindow": "every_hour", "repeatInterval": 6, "expectRepeat": true}
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "success": true,
+  "data": {
+    "version": "3.2.0",
+    "serverTime": "2026-12-28T05:00:00Z",
+    "timezone": "UTC",
+    "config": {
+      "ADMIN_USERNAME": "demo-b",
+      "TIMEZONE": "UTC",
+      "THEME_MODE": "dark",
+      "SHOW_LUNAR": false,
+      "NOTIFICATION_HOURS": ["10:00"],
+      "ENABLED_NOTIFIERS": [],
+      "NOTIFY_EVERY_ALLOWED_HOUR": false,
+      "MCP_ENABLED": false,
+      "BARK_DEEPLINK_ENABLED": false,
+      "DEBUG_LOGS": false,
+      "IS_DEFAULT_PASSWORD": false,
+      "PAYMENT_HISTORY_LIMIT": 100
+    },
+    "categories": ["办公", "主机"],
+    "subscriptions": [
+      {
+        "id": "sub-shared-1",
+        "name": "B-隔离主机节点",
+        "subscriptionMode": "cycle",
+        "customType": "VPS",
+        "category": "主机",
+        "expiryDate": "2027-01-10T00:00:00Z",
+        "periodValue": 1,
+        "periodUnit": "month",
+        "endOfMonth": false,
+        "notes": "实例 B 同 ID 隔离验证",
+        "amount": 9.9,
+        "currency": "USD",
+        "isActive": true,
+        "autoRenew": true,
+        "useLunar": false,
+        "reminderRules": [],
+        "paymentHistory": []
+      }
+    ]
+  }
+}

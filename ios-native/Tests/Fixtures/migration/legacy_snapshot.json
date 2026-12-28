@@ -1,0 +1,20 @@
+{
+  "sharedPreferencesKeys": [
+    "subs_server_profiles_v1",
+    "subs_active_server_id_v1",
+    "subs_biometric_lock_enabled",
+    "subs_local_notifications_enabled",
+    "subs_theme_preset",
+    "subs_theme_mode",
+    "subs_theme_glass",
+    "subs_navigation_v1",
+    "subs_navigation_saved_preset_v1"
+  ],
+  "keychainKeyPrefixes": ["token_", "expires_"],
+  "syntheticProfile": {
+    "id": "legacy-srv-1",
+    "name": "合成旧实例",
+    "baseUrl": "https://fixture.example.invalid",
+    "username": "demo"
+  }
+}

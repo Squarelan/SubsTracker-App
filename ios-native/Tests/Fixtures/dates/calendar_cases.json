@@ -1,0 +1,7 @@
+{
+  "cases": [
+    {"id": "tz-cross-day", "fromUtc": "2026-12-28T16:30:00Z", "toUtc": "2026-12-29T00:00:00Z", "timezone": "Asia/Shanghai", "expectedDays": 0},
+    {"id": "tz-utc-next-day", "fromUtc": "2026-12-28T16:30:00Z", "toUtc": "2026-12-29T00:00:00Z", "timezone": "UTC", "expectedDays": 1},
+    {"id": "leap-year", "fromUtc": "2028-02-28T00:00:00Z", "toUtc": "2028-03-01T00:00:00Z", "timezone": "UTC", "expectedDays": 2}
+  ]
+}
