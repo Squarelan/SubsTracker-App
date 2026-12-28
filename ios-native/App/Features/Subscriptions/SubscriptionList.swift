@@ -17,11 +17,17 @@ struct SubscriptionList: View {
 
     @State private var showingFilterSheet = false
 
+    private var effectiveData: BootstrapData? {
+        guard bootstrapStore.boundStamp == stamp else { return nil }
+        return bootstrapStore.data
+    }
+
     private var timezone: String {
-        bootstrapStore.data?.timezone ?? "Asia/Shanghai"
+        effectiveData?.timezone ?? "Asia/Shanghai"
     }
 
     private var currentSubtitle: String {
+        guard effectiveData != nil else { return "" }
         if let sync = bootstrapStore.lastSyncedAt {
             let prefix = bootstrapStore.offlineError != nil ? "离线 · 上次同步 " : "同步于 "
             return "\(prefix)\(CalendarDay.formatShortTime(sync))"
@@ -31,9 +37,9 @@ struct SubscriptionList: View {
 
     var body: some View {
         let _ = projection.updateIfNeeded(
-            dataVersion: bootstrapStore.dataVersion,
-            subscriptions: bootstrapStore.data?.subscriptions ?? [],
-            serverCategories: bootstrapStore.data?.categories ?? [],
+            dataVersion: bootstrapStore.boundStamp == stamp ? bootstrapStore.dataVersion : -2,
+            subscriptions: effectiveData?.subscriptions ?? [],
+            serverCategories: effectiveData?.categories ?? [],
             timezone: timezone,
             filter: bootstrapStore.filter,
             query: bootstrapStore.searchQuery,
@@ -43,7 +49,7 @@ struct SubscriptionList: View {
         let items = projection.filteredItems
 
         List {
-            if let offlineError = bootstrapStore.offlineError, bootstrapStore.data != nil {
+            if let offlineError = bootstrapStore.offlineError, effectiveData != nil {
                 Section {
                     StatusBanner(
                         icon: "wifi.slash",
@@ -85,7 +91,7 @@ struct SubscriptionList: View {
                 }
             }
 
-            if bootstrapStore.data == nil && bootstrapStore.isRefreshing {
+            if effectiveData == nil && bootstrapStore.isRefreshing {
                 Section {
                     HStack(spacing: 12) {
                         ProgressView()
@@ -94,7 +100,7 @@ struct SubscriptionList: View {
                     }
                     .padding(.vertical, 12)
                 }
-            } else if bootstrapStore.data == nil, let err = bootstrapStore.offlineError {
+            } else if effectiveData == nil, let err = bootstrapStore.offlineError {
                 Section {
                     EmptyStateView(
                         systemImage: "wifi.exclamationmark",
@@ -105,7 +111,7 @@ struct SubscriptionList: View {
                     )
                     .listRowBackground(Color.clear)
                 }
-            } else if (bootstrapStore.data?.subscriptions ?? []).isEmpty {
+            } else if (effectiveData?.subscriptions ?? []).isEmpty {
                 Section {
                     EmptyStateView(
                         systemImage: "tray",

@@ -43,6 +43,7 @@ struct FilterSheet: View {
                     }
                 }
                 .pickerStyle(.inline)
+                .labelsHidden()
 
                 if !snapshot.canSortByAmount {
                     Label("当前包含多种币种且无统一换算汇率，已禁用金额排序以免误导。", systemImage: "info.circle")
@@ -72,6 +73,7 @@ struct FilterSheet: View {
                         }
                     }
                     .pickerStyle(.inline)
+                .labelsHidden()
                 }
             }
 

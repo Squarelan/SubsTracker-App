@@ -12,7 +12,7 @@ public final class BootstrapStore: ObservableObject {
     @Published public var filter: SubscriptionFilterState = .init()
     @Published public var searchQuery: String = ""
 
-    private var boundStamp: SessionStamp?
+    @Published public private(set) var boundStamp: SessionStamp?
     private var requestSeq: Int = 0
     private var activeTask: Task<Void, Never>?
 

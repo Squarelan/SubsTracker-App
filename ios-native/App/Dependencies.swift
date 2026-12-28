@@ -12,6 +12,7 @@ final class AppDependencies: ObservableObject {
     let urlSession: URLSession
     let nowProvider: @Sendable () -> Date
     let isUITestFixture: Bool
+    let forcedDarkMode: Bool
 
     @Published var biometricLockEnabled: Bool {
         didSet {
@@ -29,7 +30,8 @@ final class AppDependencies: ObservableObject {
         widgetWriter: WidgetWriter,
         urlSession: URLSession,
         nowProvider: @escaping @Sendable () -> Date = { Date() },
-        isUITestFixture: Bool = false
+        isUITestFixture: Bool = false,
+        forcedDarkMode: Bool = false
     ) {
         self.profileStore = profileStore
         self.credentialStore = credentialStore
@@ -39,6 +41,7 @@ final class AppDependencies: ObservableObject {
         self.urlSession = urlSession
         self.nowProvider = nowProvider
         self.isUITestFixture = isUITestFixture
+        self.forcedDarkMode = forcedDarkMode
         self.biometricLockEnabled = UserDefaults.standard.bool(forKey: lockKey)
         let authRepo = AuthRepository(session: urlSession)
         self.coordinator = SessionCoordinator(
@@ -54,7 +57,7 @@ final class AppDependencies: ObservableObject {
 
     static func makeLive(arguments: [String] = ProcessInfo.processInfo.arguments) -> AppDependencies {
         if arguments.contains("--ui-test-fixture") {
-            return makeFixtureHarness()
+            return makeFixtureHarness(forcedDarkMode: arguments.contains("--ui-test-dark"))
         }
         let namespace = Bundle.main.bundleIdentifier ?? "dev.sqdevs.substracker.native.preview"
         let profileStore = ProfileStore(defaults: .standard, namespace: namespace)
@@ -72,7 +75,7 @@ final class AppDependencies: ObservableObject {
 
     /// Deterministic in-process fixture harness for XCUITest using real URLSession + real SwiftUI/UIKit.
     /// Zero fake static views; requests actually flow through SessionCoordinator -> APIClient -> BootstrapRepository.
-    static func makeFixtureHarness() -> AppDependencies {
+    static func makeFixtureHarness(forcedDarkMode: Bool = false) -> AppDependencies {
         let suiteName = "dev.sqdevs.substracker.native.uitest.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName) ?? .standard
         defaults.removePersistentDomain(forName: suiteName)
@@ -112,7 +115,8 @@ final class AppDependencies: ObservableObject {
             widgetWriter: WidgetWriter(appGroupID: "group.invalid.uitest", userDefaultsProvider: { defaults }),
             urlSession: session,
             nowProvider: { fixedNow },
-            isUITestFixture: true
+            isUITestFixture: true,
+            forcedDarkMode: forcedDarkMode
         )
     }
 }

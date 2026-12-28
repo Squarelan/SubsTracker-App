@@ -61,8 +61,6 @@ struct AppRoot: View {
             Task {
                 for await next in await deps.coordinator.updates() {
                     let prevStamp = activeStamp
-                    sessionStatus = next
-                    profiles = await deps.coordinator.currentProfiles()
                     if case .authenticated(_, let stamp) = next {
                         if prevStamp != stamp {
                             router.resetForSessionChange()
@@ -73,6 +71,8 @@ struct AppRoot: View {
                                 nowProvider: deps.nowProvider
                             )
                         }
+                        sessionStatus = next
+                        profiles = await deps.coordinator.currentProfiles()
                         consumePendingDeepLinkIfReady()
                     } else {
                         router.resetForSessionChange()
@@ -82,6 +82,8 @@ struct AppRoot: View {
                             snapshotStore: deps.snapshotStore,
                             nowProvider: deps.nowProvider
                         )
+                        sessionStatus = next
+                        profiles = await deps.coordinator.currentProfiles()
                     }
                 }
             }
@@ -151,6 +153,7 @@ struct AppRoot: View {
                 }
             )
         }
+        .preferredColorScheme(deps.forcedDarkMode ? .dark : nil)
     }
 
     @ViewBuilder
