@@ -13,7 +13,8 @@ struct SubscriptionList: View {
     let selectedID: String?
     let onSelect: (Subscription) -> Void
     let onOpenServerPicker: () -> Void
-    var onOpenHiddenTab: ((TabID) -> Void)?
+    var hiddenTabs: [TabID] = []
+    var onOpenHiddenTab: ((TabID) -> Void)? = nil
 
     @State private var showingFilterSheet = false
 
@@ -116,7 +117,7 @@ struct SubscriptionList: View {
                     EmptyStateView(
                         systemImage: "tray",
                         title: "当前实例暂无订阅",
-                        description: "P3 将开放原生新建与克隆表单；当前为 P2 只读竖切片。",
+                        description: "下拉刷新同步服务端最新订阅数据。",
                         actionTitle: "刷新",
                         action: refresh
                     )
@@ -165,7 +166,7 @@ struct SubscriptionList: View {
                         Spacer()
                         if !currentSubtitle.isEmpty {
                             Text(currentSubtitle)
-                                .font(.caption2)
+                                .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -203,13 +204,12 @@ struct SubscriptionList: View {
                     Button(action: onOpenServerPicker) {
                         Label("切换实例（\(activeProfile?.name ?? "未选择")）", systemImage: "server.rack")
                     }
-                    if let onOpenHiddenTab {
+                    if !hiddenTabs.isEmpty, let onOpenHiddenTab {
                         Divider()
-                        Button { onOpenHiddenTab(.dashboard) } label: {
-                            Label("仪表盘", systemImage: TabID.dashboard.systemImage)
-                        }
-                        Button { onOpenHiddenTab(.logs) } label: {
-                            Label("日志", systemImage: TabID.logs.systemImage)
+                        ForEach(hiddenTabs, id: \.self) { tab in
+                            Button { onOpenHiddenTab(tab) } label: {
+                                Label(tab.title, systemImage: tab.systemImage)
+                            }
                         }
                     }
                 } label: {
@@ -247,7 +247,7 @@ struct SubscriptionList: View {
                     .foregroundStyle(isSelected ? .white.opacity(0.9) : .secondary)
             }
             .font(.subheadline.weight(.medium))
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 10)
             .padding(.vertical, 6)
             .foregroundStyle(isSelected ? .white : .primary)
             .background(
@@ -298,7 +298,7 @@ struct SubscriptionList: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 Text(expiryText)
-                    .font(.caption2)
+                    .font(.caption)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
             }
@@ -317,7 +317,7 @@ struct SubscriptionList: View {
                         .foregroundStyle(.secondary)
                 }
                 Text(Appearance.statusLabel(isActive: sub.isActive, daysLeft: item.daysLeft))
-                    .font(.caption2.weight(.semibold))
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(color)
                     .monospacedDigit()
             }

@@ -8,93 +8,137 @@ final class SubscriptionJourney: XCTestCase {
         add(shot)
     }
 
+    private func dismissSearchBar(_ app: XCUIApplication, searchField: XCUIElement) {
+        let clearBtn = searchField.buttons.firstMatch
+        if clearBtn.exists { clearBtn.tap() }
+        for label in ["关闭", "Close", "取消", "Cancel"] {
+            let btn = app.buttons[label].firstMatch
+            if btn.exists {
+                btn.tap()
+                break
+            }
+        }
+    }
+
     func testPhoneBrowseSearchFilterDetailAndServerIsolation() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-test-fixture"]
+        app.launchArguments = ["--ui-test-fixture", "--ui-test-slow-switch"]
         app.launch()
 
         // 1. Native large title home
-        XCTAssertTrue(app.navigationBars["订阅"].waitForExistence(timeout: 12))
+        let navBar = app.navigationBars["订阅"]
+        XCTAssertTrue(navBar.waitForExistence(timeout: 12))
         XCTAssertTrue(app.buttons["sub_row_sub-shared-1"].waitForExistence(timeout: 8))
+        let expandedHeight = navBar.frame.height
         snap("p2-iphone-01-list-light")
 
-        // 2. Scroll to collapse large title naturally
+        // 2. Mandatory long-list scroll -> verify large title collapses AND bottom row sub-16 appears
         let list = app.collectionViews.firstMatch.exists ? app.collectionViews.firstMatch : app.tables.firstMatch
-        if list.exists {
+        XCTAssertTrue(list.waitForExistence(timeout: 6))
+        var collapsedCaptured = false
+        let bottomRow = app.buttons["sub_row_sub-16"]
+        for _ in 0..<8 {
             list.swipeUp()
-            sleep(1)
-            snap("p2-iphone-02-scrolled-collapsed")
+            if !collapsedCaptured && navBar.frame.height < max(expandedHeight - 10, 75) {
+                snap("p2-iphone-02-scrolled-collapsed")
+                collapsedCaptured = true
+            }
+            if bottomRow.exists && bottomRow.isHittable {
+                break
+            }
+        }
+        XCTAssertTrue(collapsedCaptured || navBar.frame.height < expandedHeight, "Expected large title to collapse while scrolling")
+        XCTAssertTrue(bottomRow.waitForExistence(timeout: 6), "Expected scrolling to reveal final active row sub-16")
+        snap("p2-iphone-02c-bottom-row")
+
+        // Scroll back to top before searching
+        for _ in 0..<8 {
+            if app.buttons["sub_row_sub-shared-1"].isHittable { break }
             list.swipeDown()
         }
 
-        // 3. Exercise native .searchable: filter for "GitHub", open detail, swipe back keeping query
+        // 3. Mandatory native .searchable: filter "GitHub", open detail, swipe back keeping query & filtered result
         let searchField = app.searchFields.firstMatch
-        if searchField.waitForExistence(timeout: 6) {
-            searchField.tap()
-            searchField.typeText("GitHub")
-            XCTAssertTrue(app.buttons["sub_row_sub-2"].waitForExistence(timeout: 6))
-            XCTAssertFalse(app.buttons["sub_row_sub-shared-1"].exists)
-            snap("p2-iphone-02b-search-filtered")
+        XCTAssertTrue(searchField.waitForExistence(timeout: 8))
+        searchField.tap()
+        searchField.typeText("GitHub")
+        XCTAssertTrue(app.buttons["sub_row_sub-2"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["sub_row_sub-shared-1"].exists)
+        snap("p2-iphone-02b-search-filtered")
 
-            // Dismiss keyboard if present then open filtered item
-            let returnKey = app.keyboards.buttons["search"]
-            if returnKey.exists { returnKey.tap() }
-            app.buttons["sub_row_sub-2"].tap()
-            XCTAssertTrue(app.navigationBars["A-GitHub Pro"].waitForExistence(timeout: 6))
+        let returnKey = app.keyboards.buttons["search"]
+        if returnKey.exists { returnKey.tap() }
+        app.buttons["sub_row_sub-2"].tap()
+        XCTAssertTrue(app.navigationBars["A-GitHub Pro"].waitForExistence(timeout: 6))
 
-            // Swipe back and verify search query stays intact
-            let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5))
-            edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)))
-            XCTAssertTrue(app.navigationBars["订阅"].waitForExistence(timeout: 6))
-            XCTAssertTrue(app.buttons["sub_row_sub-2"].waitForExistence(timeout: 6))
-            XCTAssertFalse(app.buttons["sub_row_sub-shared-1"].exists)
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5))
+        edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)))
+        XCTAssertTrue(navBar.waitForExistence(timeout: 6))
+        XCTAssertEqual(searchField.value as? String, "GitHub")
+        XCTAssertTrue(app.buttons["sub_row_sub-2"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["sub_row_sub-shared-1"].exists)
 
-            // Cancel/clear search to restore full list
-            let clearBtn = searchField.buttons.firstMatch
-            if clearBtn.exists { clearBtn.tap() }
-            for label in ["关闭", "Close", "取消", "Cancel"] {
-                let btn = app.buttons[label].firstMatch
-                if btn.exists {
-                    btn.tap()
-                    break
-                }
-            }
-            XCTAssertTrue(app.buttons["sub_row_sub-shared-1"].waitForExistence(timeout: 8))
-            XCTAssertTrue(app.buttons["sub_filter_button"].waitForExistence(timeout: 8))
-        }
+        dismissSearchBar(app, searchField: searchField)
+        XCTAssertTrue(app.buttons["sub_row_sub-shared-1"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["sub_filter_button"].waitForExistence(timeout: 8))
 
-        // 4. Open native filter sheet (multi-currency disables amount sort, cancel discards draft)
+        // 4. Full FilterSheet flow: (a) change category/sort + cancel -> unchanged
         app.buttons["sub_filter_button"].tap()
         XCTAssertTrue(app.navigationBars["筛选与排序"].waitForExistence(timeout: 6))
         XCTAssertTrue(app.staticTexts["multi_currency_sort_notice"].exists)
+        app.buttons["名称 A–Z"].tap()
+        app.buttons["AI 工具"].tap()
         snap("p2-iphone-03-filter-sheet")
         app.buttons["filter_cancel_button"].tap()
-        XCTAssertTrue(app.navigationBars["订阅"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["sub_row_sub-shared-1"].waitForExistence(timeout: 6), "Cancel must discard draft filter")
 
-        // 5. Open native detail view & swipe back
-        let firstRow = app.buttons["sub_row_sub-shared-1"]
-        XCTAssertTrue(firstRow.waitForExistence(timeout: 6))
-        firstRow.tap()
+        // (b) apply category + sort -> filtered result updated
+        app.buttons["sub_filter_button"].tap()
+        XCTAssertTrue(app.navigationBars["筛选与排序"].waitForExistence(timeout: 6))
+        app.buttons["名称 A–Z"].tap()
+        app.buttons["AI 工具"].tap()
+        app.buttons["filter_apply_button"].tap()
+        XCTAssertTrue(app.buttons["sub_row_sub-2"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["sub_row_sub-shared-1"].exists, "Applying AI 工具 must filter out non-AI item")
+        snap("p2-iphone-03b-filter-applied")
+
+        // (c) reset + cancel -> filter MUST stay applied
+        app.buttons["sub_filter_button"].tap()
+        XCTAssertTrue(app.navigationBars["筛选与排序"].waitForExistence(timeout: 6))
+        app.buttons["filter_reset_button"].tap()
+        app.buttons["filter_cancel_button"].tap()
+        XCTAssertFalse(app.buttons["sub_row_sub-shared-1"].exists, "Cancel after reset must keep applied filter")
+
+        // (d) reset + apply -> full active list restored
+        app.buttons["sub_filter_button"].tap()
+        XCTAssertTrue(app.navigationBars["筛选与排序"].waitForExistence(timeout: 6))
+        app.buttons["filter_reset_button"].tap()
+        app.buttons["filter_apply_button"].tap()
+        XCTAssertTrue(app.buttons["sub_row_sub-shared-1"].waitForExistence(timeout: 6))
+
+        // 5. Open native detail view (direct refresh button, no redundant menu) & swipe back
+        app.buttons["sub_row_sub-shared-1"].tap()
         XCTAssertTrue(app.navigationBars["A-iCloud+ 家庭"].waitForExistence(timeout: 6))
-        sleep(1)
+        XCTAssertTrue(app.buttons["detail_refresh_button"].exists)
         snap("p2-iphone-04-detail")
 
         let leftEdge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5))
-        let rightTarget = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
-        leftEdge.press(forDuration: 0.05, thenDragTo: rightTarget)
-        XCTAssertTrue(app.navigationBars["订阅"].waitForExistence(timeout: 6))
+        leftEdge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)))
+        XCTAssertTrue(navBar.waitForExistence(timeout: 6))
 
-        // 6. Switch to Server B and verify SAME ID shows B's isolated item with zero A leak
+        // 6. Verify More menu does NOT duplicate visible Dashboard/Logs tabs
         app.buttons["sub_more_button"].tap()
+        XCTAssertFalse(app.buttons["仪表盘"].exists, "Visible tab Dashboard must not be duplicated in More menu")
+        XCTAssertFalse(app.buttons["日志"].exists, "Visible tab Logs must not be duplicated in More menu")
         let switchMenu = app.buttons.matching(NSPredicate(format: "label CONTAINS '切换实例'")).firstMatch
-        if switchMenu.waitForExistence(timeout: 5) {
-            switchMenu.tap()
-        } else {
-            app.tabBars.buttons["设置"].tap()
-            app.buttons["settings_server_picker_button"].tap()
-        }
+        XCTAssertTrue(switchMenu.waitForExistence(timeout: 5))
+        switchMenu.tap()
+
         XCTAssertTrue(app.navigationBars["切换实例"].waitForExistence(timeout: 6))
+        // Pre-populated list must immediately show A & B (no empty flash)
+        XCTAssertTrue(app.buttons["server_row_srv-a"].exists)
+        XCTAssertTrue(app.buttons["server_row_srv-b"].exists)
         snap("p2-iphone-05-server-picker")
         app.buttons["server_row_srv-b"].tap()
 
@@ -102,6 +146,69 @@ final class SubscriptionJourney: XCTestCase {
         XCTAssertTrue(app.staticTexts["B-隔离主机节点"].waitForExistence(timeout: 8))
         XCTAssertFalse(app.staticTexts["A-iCloud+ 家庭"].exists)
         snap("p2-iphone-06-server-b-isolated")
+    }
+
+    func testCrossServerDeepLinkWithSameID() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-fixture", "--ui-test-slow-switch"]
+        app.launch()
+
+        XCTAssertTrue(app.navigationBars["订阅"].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.buttons["sub_row_sub-shared-1"].waitForExistence(timeout: 8))
+
+        // Unknown server deep link -> alert only shows "关闭"
+        app.open(URL(string: "substracker-preview://sub/sub-shared-1?serverId=srv-unknown")!)
+        XCTAssertTrue(app.alerts["无法打开链接"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.alerts["无法打开链接"].buttons["切换并打开"].exists)
+        app.alerts["无法打开链接"].buttons["关闭"].tap()
+
+        // Valid cross-server deep link to server B sharing sub-shared-1
+        app.open(URL(string: "substracker-preview://sub/sub-shared-1?serverId=srv-b")!)
+        let alert = app.alerts["切换实例并打开链接？"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 6))
+        alert.buttons["切换并打开"].tap()
+
+        let detailName = app.staticTexts["detail_sub_name"]
+        XCTAssertTrue(detailName.waitForExistence(timeout: 10))
+        XCTAssertEqual(detailName.label, "B-隔离主机节点")
+        snap("p2-iphone-09-deeplink-b-detail")
+    }
+
+    func testCrossServerDeepLinkUnauthCancelAndLoginThenRoute() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-fixture", "--ui-test-b-unauth"]
+        app.launch()
+
+        XCTAssertTrue(app.navigationBars["订阅"].waitForExistence(timeout: 12))
+
+        // 1. Trigger deep link to unauthenticated B -> confirm -> lands on LoginView -> cancel returns to A without routing
+        app.open(URL(string: "substracker-preview://sub/sub-shared-1?serverId=srv-b")!)
+        let alert = app.alerts["切换实例并打开链接？"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 6))
+        alert.buttons["切换并打开"].tap()
+
+        XCTAssertTrue(app.buttons["login_cancel_button"].waitForExistence(timeout: 8))
+        snap("p2-iphone-10-deeplink-b-login")
+        app.buttons["login_cancel_button"].tap()
+        XCTAssertTrue(app.buttons["sub_row_sub-shared-1"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["A-iCloud+ 家庭"].waitForExistence(timeout: 6))
+
+        // 2. Re-trigger -> login to B -> automatically lands on B's sub-shared-1 detail
+        app.open(URL(string: "substracker-preview://sub/sub-shared-1?serverId=srv-b")!)
+        XCTAssertTrue(alert.waitForExistence(timeout: 6))
+        alert.buttons["切换并打开"].tap()
+
+        let passField = app.secureTextFields["login_password_field"]
+        XCTAssertTrue(passField.waitForExistence(timeout: 8))
+        passField.tap()
+        passField.typeText("pass123")
+        app.buttons["login_submit_button"].tap()
+
+        let detailName = app.staticTexts["detail_sub_name"]
+        XCTAssertTrue(detailName.waitForExistence(timeout: 12))
+        XCTAssertEqual(detailName.label, "B-隔离主机节点")
     }
 
     func testPhoneDarkModeAppearance() throws {

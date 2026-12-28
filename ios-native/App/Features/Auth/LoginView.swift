@@ -6,7 +6,9 @@ struct LoginView: View {
     let profiles: [ServerProfile]
     let coordinator: SessionCoordinator
     let initialError: String?
+    var preselectedServerID: String? = nil
     var showsCancel: Bool = false
+    var cancelTitle: String = "取消"
     var onCancel: (() -> Void)?
     var onLoggedIn: (() -> Void)?
 
@@ -49,6 +51,7 @@ struct LoginView: View {
                                 }
                                 .buttonStyle(.bordered)
                                 .disabled(model.isSubmitting)
+                                .accessibilityIdentifier("login_saved_\(profile.id)")
                             }
                         }
                         .padding(.vertical, 2)
@@ -65,11 +68,13 @@ struct LoginView: View {
                     .submitLabel(.next)
                     .focused($focusedField, equals: .url)
                     .onSubmit { focusedField = .alias }
+                    .accessibilityIdentifier("login_url_field")
 
                 TextField("实例备注（可选）", text: $model.alias)
                     .submitLabel(.next)
                     .focused($focusedField, equals: .alias)
                     .onSubmit { focusedField = .username }
+                    .accessibilityIdentifier("login_alias_field")
 
                 TextField("用户名", text: $model.username)
                     .textInputAutocapitalization(.never)
@@ -78,12 +83,14 @@ struct LoginView: View {
                     .submitLabel(.next)
                     .focused($focusedField, equals: .username)
                     .onSubmit { focusedField = .password }
+                    .accessibilityIdentifier("login_username_field")
 
                 SecureField("密码", text: $model.password)
                     .textContentType(.password)
                     .submitLabel(.go)
                     .focused($focusedField, equals: .password)
                     .onSubmit { submitLogin() }
+                    .accessibilityIdentifier("login_password_field")
             }
 
             if let error = model.errorMessage ?? initialError {
@@ -91,6 +98,7 @@ struct LoginView: View {
                     Label(error, systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote)
                         .foregroundStyle(.red)
+                        .accessibilityIdentifier("login_error_banner")
                 }
             }
 
@@ -109,19 +117,30 @@ struct LoginView: View {
                 .accessibilityIdentifier("login_submit_button")
             }
         }
-        .navigationTitle(showsCancel ? "新增实例" : "SubsTracker")
+        .navigationTitle(showsCancel ? (cancelTitle == "取消切换" ? "登录目标实例" : "新增实例") : "SubsTracker")
         .navigationBarTitleDisplayMode(showsCancel ? .inline : .large)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 if showsCancel, let onCancel {
-                    Button("取消", action: onCancel)
+                    Button(cancelTitle, action: onCancel)
+                        .accessibilityIdentifier("login_cancel_button")
                 }
             }
         }
         .onAppear {
-            if model.baseURL.isEmpty, let first = profiles.first {
-                model.selectProfile(first)
-            }
+            applyPreselection()
+        }
+        .onChange(of: preselectedServerID) { _ in
+            applyPreselection()
+        }
+    }
+
+    private func applyPreselection() {
+        if let targetID = preselectedServerID,
+           let matched = profiles.first(where: { $0.id == targetID }) {
+            model.selectProfile(matched)
+        } else if model.baseURL.isEmpty, let first = profiles.first {
+            model.selectProfile(first)
         }
     }
 

@@ -3,57 +3,78 @@ import SubsTrackerCore
 
 struct ServerPicker: View {
     @Environment(\.dismiss) private var dismiss
-    @StateObject private var model = ServerListModel()
+    @StateObject private var model: ServerListModel
     @State private var showingAddServer = false
 
     let activeProfile: ServerProfile?
     let coordinator: SessionCoordinator
     let onSessionChanged: () -> Void
 
+    init(
+        initialProfiles: [ServerProfile],
+        activeProfile: ServerProfile?,
+        coordinator: SessionCoordinator,
+        onSessionChanged: @escaping () -> Void
+    ) {
+        self._model = StateObject(wrappedValue: ServerListModel(initialProfiles: initialProfiles))
+        self.activeProfile = activeProfile
+        self.coordinator = coordinator
+        self.onSessionChanged = onSessionChanged
+    }
+
     var body: some View {
         let content = List {
             Section("已保存实例") {
-                ForEach(model.profiles) { profile in
-                    let isCurrent = profile.id == activeProfile?.id
-                    HStack(spacing: 12) {
-                        Button {
-                            guard !isCurrent, !model.isBusy else { return }
-                            model.isBusy = true
-                            Task {
-                                await coordinator.switchServer(to: profile)
-                                model.isBusy = false
-                                onSessionChanged()
-                                dismiss()
-                            }
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: isCurrent ? "checkmark.circle.fill" : "server.rack")
-                                    .foregroundStyle(isCurrent ? Color.accentColor : Color.secondary)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(profile.name)
-                                        .font(.body.weight(.medium))
-                                        .foregroundStyle(.primary)
-                                    Text("\(profile.baseUrl) · \(profile.username)")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
+                if model.isLoading && model.profiles.isEmpty {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("正在读取实例列表…")
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 4)
+                } else {
+                    ForEach(model.profiles) { profile in
+                        let isCurrent = profile.id == activeProfile?.id
+                        HStack(spacing: 12) {
+                            Button {
+                                guard !isCurrent, !model.isBusy else { return }
+                                model.isBusy = true
+                                Task {
+                                    await coordinator.switchServer(to: profile)
+                                    model.isBusy = false
+                                    onSessionChanged()
+                                    dismiss()
                                 }
-                                Spacer()
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: isCurrent ? "checkmark.circle.fill" : "server.rack")
+                                        .foregroundStyle(isCurrent ? Color.accentColor : Color.secondary)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(profile.name)
+                                            .font(.body.weight(.medium))
+                                            .foregroundStyle(.primary)
+                                        Text("\(profile.baseUrl) · \(profile.username)")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                    Spacer()
+                                }
+                                .contentShape(Rectangle())
                             }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("server_row_\(profile.id)")
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("server_row_\(profile.id)")
 
-                        Button(role: .destructive) {
-                            model.pendingRemoval = profile
-                        } label: {
-                            Image(systemName: "trash")
-                                .foregroundStyle(.red)
-                                .frame(minWidth: 44, minHeight: 44)
+                            Button(role: .destructive) {
+                                model.pendingRemoval = profile
+                            } label: {
+                                Image(systemName: "trash")
+                                    .foregroundStyle(.red)
+                                    .frame(minWidth: 44, minHeight: 44)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("移除实例 \(profile.name)")
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("移除实例 \(profile.name)")
                     }
                 }
             }

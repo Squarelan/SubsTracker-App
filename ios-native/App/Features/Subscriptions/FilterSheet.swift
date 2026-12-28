@@ -78,14 +78,14 @@ struct FilterSheet: View {
             }
 
             Section {
-                Button("重置筛选条件（仅修改草稿）") {
+                Button("重置筛选") {
                     draft = SubscriptionFilterState(tab: initialFilter.tab)
                 }
                 .accessibilityIdentifier("filter_reset_button")
             } footer: {
                 Text(activeQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                     ? "实时预览：命中 \(matchCount) 项"
-                     : "关键字「\(activeQuery)」· 实时预览：命中 \(matchCount) 项")
+                     ? "命中 \(matchCount) 项"
+                     : "关键字「\(activeQuery)」· 命中 \(matchCount) 项")
             }
         }
         .navigationTitle("筛选与排序")

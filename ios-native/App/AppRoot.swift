@@ -9,13 +9,12 @@ struct AppRoot: View {
     @StateObject private var router = SceneRouter()
     @StateObject private var bootstrapStore = BootstrapStore()
     @StateObject private var pendingIntents = PendingIntentQueue()
+    @StateObject private var lockController = AppLockController()
 
     @State private var sessionStatus: SessionStatus = .loading(errorMessage: nil)
     @State private var profiles: [ServerProfile] = []
-    @State private var isLocked = false
-    @State private var lockMessage: String?
-    @State private var isAuthenticating = false
-    @State private var backgroundedAt: Date?
+    @State private var pendingSwitchServerID: String?
+    @State private var previousAuthenticatedServerID: String?
     @State private var confirmLogout = false
 
     private var activeProfile: ServerProfile? {
@@ -28,132 +27,164 @@ struct AppRoot: View {
         return nil
     }
 
+    private var isAuthenticated: Bool {
+        if case .authenticated = sessionStatus { return true }
+        return false
+    }
+
     private var acceptedSchemes: Set<String> {
         let current = AppIdentity.current.urlScheme.lowercased()
         return [current, AppIdentity.productionURLScheme, "substracker-preview"]
     }
 
     var body: some View {
-        ZStack {
-            rootContent
-
-            if isLocked, case .authenticated = sessionStatus {
-                LockScreen(
-                    message: lockMessage,
-                    isAuthenticating: isAuthenticating,
+        rootContent
+            .background(
+                PrivacyLockWindowHost(
+                    isCurtainVisible: lockController.isPrivacyCurtainVisible && (isAuthenticated || lockController.isLoggingOut),
+                    isLockedOrLoggingOut: lockController.isLocked || lockController.isLoggingOut,
+                    message: lockController.lockMessage,
+                    isAuthenticating: lockController.isAuthenticating,
+                    isLoggingOut: lockController.isLoggingOut,
+                    forcedDarkMode: deps.forcedDarkMode,
                     onUnlock: triggerUnlock,
                     onLogoutConfirmed: {
                         Task {
-                            isLocked = false
-                            await deps.coordinator.logout()
-                            router.resetForSessionChange()
+                            await lockController.performLockedLogout {
+                                pendingIntents.clear()
+                                pendingSwitchServerID = nil
+                                await deps.coordinator.logout()
+                                router.resetForSessionChange()
+                            }
                         }
                     }
                 )
-                .transition(.opacity)
-                .zIndex(100)
-            }
-        }
-        .task {
-            if deps.biometricLockEnabled {
-                isLocked = true
-            }
-            Task {
-                for await next in await deps.coordinator.updates() {
-                    let prevStamp = activeStamp
-                    if case .authenticated(_, let stamp) = next {
-                        if prevStamp != stamp {
+            )
+            .task {
+                if deps.biometricLockEnabled && !deps.startUnlockedForLockTest {
+                    lockController.onColdLaunch(lockEnabled: true)
+                }
+                Task {
+                    for await next in await deps.coordinator.updates() {
+                        let prevStamp = activeStamp
+                        if case .authenticated(let profile, let stamp) = next {
+                            if prevStamp != stamp {
+                                router.resetForSessionChange()
+                                bootstrapStore.bind(
+                                    stamp: stamp,
+                                    coordinator: deps.coordinator,
+                                    snapshotStore: deps.snapshotStore,
+                                    nowProvider: deps.nowProvider
+                                )
+                            }
+                            sessionStatus = next
+                            previousAuthenticatedServerID = profile.id
+                            profiles = await deps.coordinator.currentProfiles()
+                            if pendingSwitchServerID == profile.id {
+                                pendingSwitchServerID = nil
+                            }
+                            consumePendingDeepLinkIfReady()
+                        } else {
+                            lockController.onSessionInvalidated()
                             router.resetForSessionChange()
                             bootstrapStore.bind(
-                                stamp: stamp,
+                                stamp: nil,
                                 coordinator: deps.coordinator,
                                 snapshotStore: deps.snapshotStore,
                                 nowProvider: deps.nowProvider
                             )
+                            sessionStatus = next
+                            profiles = await deps.coordinator.currentProfiles()
                         }
-                        sessionStatus = next
-                        profiles = await deps.coordinator.currentProfiles()
-                        consumePendingDeepLinkIfReady()
-                    } else {
-                        router.resetForSessionChange()
-                        bootstrapStore.bind(
-                            stamp: nil,
-                            coordinator: deps.coordinator,
-                            snapshotStore: deps.snapshotStore,
-                            nowProvider: deps.nowProvider
-                        )
-                        sessionStatus = next
-                        profiles = await deps.coordinator.currentProfiles()
                     }
                 }
+                await deps.coordinator.restoreSession()
             }
-            await deps.coordinator.restoreSession()
-        }
-        .onOpenURL { url in
-            guard let parsed = DeepLinkParser.parse(url, acceptedSchemes: acceptedSchemes) else { return }
-            pendingIntents.enqueue(parsed, now: deps.nowProvider())
-            consumePendingDeepLinkIfReady()
-        }
-        .onChange(of: scenePhase) { phase in
-            switch phase {
-            case .background:
-                backgroundedAt = Date()
-            case .active:
-                if deps.biometricLockEnabled,
-                   let bg = backgroundedAt,
-                   Date().timeIntervalSince(bg) > 5,
-                   case .authenticated = sessionStatus {
-                    isLocked = true
-                    lockMessage = "后台超过 5 秒，请重新验证身份"
-                }
-                backgroundedAt = nil
+            .onOpenURL { url in
+                guard let parsed = DeepLinkParser.parse(url, acceptedSchemes: acceptedSchemes) else { return }
+                pendingIntents.enqueue(parsed, now: deps.nowProvider())
                 consumePendingDeepLinkIfReady()
-            default:
-                break
             }
-        }
-        .alert(
-            "切换实例并打开链接？",
-            isPresented: Binding(
-                get: { router.crossServerPrompt != nil },
-                set: { if !$0 { router.crossServerPrompt = nil } }
-            ),
-            presenting: router.crossServerPrompt
-        ) { target in
-            Button("取消", role: .cancel) {
-                router.crossServerPrompt = nil
-            }
-            Button("切换并打开") {
-                guard let serverID = target.serverID,
-                      let destProfile = profiles.first(where: { $0.id == serverID }) else {
-                    router.crossServerPrompt = nil
-                    return
+            .onChange(of: scenePhase) { phase in
+                let mapped: AppScenePhase
+                switch phase {
+                case .active: mapped = .active
+                case .inactive: mapped = .inactive
+                case .background: mapped = .background
+                @unknown default: mapped = .inactive
                 }
-                Task {
-                    await deps.coordinator.switchServer(to: destProfile)
-                    router.apply(deepLink: target, activeServerID: destProfile.id)
+                lockController.handleScenePhase(
+                    mapped,
+                    isAuthenticated: isAuthenticated,
+                    lockEnabled: deps.biometricLockEnabled,
+                    now: Date()
+                )
+                if mapped == .active {
+                    consumePendingDeepLinkIfReady()
                 }
             }
-        } message: { target in
-            if let serverID = target.serverID,
-               let dest = profiles.first(where: { $0.id == serverID }) {
-                Text("此链接属于「\(dest.name)」，是否切换实例？")
-            } else {
-                Text("链接指向未知实例，已取消跳转以避免误指同名订阅。")
-            }
-        }
-        .sheet(isPresented: $router.isShowingServerPicker) {
-            ServerPicker(
-                activeProfile: activeProfile,
-                coordinator: deps.coordinator,
-                onSessionChanged: {
-                    Task {
-                        profiles = await deps.coordinator.currentProfiles()
+            .alert(
+                crossServerAlertTitle,
+                isPresented: Binding(
+                    get: { router.crossServerPrompt != nil },
+                    set: { if !$0 { router.crossServerPrompt = nil } }
+                ),
+                presenting: router.crossServerPrompt
+            ) { target in
+                if let serverID = target.serverID,
+                   let destProfile = profiles.first(where: { $0.id == serverID }) {
+                    Button("取消", role: .cancel) {
+                        router.crossServerPrompt = nil
+                        pendingIntents.cancelPendingTarget()
+                    }
+                    Button("切换并打开") {
+                        // Retain target BEFORE switching; dispatch happens ONLY after authenticated(stamp) arrives.
+                        pendingIntents.retainAfterSwitchConfirmation(
+                            target,
+                            expectedServerID: destProfile.id,
+                            now: deps.nowProvider()
+                        )
+                        pendingSwitchServerID = destProfile.id
+                        router.crossServerPrompt = nil
+                        Task {
+                            await deps.coordinator.switchServer(to: destProfile)
+                        }
+                    }
+                } else {
+                    Button("关闭", role: .cancel) {
+                        router.crossServerPrompt = nil
+                        pendingIntents.cancelPendingTarget()
                     }
                 }
-            )
+            } message: { target in
+                if let serverID = target.serverID,
+                   let dest = profiles.first(where: { $0.id == serverID }) {
+                    Text("此链接属于「\(dest.name)」，是否切换实例？")
+                } else {
+                    Text("链接指向未知实例，已取消跳转以避免误指同名订阅。")
+                }
+            }
+            .sheet(isPresented: $router.isShowingServerPicker) {
+                ServerPicker(
+                    initialProfiles: profiles,
+                    activeProfile: activeProfile,
+                    coordinator: deps.coordinator,
+                    onSessionChanged: {
+                        Task {
+                            profiles = await deps.coordinator.currentProfiles()
+                        }
+                    }
+                )
+            }
+            .preferredColorScheme(deps.forcedDarkMode ? .dark : nil)
+    }
+
+    private var crossServerAlertTitle: String {
+        if let serverID = router.crossServerPrompt?.serverID,
+           profiles.contains(where: { $0.id == serverID }) {
+            return "切换实例并打开链接？"
         }
-        .preferredColorScheme(deps.forcedDarkMode ? .dark : nil)
+        return "无法打开链接"
     }
 
     @ViewBuilder
@@ -183,20 +214,20 @@ struct AppRoot: View {
                 }
                 .tag(TabID.subscriptions)
 
-                p5PlaceholderTab(
+                upcomingTab(
                     title: TabID.dashboard.title,
                     systemImage: TabID.dashboard.systemImage,
-                    note: "仪表盘（D01）将在 P5 交付，当前 P2 聚焦订阅只读竖切片验证。"
+                    note: "订阅统计仪表盘将在后续版本中开放。"
                 )
                 .tabItem {
                     Label(TabID.dashboard.title, systemImage: TabID.dashboard.systemImage)
                 }
                 .tag(TabID.dashboard)
 
-                p5PlaceholderTab(
+                upcomingTab(
                     title: TabID.logs.title,
                     systemImage: TabID.logs.systemImage,
-                    note: "日志中心（L01）将在 P5 交付，当前 P2 聚焦订阅只读竖切片验证。"
+                    note: "通知与运行日志将在后续版本中开放。"
                 )
                 .tabItem {
                     Label(TabID.logs.title, systemImage: TabID.logs.systemImage)
@@ -214,10 +245,25 @@ struct AppRoot: View {
 
     @ViewBuilder
     private func loginNavigation(initialError: String?) -> some View {
+        let cancelAction: (() -> Void)? = pendingSwitchServerID != nil ? {
+            pendingIntents.cancelPendingTarget()
+            let fallbackID = previousAuthenticatedServerID
+            pendingSwitchServerID = nil
+            if let fallbackID, let prev = profiles.first(where: { $0.id == fallbackID }) {
+                Task {
+                    await deps.coordinator.switchServer(to: prev)
+                }
+            }
+        } : nil
+
         let view = LoginView(
             profiles: profiles,
             coordinator: deps.coordinator,
-            initialError: initialError
+            initialError: initialError,
+            preselectedServerID: pendingSwitchServerID,
+            showsCancel: cancelAction != nil,
+            cancelTitle: "取消切换",
+            onCancel: cancelAction
         )
         if #available(iOS 16.0, *) {
             NavigationStack { view }
@@ -227,7 +273,7 @@ struct AppRoot: View {
     }
 
     @ViewBuilder
-    private func p5PlaceholderTab(title: String, systemImage: String, note: String) -> some View {
+    private func upcomingTab(title: String, systemImage: String, note: String) -> some View {
         let content = EmptyStateView(systemImage: systemImage, title: title, description: note)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.large)
@@ -266,8 +312,6 @@ struct AppRoot: View {
                                 )
                                 if res == .success {
                                     deps.biometricLockEnabled = newValue
-                                } else if case .unavailable(let msg) = res {
-                                    lockMessage = msg
                                 }
                             }
                         }
@@ -297,12 +341,14 @@ struct AppRoot: View {
             .confirmationDialog("退出当前实例？", isPresented: $confirmLogout, titleVisibility: .visible) {
                 Button("退出登录", role: .destructive) {
                     Task {
+                        pendingIntents.clear()
+                        pendingSwitchServerID = nil
                         await deps.coordinator.logout()
                     }
                 }
                 Button("取消", role: .cancel) {}
             } message: {
-                Text("将清除本机登录凭证与 Widget 快照，不影响服务端数据。")
+                Text("将清除本机登录凭证、离线缓存与 Widget 快照，不影响服务端数据。")
             }
         } destination: { route in
             switch route {
@@ -310,7 +356,7 @@ struct AppRoot: View {
                 EmptyStateView(
                     systemImage: "bell.badge",
                     title: "本地通知与小组件",
-                    description: "将在 P4 交付完整权限、时段预览与 Widget 对账。"
+                    description: "本地通知权限、时段预览与小组件同步将在后续版本中开放。"
                 )
                 .navigationTitle("本地通知与小组件")
                 .navigationBarTitleDisplayMode(.inline)
@@ -321,26 +367,25 @@ struct AppRoot: View {
     }
 
     private func triggerUnlock() {
-        guard !isAuthenticating else { return }
-        isAuthenticating = true
         Task {
-            let res = await deps.biometricAdapter.authenticate(reason: "验证身份以解锁 SubsTracker")
-            isAuthenticating = false
-            switch res {
-            case .success:
-                isLocked = false
-                lockMessage = nil
+            let ok = await lockController.unlock(
+                expectedStamp: activeStamp,
+                currentStamp: { self.activeStamp },
+                adapter: deps.biometricAdapter
+            )
+            if ok {
                 consumePendingDeepLinkIfReady()
-            case .cancelled(let msg), .unavailable(let msg), .failed(let msg):
-                isLocked = true
-                lockMessage = msg
             }
         }
     }
 
     private func consumePendingDeepLinkIfReady() {
         guard case .authenticated(let profile, _) = sessionStatus else { return }
-        if let link = pendingIntents.consumeIfReady(isAuthenticated: true, isLocked: isLocked) {
+        if let link = pendingIntents.consumeIfReady(
+            isAuthenticated: true,
+            isLocked: lockController.isLocked,
+            activeServerID: profile.id
+        ) {
             router.apply(deepLink: link, activeServerID: profile.id)
         }
     }

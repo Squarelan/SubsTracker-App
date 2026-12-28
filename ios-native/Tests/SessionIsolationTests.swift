@@ -64,7 +64,6 @@ final class SessionIsolationTests: XCTestCase {
         let flag = Flag()
 
         StubURLProtocol.setHandler { request in
-            // Simulate token rotation happening on server/client while this request is in flight.
             let authHeader = request.value(forHTTPHeaderField: "Authorization")
             if authHeader == "Bearer old-token" {
                 Thread.sleep(forTimeInterval: 0.08)
@@ -130,6 +129,151 @@ final class SessionIsolationTests: XCTestCase {
         XCTAssertFalse(isAValid, "Server A stamp must be invalidated after switching to B")
     }
 
+    func testLateLoginBDoesNotOverwriteNewerLoginC() async throws {
+        let suiteName = "login-race-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let profileStore = ProfileStore(defaults: defaults, namespace: "test")
+        let credStore = InMemoryCredentialStore()
+        let snapStore = SnapshotStore(defaults: defaults, namespace: "test")
+
+        StubURLProtocol.setHandler { request in
+            let host = request.url?.host ?? ""
+            if host.hasPrefix("b.") {
+                Thread.sleep(forTimeInterval: 0.25)
+                let body = #"{"success":true,"token":"tok-b","expiresInSeconds":2592000,"expiresAt":"2027-01-27T00:00:00Z"}"#
+                return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(body.utf8))
+            }
+            let body = #"{"success":true,"token":"tok-c","expiresInSeconds":2592000,"expiresAt":"2027-01-27T00:00:00Z"}"#
+            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(body.utf8))
+        }
+
+        let session = StubURLProtocol.makeSession()
+        let coord = SessionCoordinator(
+            profileStore: profileStore,
+            credentialStore: credStore,
+            snapshotStore: snapStore,
+            authRepository: AuthRepository(session: session),
+            urlSession: session
+        )
+
+        let loginB = Task {
+            try? await coord.login(baseURL: "https://b.fixture.invalid", username: "buser", password: "pw", alias: "B")
+        }
+        try await Task.sleep(nanoseconds: 50_000_000)
+        _ = try await coord.login(baseURL: "https://c.fixture.invalid", username: "cuser", password: "pw", alias: "C")
+        let resultB = await loginB.value
+
+        XCTAssertNil(resultB, "Stale login B must throw and not return a valid stamp")
+        if case .authenticated(let active, _) = await coord.currentStatus() {
+            XCTAssertEqual(active.baseUrl, "https://c.fixture.invalid")
+        } else {
+            XCTFail("Expected active server C")
+        }
+        XCTAssertEqual(profileStore.loadProfiles().filter { $0.baseUrl == "https://b.fixture.invalid" }.count, 0)
+    }
+
+    func testLoginCredentialSaveFailureRollsBackActiveServerAndProfiles() async throws {
+        let suiteName = "login-rollback-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let profileStore = ProfileStore(defaults: defaults, namespace: "test")
+        let credStore = InMemoryCredentialStore()
+        let snapStore = SnapshotStore(defaults: defaults, namespace: "test")
+
+        let srvA = ServerProfile(id: "srv-a", name: "A", baseUrl: "https://a.fixture.invalid", username: "u")
+        profileStore.saveProfiles([srvA])
+        profileStore.setActiveServerID("srv-a")
+        try credStore.saveSession(serverID: "srv-a", session: AuthSession(token: "ta", expiresAt: Date().addingTimeInterval(86400 * 30), expiresInSeconds: 86400 * 30))
+
+        StubURLProtocol.setHandler { request in
+            let body = #"{"success":true,"token":"tok-b","expiresInSeconds":2592000,"expiresAt":"2027-01-27T00:00:00Z"}"#
+            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(body.utf8))
+        }
+
+        let session = StubURLProtocol.makeSession()
+        let coord = SessionCoordinator(
+            profileStore: profileStore,
+            credentialStore: credStore,
+            snapshotStore: snapStore,
+            authRepository: AuthRepository(session: session),
+            urlSession: session
+        )
+
+        await coord.restoreSession()
+        credStore.setSimulatedSaveError(.unexpectedStatus(-25308))
+
+        do {
+            _ = try await coord.login(baseURL: "https://b.fixture.invalid", username: "buser", password: "pw", alias: "B")
+            XCTFail("Expected login to fail when Keychain save fails")
+        } catch {
+            // Expected failure
+        }
+
+        XCTAssertEqual(profileStore.activeServerID(), "srv-a", "activeServerID must remain srv-a on Keychain failure")
+        XCTAssertEqual(profileStore.loadProfiles().count, 1, "Failed login must not leave orphaned profile")
+        if case .authenticated(let active, _) = await coord.currentStatus() {
+            XCTAssertEqual(active.id, "srv-a")
+        } else {
+            XCTFail("Expected server A session to remain intact")
+        }
+    }
+
+    func testConcurrentLogoutDuringSwitchServerLeavesUnauthenticated() async throws {
+        actor DelayedCleaner: WidgetClearing {
+            var started = false
+            private var cont: CheckedContinuation<Void, Never>?
+            func clearSnapshot() async {
+                if !started {
+                    started = true
+                    await withCheckedContinuation { c in cont = c }
+                }
+            }
+            func resume() { cont?.resume(); cont = nil }
+        }
+
+        let suiteName = "switch-logout-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let profileStore = ProfileStore(defaults: defaults, namespace: "test")
+        let credStore = InMemoryCredentialStore()
+        let snapStore = SnapshotStore(defaults: defaults, namespace: "test")
+        let cleaner = DelayedCleaner()
+
+        StubURLProtocol.setHandler { request in
+            (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(#"{"success":true}"#.utf8))
+        }
+        let session = StubURLProtocol.makeSession()
+        let coord = SessionCoordinator(
+            profileStore: profileStore,
+            credentialStore: credStore,
+            snapshotStore: snapStore,
+            authRepository: AuthRepository(session: session),
+            urlSession: session,
+            widgetCleaner: cleaner
+        )
+
+        let srvA = ServerProfile(id: "srv-a", name: "A", baseUrl: "https://a.fixture.invalid", username: "u")
+        let srvB = ServerProfile(id: "srv-b", name: "B", baseUrl: "https://b.fixture.invalid", username: "u")
+        profileStore.saveProfiles([srvA, srvB])
+        profileStore.setActiveServerID("srv-a")
+        try credStore.saveSession(serverID: "srv-a", session: AuthSession(token: "ta", expiresAt: Date().addingTimeInterval(86400 * 30), expiresInSeconds: 86400 * 30))
+        try credStore.saveSession(serverID: "srv-b", session: AuthSession(token: "tb", expiresAt: Date().addingTimeInterval(86400 * 30), expiresInSeconds: 86400 * 30))
+
+        await coord.restoreSession()
+        let switchTask = Task { await coord.switchServer(to: srvB) }
+        try await Task.sleep(nanoseconds: 50_000_000)
+        await coord.logout()
+        await cleaner.resume()
+        await switchTask.value
+
+        if case .unauthenticated = await coord.currentStatus() {
+            // expected
+        } else {
+            XCTFail("Logout during switchServer must leave session unauthenticated")
+        }
+    }
+
     func testLogoutClearsLocalCredentialsEvenWhenRemoteFails() async throws {
         final class MockCleaner: WidgetClearing, @unchecked Sendable {
             var cleared = false
@@ -191,8 +335,99 @@ final class SessionIsolationTests: XCTestCase {
         let link = ParsedDeepLink(target: .subscriptionDetail(id: "sub-1"), serverID: "srv-a")
         queue.enqueue(link)
 
-        XCTAssertNil(queue.consumeIfReady(isAuthenticated: true, isLocked: true))
-        XCTAssertEqual(queue.consumeIfReady(isAuthenticated: true, isLocked: false), link)
-        XCTAssertNil(queue.consumeIfReady(isAuthenticated: true, isLocked: false))
+        XCTAssertNil(queue.consumeIfReady(isAuthenticated: true, isLocked: true, activeServerID: "srv-a"))
+        XCTAssertEqual(queue.consumeIfReady(isAuthenticated: true, isLocked: false, activeServerID: "srv-a"), link)
+        XCTAssertNil(queue.consumeIfReady(isAuthenticated: true, isLocked: false, activeServerID: "srv-a"))
+    }
+
+    @MainActor
+    func testCrossServerDeepLinkConfirmedSwitchConsumesOnceOnlyForTargetServer() {
+        let queue = PendingIntentQueue()
+        let link = ParsedDeepLink(target: .subscriptionDetail(id: "sub-shared-1"), serverID: "srv-b")
+        queue.retainAfterSwitchConfirmation(link, expectedServerID: "srv-b")
+
+        // Still on server A? Discards stale target rather than misrouting to A's same ID.
+        XCTAssertNil(queue.consumeIfReady(isAuthenticated: true, isLocked: false, activeServerID: "srv-a"))
+        XCTAssertNil(queue.pending)
+
+        // Confirmed switch to B, authenticates B while locked, then unlocks -> consumes once.
+        queue.retainAfterSwitchConfirmation(link, expectedServerID: "srv-b")
+        XCTAssertNil(queue.consumeIfReady(isAuthenticated: true, isLocked: true, activeServerID: "srv-b"))
+        XCTAssertEqual(queue.consumeIfReady(isAuthenticated: true, isLocked: false, activeServerID: "srv-b"), link)
+        XCTAssertNil(queue.consumeIfReady(isAuthenticated: true, isLocked: false, activeServerID: "srv-b"))
+    }
+
+    @MainActor
+    func testCrossServerDeepLinkUnauthCancelClearsPendingTarget() {
+        let queue = PendingIntentQueue()
+        let link = ParsedDeepLink(target: .subscriptionDetail(id: "sub-shared-1"), serverID: "srv-b")
+        queue.retainAfterSwitchConfirmation(link, expectedServerID: "srv-b")
+        XCTAssertNil(queue.consumeIfReady(isAuthenticated: false, isLocked: false, activeServerID: nil))
+        queue.cancelPendingTarget()
+        XCTAssertNil(queue.pending)
+        XCTAssertNil(queue.consumeIfReady(isAuthenticated: true, isLocked: false, activeServerID: "srv-b"))
+    }
+
+    @MainActor
+    func testLockControllerMasksImmediatelyOnInactiveAndEnforcesFiveSecondRule() {
+        let controller = AppLockController(backgroundGraceSeconds: 5.0)
+        let t0 = Date(timeIntervalSince1970: 1_000)
+
+        controller.handleScenePhase(.inactive, isAuthenticated: true, lockEnabled: true, now: t0)
+        XCTAssertTrue(controller.isPrivacyCurtainVisible, "Must mask immediately on inactive")
+        XCTAssertFalse(controller.isLocked)
+
+        controller.handleScenePhase(.background, isAuthenticated: true, lockEnabled: true, now: t0)
+        controller.handleScenePhase(.active, isAuthenticated: true, lockEnabled: true, now: t0.addingTimeInterval(3))
+        XCTAssertFalse(controller.isLocked)
+        XCTAssertFalse(controller.isPrivacyCurtainVisible)
+
+        controller.handleScenePhase(.background, isAuthenticated: true, lockEnabled: true, now: t0.addingTimeInterval(10))
+        controller.handleScenePhase(.active, isAuthenticated: true, lockEnabled: true, now: t0.addingTimeInterval(16))
+        XCTAssertTrue(controller.isLocked, "Background > 5s must require authentication")
+        XCTAssertTrue(controller.isPrivacyCurtainVisible)
+    }
+
+    @MainActor
+    func testLockControllerMaintainsMaskUntilLogoutCompletesAndBindsAuthToSessionStamp() async {
+        final class SlowBio: BiometricAuthAdapter, @unchecked Sendable {
+            let contBox = NSLock()
+            var cont: CheckedContinuation<BiometricResult, Never>?
+            func isAvailable() -> Bool { true }
+            func authenticate(reason: String) async -> BiometricResult {
+                await withCheckedContinuation { c in
+                    contBox.lock(); cont = c; contBox.unlock()
+                }
+            }
+            func finish(_ r: BiometricResult) {
+                contBox.lock(); let c = cont; cont = nil; contBox.unlock()
+                c?.resume(returning: r)
+            }
+        }
+
+        let controller = AppLockController()
+        controller.onColdLaunch(lockEnabled: true)
+        let stampA = SessionStamp(serverID: "srv-a", epoch: 1)
+        let stampB = SessionStamp(serverID: "srv-b", epoch: 2)
+        var current: SessionStamp? = stampA
+        let bio = SlowBio()
+
+        let unlockTask = Task {
+            await controller.unlock(expectedStamp: stampA, currentStamp: { current }, adapter: bio)
+        }
+        try? await Task.sleep(nanoseconds: 30_000_000)
+        current = stampB // Session switched mid-authentication!
+        bio.finish(.success)
+        let ok = await unlockTask.value
+        XCTAssertFalse(ok, "Auth success bound to stale stamp must NOT unlock new session")
+        XCTAssertTrue(controller.isLocked)
+
+        var sawCurtainDuringLogout = false
+        await controller.performLockedLogout {
+            sawCurtainDuringLogout = controller.isPrivacyCurtainVisible && controller.isLoggingOut
+        }
+        XCTAssertTrue(sawCurtainDuringLogout, "Privacy curtain MUST stay up until async logout finishes")
+        XCTAssertFalse(controller.isLocked)
+        XCTAssertFalse(controller.isPrivacyCurtainVisible)
     }
 }

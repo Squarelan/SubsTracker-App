@@ -43,6 +43,7 @@ struct SubscriptionWorkspace: View {
                     router.subscriptionPath.append(.subscriptionDetail(id: sub.id))
                 },
                 onOpenServerPicker: { router.isShowingServerPicker = true },
+                hiddenTabs: [],
                 onOpenHiddenTab: { tab in router.selectedTab = tab }
             )
         } destination: { route in
@@ -81,6 +82,7 @@ struct SubscriptionWorkspace: View {
                         router.selectedSubscriptionID = sub.id
                     },
                     onOpenServerPicker: { router.isShowingServerPicker = true },
+                    hiddenTabs: [],
                     onOpenHiddenTab: { tab in router.selectedTab = tab }
                 )
             } detail: {
@@ -116,6 +118,7 @@ struct SubscriptionWorkspace: View {
                         router.selectedSubscriptionID = sub.id
                     },
                     onOpenServerPicker: { router.isShowingServerPicker = true },
+                    hiddenTabs: [],
                     onOpenHiddenTab: { tab in router.selectedTab = tab }
                 )
                 if let id = router.selectedSubscriptionID {

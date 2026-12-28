@@ -20,6 +20,8 @@ public actor SessionCoordinator {
     private let nowProvider: @Sendable () -> Date
 
     private var epoch: Int = 0
+    private var sessionMutationGen: Int = 0
+    private var committedBootstrapSeq: [SessionStamp: Int] = [:]
     private var activeClient: APIClient?
     private var status: SessionStatus = .loading(errorMessage: nil)
     private var continuations: [UUID: AsyncStream<SessionStatus>.Continuation] = [:]
@@ -40,6 +42,11 @@ public actor SessionCoordinator {
         self.urlSession = urlSession
         self.widgetCleaner = widgetCleaner
         self.nowProvider = nowProvider
+    }
+
+    private func nextMutationGen() -> Int {
+        sessionMutationGen += 1
+        return sessionMutationGen
     }
 
     public func updates() -> AsyncStream<SessionStatus> {
@@ -67,6 +74,9 @@ public actor SessionCoordinator {
 
     public func currentStatus() -> SessionStatus { status }
     public func currentProfiles() -> [ServerProfile] { profileStore.loadProfiles() }
+    public func currentProfile(id: String) -> ServerProfile? {
+        profileStore.loadProfiles().first(where: { $0.id == id })
+    }
     public func currentClient() -> APIClient? { activeClient }
 
     public func currentActiveProfile() -> ServerProfile? {
@@ -86,7 +96,32 @@ public actor SessionCoordinator {
         return false
     }
 
+    /// Serialized persistence & validity gate for bootstrap payloads.
+    /// Rejects cancelled tasks, stale session stamps, and out-of-order request sequences
+    /// before touching SnapshotStore.
+    public func commitBootstrap(
+        _ payload: BootstrapData,
+        for stamp: SessionStamp,
+        requestSeq: Int,
+        now: Date
+    ) -> Bool {
+        guard !Task.isCancelled else { return false }
+        guard case .authenticated(let active, let currentStamp) = status,
+              active.id == stamp.serverID,
+              currentStamp == stamp else {
+            return false
+        }
+        let lastSeq = committedBootstrapSeq[stamp] ?? 0
+        guard requestSeq > lastSeq else {
+            return false
+        }
+        committedBootstrapSeq[stamp] = requestSeq
+        snapshotStore.saveBootstrap(serverID: stamp.serverID, data: payload, now: now)
+        return true
+    }
+
     public func restoreSession() async {
+        _ = nextMutationGen()
         let profiles = profileStore.loadProfiles()
         let activeID = profileStore.activeServerID()
         let active = activeID.flatMap { id in profiles.first(where: { $0.id == id }) } ?? profiles.first
@@ -94,6 +129,7 @@ public actor SessionCoordinator {
         guard let active else {
             activeClient?.invalidate()
             activeClient = nil
+            committedBootstrapSeq.removeAll()
             publish(.unauthenticated(errorMessage: nil))
             return
         }
@@ -106,6 +142,7 @@ public actor SessionCoordinator {
             } else {
                 activeClient?.invalidate()
                 activeClient = nil
+                committedBootstrapSeq.removeAll()
                 publish(.unauthenticated(errorMessage: nil))
             }
         } catch CredentialError.interactionNotAllowed {
@@ -116,9 +153,11 @@ public actor SessionCoordinator {
     }
 
     public func fallbackToLogin() {
+        _ = nextMutationGen()
         activeClient?.invalidate()
         activeClient = nil
         epoch += 1
+        committedBootstrapSeq.removeAll()
         publish(.unauthenticated(errorMessage: nil))
     }
 
@@ -134,11 +173,18 @@ public actor SessionCoordinator {
             throw APIError(message: "请完整填写用户名和密码")
         }
 
+        let myGen = nextMutationGen()
+
         let authSession = try await authRepository.login(
             baseURL: normalized,
             username: trimmedUser,
             password: password
         )
+
+        // Reject stale login responses if a newer login/switch/logout started meanwhile.
+        guard myGen == sessionMutationGen else {
+            throw APIError(message: "登录请求已过期，请重试")
+        }
 
         let existing = profileStore.loadProfiles()
         let matched = existing.first(where: { $0.baseUrl == normalized && $0.username == trimmedUser })
@@ -152,23 +198,42 @@ public actor SessionCoordinator {
             lastSyncedAt: matched?.lastSyncedAt
         )
 
-        // Persist new server without disturbing existing servers.
-        profileStore.upsert(profile)
-        profileStore.setActiveServerID(profile.id)
+        // Persist credential FIRST so a Keychain failure never disturbs activeServerID or profile list.
         try credentialStore.saveSession(serverID: profile.id, session: authSession)
 
+        guard myGen == sessionMutationGen else {
+            // Best-effort cleanup if superseded while saving.
+            if matched == nil {
+                try? credentialStore.clearSession(serverID: profile.id)
+            }
+            throw APIError(message: "登录请求已过期，请重试")
+        }
+
+        profileStore.upsert(profile)
+        profileStore.setActiveServerID(profile.id)
+        committedBootstrapSeq.removeAll()
         await widgetCleaner?.clearSnapshot()
+
+        guard myGen == sessionMutationGen else {
+            throw APIError(message: "登录请求已过期，请重试")
+        }
+
         let stamp = activateClient(for: profile)
         publish(.authenticated(profile: profile, stamp: stamp))
         return stamp
     }
 
     public func switchServer(to profile: ServerProfile) async {
+        let myGen = nextMutationGen()
         activeClient?.invalidate()
         activeClient = nil
         epoch += 1
+        committedBootstrapSeq.removeAll()
         profileStore.setActiveServerID(profile.id)
         await widgetCleaner?.clearSnapshot()
+
+        // If logout/remove/another switch happened during widget clear, abort.
+        guard myGen == sessionMutationGen else { return }
 
         do {
             if let session = try credentialStore.readSession(serverID: profile.id),
@@ -184,33 +249,39 @@ public actor SessionCoordinator {
     }
 
     public func removeServer(id serverID: String) async {
+        let myGen = nextMutationGen()
         let wasActive = currentActiveProfile()?.id == serverID
         if wasActive {
             activeClient?.invalidate()
             activeClient = nil
             epoch += 1
-            await widgetCleaner?.clearSnapshot()
         }
+        committedBootstrapSeq = committedBootstrapSeq.filter { $0.key.serverID != serverID }
         profileStore.delete(serverID: serverID)
         try? credentialStore.clearSession(serverID: serverID)
         snapshotStore.clear(serverID: serverID)
 
         if wasActive {
+            await widgetCleaner?.clearSnapshot()
+            guard myGen == sessionMutationGen else { return }
             await restoreSession()
         }
     }
 
     public func logout() async {
+        _ = nextMutationGen()
         let active = currentActiveProfile()
         let client = activeClient
         activeClient = nil
         epoch += 1
+        committedBootstrapSeq.removeAll()
         client?.invalidate()
 
         var preLogoutToken: String?
         if let active {
             preLogoutToken = (try? credentialStore.readSession(serverID: active.id))?.token
             try? credentialStore.clearSession(serverID: active.id)
+            snapshotStore.clear(serverID: active.id)
         }
         await widgetCleaner?.clearSnapshot()
 
@@ -227,9 +298,11 @@ public actor SessionCoordinator {
               currentStamp == stamp else {
             return
         }
+        _ = nextMutationGen()
         activeClient?.invalidate()
         activeClient = nil
         epoch += 1
+        committedBootstrapSeq.removeAll()
         await widgetCleaner?.clearSnapshot()
         publish(.unauthenticated(errorMessage: "登录已过期，请重新登录"))
     }

@@ -1,15 +1,129 @@
 import XCTest
 
 final class LaunchHarness: XCTestCase {
+    private func snap(_ name: String) {
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     func testColdLaunchShowsNativeShell() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["--ui-test-fixture"]
         app.launch()
         XCTAssertTrue(app.navigationBars["订阅"].waitForExistence(timeout: 12))
-        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        shot.name = "p2-cold-launch"
-        shot.lifetime = .keepAlways
-        add(shot)
+        XCTAssertTrue(app.buttons["sub_row_sub-shared-1"].waitForExistence(timeout: 8))
+        snap("p2-cold-launch")
+    }
+
+    func testUnauthenticatedLoginWrongPasswordTimeoutRetryAndSuccess() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-fixture", "--ui-test-unauth"]
+        app.launch()
+
+        let urlField = app.textFields["login_url_field"]
+        XCTAssertTrue(urlField.waitForExistence(timeout: 10))
+        snap("p2-login-01-empty")
+
+        urlField.tap()
+        urlField.typeText("https://a.fixture.invalid")
+
+        let userField = app.textFields["login_username_field"]
+        userField.tap()
+        // Clear default "admin" if present
+        if let existing = userField.value as? String, !existing.isEmpty {
+            let deletes = String(repeating: XCUIKeyboardKey.delete.rawValue, count: existing.count)
+            userField.typeText(deletes)
+        }
+        userField.typeText("timeout-user")
+
+        let passField = app.secureTextFields["login_password_field"]
+        passField.tap()
+        passField.typeText("wrongpass")
+        app.buttons["login_submit_button"].tap()
+
+        // First attempt hits simulated timeout
+        let errorBanner = app.descendants(matching: .any)["login_error_banner"]
+        XCTAssertTrue(errorBanner.waitForExistence(timeout: 10))
+        snap("p2-login-02-timeout-error")
+
+        // Retry with wrong password -> 401 message
+        app.buttons["login_submit_button"].tap()
+        XCTAssertTrue(errorBanner.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS '用户名或密码错误'")).firstMatch.waitForExistence(timeout: 6))
+        snap("p2-login-03-wrong-password")
+
+        // Fix password -> succeeds into authenticated subscriptions shell
+        passField.tap()
+        let delPass = String(repeating: XCUIKeyboardKey.delete.rawValue, count: 9)
+        passField.typeText(delPass + "pass123")
+        app.buttons["login_submit_button"].tap()
+
+        XCTAssertTrue(app.navigationBars["订阅"].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.buttons["sub_row_sub-shared-1"].waitForExistence(timeout: 8))
+        snap("p2-login-04-logged-in")
+    }
+
+    func testStartupRestoreFailureFallbackToLogin() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-fixture", "--ui-test-restore-failed"]
+        app.launch()
+
+        XCTAssertTrue(app.descendants(matching: .any)["startup_view"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["会话恢复遇到问题"].waitForExistence(timeout: 8))
+        snap("p2-startup-restore-error")
+
+        app.buttons["返回登录"].tap()
+        XCTAssertTrue(app.textFields["login_url_field"].waitForExistence(timeout: 8))
+    }
+
+    func testOfflineCachedSnapshotShowsBannerAndRows() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-fixture", "--ui-test-offline-snapshot"]
+        app.launch()
+
+        XCTAssertTrue(app.navigationBars["订阅"].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.buttons["sub_row_sub-shared-1"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS '离线'")).firstMatch.waitForExistence(timeout: 8))
+        snap("p2-iphone-offline-snapshot")
+    }
+
+    func testLockScreenCoversPresentedSheetAfterBackgroundSixSeconds() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-fixture", "--ui-test-lock"]
+        app.launch()
+
+        XCTAssertTrue(app.navigationBars["订阅"].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.buttons["sub_filter_button"].waitForExistence(timeout: 8))
+        app.buttons["sub_filter_button"].tap()
+        XCTAssertTrue(app.navigationBars["筛选与排序"].waitForExistence(timeout: 6))
+
+        // Background > 5s with a modal sheet presented
+        XCUIDevice.shared.press(.home)
+        sleep(6)
+        app.activate()
+
+        // LockScreen MUST appear in top UIWindow ABOVE the presented FilterSheet
+        let lockScreen = app.descendants(matching: .any)["lock_screen"]
+        XCTAssertTrue(lockScreen.waitForExistence(timeout: 8))
+        let unlockBtn = app.buttons["lock_unlock_button"]
+        XCTAssertTrue(unlockBtn.waitForExistence(timeout: 5))
+        snap("p2-lock-over-sheet")
+
+        // First unlock returns .cancelled -> must stay locked
+        unlockBtn.tap()
+        XCTAssertTrue(lockScreen.waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS '取消'")).firstMatch.waitForExistence(timeout: 4))
+
+        // Second unlock succeeds -> FilterSheet resumes cleanly
+        unlockBtn.tap()
+        XCTAssertFalse(lockScreen.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.navigationBars["筛选与排序"].waitForExistence(timeout: 6))
     }
 }

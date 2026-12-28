@@ -17,6 +17,8 @@ public final class InMemoryCredentialStore: CredentialStore, @unchecked Sendable
     private let lock = NSLock()
     private var storage: [String: AuthSession] = [:]
     private var simulatedReadError: CredentialError?
+    private var simulatedSaveError: CredentialError?
+    private var simulatedSaveErrorServerID: String?
 
     public init(initial: [String: AuthSession] = [:]) {
         self.storage = initial
@@ -25,6 +27,13 @@ public final class InMemoryCredentialStore: CredentialStore, @unchecked Sendable
     public func setSimulatedReadError(_ error: CredentialError?) {
         lock.lock()
         simulatedReadError = error
+        lock.unlock()
+    }
+
+    public func setSimulatedSaveError(_ error: CredentialError?, forServer serverID: String? = nil) {
+        lock.lock()
+        simulatedSaveError = error
+        simulatedSaveErrorServerID = serverID
         lock.unlock()
     }
 
@@ -39,8 +48,12 @@ public final class InMemoryCredentialStore: CredentialStore, @unchecked Sendable
 
     public func saveSession(serverID: String, session: AuthSession) throws {
         lock.lock()
+        defer { lock.unlock() }
+        if let simulatedSaveError,
+           simulatedSaveErrorServerID == nil || simulatedSaveErrorServerID == serverID {
+            throw simulatedSaveError
+        }
         storage[serverID] = session
-        lock.unlock()
     }
 
     public func clearSession(serverID: String) throws {

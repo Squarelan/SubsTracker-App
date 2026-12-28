@@ -57,16 +57,11 @@ struct SubscriptionDetail: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Menu {
-                    Button {
-                        reload()
-                    } label: {
-                        Label("刷新详情", systemImage: "arrow.clockwise")
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
+                Button(action: reload) {
+                    Image(systemName: "arrow.clockwise")
                 }
-                .accessibilityLabel("更多操作")
+                .accessibilityLabel("刷新详情")
+                .accessibilityIdentifier("detail_refresh_button")
             }
         }
         .task(id: "\(stamp?.serverID ?? ""):\(stamp?.epoch ?? 0):\(subscriptionID)") {
@@ -102,37 +97,44 @@ struct SubscriptionDetail: View {
             }
 
             Section {
-                HStack(alignment: .firstTextBaseline) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(Appearance.statusLabel(isActive: sub.isActive, daysLeft: daysLeft))
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Appearance.statusColor(isActive: sub.isActive, daysLeft: daysLeft))
-                        Text(expiryDisplay)
-                            .font(.title3.weight(.semibold))
-                            .monospacedDigit()
-                        if sub.useLunar {
-                            Label("农历周期", systemImage: "moon.stars")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    Spacer()
-                    if sub.amount != nil {
-                        VStack(alignment: .trailing, spacing: 4) {
-                            Text(CurrencyFormat.format(sub.amount, currency: sub.currency))
-                                .font(.title2.weight(.bold))
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(sub.name)
+                        .font(.headline)
+                        .accessibilityIdentifier("detail_sub_name")
+                    HStack(alignment: .firstTextBaseline) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(Appearance.statusLabel(isActive: sub.isActive, daysLeft: daysLeft))
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Appearance.statusColor(isActive: sub.isActive, daysLeft: daysLeft))
+                            Text(expiryDisplay)
+                                .font(.title3.weight(.semibold))
                                 .monospacedDigit()
-                            Text("\(sub.currency) · \(sub.periodLabel)")
-                                .font(.caption)
+                            if sub.useLunar {
+                                Label("农历周期", systemImage: "moon.stars")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        Spacer()
+                        if sub.amount != nil {
+                            VStack(alignment: .trailing, spacing: 4) {
+                                Text(CurrencyFormat.format(sub.amount, currency: sub.currency))
+                                    .font(.title2.weight(.bold))
+                                    .monospacedDigit()
+                                Text("\(sub.currency) · \(sub.periodLabel)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        } else {
+                            Text("未定价")
+                                .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }
-                    } else {
-                        Text("未定价")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
                     }
                 }
                 .padding(.vertical, 4)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("detail_pane_\(sub.id)")
             }
 
             Section("基本信息") {
@@ -158,7 +160,7 @@ struct SubscriptionDetail: View {
                 }
             }
 
-            Section("提醒规则（只读预览 · P4 开放编辑）") {
+            Section("提醒规则") {
                 if store.isLoadingRules && store.rules == nil {
                     ProgressView()
                 } else if let rulesErr = store.rulesErrorMessage {
@@ -197,7 +199,7 @@ struct SubscriptionDetail: View {
                 }
             }
 
-            Section("付款记录（只读预览 · P3 开放续订与编辑）") {
+            Section("付款记录") {
                 if sub.paymentHistory.isEmpty {
                     Text("暂无付款记录")
                         .foregroundStyle(.secondary)
