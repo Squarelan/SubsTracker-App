@@ -66,8 +66,10 @@ final class SubscriptionWriteJourney: XCTestCase {
         focusAndType(nameField, "-改", in: app)
         app.buttons["editor_cancel_button"].tap()
 
-        let keepEditing = app.buttons["editor_keep_editing_button"]
-        XCTAssertTrue(keepEditing.waitForExistence(timeout: 6))
+        let discardAlert = app.alerts["放弃未保存的更改？"]
+        XCTAssertTrue(discardAlert.waitForExistence(timeout: 8))
+        let keepEditing = discardAlert.buttons["继续编辑"]
+        XCTAssertTrue(keepEditing.waitForExistence(timeout: 4))
         snap("p3-03-dirty-cancel-guard")
         keepEditing.tap()
 
@@ -121,7 +123,8 @@ final class SubscriptionWriteJourney: XCTestCase {
 
         // 3. Clone subscription from detail More menu -> save -> delete clone with name confirm
         app.buttons["detail_more_button"].tap()
-        let cloneBtn = app.buttons.matching(NSPredicate(format: "label CONTAINS '克隆订阅'")).firstMatch
+        sleep(1)
+        let cloneBtn = app.buttons["克隆订阅"].firstMatch
         XCTAssertTrue(cloneBtn.waitForExistence(timeout: 6))
         cloneBtn.tap()
         sleep(1)
@@ -136,12 +139,16 @@ final class SubscriptionWriteJourney: XCTestCase {
         XCTAssertTrue(detailName.waitForExistence(timeout: 8))
         XCTAssertTrue(detailName.label.contains("副本"))
 
+        sleep(1)
         app.buttons["detail_more_button"].tap()
-        let deleteBtn = app.buttons.matching(NSPredicate(format: "label CONTAINS '删除订阅'")).firstMatch
+        sleep(1)
+        let deleteBtn = app.buttons["删除订阅"].firstMatch
         XCTAssertTrue(deleteBtn.waitForExistence(timeout: 6))
         deleteBtn.tap()
-        let confirmDel = app.buttons["detail_delete_confirm_button"]
-        XCTAssertTrue(confirmDel.waitForExistence(timeout: 5))
+        let deleteAlert = app.alerts["删除订阅"]
+        XCTAssertTrue(deleteAlert.waitForExistence(timeout: 8))
+        let confirmDel = deleteAlert.buttons.matching(NSPredicate(format: "label BEGINSWITH '删除「'")).firstMatch
+        XCTAssertTrue(confirmDel.waitForExistence(timeout: 4))
         snap("p3-09-delete-confirm")
         confirmDel.tap()
 

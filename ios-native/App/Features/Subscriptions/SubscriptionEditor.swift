@@ -239,17 +239,14 @@ struct SubscriptionEditor: View {
                 .accessibilityIdentifier("editor_save_button")
             }
         }
-        .confirmationDialog(
+        .alert(
             "放弃未保存的更改？",
-            isPresented: $showingDiscardConfirm,
-            titleVisibility: .visible
+            isPresented: $showingDiscardConfirm
         ) {
             Button("放弃更改", role: .destructive) {
                 dismiss()
             }
-            .accessibilityIdentifier("editor_discard_button")
             Button("继续编辑", role: .cancel) {}
-                .accessibilityIdentifier("editor_keep_editing_button")
         } message: {
             Text("当前表单包含未保存的修改。若已新增分类，该分类已独立保存在服务端。")
         }

@@ -98,7 +98,9 @@ struct SubscriptionDetail: View {
                         }
                         Divider()
                         Button(role: .destructive) {
-                            confirmDelete = true
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                                confirmDelete = true
+                            }
                         } label: {
                             Label("删除订阅", systemImage: "trash")
                         }
@@ -190,16 +192,14 @@ struct SubscriptionDetail: View {
                 }
             )
         }
-        .confirmationDialog(
+        .alert(
             "删除订阅",
-            isPresented: $confirmDelete,
-            titleVisibility: .visible
+            isPresented: $confirmDelete
         ) {
             if let sub = activeSub {
                 Button("删除「\(sub.name)」", role: .destructive) {
                     deleteSubscription(sub)
                 }
-                .accessibilityIdentifier("detail_delete_confirm_button")
             }
             Button("取消", role: .cancel) {}
         } message: {

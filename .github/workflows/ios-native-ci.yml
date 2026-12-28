@@ -620,8 +620,8 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/dd-p3" \
             -parallel-testing-enabled NO \
             -test-timeouts-enabled YES \
-            -default-test-execution-time-allowance 900 \
-            -maximum-test-execution-time-allowance 1000 \
+            -default-test-execution-time-allowance 420 \
+            -maximum-test-execution-time-allowance 480 \
             -only-testing:SubsTrackerNativeUITests/SubscriptionWriteJourney \
             -resultBundlePath "$RUNNER_TEMP/ios-p3-evidence/iphone-p3-ui-tests.xcresult" \
             2>&1 | tee "$RUNNER_TEMP/ios-p3-evidence/logs/iphone-p3-ui-tests.log"
