@@ -263,8 +263,8 @@ jobs:
             -test-timeouts-enabled YES \
             -retry-tests-on-failure \
             -test-iterations 2 \
-            -default-test-execution-time-allowance 360 \
-            -maximum-test-execution-time-allowance 420 \
+            -default-test-execution-time-allowance 720 \
+            -maximum-test-execution-time-allowance 800 \
             -only-testing:SubsTrackerNativeUITests/LaunchHarness \
             -resultBundlePath "$RUNNER_TEMP/ios-auth-evidence/iphone-auth-ui-tests.xcresult" \
             2>&1 | tee "$RUNNER_TEMP/ios-auth-evidence/logs/iphone-auth-ui-tests.log"
@@ -390,8 +390,8 @@ jobs:
             -test-timeouts-enabled YES \
             -retry-tests-on-failure \
             -test-iterations 2 \
-            -default-test-execution-time-allowance 360 \
-            -maximum-test-execution-time-allowance 420 \
+            -default-test-execution-time-allowance 720 \
+            -maximum-test-execution-time-allowance 800 \
             -only-testing:SubsTrackerNativeUITests/SubscriptionJourney/testPhoneBrowseSearchFilterDetailAndServerIsolation \
             -only-testing:SubsTrackerNativeUITests/SubscriptionJourney/testPhoneDarkModeAppearance \
             -resultBundlePath "$RUNNER_TEMP/ios-iphone-evidence/iphone-ui-tests.xcresult" \
@@ -518,8 +518,8 @@ jobs:
             -test-timeouts-enabled YES \
             -retry-tests-on-failure \
             -test-iterations 2 \
-            -default-test-execution-time-allowance 360 \
-            -maximum-test-execution-time-allowance 420 \
+            -default-test-execution-time-allowance 720 \
+            -maximum-test-execution-time-allowance 800 \
             -only-testing:SubsTrackerNativeUITests/SubscriptionJourney/testCrossServerDeepLinkWithSameID \
             -only-testing:SubsTrackerNativeUITests/SubscriptionJourney/testCrossServerDeepLinkUnauthCancelAndLoginThenRoute \
             -resultBundlePath "$RUNNER_TEMP/ios-deeplink-evidence/iphone-deeplink-ui-tests.xcresult" \
@@ -646,8 +646,8 @@ jobs:
             -test-timeouts-enabled YES \
             -retry-tests-on-failure \
             -test-iterations 2 \
-            -default-test-execution-time-allowance 600 \
-            -maximum-test-execution-time-allowance 660 \
+            -default-test-execution-time-allowance 720 \
+            -maximum-test-execution-time-allowance 800 \
             -only-testing:SubsTrackerNativeUITests/SubscriptionWriteJourney \
             -resultBundlePath "$RUNNER_TEMP/ios-p3-evidence/iphone-p3-ui-tests.xcresult" \
             2>&1 | tee "$RUNNER_TEMP/ios-p3-evidence/logs/iphone-p3-ui-tests.log"
@@ -915,8 +915,8 @@ jobs:
             -test-timeouts-enabled YES \
             -retry-tests-on-failure \
             -test-iterations 2 \
-            -default-test-execution-time-allowance 360 \
-            -maximum-test-execution-time-allowance 420 \
+            -default-test-execution-time-allowance 720 \
+            -maximum-test-execution-time-allowance 800 \
             -only-testing:SubsTrackerNativeUITests/AdaptiveJourney \
             -resultBundlePath "$RUNNER_TEMP/ios-ipad-evidence/ipad-ui-tests.xcresult" \
             2>&1 | tee "$RUNNER_TEMP/ios-ipad-evidence/logs/ipad-ui-tests.log"

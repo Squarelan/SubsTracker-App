@@ -57,10 +57,10 @@ final class ReminderSchedulerTests: XCTestCase {
             now: fixedNow,
             serverID: "srv-a"
         )
-        // On expiry day (2026-12-30), exactly one reminder fires (winner: on_expiry rank=0, exactPriority=0)
+        // On expiry day (2026-12-30), exactly one reminder fires; r-exact-0 and r-on tie on (rank=0, exactPriority=0), so rule.id tie-breaker picks "r-exact-0".
         let onDay = plan.filter { CalendarDay.formatYYYYMMDD($0.scheduledAtUTC, timezone: "Asia/Shanghai") == "2026-12-30" }
         XCTAssertEqual(onDay.count, 1)
-        XCTAssertEqual(onDay.first?.ruleID, "r-on")
+        XCTAssertEqual(onDay.first?.ruleID, "r-exact-0")
         XCTAssertEqual(onDay.first?.title, "今日到期提醒")
         // Earlier days inside [2026-12-28..2026-12-29] also come from range rule
         let day29 = plan.filter { CalendarDay.formatYYYYMMDD($0.scheduledAtUTC, timezone: "Asia/Shanghai") == "2026-12-29" }
