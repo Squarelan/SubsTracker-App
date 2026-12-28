@@ -142,10 +142,10 @@ final class SubscriptionJourney: XCTestCase {
 
         // 6. Verify More menu does NOT duplicate visible Dashboard/Logs tabs
         app.buttons["sub_more_button"].tap()
-        XCTAssertFalse(app.buttons["仪表盘"].exists, "Visible tab Dashboard must not be duplicated in More menu")
-        XCTAssertFalse(app.buttons["日志"].exists, "Visible tab Logs must not be duplicated in More menu")
         let switchMenu = app.buttons.matching(NSPredicate(format: "label CONTAINS '切换实例'")).firstMatch
         XCTAssertTrue(switchMenu.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == '仪表盘'")).count, 1, "Visible tab Dashboard must not be duplicated in More menu")
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == '日志'")).count, 1, "Visible tab Logs must not be duplicated in More menu")
         switchMenu.tap()
 
         XCTAssertTrue(app.navigationBars["切换实例"].waitForExistence(timeout: 6))

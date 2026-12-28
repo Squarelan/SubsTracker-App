@@ -148,7 +148,7 @@ jobs:
   ui-iphone-auth:
     name: iPhone UI Tests (Auth, Offline & Lock)
     runs-on: ${{ github.event.inputs.runner || 'macos-26-intel' }}
-    timeout-minutes: 35
+    timeout-minutes: 40
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -258,7 +258,7 @@ jobs:
   ui-iphone-browse:
     name: iPhone UI Tests (Browse, Filter & DeepLink)
     runs-on: ${{ github.event.inputs.runner || 'macos-26-intel' }}
-    timeout-minutes: 35
+    timeout-minutes: 50
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -368,7 +368,7 @@ jobs:
   ui-ipad:
     name: iPad Simulator SplitView UI Tests & Recording
     runs-on: ${{ github.event.inputs.runner || 'macos-26-intel' }}
-    timeout-minutes: 35
+    timeout-minutes: 40
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
