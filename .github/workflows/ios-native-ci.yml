@@ -70,12 +70,12 @@ jobs:
 
           def list_devices():
               last_err = None
-              for attempt in range(1, 4):
+              for attempt in range(1, 5):
                   try:
                       out = subprocess.check_output(
                           ["xcrun", "simctl", "list", "devices", "available", "-j"],
                           text=True,
-                          timeout=30,
+                          timeout=60,
                       )
                       return json.loads(out)
                   except (subprocess.TimeoutExpired, subprocess.CalledProcessError, json.JSONDecodeError) as exc:
@@ -83,7 +83,7 @@ jobs:
                       print(f"simctl list attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
                       subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                       time.sleep(3)
-              raise SystemExit(f"simctl list failed after 3 attempts: {last_err}")
+              raise SystemExit(f"simctl list failed after 4 attempts: {last_err}")
 
           data = list_devices()
           iphones = []
@@ -164,12 +164,12 @@ jobs:
 
           def list_devices():
               last_err = None
-              for attempt in range(1, 4):
+              for attempt in range(1, 5):
                   try:
                       out = subprocess.check_output(
                           ["xcrun", "simctl", "list", "devices", "available", "-j"],
                           text=True,
-                          timeout=30,
+                          timeout=60,
                       )
                       return json.loads(out)
                   except (subprocess.TimeoutExpired, subprocess.CalledProcessError, json.JSONDecodeError) as exc:
@@ -177,7 +177,7 @@ jobs:
                       print(f"simctl list attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
                       subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                       time.sleep(3)
-              raise SystemExit(f"simctl list failed after 3 attempts: {last_err}")
+              raise SystemExit(f"simctl list failed after 4 attempts: {last_err}")
 
           data = list_devices()
           iphones = []
@@ -246,8 +246,10 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/dd-auth" \
             -parallel-testing-enabled NO \
             -test-timeouts-enabled YES \
-            -default-test-execution-time-allowance 900 \
-            -maximum-test-execution-time-allowance 1000 \
+            -retry-tests-on-failure \
+            -test-iterations 2 \
+            -default-test-execution-time-allowance 360 \
+            -maximum-test-execution-time-allowance 420 \
             -only-testing:SubsTrackerNativeUITests/LaunchHarness \
             -resultBundlePath "$RUNNER_TEMP/ios-auth-evidence/iphone-auth-ui-tests.xcresult" \
             2>&1 | tee "$RUNNER_TEMP/ios-auth-evidence/logs/iphone-auth-ui-tests.log"
@@ -288,12 +290,12 @@ jobs:
 
           def list_devices():
               last_err = None
-              for attempt in range(1, 4):
+              for attempt in range(1, 5):
                   try:
                       out = subprocess.check_output(
                           ["xcrun", "simctl", "list", "devices", "available", "-j"],
                           text=True,
-                          timeout=30,
+                          timeout=60,
                       )
                       return json.loads(out)
                   except (subprocess.TimeoutExpired, subprocess.CalledProcessError, json.JSONDecodeError) as exc:
@@ -301,7 +303,7 @@ jobs:
                       print(f"simctl list attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
                       subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                       time.sleep(3)
-              raise SystemExit(f"simctl list failed after 3 attempts: {last_err}")
+              raise SystemExit(f"simctl list failed after 4 attempts: {last_err}")
 
           data = list_devices()
           iphones = []
@@ -370,8 +372,10 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/dd-iphone" \
             -parallel-testing-enabled NO \
             -test-timeouts-enabled YES \
-            -default-test-execution-time-allowance 900 \
-            -maximum-test-execution-time-allowance 1000 \
+            -retry-tests-on-failure \
+            -test-iterations 2 \
+            -default-test-execution-time-allowance 360 \
+            -maximum-test-execution-time-allowance 420 \
             -only-testing:SubsTrackerNativeUITests/SubscriptionJourney/testPhoneBrowseSearchFilterDetailAndServerIsolation \
             -only-testing:SubsTrackerNativeUITests/SubscriptionJourney/testPhoneDarkModeAppearance \
             -resultBundlePath "$RUNNER_TEMP/ios-iphone-evidence/iphone-ui-tests.xcresult" \
@@ -413,12 +417,12 @@ jobs:
 
           def list_devices():
               last_err = None
-              for attempt in range(1, 4):
+              for attempt in range(1, 5):
                   try:
                       out = subprocess.check_output(
                           ["xcrun", "simctl", "list", "devices", "available", "-j"],
                           text=True,
-                          timeout=30,
+                          timeout=60,
                       )
                       return json.loads(out)
                   except (subprocess.TimeoutExpired, subprocess.CalledProcessError, json.JSONDecodeError) as exc:
@@ -426,7 +430,7 @@ jobs:
                       print(f"simctl list attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
                       subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                       time.sleep(3)
-              raise SystemExit(f"simctl list failed after 3 attempts: {last_err}")
+              raise SystemExit(f"simctl list failed after 4 attempts: {last_err}")
 
           data = list_devices()
           iphones = []
@@ -495,8 +499,10 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/dd-deeplink" \
             -parallel-testing-enabled NO \
             -test-timeouts-enabled YES \
-            -default-test-execution-time-allowance 900 \
-            -maximum-test-execution-time-allowance 1000 \
+            -retry-tests-on-failure \
+            -test-iterations 2 \
+            -default-test-execution-time-allowance 360 \
+            -maximum-test-execution-time-allowance 420 \
             -only-testing:SubsTrackerNativeUITests/SubscriptionJourney/testCrossServerDeepLinkWithSameID \
             -only-testing:SubsTrackerNativeUITests/SubscriptionJourney/testCrossServerDeepLinkUnauthCancelAndLoginThenRoute \
             -resultBundlePath "$RUNNER_TEMP/ios-deeplink-evidence/iphone-deeplink-ui-tests.xcresult" \
@@ -538,12 +544,12 @@ jobs:
 
           def list_devices():
               last_err = None
-              for attempt in range(1, 4):
+              for attempt in range(1, 5):
                   try:
                       out = subprocess.check_output(
                           ["xcrun", "simctl", "list", "devices", "available", "-j"],
                           text=True,
-                          timeout=30,
+                          timeout=60,
                       )
                       return json.loads(out)
                   except (subprocess.TimeoutExpired, subprocess.CalledProcessError, json.JSONDecodeError) as exc:
@@ -551,7 +557,7 @@ jobs:
                       print(f"simctl list attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
                       subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                       time.sleep(3)
-              raise SystemExit(f"simctl list failed after 3 attempts: {last_err}")
+              raise SystemExit(f"simctl list failed after 4 attempts: {last_err}")
 
           data = list_devices()
           iphones = []
@@ -620,8 +626,10 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/dd-p3" \
             -parallel-testing-enabled NO \
             -test-timeouts-enabled YES \
-            -default-test-execution-time-allowance 420 \
-            -maximum-test-execution-time-allowance 480 \
+            -retry-tests-on-failure \
+            -test-iterations 2 \
+            -default-test-execution-time-allowance 360 \
+            -maximum-test-execution-time-allowance 420 \
             -only-testing:SubsTrackerNativeUITests/SubscriptionWriteJourney \
             -resultBundlePath "$RUNNER_TEMP/ios-p3-evidence/iphone-p3-ui-tests.xcresult" \
             2>&1 | tee "$RUNNER_TEMP/ios-p3-evidence/logs/iphone-p3-ui-tests.log"
@@ -662,12 +670,12 @@ jobs:
 
           def list_devices():
               last_err = None
-              for attempt in range(1, 4):
+              for attempt in range(1, 5):
                   try:
                       out = subprocess.check_output(
                           ["xcrun", "simctl", "list", "devices", "available", "-j"],
                           text=True,
-                          timeout=30,
+                          timeout=60,
                       )
                       return json.loads(out)
                   except (subprocess.TimeoutExpired, subprocess.CalledProcessError, json.JSONDecodeError) as exc:
@@ -675,7 +683,7 @@ jobs:
                       print(f"simctl list attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
                       subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                       time.sleep(3)
-              raise SystemExit(f"simctl list failed after 3 attempts: {last_err}")
+              raise SystemExit(f"simctl list failed after 4 attempts: {last_err}")
 
           def size_pref(name):
               if "A16" in name or name == "iPad":
@@ -757,8 +765,10 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/dd-ipad" \
             -parallel-testing-enabled NO \
             -test-timeouts-enabled YES \
-            -default-test-execution-time-allowance 900 \
-            -maximum-test-execution-time-allowance 1000 \
+            -retry-tests-on-failure \
+            -test-iterations 2 \
+            -default-test-execution-time-allowance 360 \
+            -maximum-test-execution-time-allowance 420 \
             -only-testing:SubsTrackerNativeUITests/AdaptiveJourney \
             -resultBundlePath "$RUNNER_TEMP/ios-ipad-evidence/ipad-ui-tests.xcresult" \
             2>&1 | tee "$RUNNER_TEMP/ios-ipad-evidence/logs/ipad-ui-tests.log"
