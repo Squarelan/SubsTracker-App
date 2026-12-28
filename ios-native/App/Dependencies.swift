@@ -711,6 +711,52 @@ final class FixtureBackendStore: @unchecked Sendable {
         )
     }
 
+    func dashboardStats(isB: Bool) -> (Int, Data) {
+        let json = isB ? Self.dashboardBJSON : Self.dashboardAJSON
+        return (200, Data(json.utf8))
+    }
+
+    func notificationLogs(isB: Bool, queryItems: [URLQueryItem]) -> (Int, Data) {
+        let statusFilter = queryItems.first(where: { $0.name == "status" })?.value ?? ""
+        let cursor = queryItems.first(where: { $0.name == "cursor" })?.value ?? ""
+        let prefix = isB ? "B" : "A"
+
+        if statusFilter == "failed" {
+            let body = """
+            {"logs":[{"key":"\(prefix)-log-fail-1","timestamp":"2026-12-28T03:00:00Z","subId":"sub-3","channel":"webhook","status":"failed","title":"\(prefix) 逾期提醒失败","content":"投递目标 https://api.example.com/hook?token=SUPER_SECRET_123&key=XYZ","error":"HTTP 502 Bad Gateway","raw":"{\\"token\\":\\"SUPER_SECRET_123\\",\\"status\\":502}"}],"cursor":null,"hasMore":false,"truncated":false}
+            """
+            return (200, Data(body.utf8))
+        }
+
+        if cursor == "page2" {
+            let body = """
+            {"logs":[{"key":"\(prefix)-log-p2-1","timestamp":"2026-12-26T09:00:00Z","subId":"sub-2","channel":"telegram","status":"success","title":"\(prefix) 历史通知（第2页）","content":"Telegram 投递成功 bot123456:ABCDEFGH_SECRET_TOKEN","raw":"OK"}],"cursor":null,"hasMore":false,"truncated":false}
+            """
+            return (200, Data(body.utf8))
+        }
+
+        let body = """
+        {"logs":[{"key":"\(prefix)-log-fail-1","timestamp":"2026-12-28T03:00:00Z","subId":"sub-3","channel":"webhook","status":"failed","title":"\(prefix) 逾期提醒失败","content":"投递目标 https://api.example.com/hook?token=SUPER_SECRET_123&key=XYZ","error":"HTTP 502 Bad Gateway","raw":"{\\"token\\":\\"SUPER_SECRET_123\\",\\"status\\":502}"},{"key":"\(prefix)-log-ok-1","timestamp":"2026-12-27T09:00:00Z","subId":"sub-shared-1","channel":"bark","status":"success","title":"\(prefix) 到期提醒已发送","content":"iCloud+ 家庭 将在 3 天后到期","raw":"200 OK"}],"cursor":"page2","hasMore":true,"truncated":false}
+        """
+        return (200, Data(body.utf8))
+    }
+
+    func schedulerLogs(isB: Bool) -> (Int, Data) {
+        let tz = isB ? "UTC" : "Asia/Shanghai"
+        let body = """
+        {"logs":[{"key":"sch-1","startedAt":"2026-12-28T05:00:00Z","finishedAt":"2026-12-28T05:00:03Z","timezone":"\(tz)","currentHour":"13:00","configuredHours":["09:00","13:00"],"inWindow":true,"status":"ok","checkedCount":16,"matchedCount":2,"dedupedCount":0,"sentCount":2,"autoRenewedCount":0},{"key":"sch-2","startedAt":"2026-12-28T04:00:00Z","finishedAt":"2026-12-28T04:00:01Z","timezone":"\(tz)","currentHour":"12:00","configuredHours":["09:00","13:00"],"inWindow":false,"status":"skipped","checkedCount":16,"matchedCount":0,"dedupedCount":0,"sentCount":0,"autoRenewedCount":0,"reason":"不在允许通知时段内"},{"key":"sch-3","startedAt":"2026-12-28T01:00:00Z","finishedAt":"2026-12-28T01:00:04Z","timezone":"\(tz)","currentHour":"09:00","configuredHours":["09:00"],"inWindow":true,"status":"partial","checkedCount":16,"matchedCount":2,"dedupedCount":0,"sentCount":1,"autoRenewedCount":0,"sendResult":{"attempted":2,"successCount":1,"failedCount":1},"reason":"webhook 渠道 502 超时"}]}
+        """
+        return (200, Data(body.utf8))
+    }
+
+    static let dashboardAJSON = """
+    {"success":true,"data":{"monthlyExpense":{"amount":648.0,"trend":12.5,"trendDirection":"up"},"yearlyExpense":{"amount":2480.0,"monthlyAverage":206.67},"recurringExpense":{"monthly":268.5,"yearly":3222.0,"pricedCount":16},"exchangeRatesMeta":{"source":"remote","provider":"ECB","date":"2026-12-28"},"activeSubscriptions":{"active":16,"total":17,"expiringSoon":2},"recentPayments":[{"id":"rp-1","subId":"sub-shared-1","name":"A-iCloud+ 家庭","date":"2026-12-28","amount":21.0,"currency":"CNY","note":"手动续订"}],"upcomingRenewals":[{"id":"up-1","subId":"sub-shared-1","name":"A-iCloud+ 家庭","expiryDate":"2026-12-30","daysRemaining":2,"amount":21.0,"currency":"CNY","category":"云服务"},{"id":"up-2","subId":"sub-2","name":"A-GitHub Pro","expiryDate":"2027-01-02","daysRemaining":5,"amount":4.0,"currency":"USD","category":"AI 工具"}],"expenseByCategory":[{"category":"云服务","amount":112.0,"percentage":42},{"category":"流媒体","amount":78.0,"percentage":29},{"category":"AI 工具","amount":52.5,"percentage":20},{"category":"域名","amount":26.0,"percentage":9}],"expenseByType":[{"type":"云存储","amount":98.0,"percentage":37},{"type":"影音","amount":78.0,"percentage":29},{"type":"开发","amount":52.5,"percentage":20},{"type":"其他","amount":40.0,"percentage":14}],"schedulerStatus":{"status":"ok","lastRunAt":"2026-12-28T05:00:03Z","checkedCount":16,"sentCount":2},"timezone":"Asia/Shanghai"}}
+    """
+
+    static let dashboardBJSON = """
+    {"success":true,"data":{"monthlyExpense":{"amount":25.9,"trend":0,"trendDirection":"flat"},"yearlyExpense":{"amount":310.8,"monthlyAverage":25.9},"recurringExpense":{"monthly":25.9,"yearly":310.8,"pricedCount":2},"exchangeRatesMeta":{"source":"cache","provider":"ECB","date":"2026-12-28"},"activeSubscriptions":{"active":2,"total":2,"expiringSoon":0},"recentPayments":[],"upcomingRenewals":[],"expenseByCategory":[{"category":"主机","amount":9.9,"percentage":38},{"category":"办公","amount":16.0,"percentage":62}],"expenseByType":[{"type":"VPS","amount":9.9,"percentage":38},{"type":"SaaS","amount":16.0,"percentage":62}],"schedulerStatus":{"status":"ok","lastRunAt":"2026-12-28T05:00:01Z","checkedCount":2,"sentCount":0},"timezone":"UTC"}}
+    """
+
     private func wrapSubscriptionResponse(_ sub: Subscription) -> (Int, Data) {
         struct Env: Encodable { let success: Bool; let subscription: Subscription }
         let data = (try? JSONEncoder().encode(Env(success: true, subscription: sub))) ?? Data()
@@ -796,6 +842,25 @@ private final class FixtureURLProtocol: URLProtocol {
         if path == "/api/mobile/bootstrap" {
             if isB && isSlow { Thread.sleep(forTimeInterval: 0.25) }
             sendData(url: url, status: 200, data: FixtureBackendStore.shared.bootstrapData(isB: isB))
+            return
+        }
+
+        if path == "/api/dashboard/stats" {
+            let (st, data) = FixtureBackendStore.shared.dashboardStats(isB: isB)
+            sendData(url: url, status: st, data: data)
+            return
+        }
+
+        if path == "/api/notification-logs" {
+            let qItems = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            let (st, data) = FixtureBackendStore.shared.notificationLogs(isB: isB, queryItems: qItems)
+            sendData(url: url, status: st, data: data)
+            return
+        }
+
+        if path == "/api/scheduler-logs" {
+            let (st, data) = FixtureBackendStore.shared.schedulerLogs(isB: isB)
+            sendData(url: url, status: st, data: data)
             return
         }
 

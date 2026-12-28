@@ -23,6 +23,7 @@ public actor SessionCoordinator {
     private var epoch: Int = 0
     private var sessionMutationGen: Int = 0
     private var committedBootstrapSeq: [SessionStamp: Int] = [:]
+    private var committedDashboardSeq: [SessionStamp: Int] = [:]
     private var activeClient: APIClient?
     private var status: SessionStatus = .loading(errorMessage: nil)
     private var continuations: [UUID: AsyncStream<SessionStatus>.Continuation] = [:]
@@ -123,6 +124,28 @@ public actor SessionCoordinator {
         return true
     }
 
+    /// Serialized persistence & validity gate for dashboard stats payloads.
+    public func commitDashboard(
+        _ stats: DashboardStats,
+        for stamp: SessionStamp,
+        requestSeq: Int,
+        now: Date
+    ) -> Bool {
+        guard !Task.isCancelled else { return false }
+        guard case .authenticated(let active, let currentStamp) = status,
+              active.id == stamp.serverID,
+              currentStamp == stamp else {
+            return false
+        }
+        let lastSeq = committedDashboardSeq[stamp] ?? 0
+        guard requestSeq > lastSeq else {
+            return false
+        }
+        committedDashboardSeq[stamp] = requestSeq
+        snapshotStore.saveDashboard(serverID: stamp.serverID, stats: stats, now: now)
+        return true
+    }
+
     public func restoreSession() async {
         _ = nextMutationGen()
         let profiles = profileStore.loadProfiles()
@@ -133,6 +156,7 @@ public actor SessionCoordinator {
             activeClient?.invalidate()
             activeClient = nil
             committedBootstrapSeq.removeAll()
+        committedDashboardSeq.removeAll()
             publish(.unauthenticated(errorMessage: nil))
             return
         }
@@ -146,6 +170,7 @@ public actor SessionCoordinator {
                 activeClient?.invalidate()
                 activeClient = nil
                 committedBootstrapSeq.removeAll()
+        committedDashboardSeq.removeAll()
                 publish(.unauthenticated(errorMessage: nil))
             }
         } catch CredentialError.interactionNotAllowed {
@@ -161,6 +186,7 @@ public actor SessionCoordinator {
         activeClient = nil
         epoch += 1
         committedBootstrapSeq.removeAll()
+        committedDashboardSeq.removeAll()
         publish(.unauthenticated(errorMessage: nil))
     }
 
@@ -215,6 +241,7 @@ public actor SessionCoordinator {
         profileStore.upsert(profile)
         profileStore.setActiveServerID(profile.id)
         committedBootstrapSeq.removeAll()
+        committedDashboardSeq.removeAll()
         await widgetCleaner?.clearSnapshot()
         await notificationCleaner?.clearAllScheduled()
 
@@ -233,6 +260,7 @@ public actor SessionCoordinator {
         activeClient = nil
         epoch += 1
         committedBootstrapSeq.removeAll()
+        committedDashboardSeq.removeAll()
         profileStore.setActiveServerID(profile.id)
         await widgetCleaner?.clearSnapshot()
         await notificationCleaner?.clearAllScheduled()
@@ -262,6 +290,7 @@ public actor SessionCoordinator {
             epoch += 1
         }
         committedBootstrapSeq = committedBootstrapSeq.filter { $0.key.serverID != serverID }
+        committedDashboardSeq = committedDashboardSeq.filter { $0.key.serverID != serverID }
         profileStore.delete(serverID: serverID)
         try? credentialStore.clearSession(serverID: serverID)
         snapshotStore.clear(serverID: serverID)
@@ -281,6 +310,7 @@ public actor SessionCoordinator {
         activeClient = nil
         epoch += 1
         committedBootstrapSeq.removeAll()
+        committedDashboardSeq.removeAll()
         client?.invalidate()
 
         var preLogoutToken: String?
@@ -310,6 +340,7 @@ public actor SessionCoordinator {
         activeClient = nil
         epoch += 1
         committedBootstrapSeq.removeAll()
+        committedDashboardSeq.removeAll()
         await widgetCleaner?.clearSnapshot()
         await notificationCleaner?.clearAllScheduled()
         publish(.unauthenticated(errorMessage: "登录已过期，请重新登录"))

@@ -1,0 +1,165 @@
+import XCTest
+import Foundation
+@testable import SubsTrackerCore
+
+final class DashboardLogsTests: XCTestCase {
+    private let fixedNow = DateParsing.parseISO8601("2026-12-28T05:00:00Z")!
+
+    func testLogRedactorMasksTokensSecretsAndQueryParams() {
+        let raw = #"GET https://api.example.com/hook?token=ABC123&key=XYZ999 Authorization: Bearer eyJhbGciOiJIUzI1NiJ9 bot123456:ABCDEFGH_SECRET_TOKEN {"password":"my-secret","apiKey":"sk-123"}"#
+        let redacted = LogRedactor.redact(raw)
+
+        XCTAssertFalse(redacted.contains("ABC123"))
+        XCTAssertFalse(redacted.contains("XYZ999"))
+        XCTAssertFalse(redacted.contains("eyJhbGciOiJIUzI1NiJ9"))
+        XCTAssertFalse(redacted.contains("ABCDEFGH_SECRET_TOKEN"))
+        XCTAssertFalse(redacted.contains("my-secret"))
+        XCTAssertFalse(redacted.contains("sk-123"))
+        XCTAssertTrue(redacted.contains("token=***"))
+        XCTAssertTrue(redacted.contains("key=***"))
+        XCTAssertTrue(redacted.contains("Bearer ***"))
+        XCTAssertTrue(redacted.contains("bot***"))
+    }
+
+    func testDashboardStatsDecodeFullPayload() throws {
+        let json = """
+        {"monthlyExpense":{"amount":123.4,"trend":10.0,"trendDirection":"up"},"yearlyExpense":{"amount":1200,"monthlyAverage":100},"recurringExpense":{"monthly":80,"yearly":960,"pricedCount":4},"exchangeRatesMeta":{"source":"remote","provider":"ECB","date":"2026-12-28"},"activeSubscriptions":{"active":5,"total":6,"expiringSoon":2},"recentPayments":[{"id":"rp1","subId":"s1","name":"测试","date":"2026-12-28","amount":20,"currency":"CNY","note":"续订"}],"upcomingRenewals":[{"id":"up1","subId":"s1","name":"测试","expiryDate":"2026-12-30","daysRemaining":2,"amount":20,"currency":"CNY","category":"云服务"}],"expenseByCategory":[{"category":"云服务","amount":80,"percentage":100}],"expenseByType":[{"type":"存储","amount":80,"percentage":100}],"schedulerStatus":{"status":"ok","lastRunAt":"2026-12-28T05:00:00Z","checkedCount":5,"sentCount":1},"timezone":"Asia/Shanghai"}
+        """
+        let stats = try JSONDecoder().decode(DashboardStats.self, from: Data(json.utf8))
+        XCTAssertEqual(stats.monthlyExpense.amount, 123.4)
+        XCTAssertEqual(stats.expenseByCategory.first?.label, "云服务")
+        XCTAssertEqual(stats.expenseByType.first?.label, "存储")
+        XCTAssertEqual(stats.upcomingRenewals.first?.subID, "s1")
+        XCTAssertEqual(stats.recentPayments.first?.amount, 20)
+        XCTAssertEqual(stats.schedulerStatus?.status, "ok")
+    }
+
+    func testDashboardSerializedCommitRejectsStaleRequestSeq() async throws {
+        let suite = "dev.sqdevs.test.dash.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let profiles = ProfileStore(defaults: defaults, namespace: suite)
+        let creds = InMemoryCredentialStore()
+        let snapshots = SnapshotStore(defaults: defaults, namespace: suite)
+        let p = ServerProfile(id: "srv-a", name: "A", baseUrl: "https://a.fixture.invalid", username: "u")
+        profiles.saveProfiles([p])
+        profiles.setActiveServerID(p.id)
+        try creds.saveSession(serverID: p.id, session: AuthSession(token: "t", expiresAt: fixedNow.addingTimeInterval(3600), expiresInSeconds: 3600))
+
+        let coord = SessionCoordinator(profileStore: profiles, credentialStore: creds, snapshotStore: snapshots, authRepository: AuthRepository(session: StubURLProtocol.makeSession()), nowProvider: { self.fixedNow })
+        await coord.restoreSession()
+        guard case .authenticated(_, let stamp) = await coord.currentStatus() else {
+            return XCTFail("Expected authenticated")
+        }
+
+        let s2 = DashboardStats(monthlyExpense: .init(amount: 200))
+        let s1 = DashboardStats(monthlyExpense: .init(amount: 100))
+        let ok2 = await coord.commitDashboard(s2, for: stamp, requestSeq: 2, now: fixedNow)
+        let ok1 = await coord.commitDashboard(s1, for: stamp, requestSeq: 1, now: fixedNow)
+        XCTAssertTrue(ok2)
+        XCTAssertFalse(ok1)
+        XCTAssertEqual(snapshots.loadDashboard(serverID: "srv-a")?.data.monthlyExpense.amount, 200)
+    }
+
+    @MainActor
+    func testLogsStorePaginationDedupRepeatCursorStopAndAppendFailurePreservesRows() async throws {
+        let suite = "dev.sqdevs.test.logs.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let profiles = ProfileStore(defaults: defaults, namespace: suite)
+        let creds = InMemoryCredentialStore()
+        let snapshots = SnapshotStore(defaults: defaults, namespace: suite)
+        let p = ServerProfile(id: "srv-a", name: "A", baseUrl: "https://a.fixture.invalid", username: "u")
+        profiles.saveProfiles([p])
+        profiles.setActiveServerID(p.id)
+        try creds.saveSession(serverID: p.id, session: AuthSession(token: "t", expiresAt: fixedNow.addingTimeInterval(3600), expiresInSeconds: 3600))
+        let coord = SessionCoordinator(profileStore: profiles, credentialStore: creds, snapshotStore: snapshots, authRepository: AuthRepository(session: StubURLProtocol.makeSession()), nowProvider: { self.fixedNow })
+        await coord.restoreSession()
+        guard case .authenticated(_, let stamp) = await coord.currentStatus() else {
+            return XCTFail("Expected authenticated")
+        }
+
+        let fake = FakeLogsFetcher()
+        let store = LogsStore(fetcher: fake)
+        store.bind(stamp: stamp)
+        store.reloadNotifyLogs(coordinator: coord)
+        try await Task.sleep(nanoseconds: 150_000_000)
+        XCTAssertEqual(store.notifyLogs.count, 1)
+        XCTAssertEqual(store.notifyCursor, "c2")
+        XCTAssertTrue(store.notifyHasMore)
+
+        // Append failure keeps existing page 1
+        fake.setFailNext(true)
+        store.loadMoreNotifyLogs(coordinator: coord)
+        try await Task.sleep(nanoseconds: 150_000_000)
+        XCTAssertEqual(store.notifyLogs.count, 1)
+        XCTAssertNotNil(store.notifyAppendError)
+
+        // Append retry succeeds, deduplicates k1, stops on repeated cursor "c2"
+        fake.setFailNext(false)
+        store.loadMoreNotifyLogs(coordinator: coord)
+        try await Task.sleep(nanoseconds: 150_000_000)
+        XCTAssertEqual(store.notifyLogs.map(\.key), ["k1", "k2"])
+        XCTAssertFalse(store.notifyHasMore)
+    }
+
+    func testDashboardAndLogsRepositories() async throws {
+        StubURLProtocol.setHandler { req in
+            let url = req.url ?? URL(string: "https://a.fixture.invalid")!
+            func resp(_ status: Int, _ body: String) -> (HTTPURLResponse, Data) {
+                (HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!, Data(body.utf8))
+            }
+            if url.path == "/api/dashboard/stats" {
+                return resp(200, #"{"success":true,"data":{"monthlyExpense":{"amount":50},"timezone":"UTC"}}"#)
+            }
+            if url.path == "/api/notification-logs" {
+                return resp(200, #"{"logs":[{"key":"n1","timestamp":"2026-12-28T05:00:00Z","subId":"s1","channel":"bark","status":"success"}],"hasMore":false}"#)
+            }
+            if url.path == "/api/scheduler-logs" {
+                return resp(200, #"{"logs":[{"key":"sch1","startedAt":"2026-12-28T05:00:00Z","finishedAt":"2026-12-28T05:00:02Z","status":"ok","checkedCount":3,"matchedCount":1,"sentCount":1,"sendResult":{"attempted":1,"successCount":1,"failedCount":0}}]}"#)
+            }
+            return resp(404, #"{"success":false}"#)
+        }
+
+        let creds = InMemoryCredentialStore()
+        try creds.saveSession(serverID: "srv-a", session: AuthSession(token: "t", expiresAt: fixedNow.addingTimeInterval(3600), expiresInSeconds: 3600))
+        let client = APIClient(serverID: "srv-a", baseURL: "https://a.fixture.invalid", tokenStore: creds, session: StubURLProtocol.makeSession(), epoch: 1, nowProvider: { self.fixedNow })
+
+        let stats = try await DashboardRepository(client: client).fetchStats()
+        XCTAssertEqual(stats.monthlyExpense.amount, 50)
+        let page = try await LogsRepository(client: client).fetchNotifyLogs()
+        XCTAssertEqual(page.logs.first?.key, "n1")
+        let sch = try await LogsRepository(client: client).fetchSchedulerLogs()
+        XCTAssertEqual(sch.first?.attempted, 1)
+    }
+}
+
+private final class FakeLogsFetcher: LogsFetching, @unchecked Sendable {
+    private let lock = NSLock()
+    private var failNext = false
+
+    func setFailNext(_ value: Bool) {
+        lock.lock()
+        failNext = value
+        lock.unlock()
+    }
+
+    func fetchNotifyLogs(client: APIClient, subID: String?, channel: String?, status: String?, limit: Int, cursor: String?) async throws -> NotifyLogsPage {
+        lock.lock()
+        let shouldFail = failNext
+        failNext = false
+        lock.unlock()
+        if shouldFail { throw APIError(message: "网络波动") }
+        if cursor == nil {
+            return NotifyLogsPage(logs: [NotifyLogEntry(key: "k1", timestamp: "2026-12-28T05:00:00Z", subId: "s1", channel: "bark", status: "success")], cursor: "c2", hasMore: true)
+        }
+        return NotifyLogsPage(logs: [
+            NotifyLogEntry(key: "k1", timestamp: "2026-12-28T05:00:00Z", subId: "s1", channel: "bark", status: "success"),
+            NotifyLogEntry(key: "k2", timestamp: "2026-12-27T05:00:00Z", subId: "s2", channel: "webhook", status: "failed")
+        ], cursor: "c2", hasMore: true)
+    }
+
+    func fetchSchedulerLogs(client: APIClient, limit: Int) async throws -> [SchedulerLogEntry] { [] }
+}

@@ -8,6 +8,8 @@ struct AppRoot: View {
 
     @StateObject private var router = SceneRouter()
     @StateObject private var bootstrapStore = BootstrapStore()
+    @StateObject private var dashboardStore = DashboardStore()
+    @StateObject private var logsStore = LogsStore()
     @StateObject private var pendingIntents = PendingIntentQueue()
     @StateObject private var lockController = AppLockController()
 
@@ -214,20 +216,34 @@ struct AppRoot: View {
                 }
                 .tag(TabID.subscriptions)
 
-                upcomingTab(
-                    title: TabID.dashboard.title,
-                    systemImage: TabID.dashboard.systemImage,
-                    note: "订阅统计仪表盘将在后续版本中开放。"
+                DashboardView(
+                    dashboardStore: dashboardStore,
+                    bootstrapStore: bootstrapStore,
+                    activeProfile: profile,
+                    stamp: stamp,
+                    coordinator: deps.coordinator,
+                    snapshotStore: deps.snapshotStore,
+                    nowProvider: deps.nowProvider,
+                    onSyncDeviceReminders: {
+                        guard let data = bootstrapStore.data else { return nil }
+                        return await deps.syncDeviceRemindersAndWidget(
+                            bootstrap: data,
+                            serverID: profile.id,
+                            serverName: profile.name,
+                            stamp: stamp
+                        )
+                    }
                 )
                 .tabItem {
                     Label(TabID.dashboard.title, systemImage: TabID.dashboard.systemImage)
                 }
                 .tag(TabID.dashboard)
 
-                upcomingTab(
-                    title: TabID.logs.title,
-                    systemImage: TabID.logs.systemImage,
-                    note: "通知与运行日志将在后续版本中开放。"
+                LogsView(
+                    logsStore: logsStore,
+                    bootstrapStore: bootstrapStore,
+                    stamp: stamp,
+                    coordinator: deps.coordinator
                 )
                 .tabItem {
                     Label(TabID.logs.title, systemImage: TabID.logs.systemImage)
@@ -391,6 +407,13 @@ struct AppRoot: View {
                     snapshotStore: deps.snapshotStore,
                     nowProvider: deps.nowProvider
                 )
+                dashboardStore.bind(
+                    stamp: stamp,
+                    coordinator: deps.coordinator,
+                    snapshotStore: deps.snapshotStore,
+                    nowProvider: deps.nowProvider
+                )
+                logsStore.bind(stamp: stamp)
             }
             sessionStatus = next
             previousAuthenticatedServerID = profile.id
@@ -408,6 +431,13 @@ struct AppRoot: View {
                 snapshotStore: deps.snapshotStore,
                 nowProvider: deps.nowProvider
             )
+            dashboardStore.bind(
+                stamp: nil,
+                coordinator: deps.coordinator,
+                snapshotStore: deps.snapshotStore,
+                nowProvider: deps.nowProvider
+            )
+            logsStore.bind(stamp: nil)
             sessionStatus = next
             profiles = await deps.coordinator.currentProfiles()
         }
