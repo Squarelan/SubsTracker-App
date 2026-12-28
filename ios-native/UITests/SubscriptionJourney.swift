@@ -63,14 +63,16 @@ final class SubscriptionJourney: XCTestCase {
         XCTAssertTrue(bottomRow.waitForExistence(timeout: 6), "Expected scrolling to reveal final active row sub-16")
         snap("p2-iphone-02c-bottom-row")
 
-        // Scroll back to top before searching
+        // Scroll cleanly back to the very top so .searchable bar is revealed
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02)).tap()
+        sleep(1)
+        let searchField = app.searchFields.firstMatch
         for _ in 0..<8 {
-            if app.buttons["sub_row_sub-shared-1"].isHittable { break }
+            if searchField.exists && searchField.isHittable { break }
             list.swipeDown()
         }
 
         // 3. Mandatory native .searchable: filter "GitHub", open detail, swipe back keeping query & filtered result
-        let searchField = app.searchFields.firstMatch
         XCTAssertTrue(searchField.waitForExistence(timeout: 8))
         searchField.tap()
         searchField.typeText("GitHub")

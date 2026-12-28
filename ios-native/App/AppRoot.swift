@@ -64,8 +64,9 @@ struct AppRoot: View {
                 if deps.biometricLockEnabled && !deps.startUnlockedForLockTest {
                     lockController.onColdLaunch(lockEnabled: true)
                 }
-                Task {
-                    for await next in await deps.coordinator.updates() {
+                let stream = await deps.coordinator.updates()
+                let listener = Task {
+                    for await next in stream {
                         let prevStamp = activeStamp
                         if case .authenticated(let profile, let stamp) = next {
                             if prevStamp != stamp {
@@ -99,6 +100,27 @@ struct AppRoot: View {
                     }
                 }
                 await deps.coordinator.restoreSession()
+                let settled = await deps.coordinator.currentStatus()
+                if sessionStatus != settled {
+                    if case .authenticated(let profile, let stamp) = settled {
+                        if activeStamp != stamp {
+                            router.resetForSessionChange()
+                            bootstrapStore.bind(
+                                stamp: stamp,
+                                coordinator: deps.coordinator,
+                                snapshotStore: deps.snapshotStore,
+                                nowProvider: deps.nowProvider
+                            )
+                        }
+                        sessionStatus = settled
+                        previousAuthenticatedServerID = profile.id
+                    } else {
+                        sessionStatus = settled
+                    }
+                    profiles = await deps.coordinator.currentProfiles()
+                    consumePendingDeepLinkIfReady()
+                }
+                _ = listener
             }
             .onOpenURL { url in
                 guard let parsed = DeepLinkParser.parse(url, acceptedSchemes: acceptedSchemes) else { return }

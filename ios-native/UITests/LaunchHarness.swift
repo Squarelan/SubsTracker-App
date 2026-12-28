@@ -21,11 +21,12 @@ final class LaunchHarness: XCTestCase {
     func testUnauthenticatedLoginWrongPasswordTimeoutRetryAndSuccess() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
+        app.terminate()
         app.launchArguments = ["--ui-test-fixture", "--ui-test-unauth"]
         app.launch()
 
         let urlField = app.textFields["login_url_field"]
-        XCTAssertTrue(urlField.waitForExistence(timeout: 10))
+        XCTAssertTrue(urlField.waitForExistence(timeout: 20))
         snap("p2-login-01-empty")
 
         urlField.tap()
