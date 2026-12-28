@@ -17,6 +17,7 @@ public actor SessionCoordinator {
     private let authRepository: AuthRepository
     private let urlSession: URLSession
     private let widgetCleaner: WidgetClearing?
+    private let notificationCleaner: NotificationClearing?
     private let nowProvider: @Sendable () -> Date
 
     private var epoch: Int = 0
@@ -33,6 +34,7 @@ public actor SessionCoordinator {
         authRepository: AuthRepository,
         urlSession: URLSession = .shared,
         widgetCleaner: WidgetClearing? = nil,
+        notificationCleaner: NotificationClearing? = nil,
         nowProvider: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.profileStore = profileStore
@@ -41,6 +43,7 @@ public actor SessionCoordinator {
         self.authRepository = authRepository
         self.urlSession = urlSession
         self.widgetCleaner = widgetCleaner
+        self.notificationCleaner = notificationCleaner
         self.nowProvider = nowProvider
     }
 
@@ -213,6 +216,7 @@ public actor SessionCoordinator {
         profileStore.setActiveServerID(profile.id)
         committedBootstrapSeq.removeAll()
         await widgetCleaner?.clearSnapshot()
+        await notificationCleaner?.clearAllScheduled()
 
         guard myGen == sessionMutationGen else {
             throw APIError(message: "登录请求已过期，请重试")
@@ -231,6 +235,7 @@ public actor SessionCoordinator {
         committedBootstrapSeq.removeAll()
         profileStore.setActiveServerID(profile.id)
         await widgetCleaner?.clearSnapshot()
+        await notificationCleaner?.clearAllScheduled()
 
         // If logout/remove/another switch happened during widget clear, abort.
         guard myGen == sessionMutationGen else { return }
@@ -263,6 +268,7 @@ public actor SessionCoordinator {
 
         if wasActive {
             await widgetCleaner?.clearSnapshot()
+            await notificationCleaner?.clearAllScheduled()
             guard myGen == sessionMutationGen else { return }
             await restoreSession()
         }
@@ -284,6 +290,7 @@ public actor SessionCoordinator {
             snapshotStore.clear(serverID: active.id)
         }
         await widgetCleaner?.clearSnapshot()
+        await notificationCleaner?.clearAllScheduled()
 
         // Always complete local logout even if remote request fails.
         publish(.unauthenticated(errorMessage: nil))
@@ -304,6 +311,7 @@ public actor SessionCoordinator {
         epoch += 1
         committedBootstrapSeq.removeAll()
         await widgetCleaner?.clearSnapshot()
+        await notificationCleaner?.clearAllScheduled()
         publish(.unauthenticated(errorMessage: "登录已过期，请重新登录"))
     }
 

@@ -127,6 +127,25 @@ struct AppRoot: View {
                 pendingIntents.enqueue(parsed, now: deps.nowProvider())
                 consumePendingDeepLinkIfReady()
             }
+            .onReceive(NotificationCenter.default.publisher(for: .subsTrackerOpenDeepLink)) { note in
+                guard let url = note.object as? URL,
+                      let parsed = DeepLinkParser.parse(url, acceptedSchemes: acceptedSchemes) else { return }
+                pendingIntents.enqueue(parsed, now: deps.nowProvider())
+                consumePendingDeepLinkIfReady()
+            }
+            .onChange(of: bootstrapStore.dataVersion) { _ in
+                guard let profile = activeProfile,
+                      let stamp = activeStamp,
+                      let data = bootstrapStore.data else { return }
+                Task {
+                    _ = await deps.syncDeviceRemindersAndWidget(
+                        bootstrap: data,
+                        serverID: profile.id,
+                        serverName: profile.name,
+                        stamp: stamp
+                    )
+                }
+            }
             .onChange(of: scenePhase) { phase in
                 let mapped: AppScenePhase
                 switch phase {
@@ -229,7 +248,16 @@ struct AppRoot: View {
                     stamp: stamp,
                     coordinator: deps.coordinator,
                     snapshotStore: deps.snapshotStore,
-                    nowProvider: deps.nowProvider
+                    nowProvider: deps.nowProvider,
+                    onSyncDeviceReminders: {
+                        guard let data = bootstrapStore.data else { return nil }
+                        return await deps.syncDeviceRemindersAndWidget(
+                            bootstrap: data,
+                            serverID: profile.id,
+                            serverName: profile.name,
+                            stamp: stamp
+                        )
+                    }
                 )
                 .tabItem {
                     Label(TabID.subscriptions.title, systemImage: TabID.subscriptions.systemImage)
@@ -324,6 +352,20 @@ struct AppRoot: View {
                     .accessibilityIdentifier("settings_server_picker_button")
                 }
 
+                Section("通知与小组件") {
+                    NavigationLink {
+                        LocalReminderView(
+                            deps: deps,
+                            bootstrapStore: bootstrapStore,
+                            activeProfile: activeProfile,
+                            stamp: activeStamp
+                        )
+                    } label: {
+                        Label("本地通知与小组件", systemImage: "bell.badge")
+                    }
+                    .accessibilityIdentifier("settings_local_notify_link")
+                }
+
                 Section("安全与隐私") {
                     Toggle("应用锁（Face ID / 密码）", isOn: Binding(
                         get: { deps.biometricLockEnabled },
@@ -375,13 +417,12 @@ struct AppRoot: View {
         } destination: { route in
             switch route {
             case .localNotifySettings:
-                EmptyStateView(
-                    systemImage: "bell.badge",
-                    title: "本地通知与小组件",
-                    description: "本地通知权限、时段预览与小组件同步将在后续版本中开放。"
+                LocalReminderView(
+                    deps: deps,
+                    bootstrapStore: bootstrapStore,
+                    activeProfile: activeProfile,
+                    stamp: activeStamp
                 )
-                .navigationTitle("本地通知与小组件")
-                .navigationBarTitleDisplayMode(.inline)
             case .subscriptionDetail:
                 EmptyView()
             }

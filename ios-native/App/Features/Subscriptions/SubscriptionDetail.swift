@@ -13,11 +13,13 @@ struct SubscriptionDetail: View {
     var onReturnToList: (() -> Void)? = nil
     var onDeleted: (() -> Void)? = nil
     var onCloned: ((Subscription) -> Void)? = nil
+    var onSyncDeviceReminders: (() async -> ReconcileSummary?)? = nil
 
     @StateObject private var store = SubscriptionStore()
     @State private var showingEditSheet = false
     @State private var showingCloneSheet = false
     @State private var showingRenewSheet = false
+    @State private var showingRuleEditor = false
     @State private var editingPayment: PaymentRecord?
     @State private var confirmDelete = false
     @State private var isMutating = false
@@ -178,6 +180,22 @@ struct SubscriptionDetail: View {
                 )
             }
         }
+        .sheet(isPresented: $showingRuleEditor) {
+            if let sub = activeSub {
+                RuleEditor(
+                    subscriptionID: subscriptionID,
+                    initialRules: store.rules ?? sub.reminderRules,
+                    stamp: stamp,
+                    coordinator: coordinator,
+                    bootstrapStore: bootstrapStore,
+                    onSaved: { _ in
+                        Task {
+                            await refreshAfterMutationAndReconcile(message: "提醒规则已保存")
+                        }
+                    }
+                )
+            }
+        }
         .sheet(item: $editingPayment) { payment in
             PaymentEditor(
                 subscriptionID: subscriptionID,
@@ -218,6 +236,27 @@ struct SubscriptionDetail: View {
             snapshotStore: snapshotStore,
             nowProvider: nowProvider
         )
+        if let onSyncDeviceReminders {
+            _ = await onSyncDeviceReminders()
+        }
+    }
+
+    private func refreshAfterMutationAndReconcile(message: String) async {
+        reload()
+        await bootstrapStore.invalidateAndRefresh(
+            coordinator: coordinator,
+            snapshotStore: snapshotStore,
+            nowProvider: nowProvider
+        )
+        if let onSyncDeviceReminders, let summary = await onSyncDeviceReminders() {
+            if summary.isPartialFailure {
+                showFeedback("\(message)（\(summary.statusDescription)）", isError: true)
+            } else {
+                showFeedback("\(message) · \(summary.statusDescription)", isError: false)
+            }
+        } else {
+            showFeedback(message, isError: false)
+        }
     }
 
     private func showFeedback(_ text: String, isError: Bool) {
@@ -414,44 +453,24 @@ struct SubscriptionDetail: View {
                 }
             }
 
-            Section("提醒规则") {
-                if store.isLoadingRules && store.rules == nil {
-                    ProgressView()
-                } else if let rulesErr = store.rulesErrorMessage {
-                    StatusBanner(
-                        icon: "exclamationmark.triangle",
-                        text: "加载提醒规则失败：\(rulesErr)",
-                        tint: .orange,
-                        actionTitle: "重试",
-                        action: reload
-                    )
-                    .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
-                } else {
-                    let activeRules = store.rules ?? sub.reminderRules
-                    if activeRules.isEmpty {
-                        Text("暂无自定义提醒规则")
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(activeRules) { rule in
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(rule.summaryText)
-                                        .font(.body)
-                                    Text(rule.isEnabled ? "已启用" : "已关闭")
-                                        .font(.caption)
-                                        .foregroundStyle(rule.isEnabled ? .green : .secondary)
-                                }
-                                Spacer()
-                                if rule.acknowledgedAt != nil {
-                                    Text("已确认")
-                                        .font(.caption2.weight(.semibold))
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                    }
+            RuleActionsSection(
+                subscriptionID: subscriptionID,
+                rules: store.rules ?? sub.reminderRules,
+                isLoading: store.isLoadingRules && store.rules == nil,
+                errorMessage: store.rulesErrorMessage,
+                stamp: stamp,
+                coordinator: coordinator,
+                onManageRules: {
+                    showingRuleEditor = true
+                },
+                onRetryLoad: reload,
+                onRulesMutated: { message in
+                    await refreshAfterMutationAndReconcile(message: message)
+                },
+                onFeedback: { text, isErr in
+                    showFeedback(text, isError: isErr)
                 }
-            }
+            )
 
             Section("付款记录") {
                 if sub.paymentHistory.isEmpty {

@@ -11,6 +11,7 @@ struct SubscriptionWorkspace: View {
     let coordinator: SessionCoordinator
     let snapshotStore: SnapshotStore
     let nowProvider: @Sendable () -> Date
+    var onSyncDeviceReminders: (() async -> ReconcileSummary?)? = nil
 
     private var timezone: String {
         bootstrapStore.data?.timezone ?? "Asia/Shanghai"
@@ -68,7 +69,8 @@ struct SubscriptionWorkspace: View {
                     onCloned: { cloned in
                         router.selectedSubscriptionID = cloned.id
                         router.subscriptionPath = [.subscriptionDetail(id: cloned.id)]
-                    }
+                    },
+                    onSyncDeviceReminders: onSyncDeviceReminders
                 )
             case .localNotifySettings:
                 EmptyView()
@@ -111,7 +113,8 @@ struct SubscriptionWorkspace: View {
                         },
                         onCloned: { cloned in
                             router.selectedSubscriptionID = cloned.id
-                        }
+                        },
+                        onSyncDeviceReminders: onSyncDeviceReminders
                     )
                     .id("\(stamp?.serverID ?? ""):\(stamp?.epoch ?? 0):\(id)")
                 } else {
@@ -154,7 +157,8 @@ struct SubscriptionWorkspace: View {
                         },
                         onCloned: { cloned in
                             router.selectedSubscriptionID = cloned.id
-                        }
+                        },
+                        onSyncDeviceReminders: onSyncDeviceReminders
                     )
                     .id("\(stamp?.serverID ?? ""):\(stamp?.epoch ?? 0):\(id)")
                 } else {

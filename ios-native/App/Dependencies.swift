@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import SubsTrackerCore
+import SubsTrackerShared
 
 final class AppDependencies: ObservableObject {
     let coordinator: SessionCoordinator
@@ -9,6 +10,8 @@ final class AppDependencies: ObservableObject {
     let snapshotStore: SnapshotStore
     let biometricAdapter: BiometricAuthAdapter
     let widgetWriter: WidgetWriter
+    let notificationReconciler: LocalNotificationReconciler
+    let backgroundRefreshManager: BackgroundRefreshManager
     let urlSession: URLSession
     let nowProvider: @Sendable () -> Date
     let isUITestFixture: Bool
@@ -31,6 +34,8 @@ final class AppDependencies: ObservableObject {
         snapshotStore: SnapshotStore,
         biometricAdapter: BiometricAuthAdapter,
         widgetWriter: WidgetWriter,
+        notificationReconciler: LocalNotificationReconciler,
+        backgroundRefreshManager: BackgroundRefreshManager = BackgroundRefreshManager(),
         urlSession: URLSession,
         nowProvider: @escaping @Sendable () -> Date = { Date() },
         isUITestFixture: Bool = false,
@@ -43,6 +48,8 @@ final class AppDependencies: ObservableObject {
         self.snapshotStore = snapshotStore
         self.biometricAdapter = biometricAdapter
         self.widgetWriter = widgetWriter
+        self.notificationReconciler = notificationReconciler
+        self.backgroundRefreshManager = backgroundRefreshManager
         self.urlSession = urlSession
         self.nowProvider = nowProvider
         self.isUITestFixture = isUITestFixture
@@ -57,8 +64,33 @@ final class AppDependencies: ObservableObject {
             authRepository: authRepo,
             urlSession: urlSession,
             widgetCleaner: widgetWriter,
+            notificationCleaner: notificationReconciler,
             nowProvider: nowProvider
         )
+    }
+
+    func syncDeviceRemindersAndWidget(
+        bootstrap: BootstrapData,
+        serverID: String,
+        serverName: String?,
+        stamp: SessionStamp
+    ) async -> ReconcileSummary? {
+        guard await coordinator.isCurrent(stamp: stamp) else { return nil }
+        _ = widgetWriter.sync(
+            bootstrap: bootstrap,
+            now: nowProvider(),
+            serverID: serverID,
+            serverName: serverName,
+            isLocked: biometricLockEnabled,
+            urlScheme: AppIdentity.current.urlScheme
+        )
+        let summary = await notificationReconciler.reconcile(
+            bootstrap: bootstrap,
+            serverID: serverID,
+            now: nowProvider(),
+            urlScheme: AppIdentity.current.urlScheme
+        )
+        return summary
     }
 
     static func makeLive(arguments: [String] = ProcessInfo.processInfo.arguments) -> AppDependencies {
@@ -69,12 +101,14 @@ final class AppDependencies: ObservableObject {
         let profileStore = ProfileStore(defaults: .standard, namespace: namespace)
         let credentialStore = KeychainCredentialStore(service: namespace)
         let snapshotStore = SnapshotStore(defaults: .standard, namespace: namespace)
+        let reconciler = LocalNotificationReconciler(defaults: .standard, namespace: namespace)
         return AppDependencies(
             profileStore: profileStore,
             credentialStore: credentialStore,
             snapshotStore: snapshotStore,
             biometricAdapter: SystemBiometricAdapter(),
             widgetWriter: WidgetWriter(),
+            notificationReconciler: reconciler,
             urlSession: .shared
         )
     }
@@ -145,12 +179,18 @@ final class AppDependencies: ObservableObject {
             ? ScriptedBiometricAdapter(results: [.cancelled("身份验证已取消，请重试"), .success])
             : FakeBiometricAdapter(available: true, result: .success)
 
+        let reconciler = LocalNotificationReconciler(
+            client: FixtureUserNotificationClient(),
+            defaults: defaults,
+            namespace: "uitest"
+        )
         return AppDependencies(
             profileStore: profileStore,
             credentialStore: credentialStore,
             snapshotStore: snapshotStore,
             biometricAdapter: bioAdapter,
             widgetWriter: WidgetWriter(appGroupID: "group.invalid.uitest", userDefaultsProvider: { defaults }),
+            notificationReconciler: reconciler,
             urlSession: session,
             nowProvider: { fixedNow },
             isUITestFixture: true,
@@ -158,6 +198,43 @@ final class AppDependencies: ObservableObject {
             initialBiometricLockEnabled: isLockTest,
             startUnlockedForLockTest: isLockTest
         )
+    }
+}
+
+private final class FixtureUserNotificationClient: UserNotificationClient, @unchecked Sendable {
+    private let lock = NSLock()
+    private var status: NotificationAuthStatus = .notDetermined
+    private var pending: [String: LocalNotificationRequest] = [:]
+
+    func authorizationStatus() async -> NotificationAuthStatus {
+        lock.lock()
+        defer { lock.unlock() }
+        return status
+    }
+
+    func requestAuthorization() async -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        status = .authorized
+        return true
+    }
+
+    func pendingIdentifiers(prefix: String) async -> [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return pending.keys.filter { $0.hasPrefix(prefix) }
+    }
+
+    func add(_ request: LocalNotificationRequest) async throws {
+        lock.lock()
+        defer { lock.unlock() }
+        pending[request.identifier] = request
+    }
+
+    func removePending(identifiers: [String]) async {
+        lock.lock()
+        defer { lock.unlock() }
+        for id in identifiers { pending.removeValue(forKey: id) }
     }
 }
 
@@ -480,6 +557,160 @@ final class FixtureBackendStore: @unchecked Sendable {
         )
     }
 
+    func getConfig(isB: Bool) -> (Int, Data) {
+        lock.lock()
+        defer { lock.unlock() }
+        struct Env: Encodable {
+            let success: Bool
+            let config: SafeConfig
+        }
+        return (200, (try? JSONEncoder().encode(Env(success: true, config: get(isB).config))) ?? Data(#"{"success":true,"config":{}}"#.utf8))
+    }
+
+    func saveConfig(isB: Bool, body: Data) -> (Int, Data) {
+        lock.lock()
+        defer { lock.unlock() }
+        let patch = (try? JSONSerialization.jsonObject(with: body) as? [String: Any]) ?? [:]
+        var current = get(isB)
+        var dict = current.config.dictionary
+        for (k, v) in patch { dict[k] = v }
+        let nextConfig = SafeConfig(dictionary: dict)
+        set(isB, BootstrapData(version: current.version, serverTime: current.serverTime, timezone: current.timezone, config: nextConfig, categories: current.categories, subscriptions: current.subscriptions))
+        struct Env: Encodable {
+            let success: Bool
+            let config: SafeConfig
+        }
+        return (200, (try? JSONEncoder().encode(Env(success: true, config: nextConfig))) ?? Data(#"{"success":true}"#.utf8))
+    }
+
+    func acknowledgeRule(isB: Bool, subID: String, ruleID: String) -> (Int, Data) {
+        lock.lock()
+        defer { lock.unlock() }
+        var current = get(isB)
+        guard let sIdx = current.subscriptions.firstIndex(where: { $0.id == subID }) else {
+            return (404, Data(#"{"success":false,"message":"订阅不存在"}"#.utf8))
+        }
+        let oldSub = current.subscriptions[sIdx]
+        var rules = oldSub.reminderRules
+        guard let rIdx = rules.firstIndex(where: { $0.id == ruleID }) else {
+            return (404, Data(#"{"success":false,"message":"规则不存在"}"#.utf8))
+        }
+        let old = rules[rIdx]
+        rules[rIdx] = ReminderRule(
+            id: old.id, type: old.type, value: old.value, unit: old.unit,
+            matchMode: old.matchMode, repeatInWindow: old.repeatInWindow,
+            repeatInterval: old.repeatInterval, repeatUntil: old.repeatUntil,
+            isEnabled: old.isEnabled, createdAt: old.createdAt,
+            acknowledgedAt: "2026-12-28T05:00:00Z"
+        )
+        let updated = rebuildSub(oldSub, rules: rules)
+        var list = current.subscriptions
+        list[sIdx] = updated
+        set(isB, BootstrapData(version: current.version, serverTime: current.serverTime, timezone: current.timezone, config: current.config, categories: current.categories, subscriptions: list))
+        return (200, Data(#"{"success":true}"#.utf8))
+    }
+
+    func replaceReminders(isB: Bool, subID: String, body: Data) -> (Int, Data) {
+        lock.lock()
+        defer { lock.unlock() }
+        var current = get(isB)
+        guard let sIdx = current.subscriptions.firstIndex(where: { $0.id == subID }) else {
+            return (404, Data(#"{"success":false,"message":"订阅不存在"}"#.utf8))
+        }
+        let obj = (try? JSONSerialization.jsonObject(with: body) as? [String: Any]) ?? [:]
+        var rules: [ReminderRule] = []
+        if let rawRules = obj["rules"],
+           let rData = try? JSONSerialization.data(withJSONObject: rawRules),
+           let decoded = try? JSONDecoder().decode([ReminderRule].self, from: rData) {
+            rules = decoded
+        }
+        let updated = rebuildSub(current.subscriptions[sIdx], rules: rules)
+        var list = current.subscriptions
+        list[sIdx] = updated
+        set(isB, BootstrapData(version: current.version, serverTime: current.serverTime, timezone: current.timezone, config: current.config, categories: current.categories, subscriptions: list))
+        struct Env: Encodable { let success: Bool; let rules: [ReminderRule] }
+        return (200, (try? JSONEncoder().encode(Env(success: true, rules: rules))) ?? Data(#"{"success":true,"rules":[]}"#.utf8))
+    }
+
+    func applyPresetReminders(isB: Bool, subID: String) -> (Int, Data) {
+        lock.lock()
+        defer { lock.unlock() }
+        var current = get(isB)
+        guard let sIdx = current.subscriptions.firstIndex(where: { $0.id == subID }) else {
+            return (404, Data(#"{"success":false,"message":"订阅不存在"}"#.utf8))
+        }
+        let preset: [ReminderRule] = [
+            ReminderRule(id: "preset-7d", type: "before_expiry", value: 7, unit: "days", matchMode: "exact", repeatInWindow: "once", isEnabled: true),
+            ReminderRule(id: "preset-1d", type: "before_expiry", value: 1, unit: "days", matchMode: "exact", repeatInWindow: "once", isEnabled: true),
+            ReminderRule(id: "preset-0d", type: "on_expiry", value: 0, unit: "days", repeatInWindow: "once", isEnabled: true)
+        ]
+        var list = current.subscriptions
+        list[sIdx] = rebuildSub(current.subscriptions[sIdx], rules: preset)
+        set(isB, BootstrapData(version: current.version, serverTime: current.serverTime, timezone: current.timezone, config: current.config, categories: current.categories, subscriptions: list))
+        return (200, Data(#"{"success":true}"#.utf8))
+    }
+
+    func updateReminderRule(isB: Bool, subID: String, ruleID: String, body: Data) -> (Int, Data) {
+        lock.lock()
+        defer { lock.unlock() }
+        var current = get(isB)
+        guard let sIdx = current.subscriptions.firstIndex(where: { $0.id == subID }) else {
+            return (404, Data(#"{"success":false,"message":"订阅不存在"}"#.utf8))
+        }
+        let oldSub = current.subscriptions[sIdx]
+        var rules = oldSub.reminderRules
+        guard let rIdx = rules.firstIndex(where: { $0.id == ruleID }) else {
+            return (404, Data(#"{"success":false,"message":"规则不存在"}"#.utf8))
+        }
+        let obj = (try? JSONSerialization.jsonObject(with: body) as? [String: Any]) ?? [:]
+        let old = rules[rIdx]
+        let updatedRule = ReminderRule(
+            id: old.id,
+            type: (obj["type"] as? String) ?? old.type,
+            value: (obj["value"] as? Int) ?? old.value,
+            unit: (obj["unit"] as? String) ?? old.unit,
+            matchMode: (obj["matchMode"] as? String) ?? old.matchMode,
+            repeatInWindow: (obj["repeatInWindow"] as? String) ?? old.repeatInWindow,
+            repeatInterval: (obj["repeatInterval"] as? Int) ?? old.repeatInterval,
+            repeatUntil: (obj["repeatUntil"] as? String) ?? old.repeatUntil,
+            isEnabled: (obj["isEnabled"] as? Bool) ?? old.isEnabled,
+            createdAt: old.createdAt,
+            acknowledgedAt: old.acknowledgedAt
+        )
+        rules[rIdx] = updatedRule
+        var list = current.subscriptions
+        list[sIdx] = rebuildSub(oldSub, rules: rules)
+        set(isB, BootstrapData(version: current.version, serverTime: current.serverTime, timezone: current.timezone, config: current.config, categories: current.categories, subscriptions: list))
+        struct Env: Encodable { let success: Bool; let rule: ReminderRule }
+        return (200, (try? JSONEncoder().encode(Env(success: true, rule: updatedRule))) ?? Data(#"{"success":true}"#.utf8))
+    }
+
+    func deleteReminderRule(isB: Bool, subID: String, ruleID: String) -> (Int, Data) {
+        lock.lock()
+        defer { lock.unlock() }
+        var current = get(isB)
+        guard let sIdx = current.subscriptions.firstIndex(where: { $0.id == subID }) else {
+            return (404, Data(#"{"success":false,"message":"订阅不存在"}"#.utf8))
+        }
+        let oldSub = current.subscriptions[sIdx]
+        let rules = oldSub.reminderRules.filter { $0.id != ruleID }
+        var list = current.subscriptions
+        list[sIdx] = rebuildSub(oldSub, rules: rules)
+        set(isB, BootstrapData(version: current.version, serverTime: current.serverTime, timezone: current.timezone, config: current.config, categories: current.categories, subscriptions: list))
+        return (200, Data(#"{"success":true}"#.utf8))
+    }
+
+    private func rebuildSub(_ old: Subscription, rules: [ReminderRule]) -> Subscription {
+        Subscription(
+            id: old.id, name: old.name, subscriptionMode: old.subscriptionMode, customType: old.customType,
+            category: old.category, startDate: old.startDate, expiryDate: old.expiryDate,
+            periodValue: old.periodValue, periodUnit: old.periodUnit, endOfMonth: old.endOfMonth,
+            notes: old.notes, amount: old.amount, currency: old.currency, lastPaymentDate: old.lastPaymentDate,
+            paymentHistory: old.paymentHistory, isActive: old.isActive, autoRenew: old.autoRenew,
+            useLunar: old.useLunar, reminderRules: rules
+        )
+    }
+
     private func wrapSubscriptionResponse(_ sub: Subscription) -> (Int, Data) {
         struct Env: Encodable { let success: Bool; let subscription: Subscription }
         let data = (try? JSONEncoder().encode(Env(success: true, subscription: sub))) ?? Data()
@@ -490,7 +721,7 @@ final class FixtureBackendStore: @unchecked Sendable {
     {"success":true,"data":{"version":"3.2.0","serverTime":"2026-12-28T05:00:00Z","timezone":"Asia/Shanghai","config":{"ADMIN_USERNAME":"demo","TIMEZONE":"Asia/Shanghai","SHOW_LUNAR":true},"categories":["云服务","流媒体","AI 工具","域名"],"subscriptions":[\
     {"id":"sub-shared-1","name":"A-iCloud+ 家庭","subscriptionMode":"cycle","customType":"云存储","category":"云服务","startDate":"2025-01-01","expiryDate":"2026-12-30T00:00:00Z","periodValue":1,"periodUnit":"month","notes":"家庭共享 200GB","amount":21.0,"currency":"CNY","isActive":true,"autoRenew":true,"useLunar":false,"reminderRules":[{"id":"r1","type":"before_expiry","value":3,"unit":"days","matchMode":"range","repeatInWindow":"once","repeatUntil":"renewed","isEnabled":true}],"paymentHistory":[{"id":"p1","date":"2026-11-30","amount":21.0,"currency":"CNY","type":"renew","note":"自动扣费"}]},\
     {"id":"sub-2","name":"A-GitHub Pro","subscriptionMode":"cycle","customType":"开发","category":"AI 工具","expiryDate":"2027-01-02T00:00:00Z","periodValue":1,"periodUnit":"month","notes":"代码托管","amount":4.0,"currency":"USD","isActive":true,"autoRenew":true,"useLunar":false,"reminderRules":[],"paymentHistory":[]},\
-    {"id":"sub-3","name":"A-宽带年费","subscriptionMode":"cycle","customType":"家庭","category":"云服务","expiryDate":"2026-12-25T00:00:00Z","periodValue":1,"periodUnit":"year","notes":"已逾期演示项","amount":599.0,"currency":"CNY","isActive":true,"autoRenew":false,"useLunar":false,"reminderRules":[],"paymentHistory":[]},\
+    {"id":"sub-3","name":"A-宽带年费","subscriptionMode":"cycle","customType":"家庭","category":"云服务","expiryDate":"2026-12-25T00:00:00Z","periodValue":1,"periodUnit":"year","notes":"已逾期演示项","amount":599.0,"currency":"CNY","isActive":true,"autoRenew":false,"useLunar":false,"reminderRules":[{"id":"r-overdue-1","type":"after_expiry","value":1,"unit":"days","repeatInterval":24,"repeatUntil":"acknowledged","isEnabled":true}],"paymentHistory":[]},\
     {"id":"sub-4","name":"A-农历会员","subscriptionMode":"reset","customType":"传统","category":"流媒体","expiryDate":"2027-02-06T00:00:00Z","periodValue":1,"periodUnit":"year","notes":"农历续费","amount":98.0,"currency":"CNY","isActive":true,"autoRenew":false,"useLunar":true,"reminderRules":[],"paymentHistory":[]},\
     {"id":"sub-5","name":"A-example.dev","subscriptionMode":"cycle","customType":"域名","category":"域名","expiryDate":"2027-06-15T00:00:00Z","periodValue":1,"periodUnit":"year","notes":"域名续费","amount":12.0,"currency":"USD","isActive":true,"autoRenew":true,"useLunar":false,"reminderRules":[],"paymentHistory":[]},\
     {"id":"sub-6","name":"A-流媒体家庭","subscriptionMode":"cycle","customType":"影音","category":"流媒体","expiryDate":"2027-01-20T00:00:00Z","periodValue":1,"periodUnit":"month","notes":"4K 会员","amount":28.0,"currency":"CNY","isActive":true,"autoRenew":true,"useLunar":false,"reminderRules":[],"paymentHistory":[]},\
@@ -568,6 +799,19 @@ private final class FixtureURLProtocol: URLProtocol {
             return
         }
 
+        if path == "/api/config" {
+            if method == "GET" {
+                let (st, data) = FixtureBackendStore.shared.getConfig(isB: isB)
+                sendData(url: url, status: st, data: data)
+                return
+            }
+            if method == "POST" {
+                let (st, data) = FixtureBackendStore.shared.saveConfig(isB: isB, body: bodyData)
+                sendData(url: url, status: st, data: data)
+                return
+            }
+        }
+
         if path == "/api/categories" && method == "POST" {
             let (st, data) = FixtureBackendStore.shared.createCategory(isB: isB, body: bodyData)
             sendData(url: url, status: st, data: data)
@@ -607,6 +851,20 @@ private final class FixtureURLProtocol: URLProtocol {
                 let id = parts[0]
                 switch parts[1] {
                 case "reminders":
+                    if method == "GET" {
+                        sendData(url: url, status: 200, data: FixtureBackendStore.shared.getReminders(isB: isB, id: id))
+                        return
+                    }
+                    if method == "POST" {
+                        let (st, data) = FixtureBackendStore.shared.applyPresetReminders(isB: isB, subID: id)
+                        sendData(url: url, status: st, data: data)
+                        return
+                    }
+                    if method == "PUT" {
+                        let (st, data) = FixtureBackendStore.shared.replaceReminders(isB: isB, subID: id, body: bodyData)
+                        sendData(url: url, status: st, data: data)
+                        return
+                    }
                     sendData(url: url, status: 200, data: FixtureBackendStore.shared.getReminders(isB: isB, id: id))
                     return
                 case "renew":
@@ -622,6 +880,25 @@ private final class FixtureURLProtocol: URLProtocol {
                     return
                 default:
                     break
+                }
+            } else if parts.count == 3 && parts[1] == "acknowledge" {
+                let subID = parts[0]
+                let ruleID = parts[2]
+                let (st, data) = FixtureBackendStore.shared.acknowledgeRule(isB: isB, subID: subID, ruleID: ruleID)
+                sendData(url: url, status: st, data: data)
+                return
+            } else if parts.count == 3 && parts[1] == "reminders" {
+                let subID = parts[0]
+                let ruleID = parts[2]
+                if method == "PUT" {
+                    let (st, data) = FixtureBackendStore.shared.updateReminderRule(isB: isB, subID: subID, ruleID: ruleID, body: bodyData)
+                    sendData(url: url, status: st, data: data)
+                    return
+                }
+                if method == "DELETE" {
+                    let (st, data) = FixtureBackendStore.shared.deleteReminderRule(isB: isB, subID: subID, ruleID: ruleID)
+                    sendData(url: url, status: st, data: data)
+                    return
                 }
             } else if parts.count == 3 && parts[1] == "payments" {
                 let subID = parts[0]

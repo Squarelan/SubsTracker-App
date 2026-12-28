@@ -21,6 +21,7 @@ struct SubscriptionEditor: View {
     @State private var remoteDeleted = false
 
     @State private var showingAddCategory = false
+    @State private var showingRuleEditor = false
     @State private var newCategoryName = ""
     @State private var categoryBusy = false
     @State private var categoryError: String?
@@ -176,8 +177,12 @@ struct SubscriptionEditor: View {
                 }
             }
 
-            if !draft.rules.isEmpty {
-                Section {
+            Section {
+                if draft.rules.isEmpty {
+                    Text("暂未设置自定义提醒规则")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                } else {
                     ForEach(draft.rules) { rule in
                         HStack {
                             Text(rule.summaryText)
@@ -188,11 +193,17 @@ struct SubscriptionEditor: View {
                                 .foregroundStyle(rule.isEnabled ? .green : .secondary)
                         }
                     }
-                } header: {
-                    Text(mode == .clone ? "已随克隆生成的提醒规则" : "提醒规则")
-                } footer: {
-                    Text(mode == .clone ? "克隆规则已生成新 ID 并清除确认状态，完整保留启停开关。" : "可在订阅详情中查看提醒规则。")
                 }
+                Button {
+                    showingRuleEditor = true
+                } label: {
+                    Label("管理提醒规则", systemImage: "bell.badge")
+                }
+                .accessibilityIdentifier("editor_manage_rules_button")
+            } header: {
+                Text(mode == .clone ? "已随克隆生成的提醒规则" : "提醒规则")
+            } footer: {
+                Text(mode == .clone ? "克隆规则已生成新 ID 并清除确认状态，完整保留启停开关。此处仅修改草稿。" : "此处修改仅影响表单草稿，随订阅保存一同提交。")
             }
 
             Section("高级") {
@@ -252,6 +263,9 @@ struct SubscriptionEditor: View {
         }
         .sheet(isPresented: $showingAddCategory) {
             addCategorySheet
+        }
+        .sheet(isPresented: $showingRuleEditor) {
+            RuleEditor(draftRules: $draft.rules)
         }
 
         if #available(iOS 16.0, *) {

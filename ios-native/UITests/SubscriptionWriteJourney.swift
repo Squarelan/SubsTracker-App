@@ -3,7 +3,7 @@ import XCTest
 final class SubscriptionWriteJourney: XCTestCase {
     override func tearDownWithError() throws {
         let app = XCUIApplication()
-        if app.state != .notRunning {
+        if app.state == .runningForeground || app.state == .runningBackground {
             app.terminate()
         }
     }

@@ -44,6 +44,14 @@ public struct SafeConfig: Codable, Equatable, Sendable {
     public var enabledNotifiers: [String] {
         (dictionary["ENABLED_NOTIFIERS"] as? [Any])?.map { "\($0)" } ?? []
     }
+    public var reminderRuleTemplates: [ReminderRuleTemplate] {
+        guard let raw = dictionary["REMINDER_RULE_TEMPLATES"],
+              let data = try? JSONSerialization.data(withJSONObject: raw),
+              let decoded = try? JSONDecoder().decode([ReminderRuleTemplate].self, from: data) else {
+            return []
+        }
+        return decoded
+    }
     public func isSecretConfigured(_ key: String) -> Bool {
         dictionary["\(key)_CONFIGURED"] as? Bool ?? false
     }
