@@ -1,0 +1,240 @@
+import SwiftUI
+import SubsTrackerCore
+
+/// S06: Reusable amount + currency + math expression preview + custom math keypad sheet.
+struct AmountInputSection: View {
+    @Binding var amountText: String
+    @Binding var currency: String
+    var title: String = "金额与币种"
+    var allowEmpty: Bool = true
+    @State private var showingKeypad = false
+
+    private static let supportedCurrencies = ["CNY", "USD", "HKD", "TWD", "JPY", "EUR", "GBP", "KRW", "TRY"]
+
+    private var preview: ExprResult? {
+        let trimmed = amountText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        return ExprParser.evaluate(trimmed)
+    }
+
+    var body: some View {
+        Section {
+            Picker("币种", selection: $currency) {
+                ForEach(Self.supportedCurrencies, id: \.self) { code in
+                    Text("\(CurrencyFormat.symbol(for: code)) \(code)").tag(code)
+                }
+            }
+            .accessibilityIdentifier("editor_currency_picker")
+
+            HStack(spacing: 8) {
+                Text(CurrencyFormat.symbol(for: currency))
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(minWidth: 24, alignment: .leading)
+                TextField(allowEmpty ? "留空为未定价，支持算式如 12+8" : "支持算式如 12+8", text: $amountText)
+                    .keyboardType(.decimalPad)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .accessibilityIdentifier("editor_amount_field")
+                Button {
+                    showingKeypad = true
+                } label: {
+                    Image(systemName: "plus.forwardslash.minus")
+                        .font(.body)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("打开算式键盘")
+                .accessibilityIdentifier("editor_math_keypad_button")
+            }
+
+            if let preview {
+                HStack {
+                    if preview.ok, let val = preview.value, let formatted = preview.formatted {
+                        if val < 0 {
+                            Label("金额不能为负数", systemImage: "exclamationmark.triangle.fill")
+                                .font(.footnote)
+                                .foregroundStyle(.red)
+                        } else {
+                            Text("算式结果：\(CurrencyFormat.symbol(for: currency))\(formatted)")
+                                .font(.footnote.weight(.medium))
+                                .foregroundStyle(.green)
+                                .monospacedDigit()
+                            Spacer()
+                            if amountText.trimmingCharacters(in: .whitespacesAndNewlines) != formatted {
+                                Button("填入结果") {
+                                    amountText = formatted
+                                }
+                                .font(.footnote.weight(.semibold))
+                            }
+                        }
+                    } else if let err = preview.error {
+                        Label(err, systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote)
+                            .foregroundStyle(.red)
+                    }
+                }
+            }
+        } header: {
+            Text(title)
+        } footer: {
+            if allowEmpty {
+                Text("留空保持未定价（不会自动变为 0）。点击右侧按钮可使用算式键盘。")
+            }
+        }
+        .sheet(isPresented: $showingKeypad) {
+            MathKeypadSheet(initialExpression: amountText, currency: currency) { result in
+                amountText = result
+            }
+        }
+    }
+}
+
+struct MathKeypadSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var expression: String
+    let currency: String
+    let onApply: (String) -> Void
+
+    init(initialExpression: String, currency: String, onApply: @escaping (String) -> Void) {
+        self._expression = State(initialValue: initialExpression)
+        self.currency = currency
+        self.onApply = onApply
+    }
+
+    private var evaluation: ExprResult? {
+        let trimmed = expression.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        return ExprParser.evaluate(trimmed)
+    }
+
+    private var canApply: Bool {
+        let trimmed = expression.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return true }
+        guard let res = evaluation, res.ok, let val = res.value else { return false }
+        return val >= 0
+    }
+
+    private let rows: [[String]] = [
+        ["(", ")", "C", "⌫"],
+        ["7", "8", "9", "÷"],
+        ["4", "5", "6", "×"],
+        ["1", "2", "3", "-"],
+        ["0", ".", "=", "+"],
+    ]
+
+    var body: some View {
+        let content = VStack(spacing: 16) {
+            VStack(alignment: .trailing, spacing: 6) {
+                Text(expression.isEmpty ? "0" : expression)
+                    .font(.system(size: 32, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.5)
+                    .accessibilityIdentifier("math_keypad_display")
+
+                if let eval = evaluation {
+                    if eval.ok, let val = eval.value, let formatted = eval.formatted {
+                        Text(val < 0 ? "金额不能为负数" : "= \(CurrencyFormat.symbol(for: currency))\(formatted)")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(val < 0 ? .red : .secondary)
+                            .monospacedDigit()
+                    } else if let err = eval.error {
+                        Text(err)
+                            .font(.subheadline)
+                            .foregroundStyle(.red)
+                    }
+                } else {
+                    Text("留空表示未定价")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding()
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+
+            VStack(spacing: 10) {
+                ForEach(rows, id: \.self) { row in
+                    HStack(spacing: 10) {
+                        ForEach(row, id: \.self) { key in
+                            Button {
+                                handleKey(key)
+                            } label: {
+                                Text(key)
+                                    .font(.title3.weight(.semibold))
+                                    .frame(maxWidth: .infinity, minHeight: 52)
+                                    .background(buttonBackground(for: key), in: RoundedRectangle(cornerRadius: 12))
+                                    .foregroundStyle(buttonForeground(for: key))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("keypad_key_\(key)")
+                        }
+                    }
+                }
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding()
+        .background(Color(.systemGroupedBackground))
+        .navigationTitle("算式键盘")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("取消") { dismiss() }
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("完成") {
+                    let trimmed = expression.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if trimmed.isEmpty {
+                        onApply("")
+                    } else if let eval = evaluation, eval.ok, let formatted = eval.formatted {
+                        onApply(formatted)
+                    }
+                    dismiss()
+                }
+                .disabled(!canApply)
+                .font(.body.weight(.semibold))
+                .accessibilityIdentifier("math_keypad_done_button")
+            }
+        }
+
+        if #available(iOS 16.0, *) {
+            NavigationStack { content }
+        } else {
+            NavigationView { content }.navigationViewStyle(.stack)
+        }
+    }
+
+    private func handleKey(_ key: String) {
+        switch key {
+        case "C":
+            expression = ""
+        case "⌫":
+            if !expression.isEmpty { expression.removeLast() }
+        case "=":
+            if let eval = evaluation, eval.ok, let formatted = eval.formatted {
+                expression = formatted
+            }
+        default:
+            expression.append(key)
+        }
+    }
+
+    private func buttonBackground(for key: String) -> Color {
+        if ["÷", "×", "-", "+", "="].contains(key) {
+            return .accentColor.opacity(0.16)
+        }
+        if ["C", "⌫"].contains(key) {
+            return Color(.tertiarySystemFill)
+        }
+        return Color(.secondarySystemGroupedBackground)
+    }
+
+    private func buttonForeground(for key: String) -> Color {
+        if ["÷", "×", "-", "+", "="].contains(key) {
+            return .accentColor
+        }
+        return .primary
+    }
+}

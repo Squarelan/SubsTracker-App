@@ -138,4 +138,31 @@ public final class BootstrapStore: ObservableObject {
         filter = SubscriptionFilterState(tab: filter.tab)
         searchQuery = ""
     }
+
+    public func invalidateAndRefresh(
+        coordinator: SessionCoordinator,
+        snapshotStore: SnapshotStore,
+        nowProvider: @escaping @Sendable () -> Date
+    ) async {
+        let task = refresh(coordinator: coordinator, snapshotStore: snapshotStore, nowProvider: nowProvider)
+        await task?.value
+    }
+
+    public func appendCategoryIfMissing(_ name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let existing = data else { return }
+        if existing.categories.contains(trimmed) { return }
+        var cats = existing.categories
+        cats.append(trimmed)
+        let updated = BootstrapData(
+            version: existing.version,
+            serverTime: existing.serverTime,
+            timezone: existing.timezone,
+            config: existing.config,
+            categories: cats,
+            subscriptions: existing.subscriptions
+        )
+        self.data = updated
+        self.dataVersion += 1
+    }
 }

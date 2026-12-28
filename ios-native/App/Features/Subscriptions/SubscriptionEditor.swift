@@ -1,0 +1,383 @@
+import SwiftUI
+import SubsTrackerCore
+
+/// S04 / S05: Shared native Form editor for create, clone, and edit flows.
+struct SubscriptionEditor: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let mode: SubscriptionFormMode
+    let timezone: String
+    let stamp: SessionStamp?
+    let coordinator: SessionCoordinator
+    let bootstrapStore: BootstrapStore
+    let onSaved: (Subscription) -> Void
+
+    @State private var draft: SubscriptionDraft
+    private let initialFingerprint: String
+
+    @State private var commitState: FormCommitState = .clean
+    @State private var validationErrors: [String: String] = [:]
+    @State private var showingDiscardConfirm = false
+    @State private var remoteDeleted = false
+
+    @State private var showingAddCategory = false
+    @State private var newCategoryName = ""
+    @State private var categoryBusy = false
+    @State private var categoryError: String?
+
+    init(
+        editingSubscription: Subscription? = nil,
+        cloneFrom: Subscription? = nil,
+        timezone: String,
+        stamp: SessionStamp?,
+        coordinator: SessionCoordinator,
+        bootstrapStore: BootstrapStore,
+        now: Date = Date(),
+        onSaved: @escaping (Subscription) -> Void
+    ) {
+        let initial = SubscriptionDraft(
+            editingSubscription: editingSubscription,
+            cloneFrom: cloneFrom,
+            timezone: timezone,
+            now: now
+        )
+        self.mode = initial.mode
+        self.timezone = timezone
+        self.stamp = stamp
+        self.coordinator = coordinator
+        self.bootstrapStore = bootstrapStore
+        self.onSaved = onSaved
+        self._draft = State(initialValue: initial)
+        self.initialFingerprint = initial.fingerprint()
+    }
+
+    private var isDirty: Bool {
+        draft.fingerprint() != initialFingerprint
+    }
+
+    private var isSubmitting: Bool {
+        if case .submitting = commitState { return true }
+        return false
+    }
+
+    private var navTitle: String {
+        switch mode {
+        case .create: return "新建订阅"
+        case .clone: return "克隆订阅"
+        case .edit: return "编辑订阅"
+        }
+    }
+
+    private var availableCategories: [String] {
+        var set = Set(bootstrapStore.data?.categories ?? [])
+        let current = draft.category.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !current.isEmpty { set.insert(current) }
+        return set.sorted()
+    }
+
+    var body: some View {
+        let form = Form {
+            if remoteDeleted {
+                Section {
+                    Label("该订阅已在服务端删除，已保留当前草稿内容供复制参考，禁止覆盖新建。", systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                }
+            }
+
+            if case .failed(let msg) = commitState {
+                Section {
+                    Label(msg, systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                        .accessibilityIdentifier("editor_error_banner")
+                }
+            } else if case .unknown(let msg) = commitState {
+                Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label(msg, systemImage: "questionmark.circle.fill")
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                        Button("刷新列表核对") {
+                            Task {
+                                let ns = Bundle.main.bundleIdentifier ?? "dev.sqdevs.substracker.native.preview"
+                                await bootstrapStore.invalidateAndRefresh(
+                                    coordinator: coordinator,
+                                    snapshotStore: SnapshotStore(defaults: .standard, namespace: ns),
+                                    nowProvider: { Date() }
+                                )
+                            }
+                            dismiss()
+                        }
+                        .font(.footnote.weight(.semibold))
+                    }
+                }
+            }
+
+            Section("基本信息") {
+                VStack(alignment: .leading, spacing: 4) {
+                    TextField("订阅名称（必填）", text: $draft.name)
+                        .accessibilityIdentifier("editor_name_field")
+                    if let err = validationErrors["name"] {
+                        Text(err).font(.caption).foregroundStyle(.red)
+                    }
+                }
+
+                TextField("自定义类型（可选，如 云存储 / AI）", text: $draft.customType)
+                    .accessibilityIdentifier("editor_type_field")
+
+                Picker("分类", selection: $draft.category) {
+                    Text("未分类").tag("")
+                    ForEach(availableCategories, id: \.self) { cat in
+                        Text(cat).tag(cat)
+                    }
+                }
+                .accessibilityIdentifier("editor_category_picker")
+
+                Button {
+                    newCategoryName = ""
+                    categoryError = nil
+                    showingAddCategory = true
+                } label: {
+                    Label("新增分类", systemImage: "folder.badge.plus")
+                }
+                .disabled(categoryBusy || isSubmitting)
+                .accessibilityIdentifier("editor_add_category_button")
+
+                if let categoryError {
+                    Text(categoryError)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
+            }
+
+            AmountInputSection(
+                amountText: $draft.amountText,
+                currency: $draft.currency
+            )
+            if let amtErr = validationErrors["amount"] {
+                Section {
+                    Text(amtErr).font(.caption).foregroundStyle(.red)
+                }
+            }
+
+            CalendarPeriodSection(
+                subscriptionMode: $draft.subscriptionMode,
+                periodValueText: $draft.periodValueText,
+                periodUnit: $draft.periodUnit,
+                useLunar: $draft.useLunar,
+                endOfMonth: $draft.endOfMonth,
+                startDateString: $draft.startDateString,
+                expiryDateString: $draft.expiryDateString
+            )
+            if let pErr = validationErrors["period"] ?? validationErrors["expiry"] ?? validationErrors["start"] {
+                Section {
+                    Text(pErr).font(.caption).foregroundStyle(.red)
+                }
+            }
+
+            if !draft.rules.isEmpty {
+                Section {
+                    ForEach(draft.rules) { rule in
+                        HStack {
+                            Text(rule.summaryText)
+                                .font(.subheadline)
+                            Spacer()
+                            Text(rule.isEnabled ? "已启用" : "已关闭")
+                                .font(.caption)
+                                .foregroundStyle(rule.isEnabled ? .green : .secondary)
+                        }
+                    }
+                } header: {
+                    Text(mode == .clone ? "已随克隆生成的提醒规则" : "提醒规则")
+                } footer: {
+                    Text(mode == .clone ? "克隆规则已生成新 ID 并清除确认状态，完整保留启停开关。" : "可在订阅详情中查看提醒规则。")
+                }
+            }
+
+            Section("高级") {
+                Toggle("自动续订", isOn: $draft.autoRenew)
+                    .accessibilityIdentifier("editor_autorenew_toggle")
+                Toggle("启用状态", isOn: $draft.isActive)
+                    .accessibilityIdentifier("editor_active_toggle")
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("备注")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    TextEditor(text: $draft.notes)
+                        .frame(minHeight: 72)
+                        .accessibilityIdentifier("editor_notes_field")
+                }
+            }
+        }
+        .navigationTitle(navTitle)
+        .navigationBarTitleDisplayMode(.inline)
+        .interactiveDismissDisabled(isDirty || isSubmitting)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("取消") {
+                    if isDirty && !isSubmitting {
+                        showingDiscardConfirm = true
+                    } else if !isSubmitting {
+                        dismiss()
+                    }
+                }
+                .disabled(isSubmitting)
+                .accessibilityIdentifier("editor_cancel_button")
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button {
+                    submit()
+                } label: {
+                    if isSubmitting {
+                        ProgressView()
+                    } else {
+                        Text("保存").fontWeight(.semibold)
+                    }
+                }
+                .disabled(isSubmitting || remoteDeleted)
+                .accessibilityIdentifier("editor_save_button")
+            }
+        }
+        .confirmationDialog(
+            "放弃未保存的更改？",
+            isPresented: $showingDiscardConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("放弃更改", role: .destructive) {
+                dismiss()
+            }
+            .accessibilityIdentifier("editor_discard_button")
+            Button("继续编辑", role: .cancel) {}
+                .accessibilityIdentifier("editor_keep_editing_button")
+        } message: {
+            Text("当前表单包含未保存的修改。若已新增分类，该分类已独立保存在服务端。")
+        }
+        .sheet(isPresented: $showingAddCategory) {
+            addCategorySheet
+        }
+
+        if #available(iOS 16.0, *) {
+            NavigationStack { form }
+        } else {
+            NavigationView { form }.navigationViewStyle(.stack)
+        }
+    }
+
+    @ViewBuilder
+    private var addCategorySheet: some View {
+        let sheetForm = Form {
+            Section {
+                TextField("分类名称", text: $newCategoryName)
+                    .accessibilityIdentifier("new_category_field")
+            } header: {
+                Text("新增分类")
+            } footer: {
+                Text("分类会独立写入服务端，即使取消当前订阅表单也不会回滚。")
+            }
+            if let categoryError {
+                Section {
+                    Text(categoryError).font(.footnote).foregroundStyle(.red)
+                }
+            }
+        }
+        .navigationTitle("新增分类")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("取消") { showingAddCategory = false }
+                    .disabled(categoryBusy)
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("创建") {
+                    createCategory()
+                }
+                .disabled(categoryBusy || newCategoryName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityIdentifier("new_category_create_button")
+            }
+        }
+
+        if #available(iOS 16.0, *) {
+            NavigationStack { sheetForm }
+        } else {
+            NavigationView { sheetForm }.navigationViewStyle(.stack)
+        }
+    }
+
+    private func createCategory() {
+        let trimmed = newCategoryName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !categoryBusy else { return }
+        categoryBusy = true
+        categoryError = nil
+        Task {
+            guard let stamp,
+                  await coordinator.isCurrent(stamp: stamp),
+                  let client = await coordinator.currentClient() else {
+                categoryBusy = false
+                categoryError = "当前会话已失效，请重新登录"
+                return
+            }
+            do {
+                try await SubscriptionRepository(client: client).createCategory(name: trimmed)
+                guard await coordinator.isCurrent(stamp: stamp) else { return }
+                bootstrapStore.appendCategoryIfMissing(trimmed)
+                draft.category = trimmed
+                categoryBusy = false
+                showingAddCategory = false
+            } catch {
+                guard await coordinator.isCurrent(stamp: stamp) else { return }
+                categoryBusy = false
+                categoryError = error.localizedDescription
+            }
+        }
+    }
+
+    private func submit() {
+        guard !isSubmitting, !remoteDeleted else { return }
+        let errors = draft.validate()
+        validationErrors = errors
+        guard errors.isEmpty else {
+            commitState = .failed(errors.values.first ?? "请检查表单输入")
+            return
+        }
+
+        commitState = .submitting
+        let payload = draft.toPayload()
+        let editingID = draft.editingID
+
+        Task {
+            guard let stamp,
+                  await coordinator.isCurrent(stamp: stamp),
+                  let client = await coordinator.currentClient() else {
+                commitState = .failed("当前会话已失效，请重新登录")
+                return
+            }
+            let repo = SubscriptionRepository(client: client)
+            do {
+                let saved: Subscription
+                if mode == .edit, let editingID {
+                    saved = try await repo.update(id: editingID, payload: payload)
+                } else {
+                    saved = try await repo.create(payload)
+                }
+                guard await coordinator.isCurrent(stamp: stamp) else { return }
+                commitState = .committed
+                onSaved(saved)
+                dismiss()
+            } catch let apiError as APIError {
+                guard await coordinator.isCurrent(stamp: stamp) else { return }
+                if mode == .edit && apiError.statusCode == 404 {
+                    remoteDeleted = true
+                    commitState = .failed("订阅已在服务端被删除，未自动新建。")
+                } else if apiError.isNetworkError {
+                    commitState = .unknown("网络中断，无法确认服务端是否已保存。为避免重复创建，请先刷新核对。")
+                } else {
+                    commitState = .failed(apiError.localizedDescription)
+                }
+            } catch {
+                guard await coordinator.isCurrent(stamp: stamp) else { return }
+                commitState = .failed(error.localizedDescription)
+            }
+        }
+    }
+}

@@ -1,0 +1,284 @@
+import Foundation
+
+public enum SubscriptionFormMode: Equatable, Sendable {
+    case create
+    case clone
+    case edit
+}
+
+public struct SubscriptionWritePayload: Encodable, Equatable, Sendable {
+    public let name: String
+    public let subscriptionMode: String
+    public let customType: String
+    public let category: String
+    public let startDate: String?
+    public let expiryDate: String
+    public let periodValue: Int
+    public let periodUnit: String
+    public let endOfMonth: Bool
+    public let notes: String
+    public let amount: Double?
+    public let currency: String
+    public let isActive: Bool
+    public let autoRenew: Bool
+    public let useLunar: Bool
+    public let reminderRules: [ReminderRule]
+
+    enum CodingKeys: String, CodingKey {
+        case name, subscriptionMode, customType, category, startDate, expiryDate
+        case periodValue, periodUnit, endOfMonth, notes, amount, currency
+        case isActive, autoRenew, useLunar, reminderRules
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(name, forKey: .name)
+        try c.encode(subscriptionMode, forKey: .subscriptionMode)
+        try c.encode(customType, forKey: .customType)
+        try c.encode(category, forKey: .category)
+        if let startDate, !startDate.isEmpty {
+            try c.encode(startDate, forKey: .startDate)
+        }
+        try c.encode(expiryDate, forKey: .expiryDate)
+        try c.encode(periodValue, forKey: .periodValue)
+        try c.encode(periodUnit, forKey: .periodUnit)
+        try c.encode(useLunar ? false : endOfMonth, forKey: .endOfMonth)
+        try c.encode(notes, forKey: .notes)
+        // Encode explicit null when unpriced so PUT can clear a previously set amount,
+        // while keeping empty distinct from 0.
+        if let amount {
+            try c.encode(amount, forKey: .amount)
+        } else {
+            try c.encodeNil(forKey: .amount)
+        }
+        try c.encode(currency, forKey: .currency)
+        try c.encode(isActive, forKey: .isActive)
+        try c.encode(autoRenew, forKey: .autoRenew)
+        try c.encode(useLunar, forKey: .useLunar)
+        try c.encode(reminderRules, forKey: .reminderRules)
+    }
+}
+
+public struct PaymentUpdatePayload: Encodable, Equatable, Sendable {
+    public let date: String
+    public let amount: Double
+    public let currency: String
+    public let note: String
+
+    public init(date: String, amount: Double, currency: String, note: String) {
+        self.date = date
+        self.amount = amount
+        self.currency = currency.uppercased()
+        self.note = note
+    }
+}
+
+public struct SubscriptionDraft: Equatable, Sendable {
+    public let mode: SubscriptionFormMode
+    public let editingID: String?
+
+    public var name: String
+    public var customType: String
+    public var category: String
+    public var amountText: String
+    public var currency: String
+    public var subscriptionMode: String
+    public var periodValueText: String
+    public var periodUnit: String
+    public var useLunar: Bool
+    public var endOfMonth: Bool
+    public var autoRenew: Bool
+    public var isActive: Bool
+    public var startDateString: String?
+    public var expiryDateString: String
+    public var notes: String
+    public var rules: [ReminderRule]
+
+    public static func freshRuleID() -> String {
+        let hex = UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(12).lowercased()
+        return "rule-\(hex)"
+    }
+
+    /// Deep-clone reminder rules with fresh IDs and cleared `acknowledgedAt`, preserving `isEnabled`.
+    public static func cloneReminderRulesFresh(_ source: [ReminderRule], now: Date = Date()) -> [ReminderRule] {
+        let iso = ISO8601DateFormatter().string(from: now)
+        return source.map { r in
+            ReminderRule(
+                id: freshRuleID(),
+                type: r.type,
+                value: r.value,
+                unit: r.unit,
+                matchMode: r.matchMode,
+                repeatInWindow: r.repeatInWindow,
+                repeatInterval: r.repeatInterval,
+                repeatUntil: r.repeatUntil,
+                isEnabled: r.isEnabled,
+                createdAt: iso,
+                acknowledgedAt: nil
+            )
+        }
+    }
+
+    public init(
+        editingSubscription: Subscription? = nil,
+        cloneFrom: Subscription? = nil,
+        timezone: String = "Asia/Shanghai",
+        defaultRules: [ReminderRule] = [],
+        now: Date = Date()
+    ) {
+        let isEdit = editingSubscription != nil
+        let isClone = !isEdit && cloneFrom != nil
+        let src = editingSubscription ?? cloneFrom
+
+        self.mode = isEdit ? .edit : (isClone ? .clone : .create)
+        self.editingID = isEdit ? editingSubscription?.id : nil
+
+        let rawCurrency = (src?.currency ?? "CNY").uppercased()
+        self.currency = CurrencyFormat.symbols.keys.contains(rawCurrency) ? rawCurrency : "CNY"
+
+        if let s = src?.startDate, let parsed = DateParsing.parseISO8601OrCalendarDay(s, defaultTimeZoneID: timezone) {
+            self.startDateString = CalendarDay.formatYYYYMMDD(parsed, timezone: timezone)
+        } else {
+            self.startDateString = nil
+        }
+
+        if let parsedExp = src?.parsedExpiryDate {
+            self.expiryDateString = CalendarDay.formatYYYYMMDD(parsedExp, timezone: timezone)
+        } else {
+            let plus30 = Calendar(identifier: .gregorian).date(byAdding: .day, value: 30, to: now) ?? now
+            self.expiryDateString = CalendarDay.formatYYYYMMDD(plus30, timezone: timezone)
+        }
+
+        let lunar = src?.useLunar ?? false
+        self.useLunar = lunar
+        self.endOfMonth = lunar ? false : (src?.endOfMonth ?? false)
+
+        if isClone, let cloneFrom {
+            self.rules = cloneFrom.reminderRules.isEmpty
+                ? []
+                : Self.cloneReminderRulesFresh(cloneFrom.reminderRules, now: now)
+        } else if isEdit, let editingSubscription {
+            self.rules = editingSubscription.reminderRules
+        } else {
+            self.rules = defaultRules
+        }
+
+        if let src {
+            self.name = isClone ? "\(src.name) 副本" : src.name
+            self.customType = src.customType
+            self.category = src.category
+            self.amountText = src.amount.map { String(format: "%.2f", $0) } ?? ""
+            self.subscriptionMode = src.subscriptionMode
+            self.periodValueText = "\(src.periodValue)"
+            self.periodUnit = src.periodUnit
+            self.autoRenew = src.autoRenew
+            self.isActive = src.isActive
+            self.notes = src.notes
+        } else {
+            self.name = ""
+            self.customType = ""
+            self.category = ""
+            self.amountText = ""
+            self.subscriptionMode = "cycle"
+            self.periodValueText = "1"
+            self.periodUnit = "month"
+            self.autoRenew = true
+            self.isActive = true
+            self.notes = ""
+        }
+    }
+
+    public func validate() -> [String: String] {
+        var errors: [String: String] = [:]
+        if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            errors["name"] = "请填写订阅名称"
+        }
+
+        let rawAmount = amountText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !rawAmount.isEmpty {
+            let eval = ExprParser.evaluate(rawAmount)
+            if !eval.ok || eval.value == nil {
+                errors["amount"] = "金额算式无效：\(eval.error ?? "请检查输入")"
+            } else if let val = eval.value, val < 0 {
+                errors["amount"] = "金额不能为负数"
+            }
+        }
+
+        let trimmedPeriod = periodValueText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let pv = Int(trimmedPeriod) {
+            if pv < 1 || pv > 1000 {
+                errors["period"] = "周期数值必须为 1–1000 的整数"
+            }
+        } else {
+            errors["period"] = "周期数值必须为 1–1000 的整数"
+        }
+
+        guard let expSolar = SolarDate.parse(expiryDateString) else {
+            errors["expiry"] = "到期日期格式无效（YYYY-MM-DD）"
+            return errors
+        }
+        if useLunar && !(LunarCalendar.minYear...LunarCalendar.maxYear).contains(expSolar.year) {
+            errors["expiry"] = "农历仅支持 1900–2100 年"
+        }
+        if let start = startDateString, !start.isEmpty, SolarDate.parse(start) == nil {
+            errors["start"] = "开始日期格式无效（YYYY-MM-DD）"
+        }
+        return errors
+    }
+
+    public func toPayload() -> SubscriptionWritePayload {
+        let rawAmount = amountText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let amount: Double?
+        if rawAmount.isEmpty {
+            amount = nil
+        } else {
+            let eval = ExprParser.evaluate(rawAmount)
+            amount = (eval.ok ? eval.value : nil)
+        }
+        let periodValue = max(1, min(1000, Int(periodValueText.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 1))
+        let trimmedStart = startDateString?.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        return SubscriptionWritePayload(
+            name: name.trimmingCharacters(in: .whitespacesAndNewlines),
+            subscriptionMode: subscriptionMode,
+            customType: customType.trimmingCharacters(in: .whitespacesAndNewlines),
+            category: category.trimmingCharacters(in: .whitespacesAndNewlines),
+            startDate: (trimmedStart?.isEmpty == false) ? trimmedStart : nil,
+            expiryDate: expiryDateString.trimmingCharacters(in: .whitespacesAndNewlines),
+            periodValue: periodValue,
+            periodUnit: periodUnit,
+            endOfMonth: useLunar ? false : endOfMonth,
+            notes: notes.trimmingCharacters(in: .whitespacesAndNewlines),
+            amount: amount,
+            currency: currency.uppercased(),
+            isActive: isActive,
+            autoRenew: autoRenew,
+            useLunar: useLunar,
+            reminderRules: rules
+        )
+    }
+
+    public func fingerprint() -> String {
+        let ruleSig = rules
+            .map { "\($0.type)|\($0.value)|\($0.unit)|\($0.matchMode ?? "")|\($0.repeatInWindow ?? "")|\($0.repeatInterval ?? 0)|\($0.repeatUntil)|\($0.isEnabled)" }
+            .joined(separator: ";")
+        return [
+            name.trimmingCharacters(in: .whitespacesAndNewlines),
+            customType.trimmingCharacters(in: .whitespacesAndNewlines),
+            category.trimmingCharacters(in: .whitespacesAndNewlines),
+            amountText.trimmingCharacters(in: .whitespacesAndNewlines),
+            currency.uppercased(),
+            subscriptionMode,
+            periodValueText.trimmingCharacters(in: .whitespacesAndNewlines),
+            periodUnit,
+            "\(useLunar)",
+            "\(useLunar ? false : endOfMonth)",
+            "\(autoRenew)",
+            "\(isActive)",
+            startDateString ?? "",
+            expiryDateString,
+            notes.trimmingCharacters(in: .whitespacesAndNewlines),
+            ruleSig,
+        ].joined(separator: "||")
+    }
+}

@@ -7,10 +7,22 @@ struct SubscriptionDetail: View {
     let timezone: String
     let stamp: SessionStamp?
     let coordinator: SessionCoordinator
+    let bootstrapStore: BootstrapStore
+    let snapshotStore: SnapshotStore
     let nowProvider: @Sendable () -> Date
-    var onReturnToList: (() -> Void)?
+    var onReturnToList: (() -> Void)? = nil
+    var onDeleted: (() -> Void)? = nil
+    var onCloned: ((Subscription) -> Void)? = nil
 
     @StateObject private var store = SubscriptionStore()
+    @State private var showingEditSheet = false
+    @State private var showingCloneSheet = false
+    @State private var showingRenewSheet = false
+    @State private var editingPayment: PaymentRecord?
+    @State private var confirmDelete = false
+    @State private var isMutating = false
+    @State private var feedbackMessage: String?
+    @State private var feedbackIsError = false
 
     private var activeSub: Subscription? {
         store.subscription ?? fallback
@@ -56,21 +68,239 @@ struct SubscriptionDetail: View {
         .navigationTitle(activeSub?.name ?? "订阅详情")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button(action: reload) {
-                    Image(systemName: "arrow.clockwise")
+            ToolbarItemGroup(placement: .primaryAction) {
+                if let sub = activeSub {
+                    Button("编辑") {
+                        showingEditSheet = true
+                    }
+                    .disabled(isMutating)
+                    .accessibilityIdentifier("detail_edit_button")
+
+                    Menu {
+                        Button(action: reload) {
+                            Label("刷新详情", systemImage: "arrow.clockwise")
+                        }
+                        Button {
+                            showingCloneSheet = true
+                        } label: {
+                            Label("克隆订阅", systemImage: "doc.on.doc")
+                        }
+                        Button {
+                            toggleStatus(sub)
+                        } label: {
+                            Label(sub.isActive ? "停用订阅" : "启用订阅",
+                                  systemImage: sub.isActive ? "pause.circle" : "play.circle")
+                        }
+                        Button {
+                            sendTestNotify(sub)
+                        } label: {
+                            Label("发送测试通知", systemImage: "bell.badge")
+                        }
+                        Divider()
+                        Button(role: .destructive) {
+                            confirmDelete = true
+                        } label: {
+                            Label("删除订阅", systemImage: "trash")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .disabled(isMutating)
+                    .accessibilityLabel("更多操作")
+                    .accessibilityIdentifier("detail_more_button")
+                } else {
+                    Button(action: reload) {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .accessibilityLabel("刷新详情")
+                    .accessibilityIdentifier("detail_refresh_button")
                 }
-                .accessibilityLabel("刷新详情")
-                .accessibilityIdentifier("detail_refresh_button")
             }
         }
         .task(id: "\(stamp?.serverID ?? ""):\(stamp?.epoch ?? 0):\(subscriptionID)") {
             reload()
         }
+        .sheet(isPresented: $showingEditSheet) {
+            EditLoader(
+                subscriptionID: subscriptionID,
+                timezone: timezone,
+                stamp: stamp,
+                coordinator: coordinator,
+                bootstrapStore: bootstrapStore,
+                nowProvider: nowProvider,
+                onSaved: { saved in
+                    showFeedback("已保存「\(saved.name)」", isError: false)
+                    Task {
+                        await refreshAfterMutation()
+                    }
+                }
+            )
+        }
+        .sheet(isPresented: $showingCloneSheet) {
+            if let sub = activeSub {
+                SubscriptionEditor(
+                    cloneFrom: sub,
+                    timezone: timezone,
+                    stamp: stamp,
+                    coordinator: coordinator,
+                    bootstrapStore: bootstrapStore,
+                    now: nowProvider(),
+                    onSaved: { saved in
+                        showFeedback("已克隆「\(saved.name)」", isError: false)
+                        Task {
+                            await bootstrapStore.invalidateAndRefresh(
+                                coordinator: coordinator,
+                                snapshotStore: snapshotStore,
+                                nowProvider: nowProvider
+                            )
+                            onCloned?(saved)
+                        }
+                    }
+                )
+            }
+        }
+        .sheet(isPresented: $showingRenewSheet) {
+            if let sub = activeSub {
+                RenewSheet(
+                    subscription: sub,
+                    timezone: timezone,
+                    stamp: stamp,
+                    coordinator: coordinator,
+                    nowProvider: nowProvider,
+                    onRenewed: { updated in
+                        showFeedback("已续订「\(updated.name)」", isError: false)
+                        Task {
+                            await refreshAfterMutation()
+                        }
+                    }
+                )
+            }
+        }
+        .sheet(item: $editingPayment) { payment in
+            PaymentEditor(
+                subscriptionID: subscriptionID,
+                payment: payment,
+                stamp: stamp,
+                coordinator: coordinator,
+                onChanged: {
+                    showFeedback("付款记录已更新", isError: false)
+                    Task {
+                        await refreshAfterMutation()
+                    }
+                }
+            )
+        }
+        .confirmationDialog(
+            "删除订阅",
+            isPresented: $confirmDelete,
+            titleVisibility: .visible
+        ) {
+            if let sub = activeSub {
+                Button("删除「\(sub.name)」", role: .destructive) {
+                    deleteSubscription(sub)
+                }
+                .accessibilityIdentifier("detail_delete_confirm_button")
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("删除后将从服务端移除此订阅及其付款记录，无法撤销。")
+        }
     }
 
     private func reload() {
         store.load(id: subscriptionID, fallback: fallback, stamp: stamp, coordinator: coordinator)
+    }
+
+    private func refreshAfterMutation() async {
+        reload()
+        await bootstrapStore.invalidateAndRefresh(
+            coordinator: coordinator,
+            snapshotStore: snapshotStore,
+            nowProvider: nowProvider
+        )
+    }
+
+    private func showFeedback(_ text: String, isError: Bool) {
+        feedbackMessage = text
+        feedbackIsError = isError
+    }
+
+    private func toggleStatus(_ sub: Subscription) {
+        guard !isMutating else { return }
+        isMutating = true
+        let next = !sub.isActive
+        Task {
+            guard let stamp,
+                  await coordinator.isCurrent(stamp: stamp),
+                  let client = await coordinator.currentClient() else {
+                isMutating = false
+                return
+            }
+            do {
+                try await SubscriptionRepository(client: client).toggleStatus(id: sub.id, isActive: next)
+                guard await coordinator.isCurrent(stamp: stamp) else { return }
+                showFeedback(next ? "已启用「\(sub.name)」" : "已停用「\(sub.name)」", isError: false)
+                await refreshAfterMutation()
+            } catch {
+                guard await coordinator.isCurrent(stamp: stamp) else { return }
+                showFeedback(error.localizedDescription, isError: true)
+            }
+            isMutating = false
+        }
+    }
+
+    private func sendTestNotify(_ sub: Subscription) {
+        guard !isMutating else { return }
+        isMutating = true
+        Task {
+            guard let stamp,
+                  await coordinator.isCurrent(stamp: stamp),
+                  let client = await coordinator.currentClient() else {
+                isMutating = false
+                return
+            }
+            do {
+                let msg = try await SubscriptionRepository(client: client).testNotify(id: sub.id)
+                guard await coordinator.isCurrent(stamp: stamp) else { return }
+                showFeedback(msg, isError: false)
+            } catch {
+                guard await coordinator.isCurrent(stamp: stamp) else { return }
+                showFeedback(error.localizedDescription, isError: true)
+            }
+            isMutating = false
+        }
+    }
+
+    private func deleteSubscription(_ sub: Subscription) {
+        guard !isMutating else { return }
+        isMutating = true
+        Task {
+            guard let stamp,
+                  await coordinator.isCurrent(stamp: stamp),
+                  let client = await coordinator.currentClient() else {
+                isMutating = false
+                return
+            }
+            do {
+                try await SubscriptionRepository(client: client).delete(id: sub.id)
+                guard await coordinator.isCurrent(stamp: stamp) else { return }
+                await bootstrapStore.invalidateAndRefresh(
+                    coordinator: coordinator,
+                    snapshotStore: snapshotStore,
+                    nowProvider: nowProvider
+                )
+                isMutating = false
+                if let onDeleted {
+                    onDeleted()
+                } else {
+                    onReturnToList?()
+                }
+            } catch {
+                guard await coordinator.isCurrent(stamp: stamp) else { return }
+                showFeedback(error.localizedDescription, isError: true)
+                isMutating = false
+            }
+        }
     }
 
     @ViewBuilder
@@ -83,6 +313,17 @@ struct SubscriptionDetail: View {
         } ?? sub.expiryDate
 
         List {
+            if let feedbackMessage {
+                Section {
+                    StatusBanner(
+                        icon: feedbackIsError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill",
+                        text: feedbackMessage,
+                        tint: feedbackIsError ? .red : .green
+                    )
+                    .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
+                }
+            }
+
             if let err = store.errorMessage {
                 Section {
                     StatusBanner(
@@ -97,40 +338,53 @@ struct SubscriptionDetail: View {
             }
 
             Section {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(sub.name)
-                        .font(.headline)
-                        .accessibilityIdentifier("detail_sub_name")
-                    HStack(alignment: .firstTextBaseline) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(Appearance.statusLabel(isActive: sub.isActive, daysLeft: daysLeft))
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(Appearance.statusColor(isActive: sub.isActive, daysLeft: daysLeft))
-                            Text(expiryDisplay)
-                                .font(.title3.weight(.semibold))
-                                .monospacedDigit()
-                            if sub.useLunar {
-                                Label("农历周期", systemImage: "moon.stars")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        Spacer()
-                        if sub.amount != nil {
-                            VStack(alignment: .trailing, spacing: 4) {
-                                Text(CurrencyFormat.format(sub.amount, currency: sub.currency))
-                                    .font(.title2.weight(.bold))
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(sub.name)
+                            .font(.headline)
+                            .accessibilityIdentifier("detail_sub_name")
+                        HStack(alignment: .firstTextBaseline) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(Appearance.statusLabel(isActive: sub.isActive, daysLeft: daysLeft))
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Appearance.statusColor(isActive: sub.isActive, daysLeft: daysLeft))
+                                Text(expiryDisplay)
+                                    .font(.title3.weight(.semibold))
                                     .monospacedDigit()
-                                Text("\(sub.currency) · \(sub.periodLabel)")
-                                    .font(.caption)
+                                if sub.useLunar {
+                                    Label("农历周期", systemImage: "moon.stars")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            Spacer()
+                            if sub.amount != nil {
+                                VStack(alignment: .trailing, spacing: 4) {
+                                    Text(CurrencyFormat.format(sub.amount, currency: sub.currency))
+                                        .font(.title2.weight(.bold))
+                                        .monospacedDigit()
+                                    Text("\(sub.currency) · \(sub.periodLabel)")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            } else {
+                                Text("未定价")
+                                    .font(.subheadline)
                                     .foregroundStyle(.secondary)
                             }
-                        } else {
-                            Text("未定价")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
                         }
                     }
+
+                    Button {
+                        showingRenewSheet = true
+                    } label: {
+                        Label("立即续订", systemImage: "arrow.triangle.2.circlepath")
+                            .font(.body.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(isMutating)
+                    .accessibilityIdentifier("detail_renew_button")
                 }
                 .padding(.vertical, 4)
                 .accessibilityElement(children: .contain)
@@ -205,22 +459,34 @@ struct SubscriptionDetail: View {
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(sub.paymentHistory) { payment in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(payment.date)
-                                    .font(.body)
-                                    .monospacedDigit()
-                                if !payment.note.isEmpty {
-                                    Text(payment.note)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
+                        Button {
+                            editingPayment = payment
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(payment.date)
+                                        .font(.body)
+                                        .foregroundStyle(.primary)
+                                        .monospacedDigit()
+                                    if !payment.note.isEmpty {
+                                        Text(payment.note)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
                                 }
+                                Spacer()
+                                Text(CurrencyFormat.format(payment.amount, currency: payment.currency))
+                                    .font(.body.weight(.semibold))
+                                    .foregroundStyle(.primary)
+                                    .monospacedDigit()
+                                Image(systemName: "chevron.right")
+                                    .font(.caption)
+                                    .foregroundStyle(.tertiary)
                             }
-                            Spacer()
-                            Text(CurrencyFormat.format(payment.amount, currency: payment.currency))
-                                .font(.body.weight(.semibold))
-                                .monospacedDigit()
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("payment_row_\(payment.id)")
                     }
                 }
             }

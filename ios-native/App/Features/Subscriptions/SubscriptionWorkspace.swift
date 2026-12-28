@@ -55,9 +55,19 @@ struct SubscriptionWorkspace: View {
                     timezone: timezone,
                     stamp: stamp,
                     coordinator: coordinator,
+                    bootstrapStore: bootstrapStore,
+                    snapshotStore: snapshotStore,
                     nowProvider: nowProvider,
                     onReturnToList: {
                         router.subscriptionPath.removeAll()
+                    },
+                    onDeleted: {
+                        router.selectedSubscriptionID = nil
+                        router.subscriptionPath.removeAll()
+                    },
+                    onCloned: { cloned in
+                        router.selectedSubscriptionID = cloned.id
+                        router.subscriptionPath = [.subscriptionDetail(id: cloned.id)]
                     }
                 )
             case .localNotifySettings:
@@ -93,7 +103,15 @@ struct SubscriptionWorkspace: View {
                         timezone: timezone,
                         stamp: stamp,
                         coordinator: coordinator,
-                        nowProvider: nowProvider
+                        bootstrapStore: bootstrapStore,
+                        snapshotStore: snapshotStore,
+                        nowProvider: nowProvider,
+                        onDeleted: {
+                            router.selectedSubscriptionID = nil
+                        },
+                        onCloned: { cloned in
+                            router.selectedSubscriptionID = cloned.id
+                        }
                     )
                     .id("\(stamp?.serverID ?? ""):\(stamp?.epoch ?? 0):\(id)")
                 } else {
@@ -128,7 +146,15 @@ struct SubscriptionWorkspace: View {
                         timezone: timezone,
                         stamp: stamp,
                         coordinator: coordinator,
-                        nowProvider: nowProvider
+                        bootstrapStore: bootstrapStore,
+                        snapshotStore: snapshotStore,
+                        nowProvider: nowProvider,
+                        onDeleted: {
+                            router.selectedSubscriptionID = nil
+                        },
+                        onCloned: { cloned in
+                            router.selectedSubscriptionID = cloned.id
+                        }
                     )
                     .id("\(stamp?.serverID ?? ""):\(stamp?.epoch ?? 0):\(id)")
                 } else {

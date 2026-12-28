@@ -17,6 +17,13 @@ struct SubscriptionList: View {
     var onOpenHiddenTab: ((TabID) -> Void)? = nil
 
     @State private var showingFilterSheet = false
+    @State private var showingCreateSheet = false
+    @State private var editingSubID: String?
+    @State private var cloneSource: Subscription?
+    @State private var renewingSub: Subscription?
+    @State private var highlightedID: String?
+    @State private var actionFeedback: String?
+    @State private var actionError: String?
 
     private var effectiveData: BootstrapData? {
         guard bootstrapStore.boundStamp == stamp else { return nil }
@@ -49,190 +56,372 @@ struct SubscriptionList: View {
         let snap = projection.snapshot
         let items = projection.filteredItems
 
-        List {
-            if let offlineError = bootstrapStore.offlineError, effectiveData != nil {
-                Section {
-                    StatusBanner(
-                        icon: "wifi.slash",
-                        text: "\(activeProfile?.name ?? "当前实例") · \(currentSubtitle)（\(offlineError)）",
-                        tint: .orange,
-                        actionTitle: "重试",
-                        action: refresh
-                    )
-                    .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
-                }
-            }
-
-            Section {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        quickFilterButton(tab: .allActive, count: snap.activeCount, tint: .accentColor)
-                        quickFilterButton(tab: .dueSoon, count: snap.dueSoonCount, tint: .orange)
-                        quickFilterButton(tab: .overdue, count: snap.overdueCount, tint: .red)
-                        quickFilterButton(tab: .inactive, count: snap.inactiveCount, tint: .secondary)
-                    }
-                    .padding(.vertical, 2)
-                }
-                .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
-                .listRowBackground(Color.clear)
-            }
-
-            if bootstrapStore.filter.activeExtraCount > 0 {
-                Section {
-                    HStack {
-                        Text(activeExtraSummary(count: items.count))
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Button("清除筛选") {
-                            bootstrapStore.clearFilterAndQuery()
-                        }
-                        .font(.footnote.weight(.medium))
+        ScrollViewReader { proxy in
+            List {
+                if let actionFeedback {
+                    Section {
+                        StatusBanner(icon: "checkmark.circle.fill", text: actionFeedback, tint: .green)
+                            .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
                     }
                 }
-            }
-
-            if effectiveData == nil && bootstrapStore.isRefreshing {
-                Section {
-                    HStack(spacing: 12) {
-                        ProgressView()
-                        Text("正在加载订阅…")
-                            .foregroundStyle(.secondary)
+                if let actionError {
+                    Section {
+                        StatusBanner(icon: "exclamationmark.triangle.fill", text: actionError, tint: .red)
+                            .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
                     }
-                    .padding(.vertical, 12)
                 }
-            } else if effectiveData == nil, let err = bootstrapStore.offlineError {
-                Section {
-                    EmptyStateView(
-                        systemImage: "wifi.exclamationmark",
-                        title: "加载订阅失败",
-                        description: err,
-                        actionTitle: "重试",
-                        action: refresh
-                    )
-                    .listRowBackground(Color.clear)
-                }
-            } else if (effectiveData?.subscriptions ?? []).isEmpty {
-                Section {
-                    EmptyStateView(
-                        systemImage: "tray",
-                        title: "当前实例暂无订阅",
-                        description: "下拉刷新同步服务端最新订阅数据。",
-                        actionTitle: "刷新",
-                        action: refresh
-                    )
-                    .listRowBackground(Color.clear)
-                }
-            } else if items.isEmpty {
-                Section {
-                    EmptyStateView(
-                        systemImage: "line.3.horizontal.decrease.circle",
-                        title: "没有符合条件的订阅",
-                        description: "尝试修改搜索关键字或清空筛选条件。",
-                        actionTitle: "清除筛选",
-                        action: { bootstrapStore.clearFilterAndQuery() }
-                    )
-                    .listRowBackground(Color.clear)
-                }
-            } else {
-                Section {
-                    ForEach(items) { item in
-                        Button {
-                            onSelect(item.subscription)
-                        } label: {
-                            subscriptionRow(item)
-                        }
-                        .buttonStyle(.plain)
-                        .listRowBackground(
-                            selectedID == item.id
-                                ? Color.accentColor.opacity(0.12)
-                                : Color(.secondarySystemGroupedBackground)
+
+                if let offlineError = bootstrapStore.offlineError, effectiveData != nil {
+                    Section {
+                        StatusBanner(
+                            icon: "wifi.slash",
+                            text: "\(activeProfile?.name ?? "当前实例") · \(currentSubtitle)（\(offlineError)）",
+                            tint: .orange,
+                            actionTitle: "重试",
+                            action: refresh
                         )
-                        .contextMenu {
+                        .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
+                    }
+                }
+
+                Section {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            quickFilterButton(tab: .allActive, count: snap.activeCount, tint: .accentColor)
+                            quickFilterButton(tab: .dueSoon, count: snap.dueSoonCount, tint: .orange)
+                            quickFilterButton(tab: .overdue, count: snap.overdueCount, tint: .red)
+                            quickFilterButton(tab: .inactive, count: snap.inactiveCount, tint: .secondary)
+                        }
+                        .padding(.vertical, 2)
+                    }
+                    .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
+                    .listRowBackground(Color.clear)
+                }
+
+                if bootstrapStore.filter.activeExtraCount > 0 {
+                    Section {
+                        HStack {
+                            Text(activeExtraSummary(count: items.count))
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Button("清除筛选") {
+                                bootstrapStore.clearFilterAndQuery()
+                            }
+                            .font(.footnote.weight(.medium))
+                        }
+                    }
+                }
+
+                if effectiveData == nil && bootstrapStore.isRefreshing {
+                    Section {
+                        HStack(spacing: 12) {
+                            ProgressView()
+                            Text("正在加载订阅…")
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 12)
+                    }
+                } else if effectiveData == nil, let err = bootstrapStore.offlineError {
+                    Section {
+                        EmptyStateView(
+                            systemImage: "wifi.exclamationmark",
+                            title: "加载订阅失败",
+                            description: err,
+                            actionTitle: "重试",
+                            action: refresh
+                        )
+                        .listRowBackground(Color.clear)
+                    }
+                } else if (effectiveData?.subscriptions ?? []).isEmpty {
+                    Section {
+                        EmptyStateView(
+                            systemImage: "tray",
+                            title: "当前实例暂无订阅",
+                            description: "点击下方按钮或右上角加号创建第一条订阅。",
+                            actionTitle: "新建订阅",
+                            action: { showingCreateSheet = true }
+                        )
+                        .listRowBackground(Color.clear)
+                    }
+                } else if items.isEmpty {
+                    Section {
+                        EmptyStateView(
+                            systemImage: "line.3.horizontal.decrease.circle",
+                            title: "没有符合条件的订阅",
+                            description: "尝试修改搜索关键字或清空筛选条件。",
+                            actionTitle: "清除筛选",
+                            action: { bootstrapStore.clearFilterAndQuery() }
+                        )
+                        .listRowBackground(Color.clear)
+                    }
+                } else {
+                    Section {
+                        ForEach(items) { item in
                             Button {
                                 onSelect(item.subscription)
                             } label: {
-                                Label("查看详情", systemImage: "doc.text")
+                                subscriptionRow(item)
                             }
-                            Button(action: refresh) {
-                                Label("刷新列表", systemImage: "arrow.clockwise")
+                            .buttonStyle(.plain)
+                            .id(item.id)
+                            .listRowBackground(
+                                (selectedID == item.id || highlightedID == item.id)
+                                    ? Color.accentColor.opacity(0.14)
+                                    : Color(.secondarySystemGroupedBackground)
+                            )
+                            .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                                Button {
+                                    renewingSub = item.subscription
+                                } label: {
+                                    Label("续订", systemImage: "arrow.triangle.2.circlepath")
+                                }
+                                .tint(.green)
                             }
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                Button {
+                                    toggleStatus(item.subscription)
+                                } label: {
+                                    Label(item.subscription.isActive ? "停用" : "启用",
+                                          systemImage: item.subscription.isActive ? "pause.circle" : "play.circle")
+                                }
+                                .tint(item.subscription.isActive ? .orange : .blue)
+                                Button {
+                                    editingSubID = item.id
+                                } label: {
+                                    Label("编辑", systemImage: "pencil")
+                                }
+                                .tint(.accentColor)
+                            }
+                            .contextMenu {
+                                Button {
+                                    onSelect(item.subscription)
+                                } label: {
+                                    Label("查看详情", systemImage: "doc.text")
+                                }
+                                Button {
+                                    renewingSub = item.subscription
+                                } label: {
+                                    Label("续订", systemImage: "arrow.triangle.2.circlepath")
+                                }
+                                Button {
+                                    editingSubID = item.id
+                                } label: {
+                                    Label("编辑", systemImage: "pencil")
+                                }
+                                Button {
+                                    cloneSource = item.subscription
+                                } label: {
+                                    Label("克隆", systemImage: "doc.on.doc")
+                                }
+                                Button {
+                                    toggleStatus(item.subscription)
+                                } label: {
+                                    Label(item.subscription.isActive ? "停用" : "启用",
+                                          systemImage: item.subscription.isActive ? "pause.circle" : "play.circle")
+                                }
+                                Divider()
+                                Button(action: refresh) {
+                                    Label("刷新列表", systemImage: "arrow.clockwise")
+                                }
+                            }
+                            .accessibilityIdentifier("sub_row_\(item.id)")
                         }
-                        .accessibilityIdentifier("sub_row_\(item.id)")
-                    }
-                } header: {
-                    HStack {
-                        Text(activeProfile?.name ?? "订阅列表")
-                        Spacer()
-                        if !currentSubtitle.isEmpty {
-                            Text(currentSubtitle)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                    } header: {
+                        HStack {
+                            Text(activeProfile?.name ?? "订阅列表")
+                            Spacer()
+                            if !currentSubtitle.isEmpty {
+                                Text(currentSubtitle)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                     }
                 }
             }
-        }
-        .listStyle(.insetGrouped)
-        .navigationTitle("订阅")
-        .navigationBarTitleDisplayMode(.large)
-        .searchable(
-            text: $bootstrapStore.searchQuery,
-            placement: .navigationBarDrawer(displayMode: .automatic),
-            prompt: "搜索名称、分类、类型或备注"
-        )
-        .refreshable {
-            refresh()
-        }
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    showingFilterSheet = true
-                } label: {
-                    Image(systemName: bootstrapStore.filter.activeExtraCount > 0
-                          ? "line.3.horizontal.decrease.circle.fill"
-                          : "line.3.horizontal.decrease.circle")
-                }
-                .accessibilityLabel("筛选与排序")
-                .accessibilityIdentifier("sub_filter_button")
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button(action: refresh) {
-                        Label("刷新", systemImage: "arrow.clockwise")
-                    }
-                    Button(action: onOpenServerPicker) {
-                        Label("切换实例（\(activeProfile?.name ?? "未选择")）", systemImage: "server.rack")
-                    }
-                    if !hiddenTabs.isEmpty, let onOpenHiddenTab {
-                        Divider()
-                        ForEach(hiddenTabs, id: \.self) { tab in
-                            Button { onOpenHiddenTab(tab) } label: {
-                                Label(tab.title, systemImage: tab.systemImage)
-                            }
-                        }
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                }
-                .accessibilityLabel("更多操作")
-                .accessibilityIdentifier("sub_more_button")
-            }
-        }
-        .sheet(isPresented: $showingFilterSheet) {
-            FilterSheet(
-                snapshot: snap,
-                activeQuery: bootstrapStore.searchQuery,
-                initialFilter: bootstrapStore.filter,
-                onApply: { next in
-                    bootstrapStore.filter = next
-                }
+            .listStyle(.insetGrouped)
+            .navigationTitle("订阅")
+            .navigationBarTitleDisplayMode(.large)
+            .searchable(
+                text: $bootstrapStore.searchQuery,
+                placement: .navigationBarDrawer(displayMode: .automatic),
+                prompt: "搜索名称、分类、类型或备注"
             )
+            .refreshable {
+                await bootstrapStore.invalidateAndRefresh(
+                    coordinator: coordinator,
+                    snapshotStore: snapshotStore,
+                    nowProvider: nowProvider
+                )
+            }
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button {
+                        showingFilterSheet = true
+                    } label: {
+                        Image(systemName: bootstrapStore.filter.activeExtraCount > 0
+                              ? "line.3.horizontal.decrease.circle.fill"
+                              : "line.3.horizontal.decrease.circle")
+                    }
+                    .accessibilityLabel("筛选与排序")
+                    .accessibilityIdentifier("sub_filter_button")
+
+                    Button {
+                        showingCreateSheet = true
+                    } label: {
+                        Image(systemName: "plus")
+                    }
+                    .accessibilityLabel("新建订阅")
+                    .accessibilityIdentifier("sub_add_button")
+
+                    Menu {
+                        Button(action: refresh) {
+                            Label("刷新", systemImage: "arrow.clockwise")
+                        }
+                        Button(action: onOpenServerPicker) {
+                            Label("切换实例（\(activeProfile?.name ?? "未选择")）", systemImage: "server.rack")
+                        }
+                        if !hiddenTabs.isEmpty, let onOpenHiddenTab {
+                            Divider()
+                            ForEach(hiddenTabs, id: \.self) { tab in
+                                Button { onOpenHiddenTab(tab) } label: {
+                                    Label(tab.title, systemImage: tab.systemImage)
+                                }
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .accessibilityLabel("更多操作")
+                    .accessibilityIdentifier("sub_more_button")
+                }
+            }
+            .sheet(isPresented: $showingFilterSheet) {
+                FilterSheet(
+                    snapshot: snap,
+                    activeQuery: bootstrapStore.searchQuery,
+                    initialFilter: bootstrapStore.filter,
+                    onApply: { next in
+                        bootstrapStore.filter = next
+                    }
+                )
+            }
+            .sheet(isPresented: $showingCreateSheet) {
+                SubscriptionEditor(
+                    timezone: timezone,
+                    stamp: stamp,
+                    coordinator: coordinator,
+                    bootstrapStore: bootstrapStore,
+                    now: nowProvider(),
+                    onSaved: { saved in
+                        handleSavedAndLocate(saved, message: "已创建「\(saved.name)」", proxy: proxy)
+                    }
+                )
+            }
+            .sheet(item: Binding(
+                get: { cloneSource },
+                set: { cloneSource = $0 }
+            )) { src in
+                SubscriptionEditor(
+                    cloneFrom: src,
+                    timezone: timezone,
+                    stamp: stamp,
+                    coordinator: coordinator,
+                    bootstrapStore: bootstrapStore,
+                    now: nowProvider(),
+                    onSaved: { saved in
+                        handleSavedAndLocate(saved, message: "已克隆「\(saved.name)」", proxy: proxy)
+                    }
+                )
+            }
+            .sheet(item: Binding(
+                get: { editingSubID.map { IdentifiedString(id: $0) } },
+                set: { editingSubID = $0?.id }
+            )) { wrapped in
+                EditLoader(
+                    subscriptionID: wrapped.id,
+                    timezone: timezone,
+                    stamp: stamp,
+                    coordinator: coordinator,
+                    bootstrapStore: bootstrapStore,
+                    nowProvider: nowProvider,
+                    onSaved: { saved in
+                        handleSavedAndLocate(saved, message: "已保存「\(saved.name)」", proxy: proxy)
+                    }
+                )
+            }
+            .sheet(item: $renewingSub) { sub in
+                RenewSheet(
+                    subscription: sub,
+                    timezone: timezone,
+                    stamp: stamp,
+                    coordinator: coordinator,
+                    nowProvider: nowProvider,
+                    onRenewed: { updated in
+                        handleSavedAndLocate(updated, message: "已续订「\(updated.name)」", proxy: proxy)
+                    }
+                )
+            }
         }
     }
 
     private func refresh() {
         bootstrapStore.refresh(coordinator: coordinator, snapshotStore: snapshotStore, nowProvider: nowProvider)
+    }
+
+    private func handleSavedAndLocate(_ saved: Subscription, message: String, proxy: ScrollViewProxy) {
+        actionError = nil
+        actionFeedback = message
+        highlightedID = saved.id
+        if saved.isActive && bootstrapStore.filter.tab == .inactive {
+            bootstrapStore.filter.tab = .allActive
+        } else if !saved.isActive && bootstrapStore.filter.tab != .inactive {
+            bootstrapStore.filter.tab = .inactive
+        }
+        Task {
+            await bootstrapStore.invalidateAndRefresh(
+                coordinator: coordinator,
+                snapshotStore: snapshotStore,
+                nowProvider: nowProvider
+            )
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            withAnimation {
+                proxy.scrollTo(saved.id, anchor: .center)
+            }
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            if actionFeedback == message {
+                actionFeedback = nil
+            }
+            if highlightedID == saved.id {
+                highlightedID = nil
+            }
+        }
+    }
+
+    private func toggleStatus(_ sub: Subscription) {
+        actionError = nil
+        let targetState = !sub.isActive
+        Task {
+            guard let stamp,
+                  await coordinator.isCurrent(stamp: stamp),
+                  let client = await coordinator.currentClient() else {
+                return
+            }
+            do {
+                try await SubscriptionRepository(client: client).toggleStatus(id: sub.id, isActive: targetState)
+                guard await coordinator.isCurrent(stamp: stamp) else { return }
+                actionFeedback = targetState ? "已启用「\(sub.name)」" : "已停用「\(sub.name)」"
+                await bootstrapStore.invalidateAndRefresh(
+                    coordinator: coordinator,
+                    snapshotStore: snapshotStore,
+                    nowProvider: nowProvider
+                )
+            } catch {
+                guard await coordinator.isCurrent(stamp: stamp) else { return }
+                actionError = error.localizedDescription
+            }
+        }
     }
 
     private func quickFilterButton(tab: SubscriptionQuickTab, count: Int, tint: Color) -> some View {
@@ -325,4 +514,8 @@ struct SubscriptionList: View {
         .padding(.vertical, 4)
         .contentShape(Rectangle())
     }
+}
+
+private struct IdentifiedString: Identifiable {
+    let id: String
 }

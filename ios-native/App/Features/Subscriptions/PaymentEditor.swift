@@ -1,0 +1,208 @@
+import SwiftUI
+import SubsTrackerCore
+
+/// S09: Edit or delete an individual payment record by `(subID, paymentID)`.
+/// Never computes rolled-back expiry locally — reloads detail & bootstrap from server.
+struct PaymentEditor: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let subscriptionID: String
+    let payment: PaymentRecord
+    let stamp: SessionStamp?
+    let coordinator: SessionCoordinator
+    let onChanged: () -> Void
+
+    @State private var dateString: String
+    @State private var amountText: String
+    @State private var currency: String
+    @State private var note: String
+    @State private var isBusy = false
+    @State private var errorMessage: String?
+    @State private var showingDatePicker = false
+    @State private var confirmDelete = false
+
+    init(
+        subscriptionID: String,
+        payment: PaymentRecord,
+        stamp: SessionStamp?,
+        coordinator: SessionCoordinator,
+        onChanged: @escaping () -> Void
+    ) {
+        self.subscriptionID = subscriptionID
+        self.payment = payment
+        self.stamp = stamp
+        self.coordinator = coordinator
+        self.onChanged = onChanged
+        self._dateString = State(initialValue: SolarDate.parse(payment.date)?.yyyyMMdd ?? payment.date)
+        self._amountText = State(initialValue: String(format: "%.2f", payment.amount))
+        self._currency = State(initialValue: payment.currency)
+        self._note = State(initialValue: payment.note)
+    }
+
+    var body: some View {
+        let form = Form {
+            if let errorMessage {
+                Section {
+                    Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                }
+            }
+
+            Section("付款详情") {
+                Button {
+                    showingDatePicker = true
+                } label: {
+                    HStack {
+                        Text("付款日期")
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        Text(dateString)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+                }
+            }
+
+            AmountInputSection(
+                amountText: $amountText,
+                currency: $currency,
+                title: "金额",
+                allowEmpty: false
+            )
+
+            Section("备注") {
+                TextField("备注（可选）", text: $note)
+                    .accessibilityIdentifier("payment_note_field")
+            }
+
+            Section {
+                Button("删除此付款记录", role: .destructive) {
+                    confirmDelete = true
+                }
+                .disabled(isBusy)
+                .accessibilityIdentifier("payment_delete_button")
+            } footer: {
+                Text("删除或修改后将从服务端重新加载详情与到期日。")
+            }
+        }
+        .navigationTitle("编辑付款记录")
+        .navigationBarTitleDisplayMode(.inline)
+        .interactiveDismissDisabled(isBusy)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("取消") { dismiss() }
+                    .disabled(isBusy)
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("保存") {
+                    save()
+                }
+                .disabled(isBusy)
+                .font(.body.weight(.semibold))
+                .accessibilityIdentifier("payment_save_button")
+            }
+        }
+        .sheet(isPresented: $showingDatePicker) {
+            DualCalendarSheet(title: "选择付款日期", dateString: $dateString, preferLunar: false)
+        }
+        .confirmationDialog(
+            "删除付款记录？",
+            isPresented: $confirmDelete,
+            titleVisibility: .visible
+        ) {
+            Button(
+                "删除 \(CurrencyFormat.format(payment.amount, currency: payment.currency))（\(payment.date)）",
+                role: .destructive
+            ) {
+                deleteRecord()
+            }
+            .accessibilityIdentifier("payment_delete_confirm_button")
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("删除后将重新同步订阅详情，不自行推算到期日。")
+        }
+
+        if #available(iOS 16.0, *) {
+            NavigationStack { form }
+        } else {
+            NavigationView { form }.navigationViewStyle(.stack)
+        }
+    }
+
+    private func save() {
+        guard !isBusy else { return }
+        let eval = ExprParser.evaluate(amountText)
+        guard eval.ok, let amount = eval.value, amount >= 0 else {
+            errorMessage = eval.error ?? "金额不能为负数"
+            return
+        }
+        guard SolarDate.parse(dateString) != nil else {
+            errorMessage = "付款日期格式无效"
+            return
+        }
+        isBusy = true
+        errorMessage = nil
+        let payload = PaymentUpdatePayload(
+            date: dateString,
+            amount: amount,
+            currency: currency,
+            note: note.trimmingCharacters(in: .whitespacesAndNewlines)
+        )
+        Task {
+            guard let stamp,
+                  await coordinator.isCurrent(stamp: stamp),
+                  let client = await coordinator.currentClient() else {
+                isBusy = false
+                errorMessage = "当前会话已失效，请重新登录"
+                return
+            }
+            do {
+                try await SubscriptionRepository(client: client).updatePayment(
+                    subID: subscriptionID,
+                    paymentID: payment.id,
+                    payload: payload
+                )
+                guard await coordinator.isCurrent(stamp: stamp) else { return }
+                onChanged()
+                dismiss()
+            } catch let apiError as APIError where apiError.statusCode == 404 {
+                isBusy = false
+                errorMessage = "该付款记录已不存在，请关闭后刷新详情"
+            } catch {
+                isBusy = false
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private func deleteRecord() {
+        guard !isBusy else { return }
+        isBusy = true
+        errorMessage = nil
+        Task {
+            guard let stamp,
+                  await coordinator.isCurrent(stamp: stamp),
+                  let client = await coordinator.currentClient() else {
+                isBusy = false
+                errorMessage = "当前会话已失效，请重新登录"
+                return
+            }
+            do {
+                try await SubscriptionRepository(client: client).deletePayment(
+                    subID: subscriptionID,
+                    paymentID: payment.id
+                )
+                guard await coordinator.isCurrent(stamp: stamp) else { return }
+                onChanged()
+                dismiss()
+            } catch let apiError as APIError where apiError.statusCode == 404 {
+                isBusy = false
+                errorMessage = "该付款记录已不存在，请关闭后刷新详情"
+            } catch {
+                isBusy = false
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+}
