@@ -8,6 +8,17 @@ final class SubscriptionJourney: XCTestCase {
         add(shot)
     }
 
+    private func openDeepLink(_ app: XCUIApplication, _ urlString: String) throws {
+        guard #available(iOS 16.4, *) else {
+            throw XCTSkip("XCUIApplication.open requires iOS 16.4+ runner")
+        }
+        guard let url = URL(string: urlString) else {
+            XCTFail("Invalid deep link URL: \(urlString)")
+            return
+        }
+        app.open(url)
+    }
+
     private func dismissSearchBar(_ app: XCUIApplication, searchField: XCUIElement) {
         let clearBtn = searchField.buttons.firstMatch
         if clearBtn.exists { clearBtn.tap() }
@@ -158,13 +169,13 @@ final class SubscriptionJourney: XCTestCase {
         XCTAssertTrue(app.buttons["sub_row_sub-shared-1"].waitForExistence(timeout: 8))
 
         // Unknown server deep link -> alert only shows "关闭"
-        app.open(URL(string: "substracker-preview://sub/sub-shared-1?serverId=srv-unknown")!)
+        try openDeepLink(app, "substracker-preview://sub/sub-shared-1?serverId=srv-unknown")
         XCTAssertTrue(app.alerts["无法打开链接"].waitForExistence(timeout: 6))
         XCTAssertFalse(app.alerts["无法打开链接"].buttons["切换并打开"].exists)
         app.alerts["无法打开链接"].buttons["关闭"].tap()
 
         // Valid cross-server deep link to server B sharing sub-shared-1
-        app.open(URL(string: "substracker-preview://sub/sub-shared-1?serverId=srv-b")!)
+        try openDeepLink(app, "substracker-preview://sub/sub-shared-1?serverId=srv-b")
         let alert = app.alerts["切换实例并打开链接？"]
         XCTAssertTrue(alert.waitForExistence(timeout: 6))
         alert.buttons["切换并打开"].tap()
@@ -184,7 +195,7 @@ final class SubscriptionJourney: XCTestCase {
         XCTAssertTrue(app.navigationBars["订阅"].waitForExistence(timeout: 12))
 
         // 1. Trigger deep link to unauthenticated B -> confirm -> lands on LoginView -> cancel returns to A without routing
-        app.open(URL(string: "substracker-preview://sub/sub-shared-1?serverId=srv-b")!)
+        try openDeepLink(app, "substracker-preview://sub/sub-shared-1?serverId=srv-b")
         let alert = app.alerts["切换实例并打开链接？"]
         XCTAssertTrue(alert.waitForExistence(timeout: 6))
         alert.buttons["切换并打开"].tap()
@@ -196,7 +207,7 @@ final class SubscriptionJourney: XCTestCase {
         XCTAssertTrue(app.staticTexts["A-iCloud+ 家庭"].waitForExistence(timeout: 6))
 
         // 2. Re-trigger -> login to B -> automatically lands on B's sub-shared-1 detail
-        app.open(URL(string: "substracker-preview://sub/sub-shared-1?serverId=srv-b")!)
+        try openDeepLink(app, "substracker-preview://sub/sub-shared-1?serverId=srv-b")
         XCTAssertTrue(alert.waitForExistence(timeout: 6))
         alert.buttons["切换并打开"].tap()
 
