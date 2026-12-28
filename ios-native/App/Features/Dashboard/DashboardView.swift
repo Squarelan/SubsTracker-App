@@ -242,6 +242,7 @@ struct DashboardView: View {
                                     .font(.caption)
                                     .foregroundStyle(.tertiary)
                             }
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
@@ -274,6 +275,7 @@ struct DashboardView: View {
                                     .foregroundStyle(.primary)
                                     .monospacedDigit()
                             }
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
@@ -515,6 +517,7 @@ private struct DashboardDue7View: View {
                                 .font(.caption)
                                 .foregroundStyle(.tertiary)
                         }
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("due7_row_\(sub.id)")
