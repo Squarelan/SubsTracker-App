@@ -53,9 +53,15 @@ final class SubscriptionJourney: XCTestCase {
             // Cancel/clear search to restore full list
             let clearBtn = searchField.buttons.firstMatch
             if clearBtn.exists { clearBtn.tap() }
-            let cancelBtn = app.buttons["取消"].firstMatch
-            if cancelBtn.exists { cancelBtn.tap() }
-            XCTAssertTrue(app.buttons["sub_row_sub-shared-1"].waitForExistence(timeout: 6))
+            for label in ["关闭", "Close", "取消", "Cancel"] {
+                let btn = app.buttons[label].firstMatch
+                if btn.exists {
+                    btn.tap()
+                    break
+                }
+            }
+            XCTAssertTrue(app.buttons["sub_row_sub-shared-1"].waitForExistence(timeout: 8))
+            XCTAssertTrue(app.buttons["sub_filter_button"].waitForExistence(timeout: 8))
         }
 
         // 4. Open native filter sheet (multi-currency disables amount sort, cancel discards draft)

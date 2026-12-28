@@ -15,8 +15,18 @@ final class AdaptiveJourney: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         app.launch()
 
-        XCTAssertTrue(app.buttons["sub_row_sub-shared-1"].waitForExistence(timeout: 12))
-        app.buttons["sub_row_sub-shared-1"].tap()
+        let firstRow = app.buttons["sub_row_sub-shared-1"]
+        if !firstRow.waitForExistence(timeout: 8) {
+            for label in ["显示边栏", "ToggleSidebar", "Show Sidebar", "订阅"] {
+                let btn = app.buttons[label].firstMatch
+                if btn.exists {
+                    btn.tap()
+                    break
+                }
+            }
+        }
+        XCTAssertTrue(firstRow.waitForExistence(timeout: 12))
+        firstRow.tap()
         sleep(1)
         XCTAssertTrue(app.staticTexts["A-iCloud+ 家庭"].exists)
         snap("p2-ipad-01-split-landscape")

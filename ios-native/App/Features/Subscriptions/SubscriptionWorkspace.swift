@@ -68,7 +68,7 @@ struct SubscriptionWorkspace: View {
     @ViewBuilder
     private var splitWorkspace: some View {
         if #available(iOS 16.0, *) {
-            NavigationSplitView {
+            SplitViewContainer {
                 SubscriptionList(
                     bootstrapStore: bootstrapStore,
                     activeProfile: activeProfile,
@@ -93,6 +93,7 @@ struct SubscriptionWorkspace: View {
                         coordinator: coordinator,
                         nowProvider: nowProvider
                     )
+                    .id("\(stamp?.serverID ?? ""):\(stamp?.epoch ?? 0):\(id)")
                 } else {
                     EmptyStateView(
                         systemImage: "sidebar.left",
@@ -126,6 +127,7 @@ struct SubscriptionWorkspace: View {
                         coordinator: coordinator,
                         nowProvider: nowProvider
                     )
+                    .id("\(stamp?.serverID ?? ""):\(stamp?.epoch ?? 0):\(id)")
                 } else {
                     EmptyStateView(
                         systemImage: "sidebar.left",
@@ -135,6 +137,21 @@ struct SubscriptionWorkspace: View {
                 }
             }
             .navigationViewStyle(.columns)
+        }
+    }
+}
+
+@available(iOS 16.0, *)
+private struct SplitViewContainer<Sidebar: View, Detail: View>: View {
+    @State private var columnVisibility: NavigationSplitViewVisibility = .all
+    @ViewBuilder let sidebar: () -> Sidebar
+    @ViewBuilder let detail: () -> Detail
+
+    var body: some View {
+        NavigationSplitView(columnVisibility: $columnVisibility) {
+            sidebar()
+        } detail: {
+            detail()
         }
     }
 }
