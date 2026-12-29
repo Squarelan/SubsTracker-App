@@ -10,8 +10,9 @@ public final class DashboardStore: ObservableObject {
     @Published public private(set) var boundStamp: SessionStamp?
 
     private let fetcher: any DashboardFetching
-    private var requestSeq: Int = 0
+    private var localOpID: Int = 0
     private var activeTask: Task<Void, Never>?
+    private weak var boundSnapshotStore: SnapshotStore?
 
     public init(fetcher: any DashboardFetching = DefaultDashboardFetcher()) {
         self.fetcher = fetcher
@@ -26,8 +27,9 @@ public final class DashboardStore: ObservableObject {
     ) {
         guard stamp != boundStamp else { return }
         activeTask?.cancel()
-        requestSeq += 1
+        localOpID += 1
         boundStamp = stamp
+        boundSnapshotStore = stamp == nil ? nil : snapshotStore
         offlineError = nil
 
         guard let stamp else {
@@ -46,27 +48,32 @@ public final class DashboardStore: ObservableObject {
         }
 
         if autoRefresh {
-            refresh(coordinator: coordinator, nowProvider: nowProvider)
+            refresh(coordinator: coordinator, snapshotStore: snapshotStore, nowProvider: nowProvider)
         }
     }
 
     @discardableResult
     public func refresh(
         coordinator: SessionCoordinator,
+        snapshotStore: SnapshotStore? = nil,
         nowProvider: @escaping @Sendable () -> Date
     ) -> Task<Void, Never>? {
         guard let stamp = boundStamp else { return nil }
+        let store = snapshotStore ?? boundSnapshotStore
         activeTask?.cancel()
-        requestSeq += 1
-        let seq = requestSeq
+        localOpID += 1
+        let opID = localOpID
         isRefreshing = true
 
         let fetcher = self.fetcher
         let task = Task { [weak self] in
-            guard let client = await coordinator.currentClient(),
+            guard let ticket = await coordinator.issueDashboardTicket(for: stamp),
+                  let client = await coordinator.currentClient(),
                   client.currentStamp == stamp else {
                 await MainActor.run { [weak self] in
-                    if self?.requestSeq == seq { self?.isRefreshing = false }
+                    if self?.boundStamp == stamp && self?.localOpID == opID {
+                        self?.isRefreshing = false
+                    }
                 }
                 return
             }
@@ -76,28 +83,45 @@ public final class DashboardStore: ObservableObject {
                 guard !Task.isCancelled else { return }
                 let stillLatest = await MainActor.run { [weak self] () -> Bool in
                     guard let self else { return false }
-                    return self.boundStamp == stamp && self.requestSeq == seq
+                    return self.boundStamp == stamp && self.localOpID == opID
                 }
                 guard stillLatest else { return }
 
-                let committed = await coordinator.commitDashboard(fresh, for: stamp, requestSeq: seq, now: syncedAt)
-                guard committed, !Task.isCancelled else { return }
+                let committed = await coordinator.commitDashboard(fresh, for: stamp, requestSeq: ticket, now: syncedAt)
+                guard !Task.isCancelled else { return }
 
-                await MainActor.run { [weak self] in
-                    guard let self, self.boundStamp == stamp, self.requestSeq == seq else { return }
-                    self.stats = fresh
-                    self.lastSyncedAt = syncedAt
-                    self.offlineError = nil
-                    self.isRefreshing = false
+                if committed {
+                    await MainActor.run { [weak self] in
+                        guard let self, self.boundStamp == stamp, self.localOpID == opID else { return }
+                        self.stats = fresh
+                        self.lastSyncedAt = syncedAt
+                        self.offlineError = nil
+                        self.isRefreshing = false
+                    }
+                } else {
+                    let stillCurrentSession = await coordinator.isCurrent(stamp: stamp)
+                    await MainActor.run { [weak self] in
+                        guard let self, self.boundStamp == stamp, self.localOpID == opID else { return }
+                        self.isRefreshing = false
+                        if stillCurrentSession,
+                           let latest = store?.loadDashboard(serverID: stamp.serverID) {
+                            self.stats = latest.data
+                            self.lastSyncedAt = latest.savedAt
+                            self.offlineError = nil
+                        }
+                    }
                 }
             } catch is CancellationError {
                 return
             } catch {
-                guard !Task.isCancelled, await coordinator.isCurrent(stamp: stamp) else { return }
+                guard !Task.isCancelled else { return }
+                let stillCurrentSession = await coordinator.isCurrent(stamp: stamp)
                 await MainActor.run { [weak self] in
-                    guard let self, self.boundStamp == stamp, self.requestSeq == seq else { return }
-                    self.offlineError = error.localizedDescription
+                    guard let self, self.boundStamp == stamp, self.localOpID == opID else { return }
                     self.isRefreshing = false
+                    if stillCurrentSession {
+                        self.offlineError = error.localizedDescription
+                    }
                 }
             }
         }

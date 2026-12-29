@@ -64,7 +64,9 @@ jobs:
       - name: Inspect Xcode, SDKs and available Simulators
         run: |
           set -euo pipefail
-          echo "[$(date -u +%H:%M:%SZ)] Inspecting Xcode and SDKs"
+          echo "[$(date -u +%H:%M:%SZ)] Inspecting runner, Xcode and SDKs"
+          echo "RUNNER_ARCH=$(uname -m)"
+          sw_vers
           xcodebuild -version
           xcodebuild -showsdks
           xcrun simctl list runtimes available
@@ -80,6 +82,8 @@ jobs:
         run: |
           set -euo pipefail
           echo "[$(date -u +%H:%M:%SZ)] Selecting iPhone simulator"
+          echo "RUNNER_ARCH=$(uname -m)"
+          sw_vers
           xcodebuild -version
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, re, subprocess, sys, time
@@ -175,6 +179,8 @@ jobs:
         run: |
           set -euo pipefail
           echo "[$(date -u +%H:%M:%SZ)] Selecting iPhone simulator"
+          echo "RUNNER_ARCH=$(uname -m)"
+          sw_vers
           xcodebuild -version
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, re, subprocess, sys, time
@@ -236,16 +242,24 @@ jobs:
           python3 - "$UDID" <<'PY'
           import subprocess, sys, time
           udid = sys.argv[1]
-          for attempt in range(1, 3):
+          for attempt in range(1, 4):
               print(f"boot attempt {attempt} for {udid}", flush=True)
-              subprocess.run(["xcrun", "simctl", "boot", udid], check=False)
               try:
-                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=360, check=True)
+                  subprocess.run(["xcrun", "simctl", "boot", udid], timeout=90, check=False)
+              except subprocess.TimeoutExpired:
+                  print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
+              try:
+                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=180, check=True)
+                  print(f"simulator {udid} ready on attempt {attempt}", flush=True)
                   sys.exit(0)
               except Exception as exc:
                   print(f"bootstatus attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
-                  subprocess.run(["xcrun", "simctl", "shutdown", udid], check=False)
-                  time.sleep(3)
+                  try:
+                      subprocess.run(["xcrun", "simctl", "shutdown", udid], timeout=45, check=False)
+                  except subprocess.TimeoutExpired:
+                      print(f"simctl shutdown attempt {attempt} timed out after 45s", file=sys.stderr, flush=True)
+                  subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                  time.sleep(5)
           sys.exit(1)
           PY
           VIDEO_OUT="$RUNNER_TEMP/ios-auth-evidence/recordings/iphone-auth-lock.mp4"
@@ -255,22 +269,61 @@ jobs:
           sleep 1
           set +e
           echo "[$(date -u +%H:%M:%SZ)] Starting LaunchHarness test-without-building"
-          xcodebuild test-without-building \
-            -project SubsTrackerNative.xcodeproj \
-            -scheme SubsTrackerNative \
-            -configuration Debug \
-            -destination "platform=iOS Simulator,id=$UDID" \
-            -derivedDataPath "$RUNNER_TEMP/dd-auth" \
-            -parallel-testing-enabled NO \
-            -test-timeouts-enabled YES \
-            -retry-tests-on-failure \
-            -test-iterations 2 \
-            -default-test-execution-time-allowance 900 \
-            -maximum-test-execution-time-allowance 1000 \
-            -only-testing:SubsTrackerNativeUITests/LaunchHarness \
-            -resultBundlePath "$RUNNER_TEMP/ios-auth-evidence/iphone-auth-ui-tests.xcresult" \
-            2>&1 | tee "$RUNNER_TEMP/ios-auth-evidence/logs/iphone-auth-ui-tests.log"
-          TEST_EXIT=${PIPESTATUS[0]}
+          LOG_OUT="$RUNNER_TEMP/ios-auth-evidence/logs/iphone-auth-ui-tests.log"
+          python3 - "$LOG_OUT" "xcodebuild test-without-building -project SubsTrackerNative.xcodeproj -scheme SubsTrackerNative -configuration Debug -destination \"platform=iOS Simulator,id=$UDID\" -derivedDataPath \"$RUNNER_TEMP/dd-auth\" -parallel-testing-enabled NO -test-timeouts-enabled YES -retry-tests-on-failure -test-iterations 2 -default-test-execution-time-allowance 900 -maximum-test-execution-time-allowance 1000 -only-testing:SubsTrackerNativeUITests/LaunchHarness -resultBundlePath \"$RUNNER_TEMP/ios-auth-evidence/iphone-auth-ui-tests.xcresult\"" <<'PY'
+          import os, selectors, signal, subprocess, sys, time
+          log_path = sys.argv[1]
+          cmd = sys.argv[2]
+          timeout_sec = 1200
+          start = time.monotonic()
+          with open(log_path, "w", encoding="utf-8", errors="replace") as logf:
+              proc = subprocess.Popen(
+                  ["/bin/bash", "-lc", cmd],
+                  stdout=subprocess.PIPE,
+                  stderr=subprocess.STDOUT,
+                  text=True,
+                  errors="replace",
+                  start_new_session=True,
+              )
+              timed_out = False
+              sel = selectors.DefaultSelector()
+              sel.register(proc.stdout, selectors.EVENT_READ)
+              while True:
+                  remaining = timeout_sec - (time.monotonic() - start)
+                  if remaining <= 0:
+                      timed_out = True
+                      msg = f"\n[CI-TIMEOUT] xcodebuild exceeded {timeout_sec}s, terminating gracefully...\n"
+                      sys.stdout.write(msg)
+                      sys.stdout.flush()
+                      logf.write(msg)
+                      logf.flush()
+                      break
+                  events = sel.select(timeout=min(5.0, remaining))
+                  if events:
+                      chunk = proc.stdout.readline()
+                      if not chunk:
+                          break
+                      sys.stdout.write(chunk)
+                      sys.stdout.flush()
+                      logf.write(chunk)
+                      logf.flush()
+                  elif proc.poll() is not None:
+                      break
+              if timed_out:
+                  for sig, wait_s in [(signal.SIGINT, 15), (signal.SIGTERM, 10), (signal.SIGKILL, 5)]:
+                      try:
+                          os.killpg(proc.pid, sig)
+                      except ProcessLookupError:
+                          break
+                      try:
+                          proc.wait(timeout=wait_s)
+                          break
+                      except subprocess.TimeoutExpired:
+                          continue
+                  sys.exit(124)
+              sys.exit(proc.wait())
+          PY
+          TEST_EXIT=$?
           set -e
           echo "[$(date -u +%H:%M:%SZ)] Finished LaunchHarness (exit=$TEST_EXIT)"
           kill -INT "$REC_PID" 2>/dev/null || true
@@ -302,6 +355,8 @@ jobs:
         run: |
           set -euo pipefail
           echo "[$(date -u +%H:%M:%SZ)] Selecting iPhone simulator"
+          echo "RUNNER_ARCH=$(uname -m)"
+          sw_vers
           xcodebuild -version
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, re, subprocess, sys, time
@@ -363,16 +418,24 @@ jobs:
           python3 - "$UDID" <<'PY'
           import subprocess, sys, time
           udid = sys.argv[1]
-          for attempt in range(1, 3):
+          for attempt in range(1, 4):
               print(f"boot attempt {attempt} for {udid}", flush=True)
-              subprocess.run(["xcrun", "simctl", "boot", udid], check=False)
               try:
-                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=360, check=True)
+                  subprocess.run(["xcrun", "simctl", "boot", udid], timeout=90, check=False)
+              except subprocess.TimeoutExpired:
+                  print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
+              try:
+                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=180, check=True)
+                  print(f"simulator {udid} ready on attempt {attempt}", flush=True)
                   sys.exit(0)
               except Exception as exc:
                   print(f"bootstatus attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
-                  subprocess.run(["xcrun", "simctl", "shutdown", udid], check=False)
-                  time.sleep(3)
+                  try:
+                      subprocess.run(["xcrun", "simctl", "shutdown", udid], timeout=45, check=False)
+                  except subprocess.TimeoutExpired:
+                      print(f"simctl shutdown attempt {attempt} timed out after 45s", file=sys.stderr, flush=True)
+                  subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                  time.sleep(5)
           sys.exit(1)
           PY
           VIDEO_OUT="$RUNNER_TEMP/ios-iphone-evidence/recordings/iphone-journey.mp4"
@@ -382,23 +445,61 @@ jobs:
           sleep 1
           set +e
           echo "[$(date -u +%H:%M:%SZ)] Starting browse test-without-building"
-          xcodebuild test-without-building \
-            -project SubsTrackerNative.xcodeproj \
-            -scheme SubsTrackerNative \
-            -configuration Debug \
-            -destination "platform=iOS Simulator,id=$UDID" \
-            -derivedDataPath "$RUNNER_TEMP/dd-iphone" \
-            -parallel-testing-enabled NO \
-            -test-timeouts-enabled YES \
-            -retry-tests-on-failure \
-            -test-iterations 2 \
-            -default-test-execution-time-allowance 900 \
-            -maximum-test-execution-time-allowance 1000 \
-            -only-testing:SubsTrackerNativeUITests/SubscriptionJourney/testPhoneBrowseSearchFilterDetailAndServerIsolation \
-            -only-testing:SubsTrackerNativeUITests/SubscriptionJourney/testPhoneDarkModeAppearance \
-            -resultBundlePath "$RUNNER_TEMP/ios-iphone-evidence/iphone-ui-tests.xcresult" \
-            2>&1 | tee "$RUNNER_TEMP/ios-iphone-evidence/logs/iphone-ui-tests.log"
-          TEST_EXIT=${PIPESTATUS[0]}
+          LOG_OUT="$RUNNER_TEMP/ios-iphone-evidence/logs/iphone-ui-tests.log"
+          python3 - "$LOG_OUT" "xcodebuild test-without-building -project SubsTrackerNative.xcodeproj -scheme SubsTrackerNative -configuration Debug -destination \"platform=iOS Simulator,id=$UDID\" -derivedDataPath \"$RUNNER_TEMP/dd-iphone\" -parallel-testing-enabled NO -test-timeouts-enabled YES -retry-tests-on-failure -test-iterations 2 -default-test-execution-time-allowance 900 -maximum-test-execution-time-allowance 1000 -only-testing:SubsTrackerNativeUITests/SubscriptionJourney/testPhoneBrowseSearchFilterDetailAndServerIsolation -only-testing:SubsTrackerNativeUITests/SubscriptionJourney/testPhoneDarkModeAppearance -resultBundlePath \"$RUNNER_TEMP/ios-iphone-evidence/iphone-ui-tests.xcresult\"" <<'PY'
+          import os, selectors, signal, subprocess, sys, time
+          log_path = sys.argv[1]
+          cmd = sys.argv[2]
+          timeout_sec = 1200
+          start = time.monotonic()
+          with open(log_path, "w", encoding="utf-8", errors="replace") as logf:
+              proc = subprocess.Popen(
+                  ["/bin/bash", "-lc", cmd],
+                  stdout=subprocess.PIPE,
+                  stderr=subprocess.STDOUT,
+                  text=True,
+                  errors="replace",
+                  start_new_session=True,
+              )
+              timed_out = False
+              sel = selectors.DefaultSelector()
+              sel.register(proc.stdout, selectors.EVENT_READ)
+              while True:
+                  remaining = timeout_sec - (time.monotonic() - start)
+                  if remaining <= 0:
+                      timed_out = True
+                      msg = f"\n[CI-TIMEOUT] xcodebuild exceeded {timeout_sec}s, terminating gracefully...\n"
+                      sys.stdout.write(msg)
+                      sys.stdout.flush()
+                      logf.write(msg)
+                      logf.flush()
+                      break
+                  events = sel.select(timeout=min(5.0, remaining))
+                  if events:
+                      chunk = proc.stdout.readline()
+                      if not chunk:
+                          break
+                      sys.stdout.write(chunk)
+                      sys.stdout.flush()
+                      logf.write(chunk)
+                      logf.flush()
+                  elif proc.poll() is not None:
+                      break
+              if timed_out:
+                  for sig, wait_s in [(signal.SIGINT, 15), (signal.SIGTERM, 10), (signal.SIGKILL, 5)]:
+                      try:
+                          os.killpg(proc.pid, sig)
+                      except ProcessLookupError:
+                          break
+                      try:
+                          proc.wait(timeout=wait_s)
+                          break
+                      except subprocess.TimeoutExpired:
+                          continue
+                  sys.exit(124)
+              sys.exit(proc.wait())
+          PY
+          TEST_EXIT=$?
           set -e
           echo "[$(date -u +%H:%M:%SZ)] Finished browse UI tests (exit=$TEST_EXIT)"
           kill -INT "$REC_PID" 2>/dev/null || true
@@ -430,6 +531,8 @@ jobs:
         run: |
           set -euo pipefail
           echo "[$(date -u +%H:%M:%SZ)] Selecting iPhone simulator"
+          echo "RUNNER_ARCH=$(uname -m)"
+          sw_vers
           xcodebuild -version
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, re, subprocess, sys, time
@@ -491,16 +594,24 @@ jobs:
           python3 - "$UDID" <<'PY'
           import subprocess, sys, time
           udid = sys.argv[1]
-          for attempt in range(1, 3):
+          for attempt in range(1, 4):
               print(f"boot attempt {attempt} for {udid}", flush=True)
-              subprocess.run(["xcrun", "simctl", "boot", udid], check=False)
               try:
-                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=360, check=True)
+                  subprocess.run(["xcrun", "simctl", "boot", udid], timeout=90, check=False)
+              except subprocess.TimeoutExpired:
+                  print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
+              try:
+                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=180, check=True)
+                  print(f"simulator {udid} ready on attempt {attempt}", flush=True)
                   sys.exit(0)
               except Exception as exc:
                   print(f"bootstatus attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
-                  subprocess.run(["xcrun", "simctl", "shutdown", udid], check=False)
-                  time.sleep(3)
+                  try:
+                      subprocess.run(["xcrun", "simctl", "shutdown", udid], timeout=45, check=False)
+                  except subprocess.TimeoutExpired:
+                      print(f"simctl shutdown attempt {attempt} timed out after 45s", file=sys.stderr, flush=True)
+                  subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                  time.sleep(5)
           sys.exit(1)
           PY
           VIDEO_OUT="$RUNNER_TEMP/ios-deeplink-evidence/recordings/iphone-deeplink.mp4"
@@ -510,23 +621,61 @@ jobs:
           sleep 1
           set +e
           echo "[$(date -u +%H:%M:%SZ)] Starting deeplink test-without-building"
-          xcodebuild test-without-building \
-            -project SubsTrackerNative.xcodeproj \
-            -scheme SubsTrackerNative \
-            -configuration Debug \
-            -destination "platform=iOS Simulator,id=$UDID" \
-            -derivedDataPath "$RUNNER_TEMP/dd-deeplink" \
-            -parallel-testing-enabled NO \
-            -test-timeouts-enabled YES \
-            -retry-tests-on-failure \
-            -test-iterations 2 \
-            -default-test-execution-time-allowance 900 \
-            -maximum-test-execution-time-allowance 1000 \
-            -only-testing:SubsTrackerNativeUITests/SubscriptionJourney/testCrossServerDeepLinkWithSameID \
-            -only-testing:SubsTrackerNativeUITests/SubscriptionJourney/testCrossServerDeepLinkUnauthCancelAndLoginThenRoute \
-            -resultBundlePath "$RUNNER_TEMP/ios-deeplink-evidence/iphone-deeplink-ui-tests.xcresult" \
-            2>&1 | tee "$RUNNER_TEMP/ios-deeplink-evidence/logs/iphone-deeplink-ui-tests.log"
-          TEST_EXIT=${PIPESTATUS[0]}
+          LOG_OUT="$RUNNER_TEMP/ios-deeplink-evidence/logs/iphone-deeplink-ui-tests.log"
+          python3 - "$LOG_OUT" "xcodebuild test-without-building -project SubsTrackerNative.xcodeproj -scheme SubsTrackerNative -configuration Debug -destination \"platform=iOS Simulator,id=$UDID\" -derivedDataPath \"$RUNNER_TEMP/dd-deeplink\" -parallel-testing-enabled NO -test-timeouts-enabled YES -retry-tests-on-failure -test-iterations 2 -default-test-execution-time-allowance 900 -maximum-test-execution-time-allowance 1000 -only-testing:SubsTrackerNativeUITests/SubscriptionJourney/testCrossServerDeepLinkWithSameID -only-testing:SubsTrackerNativeUITests/SubscriptionJourney/testCrossServerDeepLinkUnauthCancelAndLoginThenRoute -resultBundlePath \"$RUNNER_TEMP/ios-deeplink-evidence/iphone-deeplink-ui-tests.xcresult\"" <<'PY'
+          import os, selectors, signal, subprocess, sys, time
+          log_path = sys.argv[1]
+          cmd = sys.argv[2]
+          timeout_sec = 1200
+          start = time.monotonic()
+          with open(log_path, "w", encoding="utf-8", errors="replace") as logf:
+              proc = subprocess.Popen(
+                  ["/bin/bash", "-lc", cmd],
+                  stdout=subprocess.PIPE,
+                  stderr=subprocess.STDOUT,
+                  text=True,
+                  errors="replace",
+                  start_new_session=True,
+              )
+              timed_out = False
+              sel = selectors.DefaultSelector()
+              sel.register(proc.stdout, selectors.EVENT_READ)
+              while True:
+                  remaining = timeout_sec - (time.monotonic() - start)
+                  if remaining <= 0:
+                      timed_out = True
+                      msg = f"\n[CI-TIMEOUT] xcodebuild exceeded {timeout_sec}s, terminating gracefully...\n"
+                      sys.stdout.write(msg)
+                      sys.stdout.flush()
+                      logf.write(msg)
+                      logf.flush()
+                      break
+                  events = sel.select(timeout=min(5.0, remaining))
+                  if events:
+                      chunk = proc.stdout.readline()
+                      if not chunk:
+                          break
+                      sys.stdout.write(chunk)
+                      sys.stdout.flush()
+                      logf.write(chunk)
+                      logf.flush()
+                  elif proc.poll() is not None:
+                      break
+              if timed_out:
+                  for sig, wait_s in [(signal.SIGINT, 15), (signal.SIGTERM, 10), (signal.SIGKILL, 5)]:
+                      try:
+                          os.killpg(proc.pid, sig)
+                      except ProcessLookupError:
+                          break
+                      try:
+                          proc.wait(timeout=wait_s)
+                          break
+                      except subprocess.TimeoutExpired:
+                          continue
+                  sys.exit(124)
+              sys.exit(proc.wait())
+          PY
+          TEST_EXIT=$?
           set -e
           echo "[$(date -u +%H:%M:%SZ)] Finished deeplink UI tests (exit=$TEST_EXIT)"
           kill -INT "$REC_PID" 2>/dev/null || true
@@ -558,6 +707,8 @@ jobs:
         run: |
           set -euo pipefail
           echo "[$(date -u +%H:%M:%SZ)] Selecting iPhone simulator"
+          echo "RUNNER_ARCH=$(uname -m)"
+          sw_vers
           xcodebuild -version
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, re, subprocess, sys, time
@@ -619,16 +770,24 @@ jobs:
           python3 - "$UDID" <<'PY'
           import subprocess, sys, time
           udid = sys.argv[1]
-          for attempt in range(1, 3):
+          for attempt in range(1, 4):
               print(f"boot attempt {attempt} for {udid}", flush=True)
-              subprocess.run(["xcrun", "simctl", "boot", udid], check=False)
               try:
-                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=360, check=True)
+                  subprocess.run(["xcrun", "simctl", "boot", udid], timeout=90, check=False)
+              except subprocess.TimeoutExpired:
+                  print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
+              try:
+                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=180, check=True)
+                  print(f"simulator {udid} ready on attempt {attempt}", flush=True)
                   sys.exit(0)
               except Exception as exc:
                   print(f"bootstatus attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
-                  subprocess.run(["xcrun", "simctl", "shutdown", udid], check=False)
-                  time.sleep(3)
+                  try:
+                      subprocess.run(["xcrun", "simctl", "shutdown", udid], timeout=45, check=False)
+                  except subprocess.TimeoutExpired:
+                      print(f"simctl shutdown attempt {attempt} timed out after 45s", file=sys.stderr, flush=True)
+                  subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                  time.sleep(5)
           sys.exit(1)
           PY
           VIDEO_OUT="$RUNNER_TEMP/ios-p3-evidence/recordings/iphone-p3-write.mp4"
@@ -638,22 +797,61 @@ jobs:
           sleep 1
           set +e
           echo "[$(date -u +%H:%M:%SZ)] Starting SubscriptionWriteJourney test-without-building"
-          xcodebuild test-without-building \
-            -project SubsTrackerNative.xcodeproj \
-            -scheme SubsTrackerNative \
-            -configuration Debug \
-            -destination "platform=iOS Simulator,id=$UDID" \
-            -derivedDataPath "$RUNNER_TEMP/dd-p3" \
-            -parallel-testing-enabled NO \
-            -test-timeouts-enabled YES \
-            -retry-tests-on-failure \
-            -test-iterations 2 \
-            -default-test-execution-time-allowance 900 \
-            -maximum-test-execution-time-allowance 1000 \
-            -only-testing:SubsTrackerNativeUITests/SubscriptionWriteJourney \
-            -resultBundlePath "$RUNNER_TEMP/ios-p3-evidence/iphone-p3-ui-tests.xcresult" \
-            2>&1 | tee "$RUNNER_TEMP/ios-p3-evidence/logs/iphone-p3-ui-tests.log"
-          TEST_EXIT=${PIPESTATUS[0]}
+          LOG_OUT="$RUNNER_TEMP/ios-p3-evidence/logs/iphone-p3-ui-tests.log"
+          python3 - "$LOG_OUT" "xcodebuild test-without-building -project SubsTrackerNative.xcodeproj -scheme SubsTrackerNative -configuration Debug -destination \"platform=iOS Simulator,id=$UDID\" -derivedDataPath \"$RUNNER_TEMP/dd-p3\" -parallel-testing-enabled NO -test-timeouts-enabled YES -retry-tests-on-failure -test-iterations 2 -default-test-execution-time-allowance 900 -maximum-test-execution-time-allowance 1000 -only-testing:SubsTrackerNativeUITests/SubscriptionWriteJourney -resultBundlePath \"$RUNNER_TEMP/ios-p3-evidence/iphone-p3-ui-tests.xcresult\"" <<'PY'
+          import os, selectors, signal, subprocess, sys, time
+          log_path = sys.argv[1]
+          cmd = sys.argv[2]
+          timeout_sec = 1200
+          start = time.monotonic()
+          with open(log_path, "w", encoding="utf-8", errors="replace") as logf:
+              proc = subprocess.Popen(
+                  ["/bin/bash", "-lc", cmd],
+                  stdout=subprocess.PIPE,
+                  stderr=subprocess.STDOUT,
+                  text=True,
+                  errors="replace",
+                  start_new_session=True,
+              )
+              timed_out = False
+              sel = selectors.DefaultSelector()
+              sel.register(proc.stdout, selectors.EVENT_READ)
+              while True:
+                  remaining = timeout_sec - (time.monotonic() - start)
+                  if remaining <= 0:
+                      timed_out = True
+                      msg = f"\n[CI-TIMEOUT] xcodebuild exceeded {timeout_sec}s, terminating gracefully...\n"
+                      sys.stdout.write(msg)
+                      sys.stdout.flush()
+                      logf.write(msg)
+                      logf.flush()
+                      break
+                  events = sel.select(timeout=min(5.0, remaining))
+                  if events:
+                      chunk = proc.stdout.readline()
+                      if not chunk:
+                          break
+                      sys.stdout.write(chunk)
+                      sys.stdout.flush()
+                      logf.write(chunk)
+                      logf.flush()
+                  elif proc.poll() is not None:
+                      break
+              if timed_out:
+                  for sig, wait_s in [(signal.SIGINT, 15), (signal.SIGTERM, 10), (signal.SIGKILL, 5)]:
+                      try:
+                          os.killpg(proc.pid, sig)
+                      except ProcessLookupError:
+                          break
+                      try:
+                          proc.wait(timeout=wait_s)
+                          break
+                      except subprocess.TimeoutExpired:
+                          continue
+                  sys.exit(124)
+              sys.exit(proc.wait())
+          PY
+          TEST_EXIT=$?
           set -e
           echo "[$(date -u +%H:%M:%SZ)] Finished SubscriptionWriteJourney (exit=$TEST_EXIT)"
           kill -INT "$REC_PID" 2>/dev/null || true
@@ -686,6 +884,8 @@ jobs:
         run: |
           set -euo pipefail
           echo "[$(date -u +%H:%M:%SZ)] Selecting iPhone simulator"
+          echo "RUNNER_ARCH=$(uname -m)"
+          sw_vers
           xcodebuild -version
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, re, subprocess, sys, time
@@ -747,16 +947,24 @@ jobs:
           python3 - "$UDID" <<'PY'
           import subprocess, sys, time
           udid = sys.argv[1]
-          for attempt in range(1, 3):
+          for attempt in range(1, 4):
               print(f"boot attempt {attempt} for {udid}", flush=True)
-              subprocess.run(["xcrun", "simctl", "boot", udid], check=False)
               try:
-                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=360, check=True)
+                  subprocess.run(["xcrun", "simctl", "boot", udid], timeout=90, check=False)
+              except subprocess.TimeoutExpired:
+                  print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
+              try:
+                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=180, check=True)
+                  print(f"simulator {udid} ready on attempt {attempt}", flush=True)
                   sys.exit(0)
               except Exception as exc:
                   print(f"bootstatus attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
-                  subprocess.run(["xcrun", "simctl", "shutdown", udid], check=False)
-                  time.sleep(3)
+                  try:
+                      subprocess.run(["xcrun", "simctl", "shutdown", udid], timeout=45, check=False)
+                  except subprocess.TimeoutExpired:
+                      print(f"simctl shutdown attempt {attempt} timed out after 45s", file=sys.stderr, flush=True)
+                  subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                  time.sleep(5)
           sys.exit(1)
           PY
           VIDEO_OUT="$RUNNER_TEMP/ios-p4-evidence/recordings/iphone-p4-reminders.mp4"
@@ -766,22 +974,61 @@ jobs:
           sleep 1
           set +e
           echo "[$(date -u +%H:%M:%SZ)] Starting RemindersJourney test-without-building"
-          xcodebuild test-without-building \
-            -project SubsTrackerNative.xcodeproj \
-            -scheme SubsTrackerNative \
-            -configuration Debug \
-            -destination "platform=iOS Simulator,id=$UDID" \
-            -derivedDataPath "$RUNNER_TEMP/dd-p4" \
-            -parallel-testing-enabled NO \
-            -test-timeouts-enabled YES \
-            -retry-tests-on-failure \
-            -test-iterations 2 \
-            -default-test-execution-time-allowance 900 \
-            -maximum-test-execution-time-allowance 1000 \
-            -only-testing:SubsTrackerNativeUITests/RemindersJourney \
-            -resultBundlePath "$RUNNER_TEMP/ios-p4-evidence/iphone-p4-ui-tests.xcresult" \
-            2>&1 | tee "$RUNNER_TEMP/ios-p4-evidence/logs/iphone-p4-ui-tests.log"
-          TEST_EXIT=${PIPESTATUS[0]}
+          LOG_OUT="$RUNNER_TEMP/ios-p4-evidence/logs/iphone-p4-ui-tests.log"
+          python3 - "$LOG_OUT" "xcodebuild test-without-building -project SubsTrackerNative.xcodeproj -scheme SubsTrackerNative -configuration Debug -destination \"platform=iOS Simulator,id=$UDID\" -derivedDataPath \"$RUNNER_TEMP/dd-p4\" -parallel-testing-enabled NO -test-timeouts-enabled YES -retry-tests-on-failure -test-iterations 2 -default-test-execution-time-allowance 900 -maximum-test-execution-time-allowance 1000 -only-testing:SubsTrackerNativeUITests/RemindersJourney -resultBundlePath \"$RUNNER_TEMP/ios-p4-evidence/iphone-p4-ui-tests.xcresult\"" <<'PY'
+          import os, selectors, signal, subprocess, sys, time
+          log_path = sys.argv[1]
+          cmd = sys.argv[2]
+          timeout_sec = 1200
+          start = time.monotonic()
+          with open(log_path, "w", encoding="utf-8", errors="replace") as logf:
+              proc = subprocess.Popen(
+                  ["/bin/bash", "-lc", cmd],
+                  stdout=subprocess.PIPE,
+                  stderr=subprocess.STDOUT,
+                  text=True,
+                  errors="replace",
+                  start_new_session=True,
+              )
+              timed_out = False
+              sel = selectors.DefaultSelector()
+              sel.register(proc.stdout, selectors.EVENT_READ)
+              while True:
+                  remaining = timeout_sec - (time.monotonic() - start)
+                  if remaining <= 0:
+                      timed_out = True
+                      msg = f"\n[CI-TIMEOUT] xcodebuild exceeded {timeout_sec}s, terminating gracefully...\n"
+                      sys.stdout.write(msg)
+                      sys.stdout.flush()
+                      logf.write(msg)
+                      logf.flush()
+                      break
+                  events = sel.select(timeout=min(5.0, remaining))
+                  if events:
+                      chunk = proc.stdout.readline()
+                      if not chunk:
+                          break
+                      sys.stdout.write(chunk)
+                      sys.stdout.flush()
+                      logf.write(chunk)
+                      logf.flush()
+                  elif proc.poll() is not None:
+                      break
+              if timed_out:
+                  for sig, wait_s in [(signal.SIGINT, 15), (signal.SIGTERM, 10), (signal.SIGKILL, 5)]:
+                      try:
+                          os.killpg(proc.pid, sig)
+                      except ProcessLookupError:
+                          break
+                      try:
+                          proc.wait(timeout=wait_s)
+                          break
+                      except subprocess.TimeoutExpired:
+                          continue
+                  sys.exit(124)
+              sys.exit(proc.wait())
+          PY
+          TEST_EXIT=$?
           set -e
           echo "[$(date -u +%H:%M:%SZ)] Finished RemindersJourney (exit=$TEST_EXIT)"
           kill -INT "$REC_PID" 2>/dev/null || true
@@ -814,6 +1061,8 @@ jobs:
         run: |
           set -euo pipefail
           echo "[$(date -u +%H:%M:%SZ)] Selecting iPhone simulator"
+          echo "RUNNER_ARCH=$(uname -m)"
+          sw_vers
           xcodebuild -version
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, re, subprocess, sys, time
@@ -875,16 +1124,24 @@ jobs:
           python3 - "$UDID" <<'PY'
           import subprocess, sys, time
           udid = sys.argv[1]
-          for attempt in range(1, 3):
+          for attempt in range(1, 4):
               print(f"boot attempt {attempt} for {udid}", flush=True)
-              subprocess.run(["xcrun", "simctl", "boot", udid], check=False)
               try:
-                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=360, check=True)
+                  subprocess.run(["xcrun", "simctl", "boot", udid], timeout=90, check=False)
+              except subprocess.TimeoutExpired:
+                  print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
+              try:
+                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=180, check=True)
+                  print(f"simulator {udid} ready on attempt {attempt}", flush=True)
                   sys.exit(0)
               except Exception as exc:
                   print(f"bootstatus attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
-                  subprocess.run(["xcrun", "simctl", "shutdown", udid], check=False)
-                  time.sleep(3)
+                  try:
+                      subprocess.run(["xcrun", "simctl", "shutdown", udid], timeout=45, check=False)
+                  except subprocess.TimeoutExpired:
+                      print(f"simctl shutdown attempt {attempt} timed out after 45s", file=sys.stderr, flush=True)
+                  subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                  time.sleep(5)
           sys.exit(1)
           PY
           VIDEO_OUT="$RUNNER_TEMP/ios-p5-evidence/recordings/iphone-p5-dashboard-logs.mp4"
@@ -894,22 +1151,61 @@ jobs:
           sleep 1
           set +e
           echo "[$(date -u +%H:%M:%SZ)] Starting DashboardLogsJourney test-without-building"
-          xcodebuild test-without-building \
-            -project SubsTrackerNative.xcodeproj \
-            -scheme SubsTrackerNative \
-            -configuration Debug \
-            -destination "platform=iOS Simulator,id=$UDID" \
-            -derivedDataPath "$RUNNER_TEMP/dd-p5" \
-            -parallel-testing-enabled NO \
-            -test-timeouts-enabled YES \
-            -retry-tests-on-failure \
-            -test-iterations 2 \
-            -default-test-execution-time-allowance 900 \
-            -maximum-test-execution-time-allowance 1000 \
-            -only-testing:SubsTrackerNativeUITests/DashboardLogsJourney \
-            -resultBundlePath "$RUNNER_TEMP/ios-p5-evidence/iphone-p5-ui-tests.xcresult" \
-            2>&1 | tee "$RUNNER_TEMP/ios-p5-evidence/logs/iphone-p5-ui-tests.log"
-          TEST_EXIT=${PIPESTATUS[0]}
+          LOG_OUT="$RUNNER_TEMP/ios-p5-evidence/logs/iphone-p5-ui-tests.log"
+          python3 - "$LOG_OUT" "xcodebuild test-without-building -project SubsTrackerNative.xcodeproj -scheme SubsTrackerNative -configuration Debug -destination \"platform=iOS Simulator,id=$UDID\" -derivedDataPath \"$RUNNER_TEMP/dd-p5\" -parallel-testing-enabled NO -test-timeouts-enabled YES -retry-tests-on-failure -test-iterations 2 -default-test-execution-time-allowance 900 -maximum-test-execution-time-allowance 1000 -only-testing:SubsTrackerNativeUITests/DashboardLogsJourney -resultBundlePath \"$RUNNER_TEMP/ios-p5-evidence/iphone-p5-ui-tests.xcresult\"" <<'PY'
+          import os, selectors, signal, subprocess, sys, time
+          log_path = sys.argv[1]
+          cmd = sys.argv[2]
+          timeout_sec = 1200
+          start = time.monotonic()
+          with open(log_path, "w", encoding="utf-8", errors="replace") as logf:
+              proc = subprocess.Popen(
+                  ["/bin/bash", "-lc", cmd],
+                  stdout=subprocess.PIPE,
+                  stderr=subprocess.STDOUT,
+                  text=True,
+                  errors="replace",
+                  start_new_session=True,
+              )
+              timed_out = False
+              sel = selectors.DefaultSelector()
+              sel.register(proc.stdout, selectors.EVENT_READ)
+              while True:
+                  remaining = timeout_sec - (time.monotonic() - start)
+                  if remaining <= 0:
+                      timed_out = True
+                      msg = f"\n[CI-TIMEOUT] xcodebuild exceeded {timeout_sec}s, terminating gracefully...\n"
+                      sys.stdout.write(msg)
+                      sys.stdout.flush()
+                      logf.write(msg)
+                      logf.flush()
+                      break
+                  events = sel.select(timeout=min(5.0, remaining))
+                  if events:
+                      chunk = proc.stdout.readline()
+                      if not chunk:
+                          break
+                      sys.stdout.write(chunk)
+                      sys.stdout.flush()
+                      logf.write(chunk)
+                      logf.flush()
+                  elif proc.poll() is not None:
+                      break
+              if timed_out:
+                  for sig, wait_s in [(signal.SIGINT, 15), (signal.SIGTERM, 10), (signal.SIGKILL, 5)]:
+                      try:
+                          os.killpg(proc.pid, sig)
+                      except ProcessLookupError:
+                          break
+                      try:
+                          proc.wait(timeout=wait_s)
+                          break
+                      except subprocess.TimeoutExpired:
+                          continue
+                  sys.exit(124)
+              sys.exit(proc.wait())
+          PY
+          TEST_EXIT=$?
           set -e
           echo "[$(date -u +%H:%M:%SZ)] Finished DashboardLogsJourney (exit=$TEST_EXIT)"
           kill -INT "$REC_PID" 2>/dev/null || true
@@ -942,6 +1238,8 @@ jobs:
         run: |
           set -euo pipefail
           echo "[$(date -u +%H:%M:%SZ)] Selecting iPhone simulator"
+          echo "RUNNER_ARCH=$(uname -m)"
+          sw_vers
           xcodebuild -version
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, re, subprocess, sys, time
@@ -1003,16 +1301,24 @@ jobs:
           python3 - "$UDID" <<'PY'
           import subprocess, sys, time
           udid = sys.argv[1]
-          for attempt in range(1, 3):
+          for attempt in range(1, 4):
               print(f"boot attempt {attempt} for {udid}", flush=True)
-              subprocess.run(["xcrun", "simctl", "boot", udid], check=False)
               try:
-                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=360, check=True)
+                  subprocess.run(["xcrun", "simctl", "boot", udid], timeout=90, check=False)
+              except subprocess.TimeoutExpired:
+                  print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
+              try:
+                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=180, check=True)
+                  print(f"simulator {udid} ready on attempt {attempt}", flush=True)
                   sys.exit(0)
               except Exception as exc:
                   print(f"bootstatus attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
-                  subprocess.run(["xcrun", "simctl", "shutdown", udid], check=False)
-                  time.sleep(3)
+                  try:
+                      subprocess.run(["xcrun", "simctl", "shutdown", udid], timeout=45, check=False)
+                  except subprocess.TimeoutExpired:
+                      print(f"simctl shutdown attempt {attempt} timed out after 45s", file=sys.stderr, flush=True)
+                  subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                  time.sleep(5)
           sys.exit(1)
           PY
           VIDEO_OUT="$RUNNER_TEMP/ios-p6-evidence/recordings/iphone-p6-settings.mp4"
@@ -1022,22 +1328,61 @@ jobs:
           sleep 1
           set +e
           echo "[$(date -u +%H:%M:%SZ)] Starting SettingsJourney test-without-building"
-          xcodebuild test-without-building \
-            -project SubsTrackerNative.xcodeproj \
-            -scheme SubsTrackerNative \
-            -configuration Debug \
-            -destination "platform=iOS Simulator,id=$UDID" \
-            -derivedDataPath "$RUNNER_TEMP/dd-p6" \
-            -parallel-testing-enabled NO \
-            -test-timeouts-enabled YES \
-            -retry-tests-on-failure \
-            -test-iterations 2 \
-            -default-test-execution-time-allowance 900 \
-            -maximum-test-execution-time-allowance 1000 \
-            -only-testing:SubsTrackerNativeUITests/SettingsJourney \
-            -resultBundlePath "$RUNNER_TEMP/ios-p6-evidence/iphone-p6-ui-tests.xcresult" \
-            2>&1 | tee "$RUNNER_TEMP/ios-p6-evidence/logs/iphone-p6-ui-tests.log"
-          TEST_EXIT=${PIPESTATUS[0]}
+          LOG_OUT="$RUNNER_TEMP/ios-p6-evidence/logs/iphone-p6-ui-tests.log"
+          python3 - "$LOG_OUT" "xcodebuild test-without-building -project SubsTrackerNative.xcodeproj -scheme SubsTrackerNative -configuration Debug -destination \"platform=iOS Simulator,id=$UDID\" -derivedDataPath \"$RUNNER_TEMP/dd-p6\" -parallel-testing-enabled NO -test-timeouts-enabled YES -retry-tests-on-failure -test-iterations 2 -default-test-execution-time-allowance 900 -maximum-test-execution-time-allowance 1000 -only-testing:SubsTrackerNativeUITests/SettingsJourney -resultBundlePath \"$RUNNER_TEMP/ios-p6-evidence/iphone-p6-ui-tests.xcresult\"" <<'PY'
+          import os, selectors, signal, subprocess, sys, time
+          log_path = sys.argv[1]
+          cmd = sys.argv[2]
+          timeout_sec = 1200
+          start = time.monotonic()
+          with open(log_path, "w", encoding="utf-8", errors="replace") as logf:
+              proc = subprocess.Popen(
+                  ["/bin/bash", "-lc", cmd],
+                  stdout=subprocess.PIPE,
+                  stderr=subprocess.STDOUT,
+                  text=True,
+                  errors="replace",
+                  start_new_session=True,
+              )
+              timed_out = False
+              sel = selectors.DefaultSelector()
+              sel.register(proc.stdout, selectors.EVENT_READ)
+              while True:
+                  remaining = timeout_sec - (time.monotonic() - start)
+                  if remaining <= 0:
+                      timed_out = True
+                      msg = f"\n[CI-TIMEOUT] xcodebuild exceeded {timeout_sec}s, terminating gracefully...\n"
+                      sys.stdout.write(msg)
+                      sys.stdout.flush()
+                      logf.write(msg)
+                      logf.flush()
+                      break
+                  events = sel.select(timeout=min(5.0, remaining))
+                  if events:
+                      chunk = proc.stdout.readline()
+                      if not chunk:
+                          break
+                      sys.stdout.write(chunk)
+                      sys.stdout.flush()
+                      logf.write(chunk)
+                      logf.flush()
+                  elif proc.poll() is not None:
+                      break
+              if timed_out:
+                  for sig, wait_s in [(signal.SIGINT, 15), (signal.SIGTERM, 10), (signal.SIGKILL, 5)]:
+                      try:
+                          os.killpg(proc.pid, sig)
+                      except ProcessLookupError:
+                          break
+                      try:
+                          proc.wait(timeout=wait_s)
+                          break
+                      except subprocess.TimeoutExpired:
+                          continue
+                  sys.exit(124)
+              sys.exit(proc.wait())
+          PY
+          TEST_EXIT=$?
           set -e
           echo "[$(date -u +%H:%M:%SZ)] Finished SettingsJourney (exit=$TEST_EXIT)"
           kill -INT "$REC_PID" 2>/dev/null || true
@@ -1070,6 +1415,8 @@ jobs:
         run: |
           set -euo pipefail
           echo "[$(date -u +%H:%M:%SZ)] Selecting iPad simulator"
+          echo "RUNNER_ARCH=$(uname -m)"
+          sw_vers
           xcodebuild -version
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, re, subprocess, sys, time
@@ -1144,16 +1491,24 @@ jobs:
           python3 - "$UDID" <<'PY'
           import subprocess, sys, time
           udid = sys.argv[1]
-          for attempt in range(1, 3):
+          for attempt in range(1, 4):
               print(f"boot attempt {attempt} for {udid}", flush=True)
-              subprocess.run(["xcrun", "simctl", "boot", udid], check=False)
               try:
-                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=360, check=True)
+                  subprocess.run(["xcrun", "simctl", "boot", udid], timeout=90, check=False)
+              except subprocess.TimeoutExpired:
+                  print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
+              try:
+                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=180, check=True)
+                  print(f"simulator {udid} ready on attempt {attempt}", flush=True)
                   sys.exit(0)
               except Exception as exc:
                   print(f"bootstatus attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
-                  subprocess.run(["xcrun", "simctl", "shutdown", udid], check=False)
-                  time.sleep(3)
+                  try:
+                      subprocess.run(["xcrun", "simctl", "shutdown", udid], timeout=45, check=False)
+                  except subprocess.TimeoutExpired:
+                      print(f"simctl shutdown attempt {attempt} timed out after 45s", file=sys.stderr, flush=True)
+                  subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                  time.sleep(5)
           sys.exit(1)
           PY
           VIDEO_OUT="$RUNNER_TEMP/ios-ipad-evidence/recordings/ipad-split.mp4"
@@ -1163,22 +1518,61 @@ jobs:
           sleep 1
           set +e
           echo "[$(date -u +%H:%M:%SZ)] Starting AdaptiveJourney test-without-building"
-          xcodebuild test-without-building \
-            -project SubsTrackerNative.xcodeproj \
-            -scheme SubsTrackerNative \
-            -configuration Debug \
-            -destination "platform=iOS Simulator,id=$UDID" \
-            -derivedDataPath "$RUNNER_TEMP/dd-ipad" \
-            -parallel-testing-enabled NO \
-            -test-timeouts-enabled YES \
-            -retry-tests-on-failure \
-            -test-iterations 2 \
-            -default-test-execution-time-allowance 900 \
-            -maximum-test-execution-time-allowance 1000 \
-            -only-testing:SubsTrackerNativeUITests/AdaptiveJourney \
-            -resultBundlePath "$RUNNER_TEMP/ios-ipad-evidence/ipad-ui-tests.xcresult" \
-            2>&1 | tee "$RUNNER_TEMP/ios-ipad-evidence/logs/ipad-ui-tests.log"
-          TEST_EXIT=${PIPESTATUS[0]}
+          LOG_OUT="$RUNNER_TEMP/ios-ipad-evidence/logs/ipad-ui-tests.log"
+          python3 - "$LOG_OUT" "xcodebuild test-without-building -project SubsTrackerNative.xcodeproj -scheme SubsTrackerNative -configuration Debug -destination \"platform=iOS Simulator,id=$UDID\" -derivedDataPath \"$RUNNER_TEMP/dd-ipad\" -parallel-testing-enabled NO -test-timeouts-enabled YES -retry-tests-on-failure -test-iterations 2 -default-test-execution-time-allowance 900 -maximum-test-execution-time-allowance 1000 -only-testing:SubsTrackerNativeUITests/AdaptiveJourney -resultBundlePath \"$RUNNER_TEMP/ios-ipad-evidence/ipad-ui-tests.xcresult\"" <<'PY'
+          import os, selectors, signal, subprocess, sys, time
+          log_path = sys.argv[1]
+          cmd = sys.argv[2]
+          timeout_sec = 1200
+          start = time.monotonic()
+          with open(log_path, "w", encoding="utf-8", errors="replace") as logf:
+              proc = subprocess.Popen(
+                  ["/bin/bash", "-lc", cmd],
+                  stdout=subprocess.PIPE,
+                  stderr=subprocess.STDOUT,
+                  text=True,
+                  errors="replace",
+                  start_new_session=True,
+              )
+              timed_out = False
+              sel = selectors.DefaultSelector()
+              sel.register(proc.stdout, selectors.EVENT_READ)
+              while True:
+                  remaining = timeout_sec - (time.monotonic() - start)
+                  if remaining <= 0:
+                      timed_out = True
+                      msg = f"\n[CI-TIMEOUT] xcodebuild exceeded {timeout_sec}s, terminating gracefully...\n"
+                      sys.stdout.write(msg)
+                      sys.stdout.flush()
+                      logf.write(msg)
+                      logf.flush()
+                      break
+                  events = sel.select(timeout=min(5.0, remaining))
+                  if events:
+                      chunk = proc.stdout.readline()
+                      if not chunk:
+                          break
+                      sys.stdout.write(chunk)
+                      sys.stdout.flush()
+                      logf.write(chunk)
+                      logf.flush()
+                  elif proc.poll() is not None:
+                      break
+              if timed_out:
+                  for sig, wait_s in [(signal.SIGINT, 15), (signal.SIGTERM, 10), (signal.SIGKILL, 5)]:
+                      try:
+                          os.killpg(proc.pid, sig)
+                      except ProcessLookupError:
+                          break
+                      try:
+                          proc.wait(timeout=wait_s)
+                          break
+                      except subprocess.TimeoutExpired:
+                          continue
+                  sys.exit(124)
+              sys.exit(proc.wait())
+          PY
+          TEST_EXIT=$?
           set -e
           echo "[$(date -u +%H:%M:%SZ)] Finished iPad UI tests (exit=$TEST_EXIT)"
           kill -INT "$REC_PID" 2>/dev/null || true

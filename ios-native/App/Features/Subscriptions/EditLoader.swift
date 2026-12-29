@@ -11,6 +11,7 @@ struct EditLoader: View {
     let stamp: SessionStamp?
     let coordinator: SessionCoordinator
     let bootstrapStore: BootstrapStore
+    var unknownWriteTracker: PendingUnknownWriteTracker? = nil
     let nowProvider: @Sendable () -> Date
     let onSaved: (Subscription) -> Void
 
@@ -27,6 +28,7 @@ struct EditLoader: View {
                     stamp: stamp,
                     coordinator: coordinator,
                     bootstrapStore: bootstrapStore,
+                    unknownWriteTracker: unknownWriteTracker,
                     now: nowProvider(),
                     onSaved: onSaved
                 )

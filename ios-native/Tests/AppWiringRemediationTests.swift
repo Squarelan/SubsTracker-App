@@ -394,7 +394,7 @@ final class AppWiringRemediationTests: XCTestCase {
                 renewPostCount += 1
                 // Commit on server FIRST, then drop HTTP connection!
                 serverExpiry = "2027-01-30T00:00:00Z"
-                serverPayments = [PaymentRecord(id: "pay-srv-1", date: "2026-12-28", amount: 21.0, currency: "CNY", type: "renew", note: "ok")]
+                serverPayments = [PaymentRecord(id: "pay-srv-1", date: "2026-12-28", amount: 21.0, currency: "CNY", type: "renew", note: "n")]
                 postCounter.unlock()
                 throw URLError(.networkConnectionLost)
             }
@@ -452,7 +452,7 @@ final class AppWiringRemediationTests: XCTestCase {
         XCTAssertEqual(renewPostCount, 1)
     }
 
-    func testR4CreateUnknownUnpersistedUnlocksRetryAndAmbiguousStaysBlocked() async throws {
+    func testR4CreateUnknownUnpersistedStaysBlockedUntilManualUnlockAndAmbiguousStaysBlocked() async throws {
         let fixedNow = DateParsing.parseISO8601("2026-12-28T05:00:00Z")!
         let creds = InMemoryCredentialStore()
         let p = ServerProfile(id: "srv-r4c", name: "R4C", baseUrl: "https://r4c.fixture.invalid", username: "u")
@@ -506,13 +506,20 @@ final class AppWiringRemediationTests: XCTestCase {
         _ = await saveGuard.submit(payload: payload, stamp: stamp, coordinator: coordinator)
         XCTAssertEqual(createPosts, 1)
 
-        // Read-back finds 0 new records -> unlocks retry
+        // Single unchanged read-back MUST NOT auto-unlock retry (delayed write could still land)
         let verifiedAbsent = await saveGuard.verifyByReadBack(stamp: stamp, coordinator: coordinator)
         if case .unknown(let info) = verifiedAbsent {
-            XCTAssertTrue(info.canRetryAfterConfirm)
+            XCTAssertEqual(info.status, .notObservedYet)
+            XCTAssertFalse(info.canRetryAfterConfirm)
+            XCTAssertTrue(info.requiresManualOverride)
+            XCTAssertFalse(info.verificationMessage?.contains("可安全重试") == true)
         } else {
-            XCTFail("Expected safe-to-retry unknown state")
+            XCTFail("Expected notObservedYet blocked unknown state, got \(verifiedAbsent)")
         }
+        XCTAssertFalse(saveGuard.canSubmit)
+
+        // Explicit manual confirmation unlocks retry
+        saveGuard.unlockRetryAfterManualConfirmation(stamp: stamp)
         XCTAssertTrue(saveGuard.canSubmit)
 
         // Now simulate ambiguous new records (2 items with different amounts) -> MUST stay blocked
@@ -523,6 +530,556 @@ final class AppWiringRemediationTests: XCTestCase {
         _ = await saveGuard.submit(payload: payload, stamp: stamp, coordinator: coordinator)
         let ambiguous = await saveGuard.verifyByReadBack(stamp: stamp, coordinator: coordinator)
         XCTAssertTrue(ambiguous.isUnknownBlocked)
+        if case .unknown(let info) = ambiguous {
+            XCTAssertEqual(info.status, .ambiguousExternalChange)
+        }
+    }
+
+    // MARK: - Round 2 Priority 1: Unified Monotonic Ticket Allocator
+
+    private func round2BootstrapJSON(name: String, version: String) -> Data {
+        let body = #"{"success":true,"data":{"version":"\#(version)","serverTime":"2026-12-28T05:00:00Z","timezone":"Asia/Shanghai","config":{"NOTIFICATION_HOURS":["09:00","18:00"]},"categories":[],"subscriptions":[{"id":"s1","name":"\#(name)","expiryDate":"2026-12-30T00:00:00Z","isActive":true,"reminderRules":[{"id":"r1","type":"before_expiry","value":2,"unit":"days","matchMode":"exact","repeatInWindow":"once","isEnabled":true}]}]}}"#
+        return Data(body.utf8)
+    }
+
+    @MainActor
+    func testRound2ForegroundAfterBackgroundRefreshSucceedsWithoutRelogin() async throws {
+        let fixedNow = DateParsing.parseISO8601("2026-12-28T05:00:00Z")!
+        let defaults = makeDefaults("r2p1-fg-bg-fg")
+        let creds = InMemoryCredentialStore()
+        let notif = MockNotificationClient(status: .authorized)
+        let bg = InMemoryBackgroundTaskScheduler()
+        let identity = makePreviewIdentity()
+
+        let deps = AppDependencies.makeConfigured(
+            identity: identity,
+            defaults: defaults,
+            credentialStore: creds,
+            notificationClient: notif,
+            backgroundScheduler: bg,
+            widgetWriter: WidgetWriter(appGroupID: identity.appGroupID, userDefaultsProvider: { defaults }),
+            urlSession: StubURLProtocol.makeSession(),
+            nowProvider: { fixedNow }
+        )
+
+        let p = ServerProfile(id: "srv-seq", name: "Seq", baseUrl: "https://seq.fixture.invalid", username: "u")
+        deps.profileStore.saveProfiles([p])
+        deps.profileStore.setActiveServerID(p.id)
+        try creds.saveSession(serverID: p.id, session: AuthSession(token: "tok", expiresAt: fixedNow.addingTimeInterval(36000), expiresInSeconds: 36000))
+        await deps.coordinator.restoreSession()
+        guard case .authenticated(_, let stamp) = await deps.coordinator.currentStatus() else {
+            XCTFail("Expected authenticated")
+            return
+        }
+        _ = await deps.notificationReconciler.setEnabled(true)
+
+        let seqLock = NSLock()
+        var currentPayload = ("Sub-A", "1.0")
+        StubURLProtocol.setHandler { req in
+            let url = req.url ?? URL(string: "https://seq.fixture.invalid")!
+            seqLock.lock()
+            let (name, ver) = currentPayload
+            seqLock.unlock()
+            let http = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
+            return (http, self.round2BootstrapJSON(name: name, version: ver))
+        }
+
+        let store = BootstrapStore()
+        store.bind(stamp: stamp, coordinator: deps.coordinator, snapshotStore: deps.snapshotStore, nowProvider: { fixedNow }, autoRefresh: false)
+
+        // 1. Foreground A
+        await store.invalidateAndRefresh(coordinator: deps.coordinator, snapshotStore: deps.snapshotStore, nowProvider: { fixedNow })
+        XCTAssertEqual(store.data?.subscriptions.first?.name, "Sub-A")
+        XCTAssertFalse(store.isRefreshing)
+
+        // 2. Background full cycle B
+        seqLock.lock(); currentPayload = ("Sub-B", "2.0"); seqLock.unlock()
+        let bgOK = await deps.performBackgroundRefreshCycle()
+        XCTAssertTrue(bgOK)
+        XCTAssertEqual(deps.snapshotStore.loadBootstrap(serverID: p.id)?.data.subscriptions.first?.name, "Sub-B")
+
+        // 3. Foreground pull-to-refresh C (NO relogin / NO restart!)
+        seqLock.lock(); currentPayload = ("Sub-C", "3.0"); seqLock.unlock()
+        await store.invalidateAndRefresh(coordinator: deps.coordinator, snapshotStore: deps.snapshotStore, nowProvider: { fixedNow })
+        XCTAssertEqual(store.data?.subscriptions.first?.name, "Sub-C")
+        XCTAssertEqual(deps.snapshotStore.loadBootstrap(serverID: p.id)?.data.subscriptions.first?.name, "Sub-C")
+        XCTAssertFalse(store.isRefreshing)
+
+        // Reconcile Widget & reminders with latest foreground C
+        let syncSummary = await deps.syncDeviceRemindersAndWidget(
+            bootstrap: store.data!,
+            serverID: p.id,
+            serverName: p.name,
+            stamp: stamp
+        )
+        XCTAssertEqual(syncSummary?.failedCount, 0)
+        XCTAssertTrue(notif.pending.values.contains { $0.body.contains("Sub-C") })
+        let widgetData = defaults.string(forKey: WidgetSnapshotPayload.storageKey).flatMap(WidgetSnapshotPayload.decodeJSON)
+        XCTAssertTrue(widgetData?.upcomingItems.contains { $0.name == "Sub-C" } == true)
+    }
+
+    @MainActor
+    func testRound2SlowBackgroundResponseDoesNotOverwriteNewerForegroundWidgetOrReminders() async throws {
+        let fixedNow = DateParsing.parseISO8601("2026-12-28T05:00:00Z")!
+        let defaults = makeDefaults("r2p1-slow-bg")
+        let creds = InMemoryCredentialStore()
+        let notif = MockNotificationClient(status: .authorized)
+        let bg = InMemoryBackgroundTaskScheduler()
+        let identity = makePreviewIdentity()
+
+        let deps = AppDependencies.makeConfigured(
+            identity: identity,
+            defaults: defaults,
+            credentialStore: creds,
+            notificationClient: notif,
+            backgroundScheduler: bg,
+            widgetWriter: WidgetWriter(appGroupID: identity.appGroupID, userDefaultsProvider: { defaults }),
+            urlSession: StubURLProtocol.makeSession(),
+            nowProvider: { fixedNow }
+        )
+
+        let p = ServerProfile(id: "srv-slowbg", name: "SlowBG", baseUrl: "https://slowbg.fixture.invalid", username: "u")
+        deps.profileStore.saveProfiles([p])
+        deps.profileStore.setActiveServerID(p.id)
+        try creds.saveSession(serverID: p.id, session: AuthSession(token: "tok", expiresAt: fixedNow.addingTimeInterval(36000), expiresInSeconds: 36000))
+        await deps.coordinator.restoreSession()
+        guard case .authenticated(_, let stamp) = await deps.coordinator.currentStatus() else {
+            XCTFail("Expected authenticated")
+            return
+        }
+        _ = await deps.notificationReconciler.setEnabled(true)
+
+        let callLock = NSLock()
+        var callCount = 0
+        StubURLProtocol.setHandler { req in
+            let url = req.url ?? URL(string: "https://slowbg.fixture.invalid")!
+            callLock.lock()
+            callCount += 1
+            let idx = callCount
+            callLock.unlock()
+
+            if idx == 1 {
+                // Background starts first (ticket 1), responds SLOWLY with stale B
+                Thread.sleep(forTimeInterval: 0.30)
+                let http = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
+                return (http, self.round2BootstrapJSON(name: "Stale-B", version: "2.0"))
+            } else {
+                // Foreground starts second (ticket 2), responds FAST with newer C
+                let http = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
+                return (http, self.round2BootstrapJSON(name: "Fresh-C", version: "3.0"))
+            }
+        }
+
+        let fgStore = BootstrapStore()
+        fgStore.bind(stamp: stamp, coordinator: deps.coordinator, snapshotStore: deps.snapshotStore, nowProvider: { fixedNow }, autoRefresh: false)
+
+        let bgTask = Task {
+            await deps.performBackgroundRefreshCycle()
+        }
+        try await Task.sleep(nanoseconds: 60_000_000)
+
+        await fgStore.invalidateAndRefresh(coordinator: deps.coordinator, snapshotStore: deps.snapshotStore, nowProvider: { fixedNow })
+        XCTAssertEqual(fgStore.data?.subscriptions.first?.name, "Fresh-C")
+        _ = await deps.syncDeviceRemindersAndWidget(bootstrap: fgStore.data!, serverID: p.id, serverName: p.name, stamp: stamp)
+
+        _ = await bgTask.value
+
+        // Snapshot, Widget, and pending notifications must stay on Fresh-C (NEVER overwritten by Stale-B)
+        XCTAssertEqual(deps.snapshotStore.loadBootstrap(serverID: p.id)?.data.subscriptions.first?.name, "Fresh-C")
+        let slowWidgetData = defaults.string(forKey: WidgetSnapshotPayload.storageKey).flatMap(WidgetSnapshotPayload.decodeJSON)
+        XCTAssertTrue(slowWidgetData?.upcomingItems.contains { $0.name == "Fresh-C" } == true)
+        XCTAssertFalse(slowWidgetData?.upcomingItems.contains { $0.name == "Stale-B" } == true)
+        XCTAssertTrue(notif.pending.values.contains { $0.body.contains("Fresh-C") })
+        XCTAssertFalse(notif.pending.values.contains { $0.body.contains("Stale-B") })
+    }
+
+    @MainActor
+    func testRound2SameSecondConcurrentMultiSceneDashboardAndSessionIsolation() async throws {
+        // Fixed clock: every request occurs at the exact same second
+        let sameSecond = DateParsing.parseISO8601("2026-12-28T05:00:00Z")!
+        let defaults = makeDefaults("r2p1-multiscene")
+        let creds = InMemoryCredentialStore()
+        let profileStore = ProfileStore(defaults: defaults, namespace: "ms")
+        let snapshotStore = SnapshotStore(defaults: defaults, namespace: "ms")
+        let srvA = ServerProfile(id: "srv-a", name: "A", baseUrl: "https://a-ms.fixture.invalid", username: "u")
+        let srvB = ServerProfile(id: "srv-b", name: "B", baseUrl: "https://b-ms.fixture.invalid", username: "u")
+        profileStore.saveProfiles([srvA, srvB])
+        profileStore.setActiveServerID(srvA.id)
+        try creds.saveSession(serverID: srvA.id, session: AuthSession(token: "ta", expiresAt: sameSecond.addingTimeInterval(36000), expiresInSeconds: 36000))
+        try creds.saveSession(serverID: srvB.id, session: AuthSession(token: "tb", expiresAt: sameSecond.addingTimeInterval(36000), expiresInSeconds: 36000))
+
+        let coord = SessionCoordinator(
+            profileStore: profileStore,
+            credentialStore: creds,
+            snapshotStore: snapshotStore,
+            authRepository: AuthRepository(session: StubURLProtocol.makeSession()),
+            urlSession: StubURLProtocol.makeSession(),
+            nowProvider: { sameSecond }
+        )
+        await coord.restoreSession()
+        guard case .authenticated(_, let stampA) = await coord.currentStatus() else {
+            XCTFail("Expected authenticated A")
+            return
+        }
+
+        // Two concurrent BootstrapStores (two iPad Scenes) on the exact same SessionStamp & second
+        let gateLock = NSLock()
+        var reqIdx = 0
+        StubURLProtocol.setHandler { req in
+            let url = req.url ?? URL(string: "https://a-ms.fixture.invalid")!
+            if url.path == "/api/dashboard/stats" {
+                let http = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
+                return (http, Data(#"{"success":true,"data":{"timezone":"UTC","subscriptions":{"total":2,"active":2}}}"#.utf8))
+            }
+            gateLock.lock()
+            reqIdx += 1
+            let n = reqIdx
+            gateLock.unlock()
+            if n == 1 {
+                Thread.sleep(forTimeInterval: 0.25)
+                let http = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
+                return (http, self.round2BootstrapJSON(name: "Scene1-Slow", version: "1.0"))
+            }
+            let http = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
+            return (http, self.round2BootstrapJSON(name: "Scene2-Fast", version: "2.0"))
+        }
+
+        let scene1 = BootstrapStore()
+        let scene2 = BootstrapStore()
+        scene1.bind(stamp: stampA, coordinator: coord, snapshotStore: snapshotStore, nowProvider: { sameSecond }, autoRefresh: false)
+        scene2.bind(stamp: stampA, coordinator: coord, snapshotStore: snapshotStore, nowProvider: { sameSecond }, autoRefresh: false)
+
+        let t1 = scene1.refresh(coordinator: coord, snapshotStore: snapshotStore, nowProvider: { sameSecond })
+        try await Task.sleep(nanoseconds: 40_000_000)
+        let t2 = scene2.refresh(coordinator: coord, snapshotStore: snapshotStore, nowProvider: { sameSecond })
+        await t2?.value
+        await t1?.value
+
+        // Scene1's stale response was rejected cleanly, spinner ended, and it reloaded Scene2's committed snapshot!
+        XCTAssertFalse(scene1.isRefreshing)
+        XCTAssertFalse(scene2.isRefreshing)
+        XCTAssertEqual(scene2.data?.subscriptions.first?.name, "Scene2-Fast")
+        XCTAssertEqual(scene1.data?.subscriptions.first?.name, "Scene2-Fast")
+        XCTAssertEqual(snapshotStore.loadBootstrap(serverID: srvA.id)?.data.subscriptions.first?.name, "Scene2-Fast")
+
+        // DashboardStore out-of-order rejection ends isRefreshing & reloads latest committed snapshot
+        let dash = DashboardStore()
+        dash.bind(stamp: stampA, coordinator: coord, snapshotStore: snapshotStore, nowProvider: { sameSecond }, autoRefresh: false)
+        let newerDash = DashboardStats(activeSubscriptions: ActiveSubscriptionsSummary(active: 8, total: 9), timezone: "UTC")
+        let ticketOld = await coord.issueDashboardTicket(for: stampA)!
+        let ticketNew = await coord.issueDashboardTicket(for: stampA)!
+        XCTAssertTrue(await coord.commitDashboard(newerDash, for: stampA, requestSeq: ticketNew, now: sameSecond))
+        XCTAssertFalse(await coord.commitDashboard(DashboardStats(activeSubscriptions: ActiveSubscriptionsSummary(active: 1, total: 1), timezone: "UTC"), for: stampA, requestSeq: ticketOld, now: sameSecond))
+        XCTAssertEqual(snapshotStore.loadDashboard(serverID: srvA.id)?.data.activeSubscriptions.total, 9)
+
+        // Server switch mid-flight rejects old server response & clears spinner
+        StubURLProtocol.setHandler { req in
+            let url = req.url ?? URL(string: "https://a-ms.fixture.invalid")!
+            Thread.sleep(forTimeInterval: 0.2)
+            let http = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
+            return (http, self.round2BootstrapJSON(name: "OldA-AfterSwitch", version: "9.0"))
+        }
+        let midFlight = scene1.refresh(coordinator: coord, snapshotStore: snapshotStore, nowProvider: { sameSecond })
+        try await Task.sleep(nanoseconds: 30_000_000)
+        await coord.switchServer(to: srvB)
+        await midFlight?.value
+        XCTAssertFalse(scene1.isRefreshing)
+        XCTAssertNil(snapshotStore.loadBootstrap(serverID: srvB.id))
+
+        // Logout mid-flight cannot resurrect old cache
+        guard case .authenticated(_, let stampB) = await coord.currentStatus() else {
+            XCTFail("Expected authenticated B")
+            return
+        }
+        scene2.bind(stamp: stampB, coordinator: coord, snapshotStore: snapshotStore, nowProvider: { sameSecond }, autoRefresh: false)
+        let logoutFlight = scene2.refresh(coordinator: coord, snapshotStore: snapshotStore, nowProvider: { sameSecond })
+        try await Task.sleep(nanoseconds: 30_000_000)
+        await coord.logout()
+        await logoutFlight?.value
+        XCTAssertFalse(scene2.isRefreshing)
+        XCTAssertNil(snapshotStore.loadBootstrap(serverID: srvB.id))
+    }
+
+    // MARK: - Round 2 Priority 2: Hardened R4 WriteSubmissionGuard
+
+    func testRound2RenewReadBackRejectsExternalClientMutationAndDifferentPayment() async throws {
+        let fixedNow = DateParsing.parseISO8601("2026-12-28T05:00:00Z")!
+        let creds = InMemoryCredentialStore()
+        let p = ServerProfile(id: "srv-r2-renew", name: "R2R", baseUrl: "https://r2r.fixture.invalid", username: "u")
+        let defaults = makeDefaults("r2-renew")
+        let profileStore = ProfileStore(defaults: defaults, namespace: "r2r")
+        profileStore.saveProfiles([p])
+        profileStore.setActiveServerID(p.id)
+        try creds.saveSession(serverID: p.id, session: AuthSession(token: "t", expiresAt: fixedNow.addingTimeInterval(36000), expiresInSeconds: 36000))
+
+        var renewPosts = 0
+        var serverSub = Subscription(id: "sub-1", name: "iCloud+", expiryDate: "2026-12-30T00:00:00Z", amount: 21.0, currency: "CNY", paymentHistory: [], isActive: true)
+
+        StubURLProtocol.setHandler { req in
+            let url = req.url ?? URL(string: "https://r2r.fixture.invalid")!
+            if url.path == "/api/subscriptions/sub-1/renew" && req.httpMethod == "POST" {
+                renewPosts += 1
+                throw URLError(.networkConnectionLost)
+            }
+            if url.path == "/api/subscriptions/sub-1" && req.httpMethod == "GET" {
+                let http = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
+                return (http, try! JSONEncoder().encode(serverSub))
+            }
+            return (HTTPURLResponse(url: url, statusCode: 404, httpVersion: "HTTP/1.1", headerFields: nil)!, Data("{}".utf8))
+        }
+
+        let coordinator = SessionCoordinator(
+            profileStore: profileStore,
+            credentialStore: creds,
+            snapshotStore: SnapshotStore(defaults: defaults, namespace: "r2r"),
+            authRepository: AuthRepository(session: StubURLProtocol.makeSession()),
+            urlSession: StubURLProtocol.makeSession(),
+            nowProvider: { fixedNow }
+        )
+        await coordinator.restoreSession()
+        guard case .authenticated(_, let stamp) = await coordinator.currentStatus() else {
+            XCTFail("Expected authenticated")
+            return
+        }
+
+        let initial = serverSub
+        let tracker = PendingUnknownWriteTracker()
+        let g = RenewSubmissionGuard(subscription: initial, stamp: stamp, tracker: tracker)
+        _ = await g.submit(stamp: stamp, coordinator: coordinator, paymentDate: "2026-12-28", amount: 21.0, periodMultiplier: 1, note: "my-renew")
+        XCTAssertEqual(renewPosts, 1)
+
+        // Case A: Delayed write — first read-back sees unchanged baseline -> stays blocked (no auto-unlock!)
+        let rUnchanged = await g.verifyByReadBack(stamp: stamp, coordinator: coordinator)
+        XCTAssertTrue(rUnchanged.isUnknownBlocked)
+        if case .unknown(let info) = rUnchanged {
+            XCTAssertEqual(info.status, .notObservedYet)
+            XCTAssertFalse(info.canRetryAfterConfirm)
+        }
+
+        // Case B: Another client edits expiryDate only -> ambiguous, NOT falsely committed!
+        serverSub = Subscription(id: "sub-1", name: "iCloud+", expiryDate: "2027-02-01T00:00:00Z", amount: 21.0, currency: "CNY", paymentHistory: [], isActive: true)
+        let rExternalExpiry = await g.verifyByReadBack(stamp: stamp, coordinator: coordinator)
+        XCTAssertTrue(rExternalExpiry.isUnknownBlocked)
+        if case .unknown(let info) = rExternalExpiry {
+            XCTAssertEqual(info.status, .ambiguousExternalChange)
+        }
+
+        // Case C: Another client records a payment with different amount -> ambiguous, NOT falsely committed!
+        serverSub = Subscription(
+            id: "sub-1",
+            name: "iCloud+",
+            expiryDate: "2027-01-30T00:00:00Z",
+            amount: 21.0,
+            currency: "CNY",
+            paymentHistory: [PaymentRecord(id: "pay-other", date: "2026-12-28", amount: 99.0, currency: "CNY", type: "renew", note: "other")],
+            isActive: true
+        )
+        let rOtherPay = await g.verifyByReadBack(stamp: stamp, coordinator: coordinator)
+        XCTAssertTrue(rOtherPay.isUnknownBlocked)
+        if case .unknown(let info) = rOtherPay {
+            XCTAssertEqual(info.status, .ambiguousExternalChange)
+        }
+
+        // Case D: Delayed matching renew lands -> confirms .committed with STILL only 1 POST
+        serverSub = Subscription(
+            id: "sub-1",
+            name: "iCloud+",
+            expiryDate: "2027-01-30T00:00:00Z",
+            amount: 21.0,
+            currency: "CNY",
+            paymentHistory: [PaymentRecord(id: "pay-mine", date: "2026-12-28", amount: 21.0, currency: "CNY", type: "renew", note: "my-renew")],
+            isActive: true
+        )
+        let rMatched = await g.verifyByReadBack(stamp: stamp, coordinator: coordinator)
+        if case .committed(let sub) = rMatched {
+            XCTAssertEqual(sub.paymentHistory.first?.id, "pay-mine")
+        } else {
+            XCTFail("Expected committed on exact delayed match, got \(rMatched)")
+        }
+        XCTAssertEqual(renewPosts, 1)
+    }
+
+    func testRound2EditPartialFieldsNeverFalselyCommitOnUnchangedReadBack() async throws {
+        let fixedNow = DateParsing.parseISO8601("2026-12-28T05:00:00Z")!
+        let creds = InMemoryCredentialStore()
+        let p = ServerProfile(id: "srv-r2-edit", name: "R2E", baseUrl: "https://r2e.fixture.invalid", username: "u")
+        let defaults = makeDefaults("r2-edit")
+        let profileStore = ProfileStore(defaults: defaults, namespace: "r2e")
+        profileStore.saveProfiles([p])
+        profileStore.setActiveServerID(p.id)
+        try creds.saveSession(serverID: p.id, session: AuthSession(token: "t", expiresAt: fixedNow.addingTimeInterval(36000), expiresInSeconds: 36000))
+
+        let baseline = Subscription(
+            id: "sub-e1",
+            name: "Netflix",
+            category: "影音",
+            expiryDate: "2027-01-15T00:00:00Z",
+            periodValue: 1,
+            periodUnit: "month",
+            notes: "old-note",
+            amount: 35.0,
+            currency: "CNY",
+            isActive: true,
+            autoRenew: true,
+            reminderRules: [ReminderRule(id: "r1", type: "before_expiry", value: 3, unit: "days", isEnabled: true)]
+        )
+        var serverSub = baseline
+
+        StubURLProtocol.setHandler { req in
+            let url = req.url ?? URL(string: "https://r2e.fixture.invalid")!
+            if url.path == "/api/subscriptions/sub-e1" && req.httpMethod == "PUT" {
+                throw URLError(.timedOut)
+            }
+            if url.path == "/api/subscriptions/sub-e1" && req.httpMethod == "GET" {
+                let http = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
+                return (http, try! JSONEncoder().encode(serverSub))
+            }
+            return (HTTPURLResponse(url: url, statusCode: 404, httpVersion: "HTTP/1.1", headerFields: nil)!, Data("{}".utf8))
+        }
+
+        let coordinator = SessionCoordinator(
+            profileStore: profileStore,
+            credentialStore: creds,
+            snapshotStore: SnapshotStore(defaults: defaults, namespace: "r2e"),
+            authRepository: AuthRepository(session: StubURLProtocol.makeSession()),
+            urlSession: StubURLProtocol.makeSession(),
+            nowProvider: { fixedNow }
+        )
+        await coordinator.restoreSession()
+        guard case .authenticated(_, let stamp) = await coordinator.currentStatus() else {
+            XCTFail("Expected authenticated")
+            return
+        }
+
+        let mutations: [(String, (inout SubscriptionDraft) -> Void, (Subscription) -> Subscription)] = [
+            ("notes", { $0.notes = "new-note" }, { s in
+                Subscription(id: s.id, name: s.name, category: s.category, expiryDate: s.expiryDate, periodValue: s.periodValue, periodUnit: s.periodUnit, notes: "new-note", amount: s.amount, currency: s.currency, isActive: s.isActive, autoRenew: s.autoRenew, reminderRules: s.reminderRules)
+            }),
+            ("isActive", { $0.isActive = false }, { s in
+                Subscription(id: s.id, name: s.name, category: s.category, expiryDate: s.expiryDate, periodValue: s.periodValue, periodUnit: s.periodUnit, notes: s.notes, amount: s.amount, currency: s.currency, isActive: false, autoRenew: s.autoRenew, reminderRules: s.reminderRules)
+            }),
+            ("autoRenew", { $0.autoRenew = false }, { s in
+                Subscription(id: s.id, name: s.name, category: s.category, expiryDate: s.expiryDate, periodValue: s.periodValue, periodUnit: s.periodUnit, notes: s.notes, amount: s.amount, currency: s.currency, isActive: s.isActive, autoRenew: false, reminderRules: s.reminderRules)
+            }),
+            ("reminderRules", { $0.rules = [ReminderRule(id: "r1", type: "before_expiry", value: 3, unit: "days", isEnabled: false)] }, { s in
+                Subscription(id: s.id, name: s.name, category: s.category, expiryDate: s.expiryDate, periodValue: s.periodValue, periodUnit: s.periodUnit, notes: s.notes, amount: s.amount, currency: s.currency, isActive: s.isActive, autoRenew: s.autoRenew, reminderRules: [ReminderRule(id: "r1", type: "before_expiry", value: 3, unit: "days", isEnabled: false)])
+            })
+        ]
+
+        for (label, applyDraft, applyServer) in mutations {
+            serverSub = baseline
+            var draft = SubscriptionDraft(editingSubscription: baseline, timezone: "UTC", now: fixedNow)
+            applyDraft(&draft)
+            let tracker = PendingUnknownWriteTracker()
+            let guardObj = SubscriptionSaveGuard(
+                mode: .edit,
+                editingID: baseline.id,
+                baselineSubscription: baseline,
+                stamp: stamp,
+                tracker: tracker
+            )
+            _ = await guardObj.submit(payload: draft.toPayload(), stamp: stamp, coordinator: coordinator)
+            let unchanged = await guardObj.verifyByReadBack(stamp: stamp, coordinator: coordinator)
+            XCTAssertTrue(unchanged.isUnknownBlocked, "Edit of \(label) must NOT falsely commit on unchanged read-back")
+            if case .unknown(let info) = unchanged {
+                XCTAssertEqual(info.status, .notObservedYet, "Expected notObservedYet for \(label)")
+            }
+
+            // Now apply real update on server -> second read-back confirms .committed
+            serverSub = applyServer(baseline)
+            let confirmed = await guardObj.verifyByReadBack(stamp: stamp, coordinator: coordinator)
+            if case .committed = confirmed {
+                // OK
+            } else {
+                XCTFail("Expected committed for \(label) after matching read-back, got \(confirmed)")
+            }
+        }
+    }
+
+    func testRound2CreateAndCloneCloseReopenTrackerBlocksSameDraftNotOtherDrafts() async throws {
+        let fixedNow = DateParsing.parseISO8601("2026-12-28T05:00:00Z")!
+        let creds = InMemoryCredentialStore()
+        let p = ServerProfile(id: "srv-r2-cc", name: "R2CC", baseUrl: "https://r2cc.fixture.invalid", username: "u")
+        let defaults = makeDefaults("r2-cc")
+        let profileStore = ProfileStore(defaults: defaults, namespace: "r2cc")
+        profileStore.saveProfiles([p])
+        profileStore.setActiveServerID(p.id)
+        try creds.saveSession(serverID: p.id, session: AuthSession(token: "t", expiresAt: fixedNow.addingTimeInterval(36000), expiresInSeconds: 36000))
+
+        var createPosts = 0
+        var shouldFailTimeout = true
+        StubURLProtocol.setHandler { req in
+            let url = req.url ?? URL(string: "https://r2cc.fixture.invalid")!
+            if url.path == "/api/subscriptions" && req.httpMethod == "POST" {
+                createPosts += 1
+                if shouldFailTimeout {
+                    throw URLError(.timedOut)
+                }
+                let sub = Subscription(id: "created-\(createPosts)", name: "Different", expiryDate: "2027-02-01T00:00:00Z")
+                let http = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
+                return (http, try! JSONEncoder().encode(sub))
+            }
+            return (HTTPURLResponse(url: url, statusCode: 404, httpVersion: "HTTP/1.1", headerFields: nil)!, Data("{}".utf8))
+        }
+
+        let coordinator = SessionCoordinator(
+            profileStore: profileStore,
+            credentialStore: creds,
+            snapshotStore: SnapshotStore(defaults: defaults, namespace: "r2cc"),
+            authRepository: AuthRepository(session: StubURLProtocol.makeSession()),
+            urlSession: StubURLProtocol.makeSession(),
+            nowProvider: { fixedNow }
+        )
+        await coordinator.restoreSession()
+        guard case .authenticated(_, let stamp) = await coordinator.currentStatus() else {
+            XCTFail("Expected authenticated")
+            return
+        }
+
+        let tracker = PendingUnknownWriteTracker()
+        var draftA = SubscriptionDraft(timezone: "UTC", now: fixedNow)
+        draftA.name = "Alpha"
+        draftA.expiryDateString = "2027-02-01"
+        let payloadA = draftA.toPayload()
+
+        let createGuard1 = SubscriptionSaveGuard(mode: .create, editingID: nil, existingSubscriptionIDs: [], stamp: stamp, tracker: tracker)
+        let resA = await createGuard1.submit(payload: payloadA, stamp: stamp, coordinator: coordinator)
+        XCTAssertTrue(resA.isUnknownBlocked)
+        XCTAssertEqual(createPosts, 1)
+
+        // Close & reopen create editor with the SAME draft -> blocked without second POST
+        let createGuardReopen = SubscriptionSaveGuard(mode: .create, editingID: nil, existingSubscriptionIDs: [], stamp: stamp, tracker: tracker)
+        let resBlocked = await createGuardReopen.submit(payload: payloadA, stamp: stamp, coordinator: coordinator)
+        XCTAssertTrue(resBlocked.isUnknownBlocked)
+        XCTAssertEqual(createPosts, 1)
+
+        // Different create draft MUST NOT be blocked
+        shouldFailTimeout = false
+        var draftB = SubscriptionDraft(timezone: "UTC", now: fixedNow)
+        draftB.name = "Different"
+        draftB.expiryDateString = "2027-02-01"
+        let createGuardOther = SubscriptionSaveGuard(mode: .create, editingID: nil, existingSubscriptionIDs: [], stamp: stamp, tracker: tracker)
+        let resOther = await createGuardOther.submit(payload: draftB.toPayload(), stamp: stamp, coordinator: coordinator)
+        if case .committed = resOther {
+            XCTAssertEqual(createPosts, 2)
+        } else {
+            XCTFail("Expected unrelated draft to succeed, got \(resOther)")
+        }
+
+        // Clone timeout -> close & reopen clone editor restores blocked state immediately on init
+        shouldFailTimeout = true
+        let orig = Subscription(id: "orig-1", name: "Source", expiryDate: "2027-02-01T00:00:00Z")
+        let cloneDraft = SubscriptionDraft(cloneFrom: orig, timezone: "UTC", now: fixedNow)
+        let cloneG1 = SubscriptionSaveGuard(mode: .clone, editingID: nil, existingSubscriptionIDs: ["orig-1"], cloneSourceID: "orig-1", stamp: stamp, tracker: tracker)
+        _ = await cloneG1.submit(payload: cloneDraft.toPayload(), stamp: stamp, coordinator: coordinator)
+        XCTAssertEqual(createPosts, 3)
+
+        let cloneG2 = SubscriptionSaveGuard(mode: .clone, editingID: nil, existingSubscriptionIDs: ["orig-1"], cloneSourceID: "orig-1", stamp: stamp, tracker: tracker)
+        XCTAssertTrue(cloneG2.state.isUnknownBlocked)
+        _ = await cloneG2.submit(payload: cloneDraft.toPayload(), stamp: stamp, coordinator: coordinator)
+        XCTAssertEqual(createPosts, 3)
+        cloneG2.unlockRetryAfterManualConfirmation(stamp: stamp)
+        XCTAssertTrue(cloneG2.canSubmit)
     }
 }
 

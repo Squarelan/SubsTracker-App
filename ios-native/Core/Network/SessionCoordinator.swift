@@ -25,6 +25,8 @@ public actor SessionCoordinator {
     private var sessionMutationGen: Int = 0
     private var committedBootstrapSeq: [SessionStamp: Int] = [:]
     private var committedDashboardSeq: [SessionStamp: Int] = [:]
+    private var nextBootstrapTicket: [SessionStamp: Int] = [:]
+    private var nextDashboardTicket: [SessionStamp: Int] = [:]
     private var activeClient: APIClient?
     private var status: SessionStatus = .loading(errorMessage: nil)
     private var continuations: [UUID: AsyncStream<SessionStatus>.Continuation] = [:]
@@ -103,6 +105,45 @@ public actor SessionCoordinator {
         return false
     }
 
+    /// Issues a strictly monotonic ticket scoped to `(stamp, bootstrap)` BEFORE the request starts.
+    /// Foreground, background, and multi-Scene stores must all obtain tickets here (never timestamps).
+    public func issueBootstrapTicket(for stamp: SessionStamp) -> Int? {
+        guard case .authenticated(let active, let currentStamp) = status,
+              active.id == stamp.serverID,
+              currentStamp == stamp else {
+            return nil
+        }
+        let ticket = (nextBootstrapTicket[stamp] ?? 0) + 1
+        nextBootstrapTicket[stamp] = ticket
+        return ticket
+    }
+
+    /// Issues a strictly monotonic ticket scoped to `(stamp, dashboard)` BEFORE the request starts.
+    public func issueDashboardTicket(for stamp: SessionStamp) -> Int? {
+        guard case .authenticated(let active, let currentStamp) = status,
+              active.id == stamp.serverID,
+              currentStamp == stamp else {
+            return nil
+        }
+        let ticket = (nextDashboardTicket[stamp] ?? 0) + 1
+        nextDashboardTicket[stamp] = ticket
+        return ticket
+    }
+
+    private func resetRequestSequences(forServerID serverID: String? = nil) {
+        if let serverID {
+            committedBootstrapSeq = committedBootstrapSeq.filter { $0.key.serverID != serverID }
+            committedDashboardSeq = committedDashboardSeq.filter { $0.key.serverID != serverID }
+            nextBootstrapTicket = nextBootstrapTicket.filter { $0.key.serverID != serverID }
+            nextDashboardTicket = nextDashboardTicket.filter { $0.key.serverID != serverID }
+        } else {
+            committedBootstrapSeq.removeAll()
+            committedDashboardSeq.removeAll()
+            nextBootstrapTicket.removeAll()
+            nextDashboardTicket.removeAll()
+        }
+    }
+
     /// Serialized persistence & validity gate for bootstrap payloads.
     /// Rejects cancelled tasks, stale session stamps, and out-of-order request sequences
     /// before touching SnapshotStore.
@@ -159,8 +200,7 @@ public actor SessionCoordinator {
         activeClient?.invalidate()
         activeClient = nil
         epoch += 1
-        committedBootstrapSeq.removeAll()
-        committedDashboardSeq.removeAll()
+        resetRequestSequences()
         publish(.unauthenticated(errorMessage: message))
     }
 
@@ -173,8 +213,7 @@ public actor SessionCoordinator {
         guard let active else {
             activeClient?.invalidate()
             activeClient = nil
-            committedBootstrapSeq.removeAll()
-        committedDashboardSeq.removeAll()
+            resetRequestSequences()
             publish(.unauthenticated(errorMessage: nil))
             return
         }
@@ -188,8 +227,7 @@ public actor SessionCoordinator {
             } else {
                 activeClient?.invalidate()
                 activeClient = nil
-                committedBootstrapSeq.removeAll()
-        committedDashboardSeq.removeAll()
+                resetRequestSequences()
                 publish(.unauthenticated(errorMessage: nil))
             }
         } catch CredentialError.interactionNotAllowed {
@@ -204,8 +242,7 @@ public actor SessionCoordinator {
         activeClient?.invalidate()
         activeClient = nil
         epoch += 1
-        committedBootstrapSeq.removeAll()
-        committedDashboardSeq.removeAll()
+        resetRequestSequences()
         publish(.unauthenticated(errorMessage: nil))
     }
 
@@ -259,8 +296,7 @@ public actor SessionCoordinator {
 
         profileStore.upsert(profile)
         profileStore.setActiveServerID(profile.id)
-        committedBootstrapSeq.removeAll()
-        committedDashboardSeq.removeAll()
+        resetRequestSequences()
         await widgetCleaner?.clearSnapshot()
         await notificationCleaner?.invalidateSession()
         await notificationCleaner?.clearAllScheduled()
@@ -280,8 +316,7 @@ public actor SessionCoordinator {
         activeClient?.invalidate()
         activeClient = nil
         epoch += 1
-        committedBootstrapSeq.removeAll()
-        committedDashboardSeq.removeAll()
+        resetRequestSequences()
         profileStore.setActiveServerID(profile.id)
         await widgetCleaner?.clearSnapshot()
         await notificationCleaner?.invalidateSession()
@@ -312,8 +347,7 @@ public actor SessionCoordinator {
             activeClient = nil
             epoch += 1
         }
-        committedBootstrapSeq = committedBootstrapSeq.filter { $0.key.serverID != serverID }
-        committedDashboardSeq = committedDashboardSeq.filter { $0.key.serverID != serverID }
+        resetRequestSequences(forServerID: serverID)
         profileStore.delete(serverID: serverID)
         try? credentialStore.clearSession(serverID: serverID)
         legacyRevoker?.revokeLegacyCredentials(serverID: serverID)
@@ -334,8 +368,7 @@ public actor SessionCoordinator {
         let client = activeClient
         activeClient = nil
         epoch += 1
-        committedBootstrapSeq.removeAll()
-        committedDashboardSeq.removeAll()
+        resetRequestSequences()
         client?.invalidate()
 
         var preLogoutToken: String?
@@ -366,8 +399,7 @@ public actor SessionCoordinator {
         activeClient?.invalidate()
         activeClient = nil
         epoch += 1
-        committedBootstrapSeq.removeAll()
-        committedDashboardSeq.removeAll()
+        resetRequestSequences()
         await widgetCleaner?.clearSnapshot()
         await notificationCleaner?.invalidateSession()
         await notificationCleaner?.clearAllScheduled()

@@ -14,7 +14,7 @@ public final class BootstrapStore: ObservableObject {
 
     @Published public private(set) var boundStamp: SessionStamp?
     private let fetcher: any BootstrapFetching
-    private var requestSeq: Int = 0
+    private var localOpID: Int = 0
     private var activeTask: Task<Void, Never>?
 
     public init(fetcher: any BootstrapFetching = DefaultBootstrapFetcher()) {
@@ -30,7 +30,7 @@ public final class BootstrapStore: ObservableObject {
     ) {
         guard stamp != boundStamp else { return }
         activeTask?.cancel()
-        requestSeq += 1
+        localOpID += 1
         boundStamp = stamp
 
         // Reset session-scoped filters & query whenever server/epoch changes.
@@ -67,16 +67,19 @@ public final class BootstrapStore: ObservableObject {
     ) -> Task<Void, Never>? {
         guard let stamp = boundStamp else { return nil }
         activeTask?.cancel()
-        requestSeq += 1
-        let seq = requestSeq
+        localOpID += 1
+        let opID = localOpID
         isRefreshing = true
 
         let fetcher = self.fetcher
         let task = Task { [weak self] in
-            guard let client = await coordinator.currentClient(),
+            guard let ticket = await coordinator.issueBootstrapTicket(for: stamp),
+                  let client = await coordinator.currentClient(),
                   client.currentStamp == stamp else {
                 await MainActor.run { [weak self] in
-                    if self?.requestSeq == seq { self?.isRefreshing = false }
+                    if self?.boundStamp == stamp && self?.localOpID == opID {
+                        self?.isRefreshing = false
+                    }
                 }
                 return
             }
@@ -84,49 +87,68 @@ public final class BootstrapStore: ObservableObject {
                 let fresh = try await fetcher.fetchBootstrap(client: client)
                 let syncedAt = nowProvider()
 
-                // Check task cancellation & latest request BEFORE serialized commit to coordinator.
+                // Check task cancellation & latest local operation BEFORE serialized commit to coordinator.
                 guard !Task.isCancelled else { return }
                 let stillLatest = await MainActor.run { [weak self] () -> Bool in
                     guard let self else { return false }
-                    return self.boundStamp == stamp && self.requestSeq == seq
+                    return self.boundStamp == stamp && self.localOpID == opID
                 }
                 guard stillLatest else { return }
 
                 let committed = await coordinator.commitBootstrap(
                     fresh,
                     for: stamp,
-                    requestSeq: seq,
+                    requestSeq: ticket,
                     now: syncedAt
                 )
-                guard committed, !Task.isCancelled else { return }
+                guard !Task.isCancelled else { return }
 
-                await MainActor.run { [weak self] in
-                    guard let self,
-                          self.boundStamp == stamp,
-                          self.requestSeq == seq else {
-                        return
+                if committed {
+                    await MainActor.run { [weak self] in
+                        guard let self,
+                              self.boundStamp == stamp,
+                              self.localOpID == opID else {
+                            return
+                        }
+                        self.data = fresh
+                        self.lastSyncedAt = syncedAt
+                        self.offlineError = nil
+                        self.isRefreshing = false
+                        self.dataVersion += 1
                     }
-                    self.data = fresh
-                    self.lastSyncedAt = syncedAt
-                    self.offlineError = nil
-                    self.isRefreshing = false
-                    self.dataVersion += 1
+                } else {
+                    let stillCurrentSession = await coordinator.isCurrent(stamp: stamp)
+                    await MainActor.run { [weak self] in
+                        guard let self,
+                              self.boundStamp == stamp,
+                              self.localOpID == opID else {
+                            return
+                        }
+                        self.isRefreshing = false
+                        if stillCurrentSession,
+                           let latest = snapshotStore.loadBootstrap(serverID: stamp.serverID) {
+                            self.data = latest.data
+                            self.lastSyncedAt = latest.savedAt
+                            self.offlineError = nil
+                            self.dataVersion += 1
+                        }
+                    }
                 }
             } catch is CancellationError {
                 return
             } catch {
-                guard !Task.isCancelled,
-                      await coordinator.isCurrent(stamp: stamp) else {
-                    return
-                }
+                guard !Task.isCancelled else { return }
+                let stillCurrentSession = await coordinator.isCurrent(stamp: stamp)
                 await MainActor.run { [weak self] in
                     guard let self,
                           self.boundStamp == stamp,
-                          self.requestSeq == seq else {
+                          self.localOpID == opID else {
                         return
                     }
                     self.isRefreshing = false
-                    self.offlineError = error.localizedDescription
+                    if stillCurrentSession {
+                        self.offlineError = error.localizedDescription
+                    }
                 }
             }
         }

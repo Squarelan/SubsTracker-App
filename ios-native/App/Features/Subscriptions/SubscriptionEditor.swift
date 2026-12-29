@@ -10,6 +10,7 @@ struct SubscriptionEditor: View {
     let stamp: SessionStamp?
     let coordinator: SessionCoordinator
     let bootstrapStore: BootstrapStore
+    var unknownWriteTracker: PendingUnknownWriteTracker? = nil
     let onSaved: (Subscription) -> Void
 
     @State private var draft: SubscriptionDraft
@@ -35,6 +36,7 @@ struct SubscriptionEditor: View {
         stamp: SessionStamp?,
         coordinator: SessionCoordinator,
         bootstrapStore: BootstrapStore,
+        unknownWriteTracker: PendingUnknownWriteTracker? = nil,
         now: Date = Date(),
         onSaved: @escaping (Subscription) -> Void
     ) {
@@ -49,17 +51,22 @@ struct SubscriptionEditor: View {
         self.stamp = stamp
         self.coordinator = coordinator
         self.bootstrapStore = bootstrapStore
+        self.unknownWriteTracker = unknownWriteTracker
         self.onSaved = onSaved
         self._draft = State(initialValue: initial)
         self.initialFingerprint = initial.fingerprint()
         let existingIDs = Set((bootstrapStore.data?.subscriptions ?? []).map(\.id))
-        self._saveGuard = State(
-            initialValue: SubscriptionSaveGuard(
-                mode: initial.mode,
-                editingID: initial.editingID,
-                existingSubscriptionIDs: existingIDs
-            )
+        let initialGuard = SubscriptionSaveGuard(
+            mode: initial.mode,
+            editingID: initial.editingID,
+            existingSubscriptionIDs: existingIDs,
+            baselineSubscription: editingSubscription,
+            cloneSourceID: cloneFrom?.id,
+            stamp: stamp,
+            tracker: unknownWriteTracker
         )
+        self._saveGuard = State(initialValue: initialGuard)
+        self._guardState = State(initialValue: initialGuard.state)
     }
 
     private var isDirty: Bool {
@@ -299,14 +306,14 @@ struct SubscriptionEditor: View {
         .sheet(isPresented: $showingRuleEditor) {
             RuleEditor(draftRules: $draft.rules)
         }
-        .alert("确认未重复创建并解锁重试？", isPresented: $showingManualOverrideConfirm) {
+        .alert("确认重复风险并解锁重试？", isPresented: $showingManualOverrideConfirm) {
             Button("取消", role: .cancel) {}
             Button("我已核实，解锁重试", role: .destructive) {
-                saveGuard.unlockRetryAfterManualConfirmation()
+                saveGuard.unlockRetryAfterManualConfirmation(stamp: stamp)
                 guardState = saveGuard.state
             }
         } message: {
-            Text("系统尚未确认上一笔提交是否已落库。请在确认列表中无重复订阅后再解锁重试。")
+            Text("系统尚未确认上一笔提交是否已在服务端落库（可能存在延迟或外部变更）。再次提交可能导致重复创建或覆盖，请核实后再解锁。")
         }
 
         if #available(iOS 16.0, *) {

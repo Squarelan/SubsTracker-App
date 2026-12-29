@@ -192,19 +192,36 @@ final class AppDependencies: ObservableObject {
             await coordinator.restoreSession()
         }
         guard case .authenticated(let profile, let stamp) = await coordinator.currentStatus(),
-              let client = await coordinator.currentClient() else {
+              let client = await coordinator.currentClient(),
+              client.currentStamp == stamp else {
             cancelBackgroundRefresh()
             return false
         }
 
         let bootstrap: BootstrapData
         do {
+            guard let ticket = await coordinator.issueBootstrapTicket(for: stamp) else {
+                return false
+            }
             let fresh = try await BootstrapRepository(client: client).fetch()
             guard !Task.isCancelled, await coordinator.isCurrent(stamp: stamp) else {
                 return false
             }
-            _ = await coordinator.commitBootstrap(fresh, for: stamp, requestSeq: Int(nowProvider().timeIntervalSince1970), now: nowProvider())
-            bootstrap = fresh
+            let committed = await coordinator.commitBootstrap(
+                fresh,
+                for: stamp,
+                requestSeq: ticket,
+                now: nowProvider()
+            )
+            if committed {
+                bootstrap = fresh
+            } else {
+                guard !Task.isCancelled, await coordinator.isCurrent(stamp: stamp),
+                      let latest = snapshotStore.loadBootstrap(serverID: profile.id)?.data else {
+                    return false
+                }
+                bootstrap = latest
+            }
         } catch {
             guard !Task.isCancelled, await coordinator.isCurrent(stamp: stamp),
                   let cached = snapshotStore.loadBootstrap(serverID: profile.id)?.data else {

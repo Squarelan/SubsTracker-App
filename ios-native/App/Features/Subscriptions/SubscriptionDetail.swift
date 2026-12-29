@@ -132,6 +132,7 @@ struct SubscriptionDetail: View {
                 stamp: stamp,
                 coordinator: coordinator,
                 bootstrapStore: bootstrapStore,
+                unknownWriteTracker: unknownWriteTracker,
                 nowProvider: nowProvider,
                 onSaved: { saved in
                     showFeedback("已保存「\(saved.name)」", isError: false)
@@ -149,6 +150,7 @@ struct SubscriptionDetail: View {
                     stamp: stamp,
                     coordinator: coordinator,
                     bootstrapStore: bootstrapStore,
+                    unknownWriteTracker: unknownWriteTracker,
                     now: nowProvider(),
                     onSaved: { saved in
                         showFeedback("已克隆「\(saved.name)」", isError: false)

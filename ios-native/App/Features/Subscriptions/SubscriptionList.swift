@@ -314,6 +314,7 @@ struct SubscriptionList: View {
                     stamp: stamp,
                     coordinator: coordinator,
                     bootstrapStore: bootstrapStore,
+                    unknownWriteTracker: unknownWriteTracker,
                     now: nowProvider(),
                     onSaved: { saved in
                         handleSavedAndLocate(saved, message: "已创建「\(saved.name)」", proxy: proxy)
@@ -330,6 +331,7 @@ struct SubscriptionList: View {
                     stamp: stamp,
                     coordinator: coordinator,
                     bootstrapStore: bootstrapStore,
+                    unknownWriteTracker: unknownWriteTracker,
                     now: nowProvider(),
                     onSaved: { saved in
                         handleSavedAndLocate(saved, message: "已克隆「\(saved.name)」", proxy: proxy)
@@ -346,6 +348,7 @@ struct SubscriptionList: View {
                     stamp: stamp,
                     coordinator: coordinator,
                     bootstrapStore: bootstrapStore,
+                    unknownWriteTracker: unknownWriteTracker,
                     nowProvider: nowProvider,
                     onSaved: { saved in
                         handleSavedAndLocate(saved, message: "已保存「\(saved.name)」", proxy: proxy)
