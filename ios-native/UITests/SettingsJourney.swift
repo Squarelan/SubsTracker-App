@@ -77,9 +77,14 @@ final class SettingsJourney: XCTestCase {
         }
         sleep(1)
         snap("p6-05-navigation-editor")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let dirtyBack = app.buttons["nav_dirty_back_button"]
+        if dirtyBack.waitForExistence(timeout: 4) {
+            dirtyBack.tap()
+        } else {
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+        }
         // If dirty back button appears, confirm discard
-        if app.alerts.buttons["放弃更改"].waitForExistence(timeout: 2) {
+        if app.alerts.buttons["放弃更改"].waitForExistence(timeout: 3) {
             app.alerts.buttons["放弃更改"].tap()
         }
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 8))

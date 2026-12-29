@@ -224,8 +224,8 @@ struct NavigationViewEditor: View {
             ToolbarItem(placement: .topBarTrailing) {
                 EditButton()
             }
-            if isDirty {
-                ToolbarItem(placement: .topBarLeading) {
+            ToolbarItem(placement: .topBarLeading) {
+                if isDirty {
                     Button("返回") {
                         showDiscardAlert = true
                     }
