@@ -11,6 +11,7 @@ struct SubscriptionWorkspace: View {
     let coordinator: SessionCoordinator
     let snapshotStore: SnapshotStore
     let nowProvider: @Sendable () -> Date
+    var hiddenTabs: [TabID] = []
     var onSyncDeviceReminders: (() async -> ReconcileSummary?)? = nil
 
     private var timezone: String {
@@ -44,7 +45,7 @@ struct SubscriptionWorkspace: View {
                     router.subscriptionPath.append(.subscriptionDetail(id: sub.id))
                 },
                 onOpenServerPicker: { router.isShowingServerPicker = true },
-                hiddenTabs: [],
+                hiddenTabs: hiddenTabs,
                 onOpenHiddenTab: { tab in router.selectedTab = tab }
             )
         } destination: { route in

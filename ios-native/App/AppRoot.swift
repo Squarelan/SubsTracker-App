@@ -17,7 +17,6 @@ struct AppRoot: View {
     @State private var profiles: [ServerProfile] = []
     @State private var pendingSwitchServerID: String?
     @State private var previousAuthenticatedServerID: String?
-    @State private var confirmLogout = false
 
     private var activeProfile: ServerProfile? {
         if case .authenticated(let profile, _) = sessionStatus { return profile }
@@ -169,7 +168,13 @@ struct AppRoot: View {
                     }
                 )
             }
-            .preferredColorScheme(deps.forcedDarkMode ? .dark : nil)
+            .preferredColorScheme(deps.forcedDarkMode ? .dark : deps.navPrefs.themeMode.colorScheme)
+            .tint(deps.navPrefs.palette.color)
+            .onChange(of: deps.navPrefs.tabs) { _ in
+                if !deps.navPrefs.isVisible(tabID: router.selectedTab.rawValue) {
+                    router.selectedTab = .subscriptions
+                }
+            }
     }
 
     private var crossServerAlertTitle: String {
@@ -193,69 +198,92 @@ struct AppRoot: View {
             loginNavigation(initialError: error)
         case .authenticated(let profile, let stamp):
             TabView(selection: $router.selectedTab) {
-                SubscriptionWorkspace(
-                    bootstrapStore: bootstrapStore,
-                    router: router,
-                    activeProfile: profile,
-                    stamp: stamp,
-                    coordinator: deps.coordinator,
-                    snapshotStore: deps.snapshotStore,
-                    nowProvider: deps.nowProvider,
-                    onSyncDeviceReminders: {
-                        guard let data = bootstrapStore.data else { return nil }
-                        return await deps.syncDeviceRemindersAndWidget(
-                            bootstrap: data,
-                            serverID: profile.id,
-                            serverName: profile.name,
-                            stamp: stamp
-                        )
+                ForEach(deps.navPrefs.visibleTabs) { tabItem in
+                    if let tab = TabID(rawValue: tabItem.id) {
+                        tabContent(for: tab, profile: profile, stamp: stamp)
+                            .tabItem {
+                                Label(tabItem.title, systemImage: tab.systemImage)
+                            }
+                            .tag(tab)
                     }
-                )
-                .tabItem {
-                    Label(TabID.subscriptions.title, systemImage: TabID.subscriptions.systemImage)
                 }
-                .tag(TabID.subscriptions)
-
-                DashboardView(
-                    dashboardStore: dashboardStore,
-                    bootstrapStore: bootstrapStore,
-                    activeProfile: profile,
-                    stamp: stamp,
-                    coordinator: deps.coordinator,
-                    snapshotStore: deps.snapshotStore,
-                    nowProvider: deps.nowProvider,
-                    onSyncDeviceReminders: {
-                        guard let data = bootstrapStore.data else { return nil }
-                        return await deps.syncDeviceRemindersAndWidget(
-                            bootstrap: data,
-                            serverID: profile.id,
-                            serverName: profile.name,
-                            stamp: stamp
-                        )
-                    }
-                )
-                .tabItem {
-                    Label(TabID.dashboard.title, systemImage: TabID.dashboard.systemImage)
-                }
-                .tag(TabID.dashboard)
-
-                LogsView(
-                    logsStore: logsStore,
-                    bootstrapStore: bootstrapStore,
-                    stamp: stamp,
-                    coordinator: deps.coordinator
-                )
-                .tabItem {
-                    Label(TabID.logs.title, systemImage: TabID.logs.systemImage)
-                }
-                .tag(TabID.logs)
-
-                settingsTab(profile: profile)
-                    .tabItem {
-                        Label(TabID.settings.title, systemImage: TabID.settings.systemImage)
-                    }
-                    .tag(TabID.settings)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func tabContent(for tab: TabID, profile: ServerProfile, stamp: SessionStamp) -> some View {
+        switch tab {
+        case .subscriptions:
+            SubscriptionWorkspace(
+                bootstrapStore: bootstrapStore,
+                router: router,
+                activeProfile: profile,
+                stamp: stamp,
+                coordinator: deps.coordinator,
+                snapshotStore: deps.snapshotStore,
+                nowProvider: deps.nowProvider,
+                hiddenTabs: deps.navPrefs.hiddenTabIDs.compactMap(TabID.init(rawValue:)),
+                onSyncDeviceReminders: {
+                    guard let data = bootstrapStore.data else { return nil }
+                    return await deps.syncDeviceRemindersAndWidget(
+                        bootstrap: data,
+                        serverID: profile.id,
+                        serverName: profile.name,
+                        stamp: stamp
+                    )
+                }
+            )
+        case .dashboard:
+            DashboardView(
+                dashboardStore: dashboardStore,
+                bootstrapStore: bootstrapStore,
+                activeProfile: profile,
+                stamp: stamp,
+                coordinator: deps.coordinator,
+                snapshotStore: deps.snapshotStore,
+                nowProvider: deps.nowProvider,
+                onSyncDeviceReminders: {
+                    guard let data = bootstrapStore.data else { return nil }
+                    return await deps.syncDeviceRemindersAndWidget(
+                        bootstrap: data,
+                        serverID: profile.id,
+                        serverName: profile.name,
+                        stamp: stamp
+                    )
+                }
+            )
+        case .logs:
+            LogsView(
+                logsStore: logsStore,
+                bootstrapStore: bootstrapStore,
+                stamp: stamp,
+                coordinator: deps.coordinator
+            )
+        case .settings:
+            SettingsView(
+                deps: deps,
+                bootstrapStore: bootstrapStore,
+                router: router,
+                activeProfile: profile,
+                activeStamp: stamp,
+                onLogoutConfirmed: {
+                    Task {
+                        pendingIntents.clear()
+                        pendingSwitchServerID = nil
+                        await deps.coordinator.logout()
+                    }
+                },
+                onSyncDeviceReminders: {
+                    guard let data = bootstrapStore.data else { return nil }
+                    return await deps.syncDeviceRemindersAndWidget(
+                        bootstrap: data,
+                        serverID: profile.id,
+                        serverName: profile.name,
+                        stamp: stamp
+                    )
+                }
+            )
         }
     }
 
@@ -297,101 +325,6 @@ struct AppRoot: View {
             NavigationStack { content }
         } else {
             NavigationView { content }.navigationViewStyle(.stack)
-        }
-    }
-
-    private func settingsTab(profile: ServerProfile) -> some View {
-        LegacyNavigationHost(path: $router.settingsPath) {
-            Form {
-                Section("当前实例") {
-                    LabeledContentCompat(title: "名称", value: profile.name)
-                    LabeledContentCompat(title: "地址", value: profile.baseUrl)
-                    LabeledContentCompat(title: "账号", value: profile.username)
-                    if let ver = bootstrapStore.data?.version, !ver.isEmpty {
-                        LabeledContentCompat(title: "服务端版本", value: ver)
-                    }
-                    Button {
-                        router.isShowingServerPicker = true
-                    } label: {
-                        Label("切换或管理实例", systemImage: "server.rack")
-                    }
-                    .accessibilityIdentifier("settings_server_picker_button")
-                }
-
-                Section("通知与小组件") {
-                    NavigationLink {
-                        LocalReminderView(
-                            deps: deps,
-                            bootstrapStore: bootstrapStore,
-                            activeProfile: activeProfile,
-                            stamp: activeStamp
-                        )
-                    } label: {
-                        Label("本地通知与小组件", systemImage: "bell.badge")
-                    }
-                    .accessibilityIdentifier("settings_local_notify_link")
-                }
-
-                Section("安全与隐私") {
-                    Toggle("应用锁（Face ID / 密码）", isOn: Binding(
-                        get: { deps.biometricLockEnabled },
-                        set: { newValue in
-                            Task {
-                                let res = await deps.biometricAdapter.authenticate(
-                                    reason: newValue ? "验证身份以开启 SubsTracker 应用锁" : "验证身份以关闭应用锁"
-                                )
-                                if res == .success {
-                                    deps.biometricLockEnabled = newValue
-                                }
-                            }
-                        }
-                    ))
-                }
-
-                Section("客户端信息") {
-                    LabeledContentCompat(
-                        title: "版本",
-                        value: "\(AppIdentity.current.marketingVersion) (\(AppIdentity.current.buildNumber))"
-                    )
-                    LabeledContentCompat(
-                        title: "构建标识",
-                        value: AppIdentity.current.bundleIdentifier
-                    )
-                }
-
-                Section {
-                    Button("退出当前实例", role: .destructive) {
-                        confirmLogout = true
-                    }
-                    .accessibilityIdentifier("settings_logout_button")
-                }
-            }
-            .navigationTitle("设置")
-            .navigationBarTitleDisplayMode(.large)
-            .confirmationDialog("退出当前实例？", isPresented: $confirmLogout, titleVisibility: .visible) {
-                Button("退出登录", role: .destructive) {
-                    Task {
-                        pendingIntents.clear()
-                        pendingSwitchServerID = nil
-                        await deps.coordinator.logout()
-                    }
-                }
-                Button("取消", role: .cancel) {}
-            } message: {
-                Text("将清除本机登录凭证、离线缓存与 Widget 快照，不影响服务端数据。")
-            }
-        } destination: { route in
-            switch route {
-            case .localNotifySettings:
-                LocalReminderView(
-                    deps: deps,
-                    bootstrapStore: bootstrapStore,
-                    activeProfile: activeProfile,
-                    stamp: activeStamp
-                )
-            case .subscriptionDetail:
-                EmptyView()
-            }
         }
     }
 

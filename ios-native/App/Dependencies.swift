@@ -13,6 +13,7 @@ final class AppDependencies: ObservableObject {
     let notificationReconciler: LocalNotificationReconciler
     let backgroundRefreshManager: BackgroundRefreshManager
     let urlSession: URLSession
+    let updateEndpointURL: URL
     let nowProvider: @Sendable () -> Date
     let isUITestFixture: Bool
     let forcedDarkMode: Bool
@@ -22,6 +23,14 @@ final class AppDependencies: ObservableObject {
         didSet {
             if !isUITestFixture {
                 UserDefaults.standard.set(biometricLockEnabled, forKey: lockKey)
+            }
+        }
+    }
+
+    @Published var navPrefs: NavigationPreferences {
+        didSet {
+            if !isUITestFixture {
+                navPrefs.save()
             }
         }
     }
@@ -37,10 +46,12 @@ final class AppDependencies: ObservableObject {
         notificationReconciler: LocalNotificationReconciler,
         backgroundRefreshManager: BackgroundRefreshManager = BackgroundRefreshManager(),
         urlSession: URLSession,
+        updateEndpointURL: URL = AppUpdateChecker.defaultEndpointURL,
         nowProvider: @escaping @Sendable () -> Date = { Date() },
         isUITestFixture: Bool = false,
         forcedDarkMode: Bool = false,
         initialBiometricLockEnabled: Bool? = nil,
+        initialNavPrefs: NavigationPreferences? = nil,
         startUnlockedForLockTest: Bool = false
     ) {
         self.profileStore = profileStore
@@ -51,11 +62,13 @@ final class AppDependencies: ObservableObject {
         self.notificationReconciler = notificationReconciler
         self.backgroundRefreshManager = backgroundRefreshManager
         self.urlSession = urlSession
+        self.updateEndpointURL = updateEndpointURL
         self.nowProvider = nowProvider
         self.isUITestFixture = isUITestFixture
         self.forcedDarkMode = forcedDarkMode
         self.startUnlockedForLockTest = startUnlockedForLockTest
         self.biometricLockEnabled = initialBiometricLockEnabled ?? UserDefaults.standard.bool(forKey: lockKey)
+        self.navPrefs = initialNavPrefs ?? (isUITestFixture ? .default : NavigationPreferences.load())
         let authRepo = AuthRepository(session: urlSession)
         self.coordinator = SessionCoordinator(
             profileStore: profileStore,
@@ -192,10 +205,12 @@ final class AppDependencies: ObservableObject {
             widgetWriter: WidgetWriter(appGroupID: "group.invalid.uitest", userDefaultsProvider: { defaults }),
             notificationReconciler: reconciler,
             urlSession: session,
+            updateEndpointURL: URL(string: "https://api.fixture.invalid/releases/latest")!,
             nowProvider: { fixedNow },
             isUITestFixture: true,
             forcedDarkMode: forcedDarkMode,
             initialBiometricLockEnabled: isLockTest,
+            initialNavPrefs: .default,
             startUnlockedForLockTest: isLockTest
         )
     }
@@ -573,14 +588,84 @@ final class FixtureBackendStore: @unchecked Sendable {
         let patch = (try? JSONSerialization.jsonObject(with: body) as? [String: Any]) ?? [:]
         var current = get(isB)
         var dict = current.config.dictionary
-        for (k, v) in patch { dict[k] = v }
+        let secretSet = Set(ChannelCatalog.allSecretKeys)
+        var rotated = false
+        for (k, v) in patch {
+            if k == "CLEAR_SECRET_FIELDS", let fields = v as? [String] {
+                for f in fields {
+                    dict.removeValue(forKey: f)
+                    dict["\(f)_CONFIGURED"] = false
+                }
+            } else if k == "ADMIN_PASSWORD" {
+                dict["IS_DEFAULT_PASSWORD"] = false
+                rotated = true
+            } else if secretSet.contains(k) {
+                if let s = v as? String, !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    dict["\(k)_CONFIGURED"] = true
+                }
+            } else {
+                dict[k] = v
+            }
+        }
         let nextConfig = SafeConfig(dictionary: dict)
         set(isB, BootstrapData(version: current.version, serverTime: current.serverTime, timezone: current.timezone, config: nextConfig, categories: current.categories, subscriptions: current.subscriptions))
-        struct Env: Encodable {
-            let success: Bool
-            let config: SafeConfig
+        var resp: [String: Any] = ["success": true]
+        if let cfgObj = try? JSONSerialization.jsonObject(with: nextConfig.rawJSONData) {
+            resp["config"] = cfgObj
         }
-        return (200, (try? JSONEncoder().encode(Env(success: true, config: nextConfig))) ?? Data(#"{"success":true}"#.utf8))
+        if rotated {
+            resp["token"] = "uitest-rotated-token"
+            resp["expiresInSeconds"] = 2592000
+            resp["expiresAt"] = "2027-01-27T05:00:00Z"
+        }
+        return (200, (try? JSONSerialization.data(withJSONObject: resp)) ?? Data(#"{"success":true}"#.utf8))
+    }
+
+    func exportBackupJSON(isB: Bool, includeSecrets: Bool) -> (Int, Data) {
+        lock.lock()
+        defer { lock.unlock() }
+        let current = get(isB)
+        var cfg = current.config.dictionary
+        if includeSecrets {
+            cfg["BARK_DEVICE_KEY"] = "FIXTURE_SECRET_EXPORT_ONLY"
+        }
+        let subsData = (try? JSONEncoder().encode(current.subscriptions)) ?? Data("[]".utf8)
+        let subsObj = (try? JSONSerialization.jsonObject(with: subsData)) ?? []
+        let payload: [String: Any] = [
+            "version": current.version,
+            "includeSecrets": includeSecrets,
+            "categories": current.categories,
+            "config": cfg,
+            "subscriptions": subsObj
+        ]
+        return (200, (try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted])) ?? Data("{}".utf8))
+    }
+
+    func restoreBackup(isB: Bool, body: Data) -> (Int, Data) {
+        let obj = (try? JSONSerialization.jsonObject(with: body) as? [String: Any]) ?? [:]
+        let backup = (obj["backup"] as? [String: Any]) ?? [:]
+        let includeSecrets = (obj["includeSecrets"] as? Bool) ?? false
+        let subCount = (backup["subscriptions"] as? [Any])?.count ?? 0
+        var ruleCount = 0
+        if let subs = backup["subscriptions"] as? [[String: Any]] {
+            for s in subs {
+                ruleCount += (s["reminderRules"] as? [Any])?.count ?? 0
+            }
+        }
+        let catCount = (backup["categories"] as? [Any])?.count ?? 0
+        let hasCfg = backup["config"] is [String: Any]
+        let resp: [String: Any] = [
+            "success": true,
+            "message": "恢复完成",
+            "stats": [
+                "subscriptions": subCount,
+                "reminderRules": ruleCount,
+                "categories": catCount,
+                "configRestored": hasCfg,
+                "secretsApplied": includeSecrets
+            ]
+        ]
+        return (200, (try? JSONSerialization.data(withJSONObject: resp)) ?? Data(#"{"success":true}"#.utf8))
     }
 
     func acknowledgeRule(isB: Bool, subID: String, ruleID: String) -> (Int, Data) {
@@ -764,7 +849,7 @@ final class FixtureBackendStore: @unchecked Sendable {
     }
 
     static let bootstrapAJSON = """
-    {"success":true,"data":{"version":"3.2.0","serverTime":"2026-12-28T05:00:00Z","timezone":"Asia/Shanghai","config":{"ADMIN_USERNAME":"demo","TIMEZONE":"Asia/Shanghai","SHOW_LUNAR":true},"categories":["云服务","流媒体","AI 工具","域名"],"subscriptions":[\
+    {"success":true,"data":{"version":"3.2.0","serverTime":"2026-12-28T05:00:00Z","timezone":"Asia/Shanghai","config":{"ADMIN_USERNAME":"demo","TIMEZONE":"Asia/Shanghai","SHOW_LUNAR":true,"IS_DEFAULT_PASSWORD":true,"ENABLED_NOTIFIERS":["bark"],"BARK_SERVER":"https://api.day.app","BARK_DEVICE_KEY_CONFIGURED":true,"BARK_DEEPLINK_ENABLED":true,"MCP_ENABLED":true,"MCP_TOKEN_CONFIGURED":true,"NOTIFICATION_HOURS":["09:00","18:00"],"PAYMENT_HISTORY_LIMIT":100},"categories":["云服务","流媒体","AI 工具","域名"],"subscriptions":[\
     {"id":"sub-shared-1","name":"A-iCloud+ 家庭","subscriptionMode":"cycle","customType":"云存储","category":"云服务","startDate":"2025-01-01","expiryDate":"2026-12-30T00:00:00Z","periodValue":1,"periodUnit":"month","notes":"家庭共享 200GB","amount":21.0,"currency":"CNY","isActive":true,"autoRenew":true,"useLunar":false,"reminderRules":[{"id":"r1","type":"before_expiry","value":3,"unit":"days","matchMode":"range","repeatInWindow":"once","repeatUntil":"renewed","isEnabled":true}],"paymentHistory":[{"id":"p1","date":"2026-11-30","amount":21.0,"currency":"CNY","type":"renew","note":"自动扣费"}]},\
     {"id":"sub-2","name":"A-GitHub Pro","subscriptionMode":"cycle","customType":"开发","category":"AI 工具","expiryDate":"2027-01-02T00:00:00Z","periodValue":1,"periodUnit":"month","notes":"代码托管","amount":4.0,"currency":"USD","isActive":true,"autoRenew":true,"useLunar":false,"reminderRules":[],"paymentHistory":[]},\
     {"id":"sub-3","name":"A-宽带年费","subscriptionMode":"cycle","customType":"家庭","category":"云服务","expiryDate":"2026-12-25T00:00:00Z","periodValue":1,"periodUnit":"year","notes":"已逾期演示项","amount":599.0,"currency":"CNY","isActive":true,"autoRenew":false,"useLunar":false,"reminderRules":[{"id":"r-overdue-1","type":"after_expiry","value":1,"unit":"days","repeatInterval":24,"repeatUntil":"acknowledged","isEnabled":true}],"paymentHistory":[]},\
@@ -875,6 +960,43 @@ private final class FixtureURLProtocol: URLProtocol {
                 sendData(url: url, status: st, data: data)
                 return
             }
+        }
+
+        if path == "/api/version" {
+            sendData(url: url, status: 200, data: Data(#"{"success":true,"version":"3.2.0"}"#.utf8))
+            return
+        }
+
+        if path == "/api/test-notification" && method == "POST" {
+            let obj = (try? JSONSerialization.jsonObject(with: bodyData) as? [String: Any]) ?? [:]
+            if obj["CLEAR_SECRET_FIELDS"] != nil {
+                sendData(url: url, status: 400, data: Data(#"{"success":false,"message":"测试接口不允许携带 CLEAR_SECRET_FIELDS"}"#.utf8))
+                return
+            }
+            sendData(url: url, status: 200, data: Data(#"{"success":true,"message":"测试通知发送成功（模拟）"}"#.utf8))
+            return
+        }
+
+        if path == "/api/backup" && method == "GET" {
+            let qItems = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            let includeSecrets = qItems.first(where: { $0.name == "includeSecrets" })?.value == "1"
+            let (st, data) = FixtureBackendStore.shared.exportBackupJSON(isB: isB, includeSecrets: includeSecrets)
+            sendData(url: url, status: st, data: data)
+            return
+        }
+
+        if path == "/api/restore" && method == "POST" {
+            let (st, data) = FixtureBackendStore.shared.restoreBackup(isB: isB, body: bodyData)
+            sendData(url: url, status: st, data: data)
+            return
+        }
+
+        if host == "api.fixture.invalid" && path == "/releases/latest" {
+            let json = """
+            {"tag_name":"v1.2.0","name":"SubsTracker v1.2.0","body":"iOS 原生体验优化与缺陷修复","html_url":"https://github.com/Squarelan/SubsTracker-App/releases/tag/v1.2.0","published_at":"2026-12-28T00:00:00Z","assets":[{"name":"SubsTracker-arm64-v8a.apk","browser_download_url":"https://github.com/Squarelan/SubsTracker-App/releases/download/v1.2.0/SubsTracker-arm64-v8a.apk","size":22000000},{"name":"SubsTracker-iOS-unsigned.ipa","browser_download_url":"https://github.com/Squarelan/SubsTracker-App/releases/download/v1.2.0/SubsTracker-iOS-unsigned.ipa","size":14500000},{"name":"SHA256SUMS.txt","browser_download_url":"https://github.com/Squarelan/SubsTracker-App/releases/download/v1.2.0/SHA256SUMS.txt","size":512}]}
+            """
+            sendData(url: url, status: 200, data: Data(json.utf8))
+            return
         }
 
         if path == "/api/categories" && method == "POST" {
