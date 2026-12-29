@@ -276,7 +276,7 @@ jobs:
               except subprocess.TimeoutExpired:
                   print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
               try:
-                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=180, check=True)
+                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=360, check=True)
                   print(f"simulator {udid} ready on attempt {attempt}", flush=True)
                   sys.exit(0)
               except Exception as exc:
@@ -465,7 +465,7 @@ jobs:
               except subprocess.TimeoutExpired:
                   print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
               try:
-                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=180, check=True)
+                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=360, check=True)
                   print(f"simulator {udid} ready on attempt {attempt}", flush=True)
                   sys.exit(0)
               except Exception as exc:
@@ -654,7 +654,7 @@ jobs:
               except subprocess.TimeoutExpired:
                   print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
               try:
-                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=180, check=True)
+                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=360, check=True)
                   print(f"simulator {udid} ready on attempt {attempt}", flush=True)
                   sys.exit(0)
               except Exception as exc:
@@ -843,7 +843,7 @@ jobs:
               except subprocess.TimeoutExpired:
                   print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
               try:
-                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=180, check=True)
+                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=360, check=True)
                   print(f"simulator {udid} ready on attempt {attempt}", flush=True)
                   sys.exit(0)
               except Exception as exc:
@@ -1034,7 +1034,7 @@ jobs:
               except subprocess.TimeoutExpired:
                   print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
               try:
-                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=180, check=True)
+                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=360, check=True)
                   print(f"simulator {udid} ready on attempt {attempt}", flush=True)
                   sys.exit(0)
               except Exception as exc:
@@ -1224,7 +1224,7 @@ jobs:
               except subprocess.TimeoutExpired:
                   print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
               try:
-                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=180, check=True)
+                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=360, check=True)
                   print(f"simulator {udid} ready on attempt {attempt}", flush=True)
                   sys.exit(0)
               except Exception as exc:
@@ -1414,7 +1414,7 @@ jobs:
               except subprocess.TimeoutExpired:
                   print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
               try:
-                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=180, check=True)
+                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=360, check=True)
                   print(f"simulator {udid} ready on attempt {attempt}", flush=True)
                   sys.exit(0)
               except Exception as exc:
@@ -1605,7 +1605,7 @@ jobs:
               except subprocess.TimeoutExpired:
                   print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
               try:
-                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=180, check=True)
+                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=360, check=True)
                   print(f"simulator {udid} ready on attempt {attempt}", flush=True)
                   sys.exit(0)
               except Exception as exc:
@@ -1795,7 +1795,7 @@ jobs:
               except subprocess.TimeoutExpired:
                   print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
               try:
-                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=180, check=True)
+                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=360, check=True)
                   print(f"simulator {udid} ready on attempt {attempt}", flush=True)
                   sys.exit(0)
               except Exception as exc:
@@ -1998,7 +1998,7 @@ jobs:
               except subprocess.TimeoutExpired:
                   print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
               try:
-                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=180, check=True)
+                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=360, check=True)
                   print(f"simulator {udid} ready on attempt {attempt}", flush=True)
                   sys.exit(0)
               except Exception as exc:

@@ -722,47 +722,81 @@ final class AppWiringRemediationTests: XCTestCase {
             return
         }
 
-        // Two concurrent BootstrapStores (two iPad Scenes) on the exact same SessionStamp & second
-        let gateLock = NSLock()
-        var reqIdx = 0
-        let scene1InFlight = DispatchSemaphore(value: 0)
-        let scene2Finished = DispatchSemaphore(value: 0)
-        StubURLProtocol.setHandler { req in
-            let url = req.url ?? URL(string: "https://a-ms.fixture.invalid")!
-            if url.path == "/api/dashboard/stats" {
-                let http = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
-                return (http, Data(#"{"success":true,"data":{"timezone":"UTC","subscriptions":{"total":2,"active":2}}}"#.utf8))
+        // Two concurrent BootstrapStores (two iPad Scenes) on the exact same SessionStamp & second.
+        // Use an async suspending test double so ticket 1 (scene1) deterministically stays suspended
+        // while ticket 2 (scene2) completes & commits — zero CFNetwork thread blocking or fragile sleeps.
+        actor AsyncGate {
+            private var enteredCont: CheckedContinuation<Void, Never>?
+            private var entered = false
+            private var releaseCont: CheckedContinuation<BootstrapData, Never>?
+            private var queuedResult: BootstrapData?
+
+            func markEnteredAndWait() async -> BootstrapData {
+                entered = true
+                enteredCont?.resume()
+                enteredCont = nil
+                if let queuedResult {
+                    self.queuedResult = nil
+                    return queuedResult
+                }
+                return await withCheckedContinuation { cont in
+                    releaseCont = cont
+                }
             }
-            gateLock.lock()
-            reqIdx += 1
-            let n = reqIdx
-            gateLock.unlock()
-            if n == 1 {
-                scene1InFlight.signal()
-                _ = scene2Finished.wait(timeout: .now() + 5)
-                let http = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
-                return (http, self.round2BootstrapJSON(name: "Scene1-Slow", version: "1.0"))
+
+            func waitUntilEntered() async {
+                if entered { return }
+                await withCheckedContinuation { cont in
+                    enteredCont = cont
+                }
             }
-            let http = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
-            return (http, self.round2BootstrapJSON(name: "Scene2-Fast", version: "2.0"))
+
+            func release(_ data: BootstrapData) {
+                if let releaseCont {
+                    self.releaseCont = nil
+                    releaseCont.resume(returning: data)
+                } else {
+                    queuedResult = data
+                }
+            }
+
+            func reset() {
+                entered = false
+                enteredCont = nil
+                releaseCont = nil
+                queuedResult = nil
+            }
         }
 
-        let scene1 = BootstrapStore()
-        let scene2 = BootstrapStore()
+        struct GatedBootstrapFetcher: BootstrapFetching {
+            let gate: AsyncGate
+            func fetchBootstrap(client: APIClient) async throws -> BootstrapData {
+                await gate.markEnteredAndWait()
+            }
+        }
+
+        let scene1Payload = try JSONDecoder().decode(BootstrapEnvelope.self, from: round2BootstrapJSON(name: "Scene1-Slow", version: "1.0")).data!
+        let scene2Payload = try JSONDecoder().decode(BootstrapEnvelope.self, from: round2BootstrapJSON(name: "Scene2-Fast", version: "2.0")).data!
+        let switchStalePayload = try JSONDecoder().decode(BootstrapEnvelope.self, from: round2BootstrapJSON(name: "OldA-AfterSwitch", version: "9.0")).data!
+        let logoutStalePayload = try JSONDecoder().decode(BootstrapEnvelope.self, from: round2BootstrapJSON(name: "OldB-AfterLogout", version: "10.0")).data!
+
+        let gate1 = AsyncGate()
+        let gate2 = AsyncGate()
+        let scene1 = BootstrapStore(fetcher: GatedBootstrapFetcher(gate: gate1))
+        let scene2 = BootstrapStore(fetcher: GatedBootstrapFetcher(gate: gate2))
         scene1.bind(stamp: stampA, coordinator: coord, snapshotStore: snapshotStore, nowProvider: { sameSecond }, autoRefresh: false)
         scene2.bind(stamp: stampA, coordinator: coord, snapshotStore: snapshotStore, nowProvider: { sameSecond }, autoRefresh: false)
 
         let t1 = scene1.refresh(coordinator: coord, snapshotStore: snapshotStore, nowProvider: { sameSecond })
-        // Wait until scene1 actually holds ticket 1 and entered the network handler before launching scene2
-        let started = await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
-            DispatchQueue.global().async {
-                cont.resume(returning: scene1InFlight.wait(timeout: .now() + 5) == .success)
-            }
-        }
-        XCTAssertTrue(started, "scene1 request should enter StubURLProtocol before scene2 starts")
+        await gate1.waitUntilEntered()
+        // scene1 now holds ticket 1 and is suspended awaiting response; start scene2 (ticket 2)
         let t2 = scene2.refresh(coordinator: coord, snapshotStore: snapshotStore, nowProvider: { sameSecond })
+        await gate2.waitUntilEntered()
+        await gate2.release(scene2Payload)
         await t2?.value
-        scene2Finished.signal()
+
+        // Now resume stale scene1 (ticket 1) AFTER scene2 (ticket 2) has already committed
+        await gate1.release(scene1Payload)
         await t1?.value
 
         // Scene1's stale response was rejected cleanly, spinner ended, and it reloaded Scene2's committed snapshot!
@@ -785,15 +819,11 @@ final class AppWiringRemediationTests: XCTestCase {
         XCTAssertEqual(snapshotStore.loadDashboard(serverID: srvA.id)?.data.activeSubscriptions.total, 9)
 
         // Server switch mid-flight rejects old server response & clears spinner
-        StubURLProtocol.setHandler { req in
-            let url = req.url ?? URL(string: "https://a-ms.fixture.invalid")!
-            Thread.sleep(forTimeInterval: 0.2)
-            let http = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
-            return (http, self.round2BootstrapJSON(name: "OldA-AfterSwitch", version: "9.0"))
-        }
+        await gate1.reset()
         let midFlight = scene1.refresh(coordinator: coord, snapshotStore: snapshotStore, nowProvider: { sameSecond })
-        try await Task.sleep(nanoseconds: 30_000_000)
+        await gate1.waitUntilEntered()
         await coord.switchServer(to: srvB)
+        await gate1.release(switchStalePayload)
         await midFlight?.value
         XCTAssertFalse(scene1.isRefreshing)
         XCTAssertNil(snapshotStore.loadBootstrap(serverID: srvB.id))
@@ -803,10 +833,12 @@ final class AppWiringRemediationTests: XCTestCase {
             XCTFail("Expected authenticated B")
             return
         }
+        await gate2.reset()
         scene2.bind(stamp: stampB, coordinator: coord, snapshotStore: snapshotStore, nowProvider: { sameSecond }, autoRefresh: false)
         let logoutFlight = scene2.refresh(coordinator: coord, snapshotStore: snapshotStore, nowProvider: { sameSecond })
-        try await Task.sleep(nanoseconds: 30_000_000)
+        await gate2.waitUntilEntered()
         await coord.logout()
+        await gate2.release(logoutStalePayload)
         await logoutFlight?.value
         XCTAssertFalse(scene2.isRefreshing)
         XCTAssertNil(snapshotStore.loadBootstrap(serverID: srvB.id))
