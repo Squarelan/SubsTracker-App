@@ -746,8 +746,8 @@ jobs:
           path: ${{ runner.temp }}/ios-deeplink-evidence/
           retention-days: 14
 
-  ui-iphone-p3-write:
-    name: iPhone UI Tests (P3 Write, Clone, Renew & Payments)
+  ui-iphone-p3-create-edit:
+    name: iPhone UI Tests (P3a Create, Edit & Dirty Guard)
     if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.suite == 'all' || github.event.inputs.suite == 'p3' }}
     runs-on: ${{ github.event.inputs.runner || 'macos-26-intel' }}
     timeout-minutes: 60
@@ -814,22 +814,22 @@ jobs:
           PY
           cat "$GITHUB_OUTPUT"
 
-      - name: Build for testing (iPhone P3 Write)
+      - name: Build for testing (iPhone P3a Create/Edit)
         working-directory: ios-native
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/ios-p3-evidence/logs" "$RUNNER_TEMP/ios-p3-evidence/recordings" "$RUNNER_TEMP/ios-p3-evidence/screenshots"
-          echo "[$(date -u +%H:%M:%SZ)] Starting build-for-testing (iPhone P3 Write)"
+          mkdir -p "$RUNNER_TEMP/ios-p3a-evidence/logs" "$RUNNER_TEMP/ios-p3a-evidence/recordings" "$RUNNER_TEMP/ios-p3a-evidence/screenshots"
+          echo "[$(date -u +%H:%M:%SZ)] Starting build-for-testing (iPhone P3a Create/Edit)"
           xcodebuild build-for-testing \
             -project SubsTrackerNative.xcodeproj \
             -scheme SubsTrackerNative \
             -configuration Debug \
             -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.iphone_udid }}" \
-            -derivedDataPath "$RUNNER_TEMP/dd-p3" \
-            2>&1 | tee "$RUNNER_TEMP/ios-p3-evidence/logs/iphone-p3-build.log"
-          echo "[$(date -u +%H:%M:%SZ)] Finished build-for-testing (iPhone P3 Write)"
+            -derivedDataPath "$RUNNER_TEMP/dd-p3a" \
+            2>&1 | tee "$RUNNER_TEMP/ios-p3a-evidence/logs/iphone-p3a-build.log"
+          echo "[$(date -u +%H:%M:%SZ)] Finished build-for-testing (iPhone P3a Create/Edit)"
 
-      - name: Run SubscriptionWriteJourney UI tests with recording
+      - name: Run SubscriptionWriteJourney P3a UI test with recording
         working-directory: ios-native
         run: |
           UDID="${{ steps.sim.outputs.iphone_udid }}"
@@ -856,15 +856,15 @@ jobs:
                   time.sleep(5)
           sys.exit(1)
           PY
-          VIDEO_OUT="$RUNNER_TEMP/ios-p3-evidence/recordings/iphone-p3-write.mp4"
+          VIDEO_OUT="$RUNNER_TEMP/ios-p3a-evidence/recordings/iphone-p3a-create-edit.mp4"
           echo "[$(date -u +%H:%M:%SZ)] Starting recordVideo -> $VIDEO_OUT"
           xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$VIDEO_OUT" >/dev/null 2>&1 &
           REC_PID=$!
           sleep 1
           set +e
-          echo "[$(date -u +%H:%M:%SZ)] Starting SubscriptionWriteJourney test-without-building"
-          LOG_OUT="$RUNNER_TEMP/ios-p3-evidence/logs/iphone-p3-ui-tests.log"
-          python3 - "$LOG_OUT" "xcodebuild test-without-building -project SubsTrackerNative.xcodeproj -scheme SubsTrackerNative -configuration Debug -destination \"platform=iOS Simulator,id=$UDID\" -derivedDataPath \"$RUNNER_TEMP/dd-p3\" -parallel-testing-enabled NO -test-timeouts-enabled YES -retry-tests-on-failure -test-iterations 2 -default-test-execution-time-allowance 900 -maximum-test-execution-time-allowance 1000 -only-testing:SubsTrackerNativeUITests/SubscriptionWriteJourney -resultBundlePath \"$RUNNER_TEMP/ios-p3-evidence/iphone-p3-ui-tests.xcresult\"" <<'PY'
+          echo "[$(date -u +%H:%M:%SZ)] Starting P3a testCreateSaveLocateEditAndCancelGuard"
+          LOG_OUT="$RUNNER_TEMP/ios-p3a-evidence/logs/iphone-p3a-ui-tests.log"
+          python3 - "$LOG_OUT" "xcodebuild test-without-building -project SubsTrackerNative.xcodeproj -scheme SubsTrackerNative -configuration Debug -destination \"platform=iOS Simulator,id=$UDID\" -derivedDataPath \"$RUNNER_TEMP/dd-p3a\" -parallel-testing-enabled NO -test-timeouts-enabled YES -retry-tests-on-failure -test-iterations 2 -default-test-execution-time-allowance 900 -maximum-test-execution-time-allowance 1000 -only-testing:SubsTrackerNativeUITests/SubscriptionWriteJourney/testCreateSaveLocateEditAndCancelGuard -resultBundlePath \"$RUNNER_TEMP/ios-p3a-evidence/iphone-p3a-ui-tests.xcresult\"" <<'PY'
           import os, selectors, signal, subprocess, sys, time
           log_path = sys.argv[1]
           cmd = sys.argv[2]
@@ -919,20 +919,211 @@ jobs:
           PY
           TEST_EXIT=$?
           set -e
-          echo "[$(date -u +%H:%M:%SZ)] Finished SubscriptionWriteJourney (exit=$TEST_EXIT)"
+          echo "[$(date -u +%H:%M:%SZ)] Finished P3a testCreateSaveLocateEditAndCancelGuard (exit=$TEST_EXIT)"
           kill -INT "$REC_PID" 2>/dev/null || true
           wait "$REC_PID" 2>/dev/null || true
           xcrun xcresulttool export attachments \
-            --path "$RUNNER_TEMP/ios-p3-evidence/iphone-p3-ui-tests.xcresult" \
-            --output-path "$RUNNER_TEMP/ios-p3-evidence/screenshots/p3" || true
+            --path "$RUNNER_TEMP/ios-p3a-evidence/iphone-p3a-ui-tests.xcresult" \
+            --output-path "$RUNNER_TEMP/ios-p3a-evidence/screenshots/p3a" || true
           exit "$TEST_EXIT"
 
-      - name: Upload iPhone P3 Write UI evidence
+      - name: Upload iPhone P3a Create/Edit UI evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ios-native-ui-iphone-p3-write
-          path: ${{ runner.temp }}/ios-p3-evidence/
+          name: ios-native-ui-iphone-p3-create-edit
+          path: ${{ runner.temp }}/ios-p3a-evidence/
+          retention-days: 14
+
+
+  ui-iphone-p3-clone-renew:
+    name: iPhone UI Tests (P3b Clone, Renew, Payment & Delete)
+    needs: [scope-unit-and-bundle]
+    if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.suite == 'all' || github.event.inputs.suite == 'p3' }}
+    runs-on: ${{ github.event.inputs.runner || 'macos-26-intel' }}
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select iPhone simulator
+        id: sim
+        run: |
+          set -euo pipefail
+          echo "[$(date -u +%H:%M:%SZ)] Selecting iPhone simulator"
+          echo "RUNNER_ARCH=$(uname -m)"
+          sw_vers
+          xcodebuild -version
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, re, subprocess, sys, time
+
+          def list_devices():
+              last_err = None
+              for attempt in range(1, 5):
+                  try:
+                      out = subprocess.check_output(
+                          ["xcrun", "simctl", "list", "devices", "available", "-j"],
+                          text=True,
+                          timeout=60,
+                      )
+                      return json.loads(out)
+                  except (subprocess.TimeoutExpired, subprocess.CalledProcessError, json.JSONDecodeError) as exc:
+                      last_err = exc
+                      print(f"simctl list attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
+                      subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                      time.sleep(3)
+              raise SystemExit(f"simctl list failed after 4 attempts: {last_err}")
+
+          def active_sdk_major():
+              try:
+                  out = subprocess.check_output(
+                      ["xcrun", "--sdk", "iphonesimulator", "--show-sdk-version"],
+                      text=True,
+                      timeout=30,
+                  ).strip()
+                  return int(out.split(".")[0])
+              except Exception:
+                  return 999
+
+          sdk_major = active_sdk_major()
+          data = list_devices()
+          iphones = []
+          for rt, devs in data.get("devices", {}).items():
+              m = re.search(r"iOS[- ](\d+)(?:[.-](\d+))?", rt)
+              if not m: continue
+              ver = (int(m.group(1)), int(m.group(2) or 0))
+              sdk_match = 1 if ver[0] <= sdk_major else 0
+              for d in devs:
+                  if d.get("isAvailable") and d.get("name", "").startswith("iPhone"):
+                      score = (sdk_match, ver, 1 if "Pro" in d["name"] and "Max" not in d["name"] else 0, d["name"])
+                      iphones.append((score, d["name"], d["udid"], rt))
+          iphones.sort(reverse=True)
+          if not iphones: sys.exit(1)
+          print(f"iphone_udid={iphones[0][2]}")
+          print(f"iphone_name={iphones[0][1]}")
+          print(f"iphone_runtime={iphones[0][3]}")
+          PY
+          cat "$GITHUB_OUTPUT"
+
+      - name: Build for testing (iPhone P3b Clone/Renew)
+        working-directory: ios-native
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ios-p3b-evidence/logs" "$RUNNER_TEMP/ios-p3b-evidence/recordings" "$RUNNER_TEMP/ios-p3b-evidence/screenshots"
+          echo "[$(date -u +%H:%M:%SZ)] Starting build-for-testing (iPhone P3b Clone/Renew)"
+          xcodebuild build-for-testing \
+            -project SubsTrackerNative.xcodeproj \
+            -scheme SubsTrackerNative \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.iphone_udid }}" \
+            -derivedDataPath "$RUNNER_TEMP/dd-p3b" \
+            2>&1 | tee "$RUNNER_TEMP/ios-p3b-evidence/logs/iphone-p3b-build.log"
+          echo "[$(date -u +%H:%M:%SZ)] Finished build-for-testing (iPhone P3b Clone/Renew)"
+
+      - name: Run SubscriptionWriteJourney P3b UI test with recording
+        working-directory: ios-native
+        run: |
+          UDID="${{ steps.sim.outputs.iphone_udid }}"
+          python3 - "$UDID" <<'PY'
+          import subprocess, sys, time
+          udid = sys.argv[1]
+          for attempt in range(1, 4):
+              print(f"boot attempt {attempt} for {udid}", flush=True)
+              try:
+                  subprocess.run(["xcrun", "simctl", "boot", udid], timeout=90, check=False)
+              except subprocess.TimeoutExpired:
+                  print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
+              try:
+                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=180, check=True)
+                  print(f"simulator {udid} ready on attempt {attempt}", flush=True)
+                  sys.exit(0)
+              except Exception as exc:
+                  print(f"bootstatus attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
+                  try:
+                      subprocess.run(["xcrun", "simctl", "shutdown", udid], timeout=45, check=False)
+                  except subprocess.TimeoutExpired:
+                      print(f"simctl shutdown attempt {attempt} timed out after 45s", file=sys.stderr, flush=True)
+                  subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                  time.sleep(5)
+          sys.exit(1)
+          PY
+          VIDEO_OUT="$RUNNER_TEMP/ios-p3b-evidence/recordings/iphone-p3b-clone-renew.mp4"
+          echo "[$(date -u +%H:%M:%SZ)] Starting recordVideo -> $VIDEO_OUT"
+          xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$VIDEO_OUT" >/dev/null 2>&1 &
+          REC_PID=$!
+          sleep 1
+          set +e
+          echo "[$(date -u +%H:%M:%SZ)] Starting P3b testCloneRenewPaymentEditAndDelete"
+          LOG_OUT="$RUNNER_TEMP/ios-p3b-evidence/logs/iphone-p3b-ui-tests.log"
+          python3 - "$LOG_OUT" "xcodebuild test-without-building -project SubsTrackerNative.xcodeproj -scheme SubsTrackerNative -configuration Debug -destination \"platform=iOS Simulator,id=$UDID\" -derivedDataPath \"$RUNNER_TEMP/dd-p3b\" -parallel-testing-enabled NO -test-timeouts-enabled YES -retry-tests-on-failure -test-iterations 2 -default-test-execution-time-allowance 900 -maximum-test-execution-time-allowance 1000 -only-testing:SubsTrackerNativeUITests/SubscriptionWriteJourney/testCloneRenewPaymentEditAndDelete -resultBundlePath \"$RUNNER_TEMP/ios-p3b-evidence/iphone-p3b-ui-tests.xcresult\"" <<'PY'
+          import os, selectors, signal, subprocess, sys, time
+          log_path = sys.argv[1]
+          cmd = sys.argv[2]
+          timeout_sec = 1200
+          start = time.monotonic()
+          with open(log_path, "w", encoding="utf-8", errors="replace") as logf:
+              proc = subprocess.Popen(
+                  ["/bin/bash", "-lc", cmd],
+                  stdout=subprocess.PIPE,
+                  stderr=subprocess.STDOUT,
+                  text=True,
+                  errors="replace",
+                  start_new_session=True,
+              )
+              timed_out = False
+              sel = selectors.DefaultSelector()
+              sel.register(proc.stdout, selectors.EVENT_READ)
+              while True:
+                  remaining = timeout_sec - (time.monotonic() - start)
+                  if remaining <= 0:
+                      timed_out = True
+                      msg = f"\n[CI-TIMEOUT] xcodebuild exceeded {timeout_sec}s, terminating gracefully...\n"
+                      sys.stdout.write(msg)
+                      sys.stdout.flush()
+                      logf.write(msg)
+                      logf.flush()
+                      break
+                  events = sel.select(timeout=min(5.0, remaining))
+                  if events:
+                      chunk = proc.stdout.readline()
+                      if not chunk:
+                          break
+                      sys.stdout.write(chunk)
+                      sys.stdout.flush()
+                      logf.write(chunk)
+                      logf.flush()
+                  elif proc.poll() is not None:
+                      break
+              if timed_out:
+                  for sig, wait_s in [(signal.SIGINT, 15), (signal.SIGTERM, 10), (signal.SIGKILL, 5)]:
+                      try:
+                          os.killpg(proc.pid, sig)
+                      except ProcessLookupError:
+                          break
+                      try:
+                          proc.wait(timeout=wait_s)
+                          break
+                      except subprocess.TimeoutExpired:
+                          continue
+                  sys.exit(124)
+              sys.exit(proc.wait())
+          PY
+          TEST_EXIT=$?
+          set -e
+          echo "[$(date -u +%H:%M:%SZ)] Finished P3b testCloneRenewPaymentEditAndDelete (exit=$TEST_EXIT)"
+          kill -INT "$REC_PID" 2>/dev/null || true
+          wait "$REC_PID" 2>/dev/null || true
+          xcrun xcresulttool export attachments \
+            --path "$RUNNER_TEMP/ios-p3b-evidence/iphone-p3b-ui-tests.xcresult" \
+            --output-path "$RUNNER_TEMP/ios-p3b-evidence/screenshots/p3b" || true
+          exit "$TEST_EXIT"
+
+      - name: Upload iPhone P3b Clone/Renew UI evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-native-ui-iphone-p3-clone-renew
+          path: ${{ runner.temp }}/ios-p3b-evidence/
           retention-days: 14
 
   ui-iphone-p4-reminders:
@@ -1126,7 +1317,7 @@ jobs:
           retention-days: 14
 
   ui-iphone-p5-dashboard-logs:
-    name: iPhone UI Tests (P5 Dashboard & Logs)
+    name: iPhone UI Tests (P5a Dashboard Charts & Logs)
     needs: [scope-unit-and-bundle]
     if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.suite == 'all' || github.event.inputs.suite == 'p5' }}
     runs-on: ${{ github.event.inputs.runner || 'macos-26-intel' }}
@@ -1194,22 +1385,22 @@ jobs:
           PY
           cat "$GITHUB_OUTPUT"
 
-      - name: Build for testing (iPhone P5 Dashboard & Logs)
+      - name: Build for testing (iPhone P5a Dashboard & Logs)
         working-directory: ios-native
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/ios-p5-evidence/logs" "$RUNNER_TEMP/ios-p5-evidence/recordings" "$RUNNER_TEMP/ios-p5-evidence/screenshots"
+          mkdir -p "$RUNNER_TEMP/ios-p5a-evidence/logs" "$RUNNER_TEMP/ios-p5a-evidence/recordings" "$RUNNER_TEMP/ios-p5a-evidence/screenshots"
           echo "[$(date -u +%H:%M:%SZ)] Starting build-for-testing (iPhone P5)"
           xcodebuild build-for-testing \
             -project SubsTrackerNative.xcodeproj \
             -scheme SubsTrackerNative \
             -configuration Debug \
             -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.iphone_udid }}" \
-            -derivedDataPath "$RUNNER_TEMP/dd-p5" \
-            2>&1 | tee "$RUNNER_TEMP/ios-p5-evidence/logs/iphone-p5-build.log"
+            -derivedDataPath "$RUNNER_TEMP/dd-p5a" \
+            2>&1 | tee "$RUNNER_TEMP/ios-p5a-evidence/logs/iphone-p5a-build.log"
           echo "[$(date -u +%H:%M:%SZ)] Finished build-for-testing (iPhone P5)"
 
-      - name: Run DashboardLogsJourney UI tests with recording
+      - name: Run DashboardLogsJourney P5a UI test with recording
         working-directory: ios-native
         run: |
           UDID="${{ steps.sim.outputs.iphone_udid }}"
@@ -1236,15 +1427,15 @@ jobs:
                   time.sleep(5)
           sys.exit(1)
           PY
-          VIDEO_OUT="$RUNNER_TEMP/ios-p5-evidence/recordings/iphone-p5-dashboard-logs.mp4"
+          VIDEO_OUT="$RUNNER_TEMP/ios-p5a-evidence/recordings/iphone-p5a-dashboard-logs.mp4"
           echo "[$(date -u +%H:%M:%SZ)] Starting recordVideo -> $VIDEO_OUT"
           xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$VIDEO_OUT" >/dev/null 2>&1 &
           REC_PID=$!
           sleep 1
           set +e
-          echo "[$(date -u +%H:%M:%SZ)] Starting DashboardLogsJourney test-without-building"
-          LOG_OUT="$RUNNER_TEMP/ios-p5-evidence/logs/iphone-p5-ui-tests.log"
-          python3 - "$LOG_OUT" "xcodebuild test-without-building -project SubsTrackerNative.xcodeproj -scheme SubsTrackerNative -configuration Debug -destination \"platform=iOS Simulator,id=$UDID\" -derivedDataPath \"$RUNNER_TEMP/dd-p5\" -parallel-testing-enabled NO -test-timeouts-enabled YES -retry-tests-on-failure -test-iterations 2 -default-test-execution-time-allowance 900 -maximum-test-execution-time-allowance 1000 -only-testing:SubsTrackerNativeUITests/DashboardLogsJourney -resultBundlePath \"$RUNNER_TEMP/ios-p5-evidence/iphone-p5-ui-tests.xcresult\"" <<'PY'
+          echo "[$(date -u +%H:%M:%SZ)] Starting P5a testDashboardChartsDrilldownAndLogsFilterRedaction"
+          LOG_OUT="$RUNNER_TEMP/ios-p5a-evidence/logs/iphone-p5a-ui-tests.log"
+          python3 - "$LOG_OUT" "xcodebuild test-without-building -project SubsTrackerNative.xcodeproj -scheme SubsTrackerNative -configuration Debug -destination \"platform=iOS Simulator,id=$UDID\" -derivedDataPath \"$RUNNER_TEMP/dd-p5a\" -parallel-testing-enabled NO -test-timeouts-enabled YES -retry-tests-on-failure -test-iterations 2 -default-test-execution-time-allowance 900 -maximum-test-execution-time-allowance 1000 -only-testing:SubsTrackerNativeUITests/DashboardLogsJourney/testDashboardChartsDrilldownAndLogsFilterRedaction -resultBundlePath \"$RUNNER_TEMP/ios-p5a-evidence/iphone-p5a-ui-tests.xcresult\"" <<'PY'
           import os, selectors, signal, subprocess, sys, time
           log_path = sys.argv[1]
           cmd = sys.argv[2]
@@ -1299,20 +1490,211 @@ jobs:
           PY
           TEST_EXIT=$?
           set -e
-          echo "[$(date -u +%H:%M:%SZ)] Finished DashboardLogsJourney (exit=$TEST_EXIT)"
+          echo "[$(date -u +%H:%M:%SZ)] Finished P5a testDashboardChartsDrilldownAndLogsFilterRedaction (exit=$TEST_EXIT)"
           kill -INT "$REC_PID" 2>/dev/null || true
           wait "$REC_PID" 2>/dev/null || true
           xcrun xcresulttool export attachments \
-            --path "$RUNNER_TEMP/ios-p5-evidence/iphone-p5-ui-tests.xcresult" \
-            --output-path "$RUNNER_TEMP/ios-p5-evidence/screenshots/p5" || true
+            --path "$RUNNER_TEMP/ios-p5a-evidence/iphone-p5a-ui-tests.xcresult" \
+            --output-path "$RUNNER_TEMP/ios-p5a-evidence/screenshots/p5a" || true
           exit "$TEST_EXIT"
 
-      - name: Upload iPhone P5 Dashboard & Logs UI evidence
+      - name: Upload iPhone P5a Dashboard & Logs UI evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ios-native-ui-iphone-p5-dashboard-logs
-          path: ${{ runner.temp }}/ios-p5-evidence/
+          path: ${{ runner.temp }}/ios-p5a-evidence/
+          retention-days: 14
+
+
+  ui-iphone-p5-i10-chained:
+    name: iPhone UI Tests (P5b I10 Drilldown Renew-Edit-Delete-Return)
+    needs: [scope-unit-and-bundle]
+    if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.suite == 'all' || github.event.inputs.suite == 'p5' }}
+    runs-on: ${{ github.event.inputs.runner || 'macos-26-intel' }}
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select iPhone simulator
+        id: sim
+        run: |
+          set -euo pipefail
+          echo "[$(date -u +%H:%M:%SZ)] Selecting iPhone simulator"
+          echo "RUNNER_ARCH=$(uname -m)"
+          sw_vers
+          xcodebuild -version
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, re, subprocess, sys, time
+
+          def list_devices():
+              last_err = None
+              for attempt in range(1, 5):
+                  try:
+                      out = subprocess.check_output(
+                          ["xcrun", "simctl", "list", "devices", "available", "-j"],
+                          text=True,
+                          timeout=60,
+                      )
+                      return json.loads(out)
+                  except (subprocess.TimeoutExpired, subprocess.CalledProcessError, json.JSONDecodeError) as exc:
+                      last_err = exc
+                      print(f"simctl list attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
+                      subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                      time.sleep(3)
+              raise SystemExit(f"simctl list failed after 4 attempts: {last_err}")
+
+          def active_sdk_major():
+              try:
+                  out = subprocess.check_output(
+                      ["xcrun", "--sdk", "iphonesimulator", "--show-sdk-version"],
+                      text=True,
+                      timeout=30,
+                  ).strip()
+                  return int(out.split(".")[0])
+              except Exception:
+                  return 999
+
+          sdk_major = active_sdk_major()
+          data = list_devices()
+          iphones = []
+          for rt, devs in data.get("devices", {}).items():
+              m = re.search(r"iOS[- ](\d+)(?:[.-](\d+))?", rt)
+              if not m: continue
+              ver = (int(m.group(1)), int(m.group(2) or 0))
+              sdk_match = 1 if ver[0] <= sdk_major else 0
+              for d in devs:
+                  if d.get("isAvailable") and d.get("name", "").startswith("iPhone"):
+                      score = (sdk_match, ver, 1 if "Pro" in d["name"] and "Max" not in d["name"] else 0, d["name"])
+                      iphones.append((score, d["name"], d["udid"], rt))
+          iphones.sort(reverse=True)
+          if not iphones: sys.exit(1)
+          print(f"iphone_udid={iphones[0][2]}")
+          print(f"iphone_name={iphones[0][1]}")
+          print(f"iphone_runtime={iphones[0][3]}")
+          PY
+          cat "$GITHUB_OUTPUT"
+
+      - name: Build for testing (iPhone P5b I10 Chained)
+        working-directory: ios-native
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ios-p5b-evidence/logs" "$RUNNER_TEMP/ios-p5b-evidence/recordings" "$RUNNER_TEMP/ios-p5b-evidence/screenshots"
+          echo "[$(date -u +%H:%M:%SZ)] Starting build-for-testing (iPhone P5b I10)"
+          xcodebuild build-for-testing \
+            -project SubsTrackerNative.xcodeproj \
+            -scheme SubsTrackerNative \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.iphone_udid }}" \
+            -derivedDataPath "$RUNNER_TEMP/dd-p5b" \
+            2>&1 | tee "$RUNNER_TEMP/ios-p5b-evidence/logs/iphone-p5b-build.log"
+          echo "[$(date -u +%H:%M:%SZ)] Finished build-for-testing (iPhone P5b I10)"
+
+      - name: Run DashboardLogsJourney P5b I10 UI test with recording
+        working-directory: ios-native
+        run: |
+          UDID="${{ steps.sim.outputs.iphone_udid }}"
+          python3 - "$UDID" <<'PY'
+          import subprocess, sys, time
+          udid = sys.argv[1]
+          for attempt in range(1, 4):
+              print(f"boot attempt {attempt} for {udid}", flush=True)
+              try:
+                  subprocess.run(["xcrun", "simctl", "boot", udid], timeout=90, check=False)
+              except subprocess.TimeoutExpired:
+                  print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
+              try:
+                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=180, check=True)
+                  print(f"simulator {udid} ready on attempt {attempt}", flush=True)
+                  sys.exit(0)
+              except Exception as exc:
+                  print(f"bootstatus attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
+                  try:
+                      subprocess.run(["xcrun", "simctl", "shutdown", udid], timeout=45, check=False)
+                  except subprocess.TimeoutExpired:
+                      print(f"simctl shutdown attempt {attempt} timed out after 45s", file=sys.stderr, flush=True)
+                  subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                  time.sleep(5)
+          sys.exit(1)
+          PY
+          VIDEO_OUT="$RUNNER_TEMP/ios-p5b-evidence/recordings/iphone-p5b-i10-chained.mp4"
+          echo "[$(date -u +%H:%M:%SZ)] Starting recordVideo -> $VIDEO_OUT"
+          xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$VIDEO_OUT" >/dev/null 2>&1 &
+          REC_PID=$!
+          sleep 1
+          set +e
+          echo "[$(date -u +%H:%M:%SZ)] Starting P5b testDashboardDrilldownRenewEditDeletePaymentAndReturn"
+          LOG_OUT="$RUNNER_TEMP/ios-p5b-evidence/logs/iphone-p5b-ui-tests.log"
+          python3 - "$LOG_OUT" "xcodebuild test-without-building -project SubsTrackerNative.xcodeproj -scheme SubsTrackerNative -configuration Debug -destination \"platform=iOS Simulator,id=$UDID\" -derivedDataPath \"$RUNNER_TEMP/dd-p5b\" -parallel-testing-enabled NO -test-timeouts-enabled YES -retry-tests-on-failure -test-iterations 2 -default-test-execution-time-allowance 900 -maximum-test-execution-time-allowance 1000 -only-testing:SubsTrackerNativeUITests/DashboardLogsJourney/testDashboardDrilldownRenewEditDeletePaymentAndReturn -resultBundlePath \"$RUNNER_TEMP/ios-p5b-evidence/iphone-p5b-ui-tests.xcresult\"" <<'PY'
+          import os, selectors, signal, subprocess, sys, time
+          log_path = sys.argv[1]
+          cmd = sys.argv[2]
+          timeout_sec = 1200
+          start = time.monotonic()
+          with open(log_path, "w", encoding="utf-8", errors="replace") as logf:
+              proc = subprocess.Popen(
+                  ["/bin/bash", "-lc", cmd],
+                  stdout=subprocess.PIPE,
+                  stderr=subprocess.STDOUT,
+                  text=True,
+                  errors="replace",
+                  start_new_session=True,
+              )
+              timed_out = False
+              sel = selectors.DefaultSelector()
+              sel.register(proc.stdout, selectors.EVENT_READ)
+              while True:
+                  remaining = timeout_sec - (time.monotonic() - start)
+                  if remaining <= 0:
+                      timed_out = True
+                      msg = f"\n[CI-TIMEOUT] xcodebuild exceeded {timeout_sec}s, terminating gracefully...\n"
+                      sys.stdout.write(msg)
+                      sys.stdout.flush()
+                      logf.write(msg)
+                      logf.flush()
+                      break
+                  events = sel.select(timeout=min(5.0, remaining))
+                  if events:
+                      chunk = proc.stdout.readline()
+                      if not chunk:
+                          break
+                      sys.stdout.write(chunk)
+                      sys.stdout.flush()
+                      logf.write(chunk)
+                      logf.flush()
+                  elif proc.poll() is not None:
+                      break
+              if timed_out:
+                  for sig, wait_s in [(signal.SIGINT, 15), (signal.SIGTERM, 10), (signal.SIGKILL, 5)]:
+                      try:
+                          os.killpg(proc.pid, sig)
+                      except ProcessLookupError:
+                          break
+                      try:
+                          proc.wait(timeout=wait_s)
+                          break
+                      except subprocess.TimeoutExpired:
+                          continue
+                  sys.exit(124)
+              sys.exit(proc.wait())
+          PY
+          TEST_EXIT=$?
+          set -e
+          echo "[$(date -u +%H:%M:%SZ)] Finished P5b testDashboardDrilldownRenewEditDeletePaymentAndReturn (exit=$TEST_EXIT)"
+          kill -INT "$REC_PID" 2>/dev/null || true
+          wait "$REC_PID" 2>/dev/null || true
+          xcrun xcresulttool export attachments \
+            --path "$RUNNER_TEMP/ios-p5b-evidence/iphone-p5b-ui-tests.xcresult" \
+            --output-path "$RUNNER_TEMP/ios-p5b-evidence/screenshots/p5b" || true
+          exit "$TEST_EXIT"
+
+      - name: Upload iPhone P5b I10 Chained UI evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-native-ui-iphone-p5-i10-chained
+          path: ${{ runner.temp }}/ios-p5b-evidence/
           retention-days: 14
 
   ui-iphone-p6-settings:
