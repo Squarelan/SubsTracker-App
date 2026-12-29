@@ -4,3 +4,42 @@ public enum AppRoute: Hashable, Sendable {
     case subscriptionDetail(id: String)
     case localNotifySettings
 }
+
+public enum SettingsSectionID: String, CaseIterable, Identifiable, Hashable, Sendable {
+    case account
+    case schedule
+    case channels
+    case localNotify
+    case navigation
+    case integration
+    case backup
+    case about
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .account: return "账号与应用锁"
+        case .schedule: return "时区与通知时段"
+        case .channels: return "通知渠道"
+        case .localNotify: return "本地通知与小组件"
+        case .navigation: return "外观与导航"
+        case .integration: return "MCP 与第三方 API"
+        case .backup: return "备份与恢复"
+        case .about: return "版本与更新"
+        }
+    }
+
+    public var systemImage: String {
+        switch self {
+        case .account: return "person.badge.key"
+        case .schedule: return "clock.badge.checkmark"
+        case .channels: return "paperplane"
+        case .localNotify: return "bell.badge"
+        case .navigation: return "paintbrush"
+        case .integration: return "cpu"
+        case .backup: return "externaldrive.badge.timemachine"
+        case .about: return "info.circle"
+        }
+    }
+}

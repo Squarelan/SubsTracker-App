@@ -50,13 +50,15 @@ struct ServerPicker: View {
                                     Image(systemName: isCurrent ? "checkmark.circle.fill" : "server.rack")
                                         .foregroundStyle(isCurrent ? Color.accentColor : Color.secondary)
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(profile.name)
+                                        Text(profile.name.isEmpty ? profile.hostDisplay : profile.name)
                                             .font(.body.weight(.medium))
                                             .foregroundStyle(.primary)
-                                        Text("\(profile.baseUrl) · \(profile.username)")
+                                            .lineLimit(1)
+                                        Text("\(profile.hostDisplay) · \(profile.username)")
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
                                             .lineLimit(1)
+                                            .truncationMode(.middle)
                                     }
                                     Spacer()
                                 }

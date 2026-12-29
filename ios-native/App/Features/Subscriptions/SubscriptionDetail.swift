@@ -15,6 +15,8 @@ struct SubscriptionDetail: View {
     var onDeleted: (() -> Void)? = nil
     var onCloned: ((Subscription) -> Void)? = nil
     var onSyncDeviceReminders: (() async -> ReconcileSummary?)? = nil
+    var isHiddenByFilter: Bool = false
+    var onClearFilter: (() -> Void)? = nil
 
     @StateObject private var store = SubscriptionStore()
     @State private var showingEditSheet = false
@@ -364,6 +366,20 @@ struct SubscriptionDetail: View {
                         tint: feedbackIsError ? .red : .green
                     )
                     .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
+                }
+            }
+
+            if isHiddenByFilter {
+                Section {
+                    StatusBanner(
+                        icon: "line.3.horizontal.decrease.circle",
+                        text: "当前筛选条件已隐藏「\(sub.name)」，左侧列表暂不显示此项。",
+                        tint: .orange,
+                        actionTitle: onClearFilter != nil ? "清除筛选" : nil,
+                        action: onClearFilter
+                    )
+                    .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
+                    .accessibilityIdentifier("detail_hidden_by_filter_banner")
                 }
             }
 

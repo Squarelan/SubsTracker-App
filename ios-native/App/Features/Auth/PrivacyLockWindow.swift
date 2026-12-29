@@ -25,10 +25,9 @@ struct PrivacyLockWindowHost: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: UIView, context: Context) {
+        // Bind strictly to this host's own windowScene when available so multi-window
+        // iPadOS Scenes never steal or hide each other's privacy/lock overlay windows.
         let scene = uiView.window?.windowScene
-            ?? UIApplication.shared.connectedScenes
-                .compactMap { $0 as? UIWindowScene }
-                .first(where: { $0.activationState == .foregroundActive || $0.activationState == .foregroundInactive })
 
         let content = overlayContent
             .preferredColorScheme(forcedDarkMode ? .dark : nil)

@@ -19,14 +19,21 @@ final class AppDependencies: ObservableObject {
     let migrationCoordinator: LegacyMigrationCoordinator?
     let legacyRevoker: LegacyCredentialRevoking?
     let unknownWriteTracker = PendingUnknownWriteTracker()
+    let lockController = AppLockController()
+    let pendingIntents = PendingIntentQueue()
     let urlSession: URLSession
     let updateEndpointURL: URL
     let nowProvider: @Sendable () -> Date
     let isUITestFixture: Bool
     let forcedDarkMode: Bool
     let startUnlockedForLockTest: Bool
+    let showWidthControlsForUITest: Bool
 
     @Published var pendingMigrationRetry = false
+    @Published private(set) var mutationVersion: Int = 0
+    @Published var debugWindowWidthOverride: CGFloat? = nil
+    private var startupExecuted = false
+    private var lastStartupOutcome: LegacyMigrationOutcome?
 
     @Published var biometricLockEnabled: Bool {
         didSet {
@@ -67,7 +74,9 @@ final class AppDependencies: ObservableObject {
         forcedDarkMode: Bool = false,
         initialBiometricLockEnabled: Bool? = nil,
         initialNavPrefs: NavigationPreferences? = nil,
-        startUnlockedForLockTest: Bool = false
+        startUnlockedForLockTest: Bool = false,
+        showWidthControlsForUITest: Bool = false,
+        initialDebugWindowWidth: CGFloat? = nil
     ) {
         self.identity = identity
         self.defaults = defaults
@@ -86,6 +95,8 @@ final class AppDependencies: ObservableObject {
         self.isUITestFixture = isUITestFixture
         self.forcedDarkMode = forcedDarkMode
         self.startUnlockedForLockTest = startUnlockedForLockTest
+        self.showWidthControlsForUITest = showWidthControlsForUITest
+        self.debugWindowWidthOverride = initialDebugWindowWidth
         self.biometricLockEnabled = initialBiometricLockEnabled ?? defaults.bool(forKey: lockKey)
         self.navPrefs = initialNavPrefs ?? (isUITestFixture ? .default : NavigationPreferences.load(defaults: defaults, key: LegacyMigrationCoordinator.targetNavPrefsKey))
         let authRepo = AuthRepository(session: urlSession)
@@ -99,6 +110,40 @@ final class AppDependencies: ObservableObject {
             notificationCleaner: notificationReconciler,
             legacyRevoker: legacyRevoker ?? migrationCoordinator,
             nowProvider: nowProvider
+        )
+    }
+
+    /// Ensures multi-Scene launches (Window B on iPadOS) NEVER re-run legacy migration
+    /// or reset the active session stamp established by Window A.
+    @MainActor
+    @discardableResult
+    func performStartupSequenceOnce() async -> LegacyMigrationOutcome? {
+        if startupExecuted {
+            return lastStartupOutcome
+        }
+        startupExecuted = true
+        let outcome = await performStartupSequence(lockController: lockController)
+        lastStartupOutcome = outcome
+        return outcome
+    }
+
+    @MainActor
+    func notifyDataMutated() {
+        mutationVersion += 1
+    }
+
+    @MainActor
+    func enqueueExternalDeepLink(_ url: URL, acceptedSchemes: Set<String>) {
+        guard let parsed = DeepLinkParser.parse(url, acceptedSchemes: acceptedSchemes) else { return }
+        pendingIntents.enqueue(parsed, now: nowProvider())
+    }
+
+    @MainActor
+    func consumePendingDeepLinkIfReady(isAuthenticated: Bool, activeServerID: String?) -> ParsedDeepLink? {
+        pendingIntents.consumeIfReady(
+            isAuthenticated: isAuthenticated,
+            isLocked: lockController.isLocked,
+            activeServerID: activeServerID
         )
     }
 
@@ -356,6 +401,10 @@ final class AppDependencies: ObservableObject {
         let isLockTest = arguments.contains("--ui-test-lock")
         let isBUnauth = arguments.contains("--ui-test-b-unauth")
         let isSlowSwitch = arguments.contains("--ui-test-slow-switch")
+        let showWidthControls = arguments.contains("--ui-test-window-width-controls")
+        let initialWidth: CGFloat? = arguments.first(where: { $0.hasPrefix("--ui-test-window-width=") })
+            .flatMap { Double($0.replacingOccurrences(of: "--ui-test-window-width=", with: "")) }
+            .map { CGFloat($0) }
 
         let suiteName = "dev.sqdevs.substracker.native.uitest.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName) ?? .standard
@@ -433,7 +482,9 @@ final class AppDependencies: ObservableObject {
             forcedDarkMode: forcedDarkMode,
             initialBiometricLockEnabled: isLockTest,
             initialNavPrefs: .default,
-            startUnlockedForLockTest: isLockTest
+            startUnlockedForLockTest: isLockTest,
+            showWidthControlsForUITest: showWidthControls,
+            initialDebugWindowWidth: initialWidth
         )
     }
 }

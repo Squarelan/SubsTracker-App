@@ -7,17 +7,31 @@ struct ChannelEditor: View {
     let initialConfig: SafeConfig
     let stamp: SessionStamp
     let onSaved: (SafeConfig) -> Void
+    var onDirtyChanged: ((Bool) -> Void)? = nil
 
     @State private var textValues: [String: String] = [:]
     @State private var boolValues: [String: Bool] = [:]
     @State private var secretInputs: [String: String] = [:]
     @State private var clearedSecrets = Set<String>()
+    @State private var initialSnapshot: String = ""
 
     @State private var isSaving = false
     @State private var isTesting = false
     @State private var showTestConfirm = false
     @State private var feedback: String?
     @State private var errorMessage: String?
+
+    private var currentSnapshot: String {
+        let textSig = textValues.keys.sorted().map { "\($0)=\(textValues[$0] ?? "")" }.joined(separator: ";")
+        let boolSig = boolValues.keys.sorted().map { "\($0)=\(boolValues[$0] ?? false)" }.joined(separator: ";")
+        let secSig = secretInputs.keys.sorted().map { "\($0)=\(!(secretInputs[$0] ?? "").isEmpty)" }.joined(separator: ";")
+        let clrSig = clearedSecrets.sorted().joined(separator: ",")
+        return "\(textSig)|\(boolSig)|\(secSig)|\(clrSig)"
+    }
+
+    private var isDirty: Bool {
+        !initialSnapshot.isEmpty && currentSnapshot != initialSnapshot
+    }
 
     private var secretStates: [String: SecretDraftState] {
         var states: [String: SecretDraftState] = [:]
@@ -101,8 +115,12 @@ struct ChannelEditor: View {
         .navigationTitle(descriptor.title)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: hydrateDraft)
+        .onChange(of: currentSnapshot) { _ in
+            onDirtyChanged?(isDirty)
+        }
         .onDisappear {
             secretInputs.removeAll()
+            onDirtyChanged?(false)
         }
         .alert("发送真实测试通知？", isPresented: $showTestConfirm) {
             Button("取消", role: .cancel) {}
@@ -240,6 +258,8 @@ struct ChannelEditor: View {
                 break
             }
         }
+        initialSnapshot = currentSnapshot
+        onDirtyChanged?(false)
     }
 
     private func sendTest() async {
@@ -295,6 +315,8 @@ struct ChannelEditor: View {
             guard await coordinator.isCurrent(stamp: stamp) else { return }
             secretInputs.removeAll()
             clearedSecrets.removeAll()
+            initialSnapshot = currentSnapshot
+            onDirtyChanged?(false)
             onSaved(result.config)
             feedback = "渠道配置已保存"
         } catch {

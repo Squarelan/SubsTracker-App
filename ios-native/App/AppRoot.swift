@@ -4,19 +4,20 @@ import SubsTrackerShared
 
 struct AppRoot: View {
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.sizeCategory) private var sizeCategory
     @ObservedObject var deps: AppDependencies
 
     @StateObject private var router = SceneRouter()
     @StateObject private var bootstrapStore = BootstrapStore()
     @StateObject private var dashboardStore = DashboardStore()
     @StateObject private var logsStore = LogsStore()
-    @StateObject private var pendingIntents = PendingIntentQueue()
-    @StateObject private var lockController = AppLockController()
+    @StateObject private var settingsState = SettingsSessionState()
 
     @State private var sessionStatus: SessionStatus = .loading(errorMessage: nil)
     @State private var profiles: [ServerProfile] = []
     @State private var pendingSwitchServerID: String?
     @State private var previousAuthenticatedServerID: String?
+    @State private var columnVisibility: NavigationSplitViewVisibility = .all
 
     private var activeProfile: ServerProfile? {
         if case .authenticated(let profile, _) = sessionStatus { return profile }
@@ -38,21 +39,60 @@ struct AppRoot: View {
         return [current, AppIdentity.productionURLScheme, "substracker-preview"]
     }
 
+    private var isAccessibilityCategory: Bool {
+        sizeCategory >= .accessibilityMedium
+    }
+
     var body: some View {
-        rootContent
+        GeometryReader { geo in
+            let effectiveWidth = (deps.isUITestFixture ? deps.debugWindowWidthOverride : nil) ?? geo.size.width
+            let layout = WorkspaceLayout.resolve(
+                windowWidth: effectiveWidth,
+                windowHeight: geo.size.height,
+                safeAreaLeading: deps.debugWindowWidthOverride != nil ? 0 : geo.safeAreaInsets.leading,
+                safeAreaTrailing: deps.debugWindowWidthOverride != nil ? 0 : geo.safeAreaInsets.trailing,
+                isAccessibilityCategory: isAccessibilityCategory
+            )
+
+            VStack(spacing: 0) {
+                if deps.isUITestFixture && deps.showWidthControlsForUITest {
+                    uiTestWidthControls(currentMode: layout.columnMode)
+                }
+
+                rootContent(layout: layout)
+                    .frame(
+                        maxWidth: deps.debugWindowWidthOverride != nil ? effectiveWidth : .infinity,
+                        maxHeight: .infinity
+                    )
+                    .clipped()
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            .background(Color(.systemGroupedBackground))
+            .environment(\.workspaceLayoutMetrics, layout)
+            .onAppear {
+                if router.lastColumnMode != layout.columnMode {
+                    router.lastColumnMode = layout.columnMode
+                    columnVisibility = layout.showsPrimarySidebarByDefault ? .all : .doubleColumn
+                }
+            }
+            .onChange(of: layout.columnMode) { nextMode in
+                let prev = router.lastColumnMode
+                router.handleLayoutTransition(from: prev, to: nextMode)
+                columnVisibility = nextMode == .threeColumn ? .all : .doubleColumn
+            }
             .background(
                 PrivacyLockWindowHost(
-                    isCurtainVisible: lockController.isPrivacyCurtainVisible && (isAuthenticated || lockController.isLoggingOut),
-                    isLockedOrLoggingOut: lockController.isLocked || lockController.isLoggingOut,
-                    message: lockController.lockMessage,
-                    isAuthenticating: lockController.isAuthenticating,
-                    isLoggingOut: lockController.isLoggingOut,
+                    isCurtainVisible: deps.lockController.isPrivacyCurtainVisible && (isAuthenticated || deps.lockController.isLoggingOut),
+                    isLockedOrLoggingOut: deps.lockController.isLocked || deps.lockController.isLoggingOut,
+                    message: deps.lockController.lockMessage,
+                    isAuthenticating: deps.lockController.isAuthenticating,
+                    isLoggingOut: deps.lockController.isLoggingOut,
                     forcedDarkMode: deps.forcedDarkMode,
                     onUnlock: triggerUnlock,
                     onLogoutConfirmed: {
                         Task {
-                            await lockController.performLockedLogout {
-                                pendingIntents.clear()
+                            await deps.lockController.performLockedLogout {
+                                deps.pendingIntents.clear()
                                 pendingSwitchServerID = nil
                                 await deps.coordinator.logout()
                                 router.resetForSessionChange()
@@ -64,22 +104,20 @@ struct AppRoot: View {
             .task {
                 let stream = await deps.coordinator.updates()
                 Task {
-                    await deps.performStartupSequence(lockController: lockController)
+                    await deps.performStartupSequenceOnce()
                 }
                 for await next in stream {
                     await applySessionStatus(next)
                 }
             }
             .onOpenURL { url in
-                guard let parsed = DeepLinkParser.parse(url, acceptedSchemes: acceptedSchemes) else { return }
-                pendingIntents.enqueue(parsed, now: deps.nowProvider())
-                consumePendingDeepLinkIfReady()
+                deps.enqueueExternalDeepLink(url, acceptedSchemes: acceptedSchemes)
+                consumePendingDeepLinkIfReady(columnMode: layout.columnMode)
             }
             .onReceive(NotificationCenter.default.publisher(for: .subsTrackerOpenDeepLink)) { note in
-                guard let url = note.object as? URL,
-                      let parsed = DeepLinkParser.parse(url, acceptedSchemes: acceptedSchemes) else { return }
-                pendingIntents.enqueue(parsed, now: deps.nowProvider())
-                consumePendingDeepLinkIfReady()
+                guard let url = note.object as? URL else { return }
+                deps.enqueueExternalDeepLink(url, acceptedSchemes: acceptedSchemes)
+                consumePendingDeepLinkIfReady(columnMode: layout.columnMode)
             }
             .onChange(of: bootstrapStore.dataVersion) { _ in
                 guard let profile = activeProfile,
@@ -94,6 +132,14 @@ struct AppRoot: View {
                     )
                 }
             }
+            .onChange(of: deps.mutationVersion) { _ in
+                guard activeStamp != nil else { return }
+                bootstrapStore.refresh(
+                    coordinator: deps.coordinator,
+                    snapshotStore: deps.snapshotStore,
+                    nowProvider: deps.nowProvider
+                )
+            }
             .onChange(of: scenePhase) { phase in
                 let mapped: AppScenePhase
                 switch phase {
@@ -102,7 +148,7 @@ struct AppRoot: View {
                 case .background: mapped = .background
                 @unknown default: mapped = .inactive
                 }
-                lockController.handleScenePhase(
+                deps.lockController.handleScenePhase(
                     mapped,
                     isAuthenticated: isAuthenticated,
                     lockEnabled: deps.biometricLockEnabled,
@@ -111,10 +157,10 @@ struct AppRoot: View {
                 if mapped == .active {
                     if deps.pendingMigrationRetry {
                         Task {
-                            await deps.retryDeferredMigrationIfNeeded(lockController: lockController)
+                            await deps.retryDeferredMigrationIfNeeded(lockController: deps.lockController)
                         }
                     }
-                    consumePendingDeepLinkIfReady()
+                    consumePendingDeepLinkIfReady(columnMode: layout.columnMode)
                 } else if mapped == .background && isAuthenticated {
                     Task {
                         await deps.scheduleBackgroundRefreshIfEligible()
@@ -133,11 +179,10 @@ struct AppRoot: View {
                    let destProfile = profiles.first(where: { $0.id == serverID }) {
                     Button("取消", role: .cancel) {
                         router.crossServerPrompt = nil
-                        pendingIntents.cancelPendingTarget()
+                        deps.pendingIntents.cancelPendingTarget()
                     }
                     Button("切换并打开") {
-                        // Retain target BEFORE switching; dispatch happens ONLY after authenticated(stamp) arrives.
-                        pendingIntents.retainAfterSwitchConfirmation(
+                        deps.pendingIntents.retainAfterSwitchConfirmation(
                             target,
                             expectedServerID: destProfile.id,
                             now: deps.nowProvider()
@@ -151,7 +196,7 @@ struct AppRoot: View {
                 } else {
                     Button("关闭", role: .cancel) {
                         router.crossServerPrompt = nil
-                        pendingIntents.cancelPendingTarget()
+                        deps.pendingIntents.cancelPendingTarget()
                     }
                 }
             } message: { target in
@@ -162,17 +207,11 @@ struct AppRoot: View {
                     Text("链接指向未知实例，已取消跳转以避免误指同名订阅。")
                 }
             }
-            .sheet(isPresented: $router.isShowingServerPicker) {
-                ServerPicker(
-                    initialProfiles: profiles,
-                    activeProfile: activeProfile,
-                    coordinator: deps.coordinator,
-                    onSessionChanged: {
-                        Task {
-                            profiles = await deps.coordinator.currentProfiles()
-                        }
-                    }
-                )
+            .sheet(isPresented: Binding(
+                get: { router.isShowingServerPicker && !layout.usesSplitShell },
+                set: { router.isShowingServerPicker = $0 }
+            )) {
+                serverPickerContent
             }
             .preferredColorScheme(deps.forcedDarkMode ? .dark : deps.navPrefs.themeMode.colorScheme)
             .tint(deps.navPrefs.palette.color)
@@ -181,6 +220,42 @@ struct AppRoot: View {
                     router.selectedTab = .subscriptions
                 }
             }
+        }
+    }
+
+    private func uiTestWidthControls(currentMode: WorkspaceColumnMode) -> some View {
+        HStack(spacing: 8) {
+            Text("模式：\(currentMode.rawValue)")
+                .font(.caption2.monospaced())
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("debug_layout_mode_label")
+            Spacer()
+            Button("390") { deps.debugWindowWidthOverride = 390 }
+                .accessibilityIdentifier("debug_width_390")
+            Button("768") { deps.debugWindowWidthOverride = 768 }
+                .accessibilityIdentifier("debug_width_768")
+            Button("1194") { deps.debugWindowWidthOverride = 1194 }
+                .accessibilityIdentifier("debug_width_1194")
+            Button("自动") { deps.debugWindowWidthOverride = nil }
+                .accessibilityIdentifier("debug_width_auto")
+        }
+        .font(.caption.weight(.semibold))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(.ultraThinMaterial)
+    }
+
+    private var serverPickerContent: some View {
+        ServerPicker(
+            initialProfiles: profiles,
+            activeProfile: activeProfile,
+            coordinator: deps.coordinator,
+            onSessionChanged: {
+                Task {
+                    profiles = await deps.coordinator.currentProfiles()
+                }
+            }
+        )
     }
 
     private var crossServerAlertTitle: String {
@@ -192,7 +267,7 @@ struct AppRoot: View {
     }
 
     @ViewBuilder
-    private var rootContent: some View {
+    private func rootContent(layout: WorkspaceLayoutMetrics) -> some View {
         switch sessionStatus {
         case .loading(let error):
             StartupView(
@@ -203,22 +278,284 @@ struct AppRoot: View {
         case .unauthenticated(let error):
             loginNavigation(initialError: error)
         case .authenticated(let profile, let stamp):
-            TabView(selection: $router.selectedTab) {
-                ForEach(deps.navPrefs.visibleTabs) { tabItem in
-                    if let tab = TabID(rawValue: tabItem.id) {
-                        tabContent(for: tab, profile: profile, stamp: stamp)
-                            .tabItem {
-                                Label(tabItem.title, systemImage: tab.systemImage)
-                            }
-                            .tag(tab)
-                    }
+            if layout.usesSplitShell {
+                adaptiveSplitShell(profile: profile, stamp: stamp, layout: layout)
+            } else {
+                compactTabShell(profile: profile, stamp: stamp)
+            }
+        }
+    }
+
+    private func compactTabShell(profile: ServerProfile, stamp: SessionStamp) -> some View {
+        TabView(selection: $router.selectedTab) {
+            ForEach(deps.navPrefs.visibleTabs) { tabItem in
+                if let tab = TabID(rawValue: tabItem.id) {
+                    compactTabContent(for: tab, profile: profile, stamp: stamp)
+                        .tabItem {
+                            Label(tabItem.title, systemImage: tab.systemImage)
+                        }
+                        .tag(tab)
                 }
             }
         }
     }
 
     @ViewBuilder
-    private func tabContent(for tab: TabID, profile: ServerProfile, stamp: SessionStamp) -> some View {
+    private func adaptiveSplitShell(
+        profile: ServerProfile,
+        stamp: SessionStamp,
+        layout: WorkspaceLayoutMetrics
+    ) -> some View {
+        if #available(iOS 16.0, *) {
+            NavigationSplitView(columnVisibility: $columnVisibility) {
+                sidebarColumn(profile: profile, layout: layout)
+            } content: {
+                splitContentColumn(profile: profile, stamp: stamp, layout: layout)
+            } detail: {
+                splitDetailColumn(profile: profile, stamp: stamp, layout: layout)
+            }
+            .navigationSplitViewStyle(.balanced)
+        } else {
+            // iOS 15 fallback using NavigationView(.columns) without nesting TabView
+            NavigationView {
+                sidebarColumn(profile: profile, layout: layout)
+                splitContentColumn(profile: profile, stamp: stamp, layout: layout)
+                splitDetailColumn(profile: profile, stamp: stamp, layout: layout)
+            }
+            .navigationViewStyle(.columns)
+        }
+    }
+
+    private func sidebarColumn(profile: ServerProfile, layout: WorkspaceLayoutMetrics) -> some View {
+        List {
+            Section("工作区") {
+                ForEach(deps.navPrefs.visibleTabs) { tabItem in
+                    if let tab = TabID(rawValue: tabItem.id) {
+                        Button {
+                            router.selectedTab = tab
+                        } label: {
+                            Label(tabItem.title, systemImage: tab.systemImage)
+                                .foregroundStyle(router.selectedTab == tab ? Color.accentColor : .primary)
+                                .fontWeight(router.selectedTab == tab ? .semibold : .regular)
+                        }
+                        .listRowBackground(
+                            router.selectedTab == tab
+                                ? Color.accentColor.opacity(0.14)
+                                : Color.clear
+                        )
+                        .accessibilityIdentifier("sidebar_tab_\(tab.rawValue)")
+                    }
+                }
+            }
+
+            Section("当前实例") {
+                Button {
+                    router.isShowingServerPicker = true
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Label(profile.name, systemImage: "server.rack")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        Text(profile.hostDisplay)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                }
+                .popover(
+                    isPresented: Binding(
+                        get: { router.isShowingServerPicker && layout.usesSplitShell },
+                        set: { router.isShowingServerPicker = $0 }
+                    )
+                ) {
+                    serverPickerContent
+                        .frame(minWidth: 340, minHeight: 320)
+                }
+                .accessibilityIdentifier("sidebar_server_picker_button")
+            }
+        }
+        .listStyle(.sidebar)
+        .navigationTitle("SubsTracker")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    @ViewBuilder
+    private func splitContentColumn(
+        profile: ServerProfile,
+        stamp: SessionStamp,
+        layout: WorkspaceLayoutMetrics
+    ) -> some View {
+        switch router.selectedTab {
+        case .subscriptions:
+            SubscriptionList(
+                bootstrapStore: bootstrapStore,
+                activeProfile: profile,
+                stamp: stamp,
+                coordinator: deps.coordinator,
+                snapshotStore: deps.snapshotStore,
+                unknownWriteTracker: deps.unknownWriteTracker,
+                nowProvider: deps.nowProvider,
+                selectedID: router.selectedSubscriptionID,
+                onSelect: { sub in
+                    router.selectSubscription(sub.id, in: layout.columnMode)
+                },
+                onOpenServerPicker: { router.isShowingServerPicker = true },
+                isEmbeddedInSplit: true,
+                hiddenTabs: [],
+                onOpenHiddenTab: { tab in router.selectedTab = tab }
+            )
+        case .settings:
+            SettingsSplitContentColumn(
+                deps: deps,
+                bootstrapStore: bootstrapStore,
+                router: router,
+                state: settingsState,
+                activeProfile: profile,
+                activeStamp: stamp,
+                onLogoutConfirmed: handleLogoutConfirmed
+            )
+        case .dashboard:
+            EmptyStateView(
+                systemImage: "chart.bar",
+                title: "仪表盘",
+                description: "右侧展示财务与到期概览。"
+            )
+            .navigationTitle("仪表盘")
+            .navigationBarTitleDisplayMode(.inline)
+        case .logs:
+            EmptyStateView(
+                systemImage: "list.bullet.rectangle",
+                title: "日志中心",
+                description: "右侧展示通知与调度日志。"
+            )
+            .navigationTitle("日志")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+
+    @ViewBuilder
+    private func splitDetailColumn(
+        profile: ServerProfile,
+        stamp: SessionStamp,
+        layout: WorkspaceLayoutMetrics
+    ) -> some View {
+        switch router.selectedTab {
+        case .subscriptions:
+            if let id = router.selectedSubscriptionID {
+                let allSubs = bootstrapStore.data?.subscriptions ?? []
+                let selectedSub = allSubs.first(where: { $0.id == id })
+                let isFilteredOut = isSubscriptionHiddenByCurrentFilter(selectedSub)
+                SubscriptionDetail(
+                    subscriptionID: id,
+                    fallback: selectedSub,
+                    timezone: bootstrapStore.data?.timezone ?? "Asia/Shanghai",
+                    stamp: stamp,
+                    coordinator: deps.coordinator,
+                    bootstrapStore: bootstrapStore,
+                    snapshotStore: deps.snapshotStore,
+                    unknownWriteTracker: deps.unknownWriteTracker,
+                    nowProvider: deps.nowProvider,
+                    onDeleted: {
+                        router.selectedSubscriptionID = nil
+                        deps.notifyDataMutated()
+                    },
+                    onCloned: { cloned in
+                        router.selectSubscription(cloned.id, in: layout.columnMode)
+                        deps.notifyDataMutated()
+                    },
+                    onSyncDeviceReminders: {
+                        guard let data = bootstrapStore.data else { return nil }
+                        return await deps.syncDeviceRemindersAndWidget(
+                            bootstrap: data,
+                            serverID: profile.id,
+                            serverName: profile.name,
+                            stamp: stamp
+                        )
+                    },
+                    isHiddenByFilter: isFilteredOut,
+                    onClearFilter: isFilteredOut ? { bootstrapStore.clearFilterAndQuery() } : nil
+                )
+                .id("\(stamp.serverID):\(stamp.epoch):\(id)")
+            } else {
+                EmptyStateView(
+                    systemImage: "sidebar.left",
+                    title: "选择一项订阅",
+                    description: "在左侧列表中点选任意订阅查看详情。"
+                )
+            }
+        case .settings:
+            SettingsSplitDetailColumn(
+                deps: deps,
+                bootstrapStore: bootstrapStore,
+                router: router,
+                state: settingsState,
+                activeProfile: profile,
+                activeStamp: stamp,
+                onLogoutConfirmed: handleLogoutConfirmed,
+                onSyncDeviceReminders: {
+                    guard let data = bootstrapStore.data else { return nil }
+                    return await deps.syncDeviceRemindersAndWidget(
+                        bootstrap: data,
+                        serverID: profile.id,
+                        serverName: profile.name,
+                        stamp: stamp
+                    )
+                }
+            )
+        case .dashboard:
+            DashboardView(
+                dashboardStore: dashboardStore,
+                bootstrapStore: bootstrapStore,
+                activeProfile: profile,
+                stamp: stamp,
+                coordinator: deps.coordinator,
+                snapshotStore: deps.snapshotStore,
+                unknownWriteTracker: deps.unknownWriteTracker,
+                nowProvider: deps.nowProvider,
+                onSyncDeviceReminders: {
+                    guard let data = bootstrapStore.data else { return nil }
+                    return await deps.syncDeviceRemindersAndWidget(
+                        bootstrap: data,
+                        serverID: profile.id,
+                        serverName: profile.name,
+                        stamp: stamp
+                    )
+                }
+            )
+        case .logs:
+            LogsView(
+                logsStore: logsStore,
+                bootstrapStore: bootstrapStore,
+                stamp: stamp,
+                coordinator: deps.coordinator
+            )
+        }
+    }
+
+    private func isSubscriptionHiddenByCurrentFilter(_ sub: Subscription?) -> Bool {
+        guard let sub else { return false }
+        let query = bootstrapStore.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let filter = bootstrapStore.filter
+        guard !query.isEmpty || filter.activeExtraCount > 0 || filter.tab != .allActive else {
+            return false
+        }
+        let proj = ListProjectionCache()
+        proj.updateIfNeeded(
+            dataVersion: bootstrapStore.dataVersion,
+            subscriptions: bootstrapStore.data?.subscriptions ?? [],
+            serverCategories: bootstrapStore.data?.categories ?? [],
+            timezone: bootstrapStore.data?.timezone ?? "Asia/Shanghai",
+            filter: filter,
+            query: bootstrapStore.searchQuery,
+            now: deps.nowProvider()
+        )
+        return !proj.filteredItems.contains(where: { $0.id == sub.id })
+    }
+
+    @ViewBuilder
+    private func compactTabContent(for tab: TabID, profile: ServerProfile, stamp: SessionStamp) -> some View {
         switch tab {
         case .subscriptions:
             SubscriptionWorkspace(
@@ -275,13 +612,7 @@ struct AppRoot: View {
                 router: router,
                 activeProfile: profile,
                 activeStamp: stamp,
-                onLogoutConfirmed: {
-                    Task {
-                        pendingIntents.clear()
-                        pendingSwitchServerID = nil
-                        await deps.coordinator.logout()
-                    }
-                },
+                onLogoutConfirmed: handleLogoutConfirmed,
                 onSyncDeviceReminders: {
                     guard let data = bootstrapStore.data else { return nil }
                     return await deps.syncDeviceRemindersAndWidget(
@@ -295,10 +626,18 @@ struct AppRoot: View {
         }
     }
 
+    private func handleLogoutConfirmed() {
+        Task {
+            deps.pendingIntents.clear()
+            pendingSwitchServerID = nil
+            await deps.coordinator.logout()
+        }
+    }
+
     @ViewBuilder
     private func loginNavigation(initialError: String?) -> some View {
         let cancelAction: (() -> Void)? = pendingSwitchServerID != nil ? {
-            pendingIntents.cancelPendingTarget()
+            deps.pendingIntents.cancelPendingTarget()
             let fallbackID = previousAuthenticatedServerID
             pendingSwitchServerID = nil
             if let fallbackID, let prev = profiles.first(where: { $0.id == fallbackID }) {
@@ -324,24 +663,15 @@ struct AppRoot: View {
         }
     }
 
-    @ViewBuilder
-    private func upcomingTab(title: String, systemImage: String, note: String) -> some View {
-        let content = EmptyStateView(systemImage: systemImage, title: title, description: note)
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.large)
-        if #available(iOS 16.0, *) {
-            NavigationStack { content }
-        } else {
-            NavigationView { content }.navigationViewStyle(.stack)
-        }
-    }
-
     @MainActor
     private func applySessionStatus(_ next: SessionStatus) async {
         let prevStamp = activeStamp
         if case .authenticated(let profile, let stamp) = next {
             if prevStamp != stamp {
                 router.resetForSessionChange()
+                settingsState.loadedConfig = nil
+                settingsState.configError = nil
+                settingsState.channelEditorDirty = false
                 bootstrapStore.bind(
                     stamp: stamp,
                     coordinator: deps.coordinator,
@@ -363,11 +693,14 @@ struct AppRoot: View {
                 pendingSwitchServerID = nil
             }
             await deps.scheduleBackgroundRefreshIfEligible()
-            consumePendingDeepLinkIfReady()
+            consumePendingDeepLinkIfReady(columnMode: router.lastColumnMode)
         } else {
             deps.cancelBackgroundRefresh()
-            lockController.onSessionInvalidated()
+            deps.lockController.onSessionInvalidated()
             router.resetForSessionChange()
+            settingsState.loadedConfig = nil
+            settingsState.configError = nil
+            settingsState.channelEditorDirty = false
             bootstrapStore.bind(
                 stamp: nil,
                 coordinator: deps.coordinator,
@@ -388,41 +721,24 @@ struct AppRoot: View {
 
     private func triggerUnlock() {
         Task {
-            let ok = await lockController.unlock(
+            let ok = await deps.lockController.unlock(
                 expectedStamp: activeStamp,
                 currentStamp: { self.activeStamp },
                 adapter: deps.biometricAdapter
             )
             if ok {
-                consumePendingDeepLinkIfReady()
+                consumePendingDeepLinkIfReady(columnMode: router.lastColumnMode)
             }
         }
     }
 
-    private func consumePendingDeepLinkIfReady() {
+    private func consumePendingDeepLinkIfReady(columnMode: WorkspaceColumnMode) {
         guard case .authenticated(let profile, _) = sessionStatus else { return }
-        if let link = pendingIntents.consumeIfReady(
+        if let link = deps.consumePendingDeepLinkIfReady(
             isAuthenticated: true,
-            isLocked: lockController.isLocked,
             activeServerID: profile.id
         ) {
-            router.apply(deepLink: link, activeServerID: profile.id)
-        }
-    }
-}
-
-private struct LabeledContentCompat: View {
-    let title: String
-    let value: String
-
-    var body: some View {
-        HStack {
-            Text(title)
-            Spacer()
-            Text(value)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
+            router.apply(deepLink: link, activeServerID: profile.id, columnMode: columnMode)
         }
     }
 }

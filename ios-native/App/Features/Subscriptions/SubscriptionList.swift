@@ -14,8 +14,10 @@ struct SubscriptionList: View {
     let selectedID: String?
     let onSelect: (Subscription) -> Void
     let onOpenServerPicker: () -> Void
+    var isEmbeddedInSplit: Bool = false
     var hiddenTabs: [TabID] = []
     var onOpenHiddenTab: ((TabID) -> Void)? = nil
+    var onSelectAnchorChanged: ((String?) -> Void)? = nil
 
     @State private var showingFilterSheet = false
     @State private var showingCreateSheet = false
@@ -243,7 +245,7 @@ struct SubscriptionList: View {
             }
             .listStyle(.insetGrouped)
             .navigationTitle("订阅")
-            .navigationBarTitleDisplayMode(.large)
+            .navigationBarTitleDisplayMode(isEmbeddedInSplit ? .inline : .large)
             .searchable(
                 text: $bootstrapStore.searchQuery,
                 placement: .navigationBarDrawer(displayMode: .automatic),
@@ -280,8 +282,10 @@ struct SubscriptionList: View {
                         Button(action: refresh) {
                             Label("刷新", systemImage: "arrow.clockwise")
                         }
-                        Button(action: onOpenServerPicker) {
-                            Label("切换实例（\(activeProfile?.name ?? "未选择")）", systemImage: "server.rack")
+                        if !isEmbeddedInSplit {
+                            Button(action: onOpenServerPicker) {
+                                Label("切换实例（\(activeProfile?.name ?? "未选择")）", systemImage: "server.rack")
+                            }
                         }
                         if !hiddenTabs.isEmpty, let onOpenHiddenTab {
                             Divider()
@@ -505,16 +509,23 @@ struct SubscriptionList: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
                         .monospacedDigit()
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 } else {
                     Text("未定价")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
                 Text(Appearance.statusLabel(isActive: sub.isActive, daysLeft: item.daysLeft))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(color)
                     .monospacedDigit()
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
             }
+            .layoutPriority(1)
         }
         .padding(.vertical, 4)
         .contentShape(Rectangle())

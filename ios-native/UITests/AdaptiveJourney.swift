@@ -8,6 +8,18 @@ final class AdaptiveJourney: XCTestCase {
         add(shot)
     }
 
+    private func revealSubscriptionListIfNeeded(in app: XCUIApplication) {
+        let firstRow = app.buttons["sub_row_sub-shared-1"]
+        if firstRow.waitForExistence(timeout: 5) { return }
+        for label in ["显示边栏", "ToggleSidebar", "Show Sidebar", "订阅"] {
+            let btn = app.buttons[label].firstMatch
+            if btn.exists {
+                btn.tap()
+                if firstRow.waitForExistence(timeout: 4) { return }
+            }
+        }
+    }
+
     func testPadSplitViewAndRotationKeepSelection() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -15,16 +27,8 @@ final class AdaptiveJourney: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         app.launch()
 
+        revealSubscriptionListIfNeeded(in: app)
         let firstRow = app.buttons["sub_row_sub-shared-1"]
-        if !firstRow.waitForExistence(timeout: 8) {
-            for label in ["显示边栏", "ToggleSidebar", "Show Sidebar", "订阅"] {
-                let btn = app.buttons[label].firstMatch
-                if btn.exists {
-                    btn.tap()
-                    break
-                }
-            }
-        }
         XCTAssertTrue(firstRow.waitForExistence(timeout: 12))
         firstRow.tap()
 
@@ -55,6 +59,7 @@ final class AdaptiveJourney: XCTestCase {
         XCTAssertEqual(detailName.label, "A-GitHub Pro")
         snap("p2-ipad-04-landscape-restored")
 
+        revealSubscriptionListIfNeeded(in: app)
         firstRow.tap()
         XCTAssertTrue(app.descendants(matching: .any)["detail_pane_sub-shared-1"].waitForExistence(timeout: 6))
         XCTAssertEqual(detailName.label, "A-iCloud+ 家庭")
@@ -69,5 +74,76 @@ final class AdaptiveJourney: XCTestCase {
         inactiveTab.tap()
         XCTAssertTrue(app.buttons["sub_row_sub-inactive-1"].waitForExistence(timeout: 6))
         snap("p2-ipad-05-narrow-sidebar-inactive")
+    }
+
+    /// P8 Batch 1: Continuous width resize (1194 -> 768 -> 390 -> 1194) on the SAME selected item,
+    /// verifying single-stack TabBar vs two/three-column SplitView (NO dual TabBar/toolbar),
+    /// plus Settings double-column and Channels 2-column transition (NO 4th column).
+    func testPadResizeCompactTwoColumnThreeColumnAndSettingsSplit() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-fixture", "--ui-test-window-width-controls", "--ui-test-window-width=1194"]
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.launch()
+
+        // 1. Wide 1194 pt (threeColumn): select sub-2
+        let modeLabel = app.staticTexts["debug_layout_mode_label"]
+        XCTAssertTrue(modeLabel.waitForExistence(timeout: 12))
+        XCTAssertTrue(modeLabel.label.contains("threeColumn"), "Expected threeColumn at 1194pt, got \(modeLabel.label)")
+        XCTAssertFalse(app.tabBars.firstMatch.exists, "Wide threeColumn shell must NOT stack a TabBar")
+
+        let row2 = app.buttons["sub_row_sub-2"]
+        XCTAssertTrue(row2.waitForExistence(timeout: 10))
+        row2.tap()
+        let detailName = app.staticTexts["detail_sub_name"]
+        XCTAssertTrue(detailName.waitForExistence(timeout: 8))
+        XCTAssertEqual(detailName.label, "A-GitHub Pro")
+        snap("p8-b1-01-wide-1194-selected")
+
+        // 2. Shrink to 768 pt (twoColumn): same selected item stays visible, no TabBar
+        app.buttons["debug_width_768"].tap()
+        sleep(1)
+        XCTAssertTrue(modeLabel.label.contains("twoColumn"), "Expected twoColumn at 768pt, got \(modeLabel.label)")
+        XCTAssertFalse(app.tabBars.firstMatch.exists, "twoColumn shell must NOT stack a TabBar")
+        XCTAssertTrue(app.descendants(matching: .any)["detail_pane_sub-2"].waitForExistence(timeout: 8))
+        XCTAssertEqual(detailName.label, "A-GitHub Pro")
+        snap("p8-b1-02-two-col-768-selected")
+
+        // 3. Shrink to 390 pt (singleStack): TabBar returns, EXACTLY 1 detail layer of sub-2
+        app.buttons["debug_width_390"].tap()
+        sleep(1)
+        XCTAssertTrue(modeLabel.label.contains("singleStack"), "Expected singleStack at 390pt, got \(modeLabel.label)")
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 6), "singleStack must restore TabBar")
+        XCTAssertTrue(app.descendants(matching: .any)["detail_pane_sub-2"].waitForExistence(timeout: 8))
+        XCTAssertEqual(detailName.label, "A-GitHub Pro")
+        snap("p8-b1-03-compact-390-selected")
+
+        // 4. Expand directly back to 1194 pt -> same sub-2 stays selected
+        app.buttons["debug_width_1194"].tap()
+        sleep(1)
+        XCTAssertTrue(modeLabel.label.contains("threeColumn"))
+        XCTAssertTrue(app.descendants(matching: .any)["detail_pane_sub-2"].waitForExistence(timeout: 8))
+        XCTAssertEqual(detailName.label, "A-GitHub Pro")
+
+        // 5. Switch to Settings via primary sidebar -> double-column Settings -> Channels 2-column (NO 4th column)
+        let settingsSidebar = app.buttons["sidebar_tab_settings"]
+        XCTAssertTrue(settingsSidebar.waitForExistence(timeout: 8))
+        settingsSidebar.tap()
+        let channelsRow = app.buttons["settings_split_row_channels"]
+        XCTAssertTrue(channelsRow.waitForExistence(timeout: 8))
+        snap("p8-b1-04-settings-double-column")
+
+        channelsRow.tap()
+        let barkRow = app.buttons["channel_row_bark"]
+        XCTAssertTrue(barkRow.waitForExistence(timeout: 8))
+        barkRow.tap()
+        XCTAssertTrue(app.buttons["channel_save_button"].waitForExistence(timeout: 8))
+        snap("p8-b1-05-channels-double-column")
+
+        // Return to Settings list cleanly
+        let backBtn = app.buttons["channels_back_to_settings_button"]
+        XCTAssertTrue(backBtn.waitForExistence(timeout: 6))
+        backBtn.tap()
+        XCTAssertTrue(channelsRow.waitForExistence(timeout: 8))
     }
 }
