@@ -725,6 +725,8 @@ final class AppWiringRemediationTests: XCTestCase {
         // Two concurrent BootstrapStores (two iPad Scenes) on the exact same SessionStamp & second
         let gateLock = NSLock()
         var reqIdx = 0
+        let scene1InFlight = DispatchSemaphore(value: 0)
+        let scene2Finished = DispatchSemaphore(value: 0)
         StubURLProtocol.setHandler { req in
             let url = req.url ?? URL(string: "https://a-ms.fixture.invalid")!
             if url.path == "/api/dashboard/stats" {
@@ -736,7 +738,8 @@ final class AppWiringRemediationTests: XCTestCase {
             let n = reqIdx
             gateLock.unlock()
             if n == 1 {
-                Thread.sleep(forTimeInterval: 0.25)
+                scene1InFlight.signal()
+                _ = scene2Finished.wait(timeout: .now() + 5)
                 let http = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
                 return (http, self.round2BootstrapJSON(name: "Scene1-Slow", version: "1.0"))
             }
@@ -750,9 +753,16 @@ final class AppWiringRemediationTests: XCTestCase {
         scene2.bind(stamp: stampA, coordinator: coord, snapshotStore: snapshotStore, nowProvider: { sameSecond }, autoRefresh: false)
 
         let t1 = scene1.refresh(coordinator: coord, snapshotStore: snapshotStore, nowProvider: { sameSecond })
-        try await Task.sleep(nanoseconds: 40_000_000)
+        // Wait until scene1 actually holds ticket 1 and entered the network handler before launching scene2
+        let started = await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
+            DispatchQueue.global().async {
+                cont.resume(returning: scene1InFlight.wait(timeout: .now() + 5) == .success)
+            }
+        }
+        XCTAssertTrue(started, "scene1 request should enter StubURLProtocol before scene2 starts")
         let t2 = scene2.refresh(coordinator: coord, snapshotStore: snapshotStore, nowProvider: { sameSecond })
         await t2?.value
+        scene2Finished.signal()
         await t1?.value
 
         // Scene1's stale response was rejected cleanly, spinner ended, and it reloaded Scene2's committed snapshot!
@@ -1017,9 +1027,13 @@ final class AppWiringRemediationTests: XCTestCase {
                 if shouldFailTimeout {
                     throw URLError(.timedOut)
                 }
+                struct Env: Encodable {
+                    let success: Bool
+                    let subscription: Subscription
+                }
                 let sub = Subscription(id: "created-\(createPosts)", name: "Different", expiryDate: "2027-02-01T00:00:00Z")
                 let http = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
-                return (http, try! JSONEncoder().encode(sub))
+                return (http, try! JSONEncoder().encode(Env(success: true, subscription: sub)))
             }
             return (HTTPURLResponse(url: url, statusCode: 404, httpVersion: "HTTP/1.1", headerFields: nil)!, Data("{}".utf8))
         }
