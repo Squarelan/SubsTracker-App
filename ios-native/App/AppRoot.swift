@@ -332,7 +332,7 @@ struct AppRoot: View {
                         } label: {
                             Label(tabItem.title, systemImage: tab.systemImage)
                                 .foregroundStyle(router.selectedTab == tab ? Color.accentColor : .primary)
-                                .fontWeight(router.selectedTab == tab ? .semibold : .regular)
+                                .font(router.selectedTab == tab ? .body.weight(.semibold) : .body)
                         }
                         .listRowBackground(
                             router.selectedTab == tab
