@@ -53,6 +53,7 @@
 		41CB4AECB8E6C48E6E8F6C25 /* LocalNotificationReconciler.swift */ = {isa = PBXBuildFile; fileRef = 536C48C796F379AC6932F159 /* LocalNotificationReconciler.swift */; };
 		AE9DF8F77D999246E59EFF8E /* WidgetWriter.swift */ = {isa = PBXBuildFile; fileRef = E3C086C15D0012C861F48D95 /* WidgetWriter.swift */; };
 		7E7415D5399A3DBACBA424E9 /* CredentialStore.swift */ = {isa = PBXBuildFile; fileRef = 314A435C4D54130024E507E3 /* CredentialStore.swift */; };
+		683B756ED62ED728499FAD74 /* LegacyMigrationCoordinator.swift */ = {isa = PBXBuildFile; fileRef = 69BDC612CE3A840747A776ED /* LegacyMigrationCoordinator.swift */; };
 		FDDC2F94E55B134B34B623C8 /* LegacyReader.swift */ = {isa = PBXBuildFile; fileRef = CFF8B3C11D14AE960361464E /* LegacyReader.swift */; };
 		85D4519D67BE661FF71B1C57 /* MigrationJournal.swift */ = {isa = PBXBuildFile; fileRef = CFFDBA04C20CDD93673C05CB /* MigrationJournal.swift */; };
 		E3D9C0C53B73B5BBCC1DFE2F /* ProfileStore.swift */ = {isa = PBXBuildFile; fileRef = 8D18B64B9ADAF2E6355893C2 /* ProfileStore.swift */; };
@@ -107,6 +108,7 @@
 		C8139AD1BD86E9E04CA7B5F0 /* WidgetEntryView.swift */ = {isa = PBXBuildFile; fileRef = C23D10B4B201305984D689C0 /* WidgetEntryView.swift */; };
 		72D922CBE0A441F59329AE82 /* BootstrapPersistenceTests.swift */ = {isa = PBXBuildFile; fileRef = DC087E49CA5A1AB1CDB54991 /* BootstrapPersistenceTests.swift */; };
 		D88AD64EC93D3BBE8A418D49 /* DashboardLogsTests.swift */ = {isa = PBXBuildFile; fileRef = F9201990FFFA88F923175F13 /* DashboardLogsTests.swift */; };
+		F86C9B79D9025A55CE9DD68C /* LegacyMigrationTests.swift */ = {isa = PBXBuildFile; fileRef = 4E27CF7E2BF9D8ADFAFAE6E8 /* LegacyMigrationTests.swift */; };
 		9F3A5B55ADA34F033D303028 /* ProjectSmokeTests.swift */ = {isa = PBXBuildFile; fileRef = 9AE24DA85F16227D33E73E7D /* ProjectSmokeTests.swift */; };
 		7F6A3D8C9BA65368FE591CEC /* ReminderSchedulerTests.swift */ = {isa = PBXBuildFile; fileRef = FFD814EAD8AF747F3BDEEBBE /* ReminderSchedulerTests.swift */; };
 		274070CC17D2D93A77DB7402 /* SessionIsolationTests.swift */ = {isa = PBXBuildFile; fileRef = FA01018F4792B91481A4C6D9 /* SessionIsolationTests.swift */; };
@@ -254,6 +256,7 @@
 		45E0238EB4DD8E2A01630A66 /* SubscriptionEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SubscriptionEditor.swift; path = App/Features/Subscriptions/SubscriptionEditor.swift; sourceTree = "<group>"; };
 		4A9EAB7A238E818DD1D9FE4C /* DashboardLogsJourney.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DashboardLogsJourney.swift; path = UITests/DashboardLogsJourney.swift; sourceTree = "<group>"; };
 		4AF63F932D1E4BC42AF24E64 /* AppUpdateChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppUpdateChecker.swift; path = Core/Domain/AppUpdateChecker.swift; sourceTree = "<group>"; };
+		4E27CF7E2BF9D8ADFAFAE6E8 /* LegacyMigrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LegacyMigrationTests.swift; path = Tests/LegacyMigrationTests.swift; sourceTree = "<group>"; };
 		4FE1203FDE5403053973441F /* AuthRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AuthRepository.swift; path = Core/Data/AuthRepository.swift; sourceTree = "<group>"; };
 		50A26DD1F4582EA7C9A30162 /* BiometricLock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = BiometricLock.swift; path = Core/Services/BiometricLock.swift; sourceTree = "<group>"; };
 		517A68473AC6AD33953565E9 /* LocalReminderScheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LocalReminderScheduler.swift; path = Core/Domain/LocalReminderScheduler.swift; sourceTree = "<group>"; };
@@ -270,6 +273,7 @@
 		6591330BCE31A1B2C416F8F0 /* SubscriptionProjection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SubscriptionProjection.swift; path = Core/Domain/SubscriptionProjection.swift; sourceTree = "<group>"; };
 		665212F2E8ABE244348B94FB /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Base.xcconfig; path = Config/Base.xcconfig; sourceTree = "<group>"; };
 		68736DE9698996C55576DFEA /* TestClock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TestClock.swift; path = Tests/Support/TestClock.swift; sourceTree = "<group>"; };
+		69BDC612CE3A840747A776ED /* LegacyMigrationCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LegacyMigrationCoordinator.swift; path = Core/Storage/LegacyMigrationCoordinator.swift; sourceTree = "<group>"; };
 		6D1320A70D7730B80ED747ED /* ConfigRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ConfigRepository.swift; path = Core/Data/ConfigRepository.swift; sourceTree = "<group>"; };
 		6D9AC1FEE0FC07905AB9A1C1 /* RenewSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = RenewSheet.swift; path = App/Features/Subscriptions/RenewSheet.swift; sourceTree = "<group>"; };
 		6F234ACA3E0447DD578B38A9 /* ServerProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ServerProfile.swift; path = Core/Models/ServerProfile.swift; sourceTree = "<group>"; };
@@ -494,6 +498,7 @@
 				536C48C796F379AC6932F159,
 				E3C086C15D0012C861F48D95,
 				314A435C4D54130024E507E3,
+				69BDC612CE3A840747A776ED,
 				CFF8B3C11D14AE960361464E,
 				CFFDBA04C20CDD93673C05CB,
 				8D18B64B9ADAF2E6355893C2,
@@ -569,6 +574,7 @@
 			children = (
 				DC087E49CA5A1AB1CDB54991,
 				F9201990FFFA88F923175F13,
+				4E27CF7E2BF9D8ADFAFAE6E8,
 				9AE24DA85F16227D33E73E7D,
 				FFD814EAD8AF747F3BDEEBBE,
 				FA01018F4792B91481A4C6D9,
@@ -838,6 +844,7 @@
 				41CB4AECB8E6C48E6E8F6C25,
 				AE9DF8F77D999246E59EFF8E,
 				7E7415D5399A3DBACBA424E9,
+				683B756ED62ED728499FAD74,
 				FDDC2F94E55B134B34B623C8,
 				85D4519D67BE661FF71B1C57,
 				E3D9C0C53B73B5BBCC1DFE2F,
@@ -910,6 +917,7 @@
 			files = (
 				72D922CBE0A441F59329AE82,
 				D88AD64EC93D3BBE8A418D49,
+				F86C9B79D9025A55CE9DD68C,
 				9F3A5B55ADA34F033D303028,
 				7F6A3D8C9BA65368FE591CEC,
 				274070CC17D2D93A77DB7402,

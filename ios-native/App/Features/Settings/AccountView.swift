@@ -186,6 +186,9 @@ struct AccountView: View {
             newPassword = ""
             confirmPassword = ""
             onConfigUpdated(result.config)
+            if changedPassword {
+                deps.legacyRevoker?.revokeLegacyCredentials(serverID: stamp.serverID)
+            }
             if changedPassword && result.rotatedSession == nil {
                 requiresReloginAlert = true
                 return

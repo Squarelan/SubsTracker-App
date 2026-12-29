@@ -18,6 +18,7 @@ public actor SessionCoordinator {
     private let urlSession: URLSession
     private let widgetCleaner: WidgetClearing?
     private let notificationCleaner: NotificationClearing?
+    private let legacyRevoker: LegacyCredentialRevoking?
     private let nowProvider: @Sendable () -> Date
 
     private var epoch: Int = 0
@@ -36,6 +37,7 @@ public actor SessionCoordinator {
         urlSession: URLSession = .shared,
         widgetCleaner: WidgetClearing? = nil,
         notificationCleaner: NotificationClearing? = nil,
+        legacyRevoker: LegacyCredentialRevoking? = nil,
         nowProvider: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.profileStore = profileStore
@@ -45,6 +47,7 @@ public actor SessionCoordinator {
         self.urlSession = urlSession
         self.widgetCleaner = widgetCleaner
         self.notificationCleaner = notificationCleaner
+        self.legacyRevoker = legacyRevoker
         self.nowProvider = nowProvider
     }
 
@@ -293,6 +296,7 @@ public actor SessionCoordinator {
         committedDashboardSeq = committedDashboardSeq.filter { $0.key.serverID != serverID }
         profileStore.delete(serverID: serverID)
         try? credentialStore.clearSession(serverID: serverID)
+        legacyRevoker?.revokeLegacyCredentials(serverID: serverID)
         snapshotStore.clear(serverID: serverID)
 
         if wasActive {
@@ -317,6 +321,7 @@ public actor SessionCoordinator {
         if let active {
             preLogoutToken = (try? credentialStore.readSession(serverID: active.id))?.token
             try? credentialStore.clearSession(serverID: active.id)
+            legacyRevoker?.revokeLegacyCredentials(serverID: active.id)
             snapshotStore.clear(serverID: active.id)
         }
         await widgetCleaner?.clearSnapshot()

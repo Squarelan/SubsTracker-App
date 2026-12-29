@@ -7,7 +7,7 @@ final class SettingsToolsTests: XCTestCase {
         let fieldCount = ChannelCatalog.all.reduce(0) { $0 + $1.fields.count }
         XCTAssertEqual(fieldCount, 32)
         XCTAssertEqual(ChannelCatalog.allSecretKeys.count, 14)
-        XCTAssertTrue(ChannelCatalog.allSecretKeys.contains("MCP_TOKEN"))
+        XCTAssertTrue(ChannelCatalog.allSecretKeys.contains("MCP_API_TOKEN"))
         XCTAssertTrue(ChannelCatalog.allSecretKeys.contains("THIRD_PARTY_API_TOKEN"))
         let bark = ChannelCatalog.descriptor(for: "bark")
         XCTAssertNotNil(bark)

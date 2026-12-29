@@ -48,6 +48,7 @@ struct IntegrationView: View {
         {
           "mcpServers": {
             "substracker": {
+              "type": "streamable-http",
               "url": "\(activeProfile.baseUrl)/mcp",
               "headers": {
                 "Authorization": "Bearer \(tokenDisplay)"
@@ -83,8 +84,8 @@ struct IntegrationView: View {
                 Toggle("启用 MCP 接入", isOn: $mcpEnabled)
                     .accessibilityIdentifier("integration_mcp_toggle")
                 secretRow(
-                    title: "MCP Token",
-                    configured: config.isSecretConfigured("MCP_TOKEN"),
+                    title: "MCP API Token",
+                    configured: config.isSecretConfigured("MCP_API_TOKEN"),
                     draft: $mcpTokenDraft,
                     isCleared: $clearMCPToken,
                     idPrefix: "integration_mcp_token"
@@ -254,10 +255,10 @@ struct IntegrationView: View {
         var clearFields: [String] = []
 
         if clearMCPToken {
-            clearFields.append("MCP_TOKEN")
+            clearFields.append("MCP_API_TOKEN")
         } else {
             let trimmed = mcpTokenDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty { patch["MCP_TOKEN"] = trimmed }
+            if !trimmed.isEmpty { patch["MCP_API_TOKEN"] = trimmed }
         }
 
         if clearAPIToken {

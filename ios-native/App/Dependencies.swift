@@ -12,6 +12,7 @@ final class AppDependencies: ObservableObject {
     let widgetWriter: WidgetWriter
     let notificationReconciler: LocalNotificationReconciler
     let backgroundRefreshManager: BackgroundRefreshManager
+    let legacyRevoker: LegacyCredentialRevoking?
     let urlSession: URLSession
     let updateEndpointURL: URL
     let nowProvider: @Sendable () -> Date
@@ -45,6 +46,7 @@ final class AppDependencies: ObservableObject {
         widgetWriter: WidgetWriter,
         notificationReconciler: LocalNotificationReconciler,
         backgroundRefreshManager: BackgroundRefreshManager = BackgroundRefreshManager(),
+        legacyRevoker: LegacyCredentialRevoking? = nil,
         urlSession: URLSession,
         updateEndpointURL: URL = AppUpdateChecker.defaultEndpointURL,
         nowProvider: @escaping @Sendable () -> Date = { Date() },
@@ -61,6 +63,7 @@ final class AppDependencies: ObservableObject {
         self.widgetWriter = widgetWriter
         self.notificationReconciler = notificationReconciler
         self.backgroundRefreshManager = backgroundRefreshManager
+        self.legacyRevoker = legacyRevoker
         self.urlSession = urlSession
         self.updateEndpointURL = updateEndpointURL
         self.nowProvider = nowProvider
@@ -78,6 +81,7 @@ final class AppDependencies: ObservableObject {
             urlSession: urlSession,
             widgetCleaner: widgetWriter,
             notificationCleaner: notificationReconciler,
+            legacyRevoker: legacyRevoker,
             nowProvider: nowProvider
         )
     }
@@ -849,7 +853,7 @@ final class FixtureBackendStore: @unchecked Sendable {
     }
 
     static let bootstrapAJSON = """
-    {"success":true,"data":{"version":"3.2.0","serverTime":"2026-12-28T05:00:00Z","timezone":"Asia/Shanghai","config":{"ADMIN_USERNAME":"demo","TIMEZONE":"Asia/Shanghai","SHOW_LUNAR":true,"IS_DEFAULT_PASSWORD":true,"ENABLED_NOTIFIERS":["bark"],"BARK_SERVER":"https://api.day.app","BARK_DEVICE_KEY_CONFIGURED":true,"BARK_DEEPLINK_ENABLED":true,"MCP_ENABLED":true,"MCP_TOKEN_CONFIGURED":true,"NOTIFICATION_HOURS":["09:00","18:00"],"PAYMENT_HISTORY_LIMIT":100},"categories":["云服务","流媒体","AI 工具","域名"],"subscriptions":[\
+    {"success":true,"data":{"version":"3.2.0","serverTime":"2026-12-28T05:00:00Z","timezone":"Asia/Shanghai","config":{"ADMIN_USERNAME":"demo","TIMEZONE":"Asia/Shanghai","SHOW_LUNAR":true,"IS_DEFAULT_PASSWORD":true,"ENABLED_NOTIFIERS":["bark"],"BARK_SERVER":"https://api.day.app","BARK_DEVICE_KEY_CONFIGURED":true,"BARK_DEEPLINK_ENABLED":true,"MCP_ENABLED":true,"MCP_API_TOKEN_CONFIGURED":true,"NOTIFICATION_HOURS":["09:00","18:00"],"PAYMENT_HISTORY_LIMIT":100},"categories":["云服务","流媒体","AI 工具","域名"],"subscriptions":[\
     {"id":"sub-shared-1","name":"A-iCloud+ 家庭","subscriptionMode":"cycle","customType":"云存储","category":"云服务","startDate":"2025-01-01","expiryDate":"2026-12-30T00:00:00Z","periodValue":1,"periodUnit":"month","notes":"家庭共享 200GB","amount":21.0,"currency":"CNY","isActive":true,"autoRenew":true,"useLunar":false,"reminderRules":[{"id":"r1","type":"before_expiry","value":3,"unit":"days","matchMode":"range","repeatInWindow":"once","repeatUntil":"renewed","isEnabled":true}],"paymentHistory":[{"id":"p1","date":"2026-11-30","amount":21.0,"currency":"CNY","type":"renew","note":"自动扣费"}]},\
     {"id":"sub-2","name":"A-GitHub Pro","subscriptionMode":"cycle","customType":"开发","category":"AI 工具","expiryDate":"2027-01-02T00:00:00Z","periodValue":1,"periodUnit":"month","notes":"代码托管","amount":4.0,"currency":"USD","isActive":true,"autoRenew":true,"useLunar":false,"reminderRules":[],"paymentHistory":[]},\
     {"id":"sub-3","name":"A-宽带年费","subscriptionMode":"cycle","customType":"家庭","category":"云服务","expiryDate":"2026-12-25T00:00:00Z","periodValue":1,"periodUnit":"year","notes":"已逾期演示项","amount":599.0,"currency":"CNY","isActive":true,"autoRenew":false,"useLunar":false,"reminderRules":[{"id":"r-overdue-1","type":"after_expiry","value":1,"unit":"days","repeatInterval":24,"repeatUntil":"acknowledged","isEnabled":true}],"paymentHistory":[]},\

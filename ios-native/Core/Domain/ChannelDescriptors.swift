@@ -63,7 +63,7 @@ public struct ChannelDescriptor: Identifiable, Equatable, Sendable {
 
 public enum ChannelCatalog {
     public static let integrationSecretKeys: [String] = [
-        "MCP_TOKEN",
+        "MCP_API_TOKEN",
         "THIRD_PARTY_API_TOKEN"
     ]
 
