@@ -768,8 +768,10 @@ final class AppWiringRemediationTests: XCTestCase {
         let newerDash = DashboardStats(activeSubscriptions: ActiveSubscriptionsSummary(active: 8, total: 9), timezone: "UTC")
         let ticketOld = await coord.issueDashboardTicket(for: stampA)!
         let ticketNew = await coord.issueDashboardTicket(for: stampA)!
-        XCTAssertTrue(await coord.commitDashboard(newerDash, for: stampA, requestSeq: ticketNew, now: sameSecond))
-        XCTAssertFalse(await coord.commitDashboard(DashboardStats(activeSubscriptions: ActiveSubscriptionsSummary(active: 1, total: 1), timezone: "UTC"), for: stampA, requestSeq: ticketOld, now: sameSecond))
+        let commitNewOK = await coord.commitDashboard(newerDash, for: stampA, requestSeq: ticketNew, now: sameSecond)
+        let commitOldOK = await coord.commitDashboard(DashboardStats(activeSubscriptions: ActiveSubscriptionsSummary(active: 1, total: 1), timezone: "UTC"), for: stampA, requestSeq: ticketOld, now: sameSecond)
+        XCTAssertTrue(commitNewOK)
+        XCTAssertFalse(commitOldOK)
         XCTAssertEqual(snapshotStore.loadDashboard(serverID: srvA.id)?.data.activeSubscriptions.total, 9)
 
         // Server switch mid-flight rejects old server response & clears spinner
