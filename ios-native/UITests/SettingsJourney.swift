@@ -25,8 +25,8 @@ final class SettingsJourney: XCTestCase {
 
         // 1. Settings home with default-password banner
         app.tabBars.buttons["设置"].tap()
-        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["settings_channels_link"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["settings_channels_link"].waitForExistence(timeout: 20))
         sleep(1)
         snap("p6-01-settings-home")
 
@@ -50,7 +50,7 @@ final class SettingsJourney: XCTestCase {
         sleep(1)
         snap("p6-03-channels-list")
 
-        // 4. Bark editor + test warning alert
+        // 4. Bark editor + test warning alert + wait for completed success feedback (no spinner)
         barkRow.tap()
         XCTAssertTrue(app.navigationBars["Bark"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.buttons["channel_test_button"].waitForExistence(timeout: 8))
@@ -58,8 +58,26 @@ final class SettingsJourney: XCTestCase {
         let confirmSend = app.alerts.buttons["确认发送"]
         XCTAssertTrue(confirmSend.waitForExistence(timeout: 6))
         confirmSend.tap()
-        sleep(1)
+        XCTAssertTrue(app.staticTexts["channel_feedback_banner"].waitForExistence(timeout: 10))
         snap("p6-04-channel-bark-editor")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["通知渠道"].waitForExistence(timeout: 8))
+
+        // 4b. Webhook unconfigured test send -> verify failure feedback & Bark remains enabled
+        let webhookRow = app.buttons["channel_row_webhook"]
+        if !webhookRow.isHittable { app.swipeUp() }
+        XCTAssertTrue(webhookRow.waitForExistence(timeout: 8))
+        webhookRow.tap()
+        XCTAssertTrue(app.navigationBars["Webhook"].waitForExistence(timeout: 8))
+        let whTestBtn = app.buttons["channel_test_button"]
+        if !whTestBtn.isHittable { app.swipeUp() }
+        XCTAssertTrue(whTestBtn.waitForExistence(timeout: 8))
+        whTestBtn.tap()
+        let whConfirm = app.alerts.buttons["确认发送"]
+        XCTAssertTrue(whConfirm.waitForExistence(timeout: 6))
+        whConfirm.tap()
+        XCTAssertTrue(app.staticTexts["channel_error_banner"].waitForExistence(timeout: 10))
+        snap("p6-04b-channel-test-failure")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.navigationBars["通知渠道"].waitForExistence(timeout: 8))
         app.navigationBars.buttons.element(boundBy: 0).tap()

@@ -9,6 +9,7 @@ struct SubscriptionDetail: View {
     let coordinator: SessionCoordinator
     let bootstrapStore: BootstrapStore
     let snapshotStore: SnapshotStore
+    var unknownWriteTracker: PendingUnknownWriteTracker? = nil
     let nowProvider: @Sendable () -> Date
     var onReturnToList: (() -> Void)? = nil
     var onDeleted: (() -> Void)? = nil
@@ -170,6 +171,7 @@ struct SubscriptionDetail: View {
                     timezone: timezone,
                     stamp: stamp,
                     coordinator: coordinator,
+                    unknownWriteTracker: unknownWriteTracker,
                     nowProvider: nowProvider,
                     onRenewed: { updated in
                         showFeedback("已续订「\(updated.name)」", isError: false)

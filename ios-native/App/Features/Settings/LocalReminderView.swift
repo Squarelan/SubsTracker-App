@@ -133,6 +133,14 @@ struct LocalReminderView: View {
 
             Section {
                 HStack {
+                    Text("后台续排")
+                    Spacer()
+                    Text(backgroundStatusText)
+                        .font(.caption)
+                        .foregroundStyle(deps.backgroundRefreshManager.lastSubmitError != nil ? .orange : .secondary)
+                        .multilineTextAlignment(.trailing)
+                }
+                HStack {
                     Text("桌面小组件")
                     Spacer()
                     Text(deps.widgetWriter.isAppGroupAvailable ? "可用" : "未配置 App Group")
@@ -188,6 +196,19 @@ struct LocalReminderView: View {
         }
     }
 
+    private var backgroundStatusText: String {
+        if let regErr = deps.backgroundRefreshManager.lastRegistrationError {
+            return regErr
+        }
+        if let subErr = deps.backgroundRefreshManager.lastSubmitError {
+            return subErr
+        }
+        if let accepted = deps.backgroundRefreshManager.lastAcceptedEarliestDate {
+            return "系统已接受续排请求（最早 \(CalendarDay.formatShortTime(accepted))，实际唤醒由系统决定）"
+        }
+        return isEnabled ? "待提交" : "已暂停"
+    }
+
     private func refreshStatus() async {
         authStatus = await deps.notificationReconciler.authorizationStatus()
         isEnabled = await deps.notificationReconciler.isEnabled
@@ -196,7 +217,8 @@ struct LocalReminderView: View {
                 bootstrap: data,
                 serverID: activeProfile?.id,
                 now: deps.nowProvider(),
-                urlScheme: AppIdentity.current.urlScheme
+                urlScheme: AppIdentity.current.urlScheme,
+                epoch: stamp?.epoch
             )
         } else {
             summary = await deps.notificationReconciler.currentSummary()
@@ -213,6 +235,7 @@ struct LocalReminderView: View {
             authStatus = await deps.notificationReconciler.authorizationStatus()
             isEnabled = result
             if next && !result {
+                deps.cancelBackgroundRefresh()
                 feedbackText = "未能获取系统通知权限，请在系统设置中手动允许。"
                 feedbackIsError = true
             } else if result, let data = bootstrapStore.data {
@@ -220,12 +243,15 @@ struct LocalReminderView: View {
                     bootstrap: data,
                     serverID: activeProfile?.id,
                     now: deps.nowProvider(),
-                    urlScheme: AppIdentity.current.urlScheme
+                    urlScheme: AppIdentity.current.urlScheme,
+                    epoch: stamp?.epoch
                 )
+                await deps.scheduleBackgroundRefreshIfEligible()
                 summary = res
                 feedbackText = res.statusDescription
                 feedbackIsError = res.isPartialFailure
             } else {
+                deps.cancelBackgroundRefresh()
                 feedbackText = "已关闭本机到期提醒"
                 feedbackIsError = false
                 summary = await deps.notificationReconciler.currentSummary()
@@ -243,8 +269,10 @@ struct LocalReminderView: View {
                 bootstrap: data,
                 serverID: activeProfile?.id,
                 now: deps.nowProvider(),
-                urlScheme: AppIdentity.current.urlScheme
+                urlScheme: AppIdentity.current.urlScheme,
+                epoch: stamp?.epoch
             )
+            await deps.scheduleBackgroundRefreshIfEligible()
             summary = res
             feedbackText = res.statusDescription
             feedbackIsError = res.isPartialFailure

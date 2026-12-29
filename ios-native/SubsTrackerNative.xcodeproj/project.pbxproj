@@ -32,6 +32,7 @@
 		BEB4B3DCA919BC933C14754C /* SubscriptionDraft.swift */ = {isa = PBXBuildFile; fileRef = 0A743853A47D46E9FFDCF543 /* SubscriptionDraft.swift */; };
 		99914929238CC12B66A495C0 /* SubscriptionProjection.swift */ = {isa = PBXBuildFile; fileRef = 6591330BCE31A1B2C416F8F0 /* SubscriptionProjection.swift */; };
 		BA7FCB29C9426A87DC898ACB /* WidgetSnapshotBuilder.swift */ = {isa = PBXBuildFile; fileRef = 354BDA4171FC498C9C168799 /* WidgetSnapshotBuilder.swift */; };
+		4F6D47D1F7EFE6A263D9BB6D /* WriteSubmissionGuard.swift */ = {isa = PBXBuildFile; fileRef = 4896FC56DFCE1092E0777798 /* WriteSubmissionGuard.swift */; };
 		789A39329B8E02F09ACF3EC9 /* Bootstrap.swift */ = {isa = PBXBuildFile; fileRef = 381B1E35275BE7D7E611731F /* Bootstrap.swift */; };
 		815BF77DF0ED6B6F2BCF104A /* ContractCatalog.swift */ = {isa = PBXBuildFile; fileRef = C6515D4034F1C5AA4FEBB569 /* ContractCatalog.swift */; };
 		17ACEC202B05E664215C4743 /* DashboardStats.swift */ = {isa = PBXBuildFile; fileRef = 2A769F4B94427B7ACC4B9B86 /* DashboardStats.swift */; };
@@ -106,6 +107,7 @@
 		DC9FD0BE2D7DAEB2055F6F5A /* SnapshotProvider.swift */ = {isa = PBXBuildFile; fileRef = DD4E508CB9D0986A308519C0 /* SnapshotProvider.swift */; };
 		AD258ACEB80FF0D22764BE28 /* SubsTrackerWidget.swift */ = {isa = PBXBuildFile; fileRef = 52DF6E2025D95536A63FA640 /* SubsTrackerWidget.swift */; };
 		C8139AD1BD86E9E04CA7B5F0 /* WidgetEntryView.swift */ = {isa = PBXBuildFile; fileRef = C23D10B4B201305984D689C0 /* WidgetEntryView.swift */; };
+		F6324125FFF0A51BDD11CF43 /* AppWiringRemediationTests.swift */ = {isa = PBXBuildFile; fileRef = 8690276E7614AB49BF472D8A /* AppWiringRemediationTests.swift */; };
 		72D922CBE0A441F59329AE82 /* BootstrapPersistenceTests.swift */ = {isa = PBXBuildFile; fileRef = DC087E49CA5A1AB1CDB54991 /* BootstrapPersistenceTests.swift */; };
 		D88AD64EC93D3BBE8A418D49 /* DashboardLogsTests.swift */ = {isa = PBXBuildFile; fileRef = F9201990FFFA88F923175F13 /* DashboardLogsTests.swift */; };
 		F86C9B79D9025A55CE9DD68C /* LegacyMigrationTests.swift */ = {isa = PBXBuildFile; fileRef = 4E27CF7E2BF9D8ADFAFAE6E8 /* LegacyMigrationTests.swift */; };
@@ -254,6 +256,7 @@
 		440D175905867549C3D4B725 /* SettingsJourney.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SettingsJourney.swift; path = UITests/SettingsJourney.swift; sourceTree = "<group>"; };
 		44CB5ABC6BEDA738686F4ED0 /* BackupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = BackupView.swift; path = App/Features/Settings/BackupView.swift; sourceTree = "<group>"; };
 		45E0238EB4DD8E2A01630A66 /* SubscriptionEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SubscriptionEditor.swift; path = App/Features/Subscriptions/SubscriptionEditor.swift; sourceTree = "<group>"; };
+		4896FC56DFCE1092E0777798 /* WriteSubmissionGuard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WriteSubmissionGuard.swift; path = Core/Domain/WriteSubmissionGuard.swift; sourceTree = "<group>"; };
 		4A9EAB7A238E818DD1D9FE4C /* DashboardLogsJourney.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DashboardLogsJourney.swift; path = UITests/DashboardLogsJourney.swift; sourceTree = "<group>"; };
 		4AF63F932D1E4BC42AF24E64 /* AppUpdateChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppUpdateChecker.swift; path = Core/Domain/AppUpdateChecker.swift; sourceTree = "<group>"; };
 		4E27CF7E2BF9D8ADFAFAE6E8 /* LegacyMigrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LegacyMigrationTests.swift; path = Tests/LegacyMigrationTests.swift; sourceTree = "<group>"; };
@@ -286,6 +289,7 @@
 		7E974EBA6922D137EEC11985 /* DashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DashboardView.swift; path = App/Features/Dashboard/DashboardView.swift; sourceTree = "<group>"; };
 		830748E43BF7BF12109C412E /* Widget-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = Widget-Info.plist; path = Config/Widget-Info.plist; sourceTree = "<group>"; };
 		867057E7A858C9B6B5170C46 /* BootstrapStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = BootstrapStore.swift; path = Core/Data/BootstrapStore.swift; sourceTree = "<group>"; };
+		8690276E7614AB49BF472D8A /* AppWiringRemediationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppWiringRemediationTests.swift; path = Tests/AppWiringRemediationTests.swift; sourceTree = "<group>"; };
 		87E044D9DB22CD90C009E3DA /* Rule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Rule.swift; path = Core/Models/Rule.swift; sourceTree = "<group>"; };
 		8D0114AC9FCFBA31B6E394BE /* TabID.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TabID.swift; path = App/Routing/TabID.swift; sourceTree = "<group>"; };
 		8D18B64B9ADAF2E6355893C2 /* ProfileStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ProfileStore.swift; path = Core/Storage/ProfileStore.swift; sourceTree = "<group>"; };
@@ -477,6 +481,7 @@
 				0A743853A47D46E9FFDCF543,
 				6591330BCE31A1B2C416F8F0,
 				354BDA4171FC498C9C168799,
+				4896FC56DFCE1092E0777798,
 				381B1E35275BE7D7E611731F,
 				C6515D4034F1C5AA4FEBB569,
 				2A769F4B94427B7ACC4B9B86,
@@ -572,6 +577,7 @@
 		C05AB1AABF2228E7E08C0AD8 /* Tests */ = {
 			isa = PBXGroup;
 			children = (
+				8690276E7614AB49BF472D8A,
 				DC087E49CA5A1AB1CDB54991,
 				F9201990FFFA88F923175F13,
 				4E27CF7E2BF9D8ADFAFAE6E8,
@@ -823,6 +829,7 @@
 				BEB4B3DCA919BC933C14754C,
 				99914929238CC12B66A495C0,
 				BA7FCB29C9426A87DC898ACB,
+				4F6D47D1F7EFE6A263D9BB6D,
 				789A39329B8E02F09ACF3EC9,
 				815BF77DF0ED6B6F2BCF104A,
 				17ACEC202B05E664215C4743,
@@ -915,6 +922,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F6324125FFF0A51BDD11CF43,
 				72D922CBE0A441F59329AE82,
 				D88AD64EC93D3BBE8A418D49,
 				F86C9B79D9025A55CE9DD68C,

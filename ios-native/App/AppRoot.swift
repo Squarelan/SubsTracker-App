@@ -62,12 +62,9 @@ struct AppRoot: View {
                 )
             )
             .task {
-                if deps.biometricLockEnabled && !deps.startUnlockedForLockTest {
-                    lockController.onColdLaunch(lockEnabled: true)
-                }
                 let stream = await deps.coordinator.updates()
                 Task {
-                    await deps.coordinator.restoreSession()
+                    await deps.performStartupSequence(lockController: lockController)
                 }
                 for await next in stream {
                     await applySessionStatus(next)
@@ -112,7 +109,16 @@ struct AppRoot: View {
                     now: Date()
                 )
                 if mapped == .active {
+                    if deps.pendingMigrationRetry {
+                        Task {
+                            await deps.retryDeferredMigrationIfNeeded(lockController: lockController)
+                        }
+                    }
                     consumePendingDeepLinkIfReady()
+                } else if mapped == .background && isAuthenticated {
+                    Task {
+                        await deps.scheduleBackgroundRefreshIfEligible()
+                    }
                 }
             }
             .alert(
@@ -222,6 +228,7 @@ struct AppRoot: View {
                 stamp: stamp,
                 coordinator: deps.coordinator,
                 snapshotStore: deps.snapshotStore,
+                unknownWriteTracker: deps.unknownWriteTracker,
                 nowProvider: deps.nowProvider,
                 hiddenTabs: deps.navPrefs.hiddenTabIDs.compactMap(TabID.init(rawValue:)),
                 onSyncDeviceReminders: {
@@ -242,6 +249,7 @@ struct AppRoot: View {
                 stamp: stamp,
                 coordinator: deps.coordinator,
                 snapshotStore: deps.snapshotStore,
+                unknownWriteTracker: deps.unknownWriteTracker,
                 nowProvider: deps.nowProvider,
                 onSyncDeviceReminders: {
                     guard let data = bootstrapStore.data else { return nil }
@@ -354,8 +362,10 @@ struct AppRoot: View {
             if pendingSwitchServerID == profile.id {
                 pendingSwitchServerID = nil
             }
+            await deps.scheduleBackgroundRefreshIfEligible()
             consumePendingDeepLinkIfReady()
         } else {
+            deps.cancelBackgroundRefresh()
             lockController.onSessionInvalidated()
             router.resetForSessionChange()
             bootstrapStore.bind(

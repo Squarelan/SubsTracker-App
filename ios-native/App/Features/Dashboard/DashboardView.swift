@@ -18,6 +18,7 @@ struct DashboardView: View {
     let stamp: SessionStamp?
     let coordinator: SessionCoordinator
     let snapshotStore: SnapshotStore
+    var unknownWriteTracker: PendingUnknownWriteTracker? = nil
     let nowProvider: @Sendable () -> Date
     var onSyncDeviceReminders: (() async -> ReconcileSummary?)? = nil
 
@@ -47,6 +48,10 @@ struct DashboardView: View {
         }
         .onChange(of: stamp) { _ in
             path.removeAll()
+        }
+        .onChange(of: bootstrapStore.dataVersion) { _ in
+            guard stamp != nil else { return }
+            dashboardStore.refresh(coordinator: coordinator, nowProvider: nowProvider)
         }
         .alert(
             "无法打开订阅",
@@ -83,6 +88,7 @@ struct DashboardView: View {
                 coordinator: coordinator,
                 bootstrapStore: bootstrapStore,
                 snapshotStore: snapshotStore,
+                unknownWriteTracker: unknownWriteTracker,
                 nowProvider: nowProvider,
                 onReturnToList: { if !path.isEmpty { path.removeLast() } },
                 onDeleted: { if !path.isEmpty { path.removeLast() } },

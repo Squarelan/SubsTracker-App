@@ -115,15 +115,15 @@ public enum LegacyMigrationOutcome: Equatable, Sendable {
 }
 
 /// Idempotent, read-source-only upgrade coordinator from legacy Flutter IPA storage.
-/// Sequence: check journal -> migrate biometric lock FIRST -> read legacy keys ->
-/// stage & verify counts/IDs -> persist profiles/tokens/prefs -> flip active pointer -> write journal.
+/// Sequence: check journal -> migrate biometric lock FIRST (native-existing-wins) -> read legacy keys ->
+/// stage & verify counts/IDs -> persist profiles/tokens/live-schema prefs -> flip active pointer -> write journal.
 public final class LegacyMigrationCoordinator: LegacyCredentialRevoking, @unchecked Sendable {
     public static let targetBiometricLockKey = "subs_native_biometric_lock_enabled"
-    public static let targetLocalNotifyKey = "subs_native_local_notifications_enabled"
-    public static let targetThemeModeKey = "subs_native_migrated_theme_mode"
-    public static let targetThemePresetKey = "subs_native_migrated_theme_preset"
-    public static let targetNavigationKey = "subs_native_migrated_navigation_v1"
-    public static let targetNavigationPresetKey = "subs_native_migrated_navigation_preset_v1"
+    public static let targetNavPrefsKey = "subs_native_nav_prefs_v1"
+
+    public static func localNotifyEnabledKey(namespace: String) -> String {
+        "\(namespace).local_notifications_enabled"
+    }
 
     private let legacyDefaults: UserDefaults
     private let targetDefaults: UserDefaults
@@ -134,6 +134,7 @@ public final class LegacyMigrationCoordinator: LegacyCredentialRevoking, @unchec
     private let nowProvider: @Sendable () -> Date
 
     private var journalKey: String { "\(targetNamespace).migration_journal_v1" }
+    private var targetLocalNotifyKey: String { Self.localNotifyEnabledKey(namespace: targetNamespace) }
 
     public init(
         legacyDefaults: UserDefaults = .standard,
@@ -198,11 +199,12 @@ public final class LegacyMigrationCoordinator: LegacyCredentialRevoking, @unchec
             return .alreadyCompleted
         }
 
-        // Step 1: Always migrate biometric lock FIRST so content is never exposed unlocked.
-        let migratedLock = readLegacyBool(for: "subs_biometric_lock_enabled") ?? targetDefaults.bool(forKey: Self.targetBiometricLockKey)
-        if readLegacyBool(for: "subs_biometric_lock_enabled") != nil {
-            targetDefaults.set(migratedLock, forKey: Self.targetBiometricLockKey)
+        // Step 1: Always migrate biometric lock FIRST (native-existing-wins) so content is never exposed unlocked.
+        if targetDefaults.object(forKey: Self.targetBiometricLockKey) == nil,
+           let legacyLock = readLegacyBool(for: "subs_biometric_lock_enabled") {
+            targetDefaults.set(legacyLock, forKey: Self.targetBiometricLockKey)
         }
+        let effectiveLock = targetDefaults.bool(forKey: Self.targetBiometricLockKey)
 
         // Step 2: Detect clean install (no legacy keys present).
         guard hasAnyLegacyData() else {
@@ -228,8 +230,8 @@ public final class LegacyMigrationCoordinator: LegacyCredentialRevoking, @unchec
                     stagedSessions[profile.id] = AuthSession(token: rawToken, expiresAt: expiresAt, expiresInSeconds: ttl)
                 }
             } catch CredentialError.interactionNotAllowed {
-                // Keychain temporarily locked: NEVER treat as logged out or mark completed.
-                return .deferredKeychainLocked(biometricLockEnabled: migratedLock)
+                // Keychain temporarily locked: NEVER treat as logged out, clear legacy, or mark completed.
+                return .deferredKeychainLocked(biometricLockEnabled: effectiveLock)
             } catch CredentialError.unexpectedStatus(let status) {
                 keychainFailureReason = "钥匙串访问受限 (OSStatus \(status))，请重新登录"
                 break
@@ -239,7 +241,7 @@ public final class LegacyMigrationCoordinator: LegacyCredentialRevoking, @unchec
             }
         }
 
-        // Step 5: Verify staged IDs & commit profiles/preferences (legacy source stays read-only).
+        // Step 5: Verify staged IDs & commit profiles + live-schema preferences (legacy source stays read-only).
         var merged = profileStore.loadProfiles()
         var existingIDs = Set(merged.map(\.id))
         for profile in stagedProfiles where !existingIDs.contains(profile.id) {
@@ -250,21 +252,23 @@ public final class LegacyMigrationCoordinator: LegacyCredentialRevoking, @unchec
             profileStore.saveProfiles(merged)
         }
 
-        migrateNonSensitivePreferences()
+        migrateLivePreferences()
 
         // Never trust corrupted or ambiguous legacy bootstrap/dashboard caches.
         let verifiedIDs = Set(merged.map(\.id))
-        if let active = legacyActiveID, !active.isEmpty, verifiedIDs.contains(active) {
-            profileStore.setActiveServerID(active)
-        } else if profileStore.activeServerID() == nil, let firstID = stagedProfiles.first?.id {
-            profileStore.setActiveServerID(firstID)
+        if profileStore.activeServerID() == nil {
+            if let active = legacyActiveID, !active.isEmpty, verifiedIDs.contains(active) {
+                profileStore.setActiveServerID(active)
+            } else if let firstID = stagedProfiles.first?.id {
+                profileStore.setActiveServerID(firstID)
+            }
         }
 
         if let reason = keychainFailureReason {
             writeJournal(MigrationJournal(version: MigrationJournal.currentVersion, migratedAt: nowProvider(), status: "completed_relogin_required"))
             return .migratedRequiresRelogin(
                 profileCount: stagedProfiles.count,
-                biometricLockEnabled: migratedLock,
+                biometricLockEnabled: effectiveLock,
                 reason: reason
             )
         }
@@ -272,15 +276,17 @@ public final class LegacyMigrationCoordinator: LegacyCredentialRevoking, @unchec
         var writtenTokenCount = 0
         for (serverID, session) in stagedSessions where verifiedIDs.contains(serverID) {
             do {
-                try credentialStore.saveSession(serverID: serverID, session: session)
-                writtenTokenCount += 1
+                if try credentialStore.readSession(serverID: serverID) == nil {
+                    try credentialStore.saveSession(serverID: serverID, session: session)
+                    writtenTokenCount += 1
+                }
             } catch CredentialError.interactionNotAllowed {
-                return .deferredKeychainLocked(biometricLockEnabled: migratedLock)
+                return .deferredKeychainLocked(biometricLockEnabled: effectiveLock)
             } catch {
                 writeJournal(MigrationJournal(version: MigrationJournal.currentVersion, migratedAt: nowProvider(), status: "completed_relogin_required"))
                 return .migratedRequiresRelogin(
                     profileCount: stagedProfiles.count,
-                    biometricLockEnabled: migratedLock,
+                    biometricLockEnabled: effectiveLock,
                     reason: "写入新钥匙串失败，请重新登录"
                 )
             }
@@ -291,7 +297,7 @@ public final class LegacyMigrationCoordinator: LegacyCredentialRevoking, @unchec
         return .migrated(
             profileCount: stagedProfiles.count,
             tokenCount: writtenTokenCount,
-            biometricLockEnabled: migratedLock
+            biometricLockEnabled: effectiveLock
         )
     }
 
@@ -334,21 +340,117 @@ public final class LegacyMigrationCoordinator: LegacyCredentialRevoking, @unchec
         return result
     }
 
-    private func migrateNonSensitivePreferences() {
-        if let notify = readLegacyBool(for: "subs_local_notifications_enabled") {
-            targetDefaults.set(notify, forKey: Self.targetLocalNotifyKey)
+    /// Converts legacy Flutter preferences directly into the live native storage schema.
+    /// Existing native values ALWAYS win so migration re-entry never overwrites user changes.
+    private func migrateLivePreferences() {
+        // 1) Local notifications enabled -> exact key read by LocalNotificationReconciler.
+        if targetDefaults.object(forKey: targetLocalNotifyKey) == nil,
+           let notify = readLegacyBool(for: "subs_local_notifications_enabled") {
+            targetDefaults.set(notify, forKey: targetLocalNotifyKey)
         }
-        if let mode = readLegacyString(for: "subs_theme_mode"), !mode.isEmpty {
-            targetDefaults.set(mode, forKey: Self.targetThemeModeKey)
+
+        // 2) Theme + navigation + saved preset -> real NavigationPreferences model read by AppDependencies.
+        guard targetDefaults.object(forKey: Self.targetNavPrefsKey) == nil else {
+            return
         }
-        if let preset = readLegacyString(for: "subs_theme_preset"), !preset.isEmpty {
-            targetDefaults.set(preset, forKey: Self.targetThemePresetKey)
+        let rawMode = readLegacyString(for: "subs_theme_mode")
+        let rawPreset = readLegacyString(for: "subs_theme_preset")
+        let rawNav = readLegacyString(for: "subs_navigation_v1")
+        let rawNavPreset = readLegacyString(for: "subs_navigation_saved_preset_v1")
+
+        guard rawMode != nil || rawPreset != nil || rawNav != nil || rawNavPreset != nil else {
+            return
         }
-        if let nav = readLegacyString(for: "subs_navigation_v1"), !nav.isEmpty {
-            targetDefaults.set(nav, forKey: Self.targetNavigationKey)
+
+        let themeMode = Self.mapLegacyThemeMode(rawMode)
+        let palette = Self.mapLegacyPalette(rawPreset)
+        let tabs = Self.mapLegacyTabs(rawNav)
+        var presets: [NavigationPreset] = []
+        if let convertedPreset = Self.mapLegacySavedPreset(rawNavPreset, fallbackMode: themeMode, fallbackPalette: palette) {
+            presets.append(convertedPreset)
         }
-        if let navPreset = readLegacyString(for: "subs_navigation_saved_preset_v1"), !navPreset.isEmpty {
-            targetDefaults.set(navPreset, forKey: Self.targetNavigationPresetKey)
+        let prefs = NavigationPreferences(
+            themeMode: themeMode,
+            palette: palette,
+            tabs: tabs,
+            presets: presets
+        )
+        prefs.save(defaults: targetDefaults, key: Self.targetNavPrefsKey)
+    }
+
+    private static func mapLegacyThemeMode(_ raw: String?) -> AppThemeMode {
+        switch raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "light": return .light
+        case "dark": return .dark
+        default: return .system
         }
+    }
+
+    private static func mapLegacyPalette(_ raw: String?) -> AppPalette {
+        let lower = raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+        if lower.contains("indigo") || lower.contains("purple") { return .indigo }
+        if lower.contains("emerald") || lower.contains("green") || lower.contains("teal") { return .emerald }
+        if lower.contains("amber") || lower.contains("orange") || lower.contains("gold") { return .amber }
+        if lower.contains("rose") || lower.contains("pink") || lower.contains("red") { return .rose }
+        return .ocean
+    }
+
+    private static func mapLegacyTabs(_ rawJSON: String?) -> [TabCustomization] {
+        guard let rawJSON,
+              let data = rawJSON.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) else {
+            return NavigationPreferences.defaultTabs
+        }
+
+        var items: [[String: Any]] = []
+        if let dict = obj as? [String: Any], let arr = dict["tabs"] as? [[String: Any]] {
+            items = arr
+        } else if let arr = obj as? [[String: Any]] {
+            items = arr
+        } else if let dict = obj as? [String: Any], let arr = dict["items"] as? [[String: Any]] {
+            items = arr
+        }
+        guard !items.isEmpty else { return NavigationPreferences.defaultTabs }
+
+        let defaultsByID = Dictionary(uniqueKeysWithValues: NavigationPreferences.defaultTabs.map { ($0.id, $0) })
+        let mapped = items.compactMap { entry -> TabCustomization? in
+            let rawID = (entry["id"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+            guard let fallback = defaultsByID[rawID] else { return nil }
+            let rawTitle = (entry["title"] as? String) ?? (entry["label"] as? String) ?? fallback.title
+            let trimmedTitle = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+            let finalTitle = (1...4).contains(trimmedTitle.count) ? trimmedTitle : fallback.title
+            let visible = (entry["isVisible"] as? Bool)
+                ?? (entry["visible"] as? Bool)
+                ?? ((entry["hidden"] as? Bool).map { !$0 })
+                ?? true
+            return TabCustomization(id: rawID, title: finalTitle, isVisible: visible)
+        }
+        return NavigationPreferences.sanitizedTabs(mapped.isEmpty ? NavigationPreferences.defaultTabs : mapped)
+    }
+
+    private static func mapLegacySavedPreset(
+        _ rawJSON: String?,
+        fallbackMode: AppThemeMode,
+        fallbackPalette: AppPalette
+    ) -> NavigationPreset? {
+        guard let rawJSON,
+              let data = rawJSON.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+        let name = ((obj["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines))
+            .flatMap { $0.isEmpty ? nil : String($0.prefix(16)) } ?? "旧版预设"
+        let mode = (obj["themeMode"] as? String).map(mapLegacyThemeMode) ?? fallbackMode
+        let palette = (obj["palette"] as? String).map(mapLegacyPalette) ?? fallbackPalette
+        let tabsData = (obj["tabs"] as? [[String: Any]]).flatMap { try? JSONSerialization.data(withJSONObject: $0) }
+        let tabsStr = tabsData.flatMap { String(data: $0, encoding: .utf8) }
+        let tabs = mapLegacyTabs(tabsStr ?? rawJSON)
+        return NavigationPreset(
+            id: (obj["id"] as? String) ?? "legacy-preset",
+            name: name,
+            themeMode: mode,
+            palette: palette,
+            tabs: tabs
+        )
     }
 }

@@ -804,7 +804,7 @@ jobs:
     needs: [scope-unit-and-bundle]
     if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.suite == 'all' || github.event.inputs.suite == 'p5' }}
     runs-on: ${{ github.event.inputs.runner || 'macos-26-intel' }}
-    timeout-minutes: 40
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

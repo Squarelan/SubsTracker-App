@@ -1,7 +1,8 @@
 import SwiftUI
 import SubsTrackerCore
 
-/// S08: Subscription renewal sheet with double-tap guard and unknown-outcome handling.
+/// S08: Subscription renewal sheet backed by RenewSubmissionGuard.
+/// Blocks duplicate submission on unknown network outcome, preserves draft, and provides active read-back verification.
 struct RenewSheet: View {
     @Environment(\.dismiss) private var dismiss
 
@@ -9,6 +10,7 @@ struct RenewSheet: View {
     let timezone: String
     let stamp: SessionStamp?
     let coordinator: SessionCoordinator
+    var unknownWriteTracker: PendingUnknownWriteTracker? = nil
     let nowProvider: @Sendable () -> Date
     let onRenewed: (Subscription) -> Void
 
@@ -17,14 +19,17 @@ struct RenewSheet: View {
     @State private var currency: String
     @State private var periodMultiplier: Int = 1
     @State private var note: String = ""
-    @State private var commitState: FormCommitState = .clean
+    @State private var guardState: WriteOutcomeState = .idle
+    @State private var guardHolder: RenewSubmissionGuard
     @State private var showingDatePicker = false
+    @State private var showingManualOverrideConfirm = false
 
     init(
         subscription: Subscription,
         timezone: String,
         stamp: SessionStamp?,
         coordinator: SessionCoordinator,
+        unknownWriteTracker: PendingUnknownWriteTracker? = nil,
         nowProvider: @escaping @Sendable () -> Date,
         onRenewed: @escaping (Subscription) -> Void
     ) {
@@ -32,17 +37,24 @@ struct RenewSheet: View {
         self.timezone = timezone
         self.stamp = stamp
         self.coordinator = coordinator
+        self.unknownWriteTracker = unknownWriteTracker
         self.nowProvider = nowProvider
         self.onRenewed = onRenewed
+        let initialGuard = RenewSubmissionGuard(
+            subscription: subscription,
+            stamp: stamp,
+            tracker: unknownWriteTracker
+        )
+        self._guardHolder = State(initialValue: initialGuard)
+        self._guardState = State(initialValue: initialGuard.state)
         self._paymentDateString = State(initialValue: CalendarDay.formatYYYYMMDD(nowProvider(), timezone: timezone))
         self._amountText = State(initialValue: subscription.amount.map { String(format: "%.2f", $0) } ?? "")
         self._currency = State(initialValue: subscription.currency)
     }
 
-    private var isSubmitting: Bool {
-        if case .submitting = commitState { return true }
-        return false
-    }
+    private var isSubmitting: Bool { guardState.isSubmitting }
+    private var isUnknownBlocked: Bool { guardState.isUnknownBlocked }
+    private var confirmDisabled: Bool { !guardState.canSubmit }
 
     private var previewNextExpiry: String? {
         guard let exp = subscription.parsedExpiryDate else { return nil }
@@ -65,25 +77,60 @@ struct RenewSheet: View {
         return SolarDate(year: y, month: m, day: d).yyyyMMdd
     }
 
+    @ViewBuilder
     var body: some View {
-        let form = Form {
-            if case .failed(let msg) = commitState {
+        if #available(iOS 16.0, *) {
+            NavigationStack { renewForm }
+        } else {
+            NavigationView { renewForm }.navigationViewStyle(.stack)
+        }
+    }
+
+    private var renewForm: some View {
+        Form {
+            if case .failed(let msg) = guardState {
                 Section {
                     Label(msg, systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote)
                         .foregroundStyle(.red)
                 }
-            } else if case .unknown(let msg) = commitState {
+            } else if case .unknown(let info) = guardState {
                 Section {
                     VStack(alignment: .leading, spacing: 8) {
-                        Label(msg, systemImage: "questionmark.circle.fill")
+                        Label(info.message, systemImage: "questionmark.circle.fill")
                             .font(.footnote)
                             .foregroundStyle(.orange)
-                        Button("关闭并刷新核对") {
-                            onRenewed(subscription)
-                            dismiss()
+                            .accessibilityIdentifier("renew_unknown_banner")
+
+                        if let detail = info.verificationMessage {
+                            Text(detail)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                         }
-                        .font(.footnote.weight(.semibold))
+
+                        HStack(spacing: 12) {
+                            Button {
+                                verifyReadBack()
+                            } label: {
+                                if info.isVerifying {
+                                    ProgressView()
+                                } else {
+                                    Text("刷新核对")
+                                        .fontWeight(.semibold)
+                                }
+                            }
+                            .disabled(info.isVerifying)
+                            .accessibilityIdentifier("renew_verify_button")
+
+                            if info.requiresManualOverride {
+                                Button("解锁重试", role: .destructive) {
+                                    showingManualOverrideConfirm = true
+                                }
+                                .font(.footnote)
+                                .disabled(info.isVerifying)
+                                .accessibilityIdentifier("renew_manual_unlock_button")
+                            }
+                        }
                     }
                 }
             }
@@ -149,7 +196,7 @@ struct RenewSheet: View {
         .interactiveDismissDisabled(isSubmitting)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("取消") { dismiss() }
+                Button("关闭") { dismiss() }
                     .disabled(isSubmitting)
             }
             ToolbarItem(placement: .confirmationAction) {
@@ -162,64 +209,65 @@ struct RenewSheet: View {
                         Text("确认续订").fontWeight(.semibold)
                     }
                 }
-                .disabled(isSubmitting)
+                .disabled(confirmDisabled)
                 .accessibilityIdentifier("renew_confirm_button")
             }
         }
         .sheet(isPresented: $showingDatePicker) {
             DualCalendarSheet(title: "选择付款日期", dateString: $paymentDateString, preferLunar: subscription.useLunar)
         }
-
-        if #available(iOS 16.0, *) {
-            NavigationStack { form }
-        } else {
-            NavigationView { form }.navigationViewStyle(.stack)
+        .alert("确认未重复续订并解锁重试？", isPresented: $showingManualOverrideConfirm) {
+            Button("取消", role: .cancel) {}
+            Button("我已核实，解锁重试", role: .destructive) {
+                guardHolder.unlockRetryAfterManualConfirmation(stamp: stamp)
+                guardState = guardHolder.state
+            }
+        } message: {
+            Text("系统尚未确认上一笔续订是否已落库。请在确认服务端未新增付款后再解锁重试，避免重复扣费。")
         }
     }
 
     private func confirmRenew() {
-        guard !isSubmitting else { return }
+        guard guardHolder.canSubmit else { return }
         var amountValue: Double?
         let trimmedAmount = amountText.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmedAmount.isEmpty {
             let eval = ExprParser.evaluate(trimmedAmount)
             guard eval.ok, let v = eval.value, v >= 0 else {
-                commitState = .failed(eval.error ?? "金额不能为负数")
+                guardState = .failed(eval.error ?? "金额不能为负数")
                 return
             }
             amountValue = v
         }
 
-        commitState = .submitting
+        guardState = .submitting
         Task {
-            guard let stamp,
-                  await coordinator.isCurrent(stamp: stamp),
-                  let client = await coordinator.currentClient() else {
-                commitState = .failed("当前会话已失效，请重新登录")
-                return
-            }
-            do {
-                let updated = try await SubscriptionRepository(client: client).renew(
-                    id: subscription.id,
-                    paymentDate: paymentDateString,
-                    amount: amountValue,
-                    periodMultiplier: periodMultiplier,
-                    note: note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : note
-                )
-                guard await coordinator.isCurrent(stamp: stamp) else { return }
-                commitState = .committed
+            let outcome = await guardHolder.submit(
+                stamp: stamp,
+                coordinator: coordinator,
+                paymentDate: paymentDateString,
+                amount: amountValue,
+                periodMultiplier: periodMultiplier,
+                note: note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : note
+            )
+            guardState = outcome
+            if case .committed(let updated) = outcome {
                 onRenewed(updated)
                 dismiss()
-            } catch let apiError as APIError {
-                guard await coordinator.isCurrent(stamp: stamp) else { return }
-                if apiError.isNetworkError {
-                    commitState = .unknown("网络中断，无法确认续订是否成功。请勿重复提交，先关闭并刷新核对。")
-                } else {
-                    commitState = .failed(apiError.localizedDescription)
-                }
-            } catch {
-                guard await coordinator.isCurrent(stamp: stamp) else { return }
-                commitState = .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    private func verifyReadBack() {
+        Task {
+            let outcome = await guardHolder.verifyByReadBack(
+                stamp: stamp,
+                coordinator: coordinator
+            )
+            guardState = outcome
+            if case .committed(let fetched) = outcome {
+                onRenewed(fetched)
+                dismiss()
             }
         }
     }

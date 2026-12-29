@@ -86,4 +86,81 @@ final class DashboardLogsJourney: XCTestCase {
         sleep(2)
         snap("p5-06-logs-scheduler")
     }
+
+    func testDashboardDrilldownRenewEditDeletePaymentAndReturn() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-fixture"]
+        app.launch()
+
+        XCTAssertTrue(app.navigationBars["订阅"].waitForExistence(timeout: 15))
+
+        // 1. Open Dashboard and drill into 7-day expiring list
+        app.tabBars.buttons["仪表盘"].tap()
+        XCTAssertTrue(app.navigationBars["仪表盘"].waitForExistence(timeout: 10))
+        let due7Btn = app.buttons["dashboard_due7_button"]
+        XCTAssertTrue(due7Btn.waitForExistence(timeout: 10))
+        due7Btn.tap()
+
+        XCTAssertTrue(app.navigationBars["7 天内到期"].waitForExistence(timeout: 8))
+        let row = app.buttons["due7_row_sub-shared-1"]
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        row.tap()
+        XCTAssertTrue(app.staticTexts["detail_sub_name"].waitForExistence(timeout: 8))
+
+        // 2. Renew inside Dashboard navigation stack
+        let renewBtn = app.buttons["detail_renew_button"]
+        XCTAssertTrue(renewBtn.waitForExistence(timeout: 8))
+        renewBtn.tap()
+        let noteField = app.textFields["renew_note_field"]
+        XCTAssertTrue(noteField.waitForExistence(timeout: 8))
+        noteField.tap()
+        noteField.typeText("仪表盘链路续订")
+        let confirmRenew = app.buttons["renew_confirm_button"]
+        XCTAssertTrue(confirmRenew.waitForExistence(timeout: 6))
+        confirmRenew.tap()
+        if noteField.waitForExistence(timeout: 2) && confirmRenew.exists && confirmRenew.isHittable {
+            confirmRenew.tap()
+        }
+        sleep(2)
+        snap("p5-07-i10-after-renew")
+
+        // 3. Edit newly created payment record
+        let payRow = app.buttons["payment_row_pay-renew-1"]
+        if !payRow.isHittable { app.swipeUp() }
+        XCTAssertTrue(payRow.waitForExistence(timeout: 10))
+        payRow.tap()
+        let payNote = app.textFields["payment_note_field"]
+        XCTAssertTrue(payNote.waitForExistence(timeout: 8))
+        payNote.tap()
+        payNote.typeText(" 已核对")
+        app.buttons["payment_save_button"].tap()
+        sleep(2)
+
+        // 4. Delete that payment record
+        let payRowAgain = app.buttons["payment_row_pay-renew-1"]
+        if !payRowAgain.isHittable { app.swipeUp() }
+        XCTAssertTrue(payRowAgain.waitForExistence(timeout: 10))
+        payRowAgain.tap()
+        let delBtn = app.buttons["payment_delete_button"]
+        if !delBtn.isHittable { app.swipeUp() }
+        XCTAssertTrue(delBtn.waitForExistence(timeout: 8))
+        delBtn.tap()
+        let delConfirm = app.alerts.buttons.matching(NSPredicate(format: "label BEGINSWITH '删除 '")).firstMatch
+        XCTAssertTrue(delConfirm.waitForExistence(timeout: 6))
+        delConfirm.tap()
+        sleep(2)
+
+        // 5. Return to 7-day expiring list (same navigation stack) & verify moved-out banner
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["7 天内到期"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["due7_row_sub-shared-1"].exists)
+        snap("p5-08-i10-due7-moved-out")
+
+        // 6. Return to Dashboard & verify refreshed stats
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["仪表盘"].waitForExistence(timeout: 8))
+        sleep(2)
+        snap("p5-09-i10-dashboard-refreshed")
+    }
 }

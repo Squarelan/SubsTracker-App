@@ -106,11 +106,11 @@ struct PaymentEditor: View {
         .sheet(isPresented: $showingDatePicker) {
             DualCalendarSheet(title: "选择付款日期", dateString: $dateString, preferLunar: false)
         }
-        .confirmationDialog(
+        .alert(
             "删除付款记录？",
-            isPresented: $confirmDelete,
-            titleVisibility: .visible
+            isPresented: $confirmDelete
         ) {
+            Button("取消", role: .cancel) {}
             Button(
                 "删除 \(CurrencyFormat.format(payment.amount, currency: payment.currency))（\(payment.date)）",
                 role: .destructive
@@ -118,7 +118,6 @@ struct PaymentEditor: View {
                 deleteRecord()
             }
             .accessibilityIdentifier("payment_delete_confirm_button")
-            Button("取消", role: .cancel) {}
         } message: {
             Text("删除后将重新同步订阅详情，不自行推算到期日。")
         }

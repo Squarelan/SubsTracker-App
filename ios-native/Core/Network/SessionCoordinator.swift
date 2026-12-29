@@ -149,6 +149,21 @@ public actor SessionCoordinator {
         return true
     }
 
+    public func reportStartupDeferred(message: String) {
+        _ = nextMutationGen()
+        publish(.loading(errorMessage: message))
+    }
+
+    public func requireReloginAfterMigration(message: String) {
+        _ = nextMutationGen()
+        activeClient?.invalidate()
+        activeClient = nil
+        epoch += 1
+        committedBootstrapSeq.removeAll()
+        committedDashboardSeq.removeAll()
+        publish(.unauthenticated(errorMessage: message))
+    }
+
     public func restoreSession() async {
         _ = nextMutationGen()
         let profiles = profileStore.loadProfiles()
@@ -168,6 +183,7 @@ public actor SessionCoordinator {
             if let session = try credentialStore.readSession(serverID: active.id),
                !session.token.isEmpty {
                 let stamp = activateClient(for: active)
+                await notificationCleaner?.setActiveSession(serverID: active.id, epoch: stamp.epoch)
                 publish(.authenticated(profile: active, stamp: stamp))
             } else {
                 activeClient?.invalidate()
@@ -246,6 +262,7 @@ public actor SessionCoordinator {
         committedBootstrapSeq.removeAll()
         committedDashboardSeq.removeAll()
         await widgetCleaner?.clearSnapshot()
+        await notificationCleaner?.invalidateSession()
         await notificationCleaner?.clearAllScheduled()
 
         guard myGen == sessionMutationGen else {
@@ -253,6 +270,7 @@ public actor SessionCoordinator {
         }
 
         let stamp = activateClient(for: profile)
+        await notificationCleaner?.setActiveSession(serverID: profile.id, epoch: stamp.epoch)
         publish(.authenticated(profile: profile, stamp: stamp))
         return stamp
     }
@@ -266,6 +284,7 @@ public actor SessionCoordinator {
         committedDashboardSeq.removeAll()
         profileStore.setActiveServerID(profile.id)
         await widgetCleaner?.clearSnapshot()
+        await notificationCleaner?.invalidateSession()
         await notificationCleaner?.clearAllScheduled()
 
         // If logout/remove/another switch happened during widget clear, abort.
@@ -275,6 +294,7 @@ public actor SessionCoordinator {
             if let session = try credentialStore.readSession(serverID: profile.id),
                !session.token.isEmpty {
                 let stamp = activateClient(for: profile)
+                await notificationCleaner?.setActiveSession(serverID: profile.id, epoch: stamp.epoch)
                 publish(.authenticated(profile: profile, stamp: stamp))
             } else {
                 publish(.unauthenticated(errorMessage: nil))
@@ -301,6 +321,7 @@ public actor SessionCoordinator {
 
         if wasActive {
             await widgetCleaner?.clearSnapshot()
+            await notificationCleaner?.invalidateSession()
             await notificationCleaner?.clearAllScheduled()
             guard myGen == sessionMutationGen else { return }
             await restoreSession()
@@ -325,6 +346,7 @@ public actor SessionCoordinator {
             snapshotStore.clear(serverID: active.id)
         }
         await widgetCleaner?.clearSnapshot()
+        await notificationCleaner?.invalidateSession()
         await notificationCleaner?.clearAllScheduled()
 
         // Always complete local logout even if remote request fails.
@@ -347,6 +369,7 @@ public actor SessionCoordinator {
         committedBootstrapSeq.removeAll()
         committedDashboardSeq.removeAll()
         await widgetCleaner?.clearSnapshot()
+        await notificationCleaner?.invalidateSession()
         await notificationCleaner?.clearAllScheduled()
         publish(.unauthenticated(errorMessage: "登录已过期，请重新登录"))
     }

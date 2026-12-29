@@ -9,6 +9,7 @@ struct SubscriptionList: View {
     let stamp: SessionStamp?
     let coordinator: SessionCoordinator
     let snapshotStore: SnapshotStore
+    var unknownWriteTracker: PendingUnknownWriteTracker? = nil
     let nowProvider: @Sendable () -> Date
     let selectedID: String?
     let onSelect: (Subscription) -> Void
@@ -357,6 +358,7 @@ struct SubscriptionList: View {
                     timezone: timezone,
                     stamp: stamp,
                     coordinator: coordinator,
+                    unknownWriteTracker: unknownWriteTracker,
                     nowProvider: nowProvider,
                     onRenewed: { updated in
                         handleSavedAndLocate(updated, message: "已续订「\(updated.name)」", proxy: proxy)

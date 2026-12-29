@@ -10,6 +10,7 @@ struct SubscriptionWorkspace: View {
     let stamp: SessionStamp?
     let coordinator: SessionCoordinator
     let snapshotStore: SnapshotStore
+    var unknownWriteTracker: PendingUnknownWriteTracker? = nil
     let nowProvider: @Sendable () -> Date
     var hiddenTabs: [TabID] = []
     var onSyncDeviceReminders: (() async -> ReconcileSummary?)? = nil
@@ -38,6 +39,7 @@ struct SubscriptionWorkspace: View {
                 stamp: stamp,
                 coordinator: coordinator,
                 snapshotStore: snapshotStore,
+                unknownWriteTracker: unknownWriteTracker,
                 nowProvider: nowProvider,
                 selectedID: nil,
                 onSelect: { sub in
@@ -59,6 +61,7 @@ struct SubscriptionWorkspace: View {
                     coordinator: coordinator,
                     bootstrapStore: bootstrapStore,
                     snapshotStore: snapshotStore,
+                    unknownWriteTracker: unknownWriteTracker,
                     nowProvider: nowProvider,
                     onReturnToList: {
                         router.subscriptionPath.removeAll()
@@ -89,6 +92,7 @@ struct SubscriptionWorkspace: View {
                     stamp: stamp,
                     coordinator: coordinator,
                     snapshotStore: snapshotStore,
+                    unknownWriteTracker: unknownWriteTracker,
                     nowProvider: nowProvider,
                     selectedID: router.selectedSubscriptionID,
                     onSelect: { sub in
@@ -108,6 +112,7 @@ struct SubscriptionWorkspace: View {
                         coordinator: coordinator,
                         bootstrapStore: bootstrapStore,
                         snapshotStore: snapshotStore,
+                        unknownWriteTracker: unknownWriteTracker,
                         nowProvider: nowProvider,
                         onDeleted: {
                             router.selectedSubscriptionID = nil
@@ -134,6 +139,7 @@ struct SubscriptionWorkspace: View {
                     stamp: stamp,
                     coordinator: coordinator,
                     snapshotStore: snapshotStore,
+                    unknownWriteTracker: unknownWriteTracker,
                     nowProvider: nowProvider,
                     selectedID: router.selectedSubscriptionID,
                     onSelect: { sub in
@@ -152,6 +158,7 @@ struct SubscriptionWorkspace: View {
                         coordinator: coordinator,
                         bootstrapStore: bootstrapStore,
                         snapshotStore: snapshotStore,
+                        unknownWriteTracker: unknownWriteTracker,
                         nowProvider: nowProvider,
                         onDeleted: {
                             router.selectedSubscriptionID = nil

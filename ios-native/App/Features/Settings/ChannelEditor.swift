@@ -44,6 +44,7 @@ struct ChannelEditor: View {
                     Label(feedback, systemImage: "checkmark.circle.fill")
                         .font(.footnote)
                         .foregroundStyle(.green)
+                        .accessibilityIdentifier("channel_feedback_banner")
                 }
             }
             if let errorMessage {
@@ -51,6 +52,7 @@ struct ChannelEditor: View {
                     Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote)
                         .foregroundStyle(.red)
+                        .accessibilityIdentifier("channel_error_banner")
                 }
             }
 

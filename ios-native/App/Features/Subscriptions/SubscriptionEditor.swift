@@ -15,9 +15,11 @@ struct SubscriptionEditor: View {
     @State private var draft: SubscriptionDraft
     private let initialFingerprint: String
 
-    @State private var commitState: FormCommitState = .clean
+    @State private var saveGuard: SubscriptionSaveGuard
+    @State private var guardState: WriteOutcomeState = .idle
     @State private var validationErrors: [String: String] = [:]
     @State private var showingDiscardConfirm = false
+    @State private var showingManualOverrideConfirm = false
     @State private var remoteDeleted = false
 
     @State private var showingAddCategory = false
@@ -50,6 +52,14 @@ struct SubscriptionEditor: View {
         self.onSaved = onSaved
         self._draft = State(initialValue: initial)
         self.initialFingerprint = initial.fingerprint()
+        let existingIDs = Set((bootstrapStore.data?.subscriptions ?? []).map(\.id))
+        self._saveGuard = State(
+            initialValue: SubscriptionSaveGuard(
+                mode: initial.mode,
+                editingID: initial.editingID,
+                existingSubscriptionIDs: existingIDs
+            )
+        )
     }
 
     private var isDirty: Bool {
@@ -57,8 +67,11 @@ struct SubscriptionEditor: View {
     }
 
     private var isSubmitting: Bool {
-        if case .submitting = commitState { return true }
-        return false
+        guardState.isSubmitting
+    }
+
+    private var saveDisabled: Bool {
+        remoteDeleted || !guardState.canSubmit
     }
 
     private var navTitle: String {
@@ -86,31 +99,50 @@ struct SubscriptionEditor: View {
                 }
             }
 
-            if case .failed(let msg) = commitState {
+            if case .failed(let msg) = guardState {
                 Section {
                     Label(msg, systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote)
                         .foregroundStyle(.red)
                         .accessibilityIdentifier("editor_error_banner")
                 }
-            } else if case .unknown(let msg) = commitState {
+            } else if case .unknown(let info) = guardState {
                 Section {
                     VStack(alignment: .leading, spacing: 8) {
-                        Label(msg, systemImage: "questionmark.circle.fill")
+                        Label(info.message, systemImage: "questionmark.circle.fill")
                             .font(.footnote)
                             .foregroundStyle(.orange)
-                        Button("刷新列表核对") {
-                            Task {
-                                let ns = Bundle.main.bundleIdentifier ?? "dev.sqdevs.substracker.native.preview"
-                                await bootstrapStore.invalidateAndRefresh(
-                                    coordinator: coordinator,
-                                    snapshotStore: SnapshotStore(defaults: .standard, namespace: ns),
-                                    nowProvider: { Date() }
-                                )
-                            }
-                            dismiss()
+                            .accessibilityIdentifier("editor_unknown_banner")
+
+                        if let detail = info.verificationMessage {
+                            Text(detail)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                         }
-                        .font(.footnote.weight(.semibold))
+
+                        HStack(spacing: 12) {
+                            Button {
+                                verifyReadBack()
+                            } label: {
+                                if info.isVerifying {
+                                    ProgressView()
+                                } else {
+                                    Text("刷新核对")
+                                        .fontWeight(.semibold)
+                                }
+                            }
+                            .disabled(info.isVerifying)
+                            .accessibilityIdentifier("editor_verify_button")
+
+                            if info.requiresManualOverride {
+                                Button("解锁重试", role: .destructive) {
+                                    showingManualOverrideConfirm = true
+                                }
+                                .font(.footnote)
+                                .disabled(info.isVerifying)
+                                .accessibilityIdentifier("editor_manual_unlock_button")
+                            }
+                        }
                     }
                 }
             }
@@ -246,7 +278,7 @@ struct SubscriptionEditor: View {
                         Text("保存").fontWeight(.semibold)
                     }
                 }
-                .disabled(isSubmitting || remoteDeleted)
+                .disabled(saveDisabled)
                 .accessibilityIdentifier("editor_save_button")
             }
         }
@@ -266,6 +298,15 @@ struct SubscriptionEditor: View {
         }
         .sheet(isPresented: $showingRuleEditor) {
             RuleEditor(draftRules: $draft.rules)
+        }
+        .alert("确认未重复创建并解锁重试？", isPresented: $showingManualOverrideConfirm) {
+            Button("取消", role: .cancel) {}
+            Button("我已核实，解锁重试", role: .destructive) {
+                saveGuard.unlockRetryAfterManualConfirmation()
+                guardState = saveGuard.state
+            }
+        } message: {
+            Text("系统尚未确认上一笔提交是否已落库。请在确认列表中无重复订阅后再解锁重试。")
         }
 
         if #available(iOS 16.0, *) {
@@ -344,50 +385,41 @@ struct SubscriptionEditor: View {
     }
 
     private func submit() {
-        guard !isSubmitting, !remoteDeleted else { return }
+        guard saveGuard.canSubmit, !remoteDeleted else { return }
         let errors = draft.validate()
         validationErrors = errors
         guard errors.isEmpty else {
-            commitState = .failed(errors.values.first ?? "请检查表单输入")
+            guardState = .failed(errors.values.first ?? "请检查表单输入")
             return
         }
 
-        commitState = .submitting
+        guardState = .submitting
         let payload = draft.toPayload()
-        let editingID = draft.editingID
-
         Task {
-            guard let stamp,
-                  await coordinator.isCurrent(stamp: stamp),
-                  let client = await coordinator.currentClient() else {
-                commitState = .failed("当前会话已失效，请重新登录")
-                return
-            }
-            let repo = SubscriptionRepository(client: client)
-            do {
-                let saved: Subscription
-                if mode == .edit, let editingID {
-                    saved = try await repo.update(id: editingID, payload: payload)
-                } else {
-                    saved = try await repo.create(payload)
-                }
-                guard await coordinator.isCurrent(stamp: stamp) else { return }
-                commitState = .committed
+            let outcome = await saveGuard.submit(
+                payload: payload,
+                stamp: stamp,
+                coordinator: coordinator
+            )
+            remoteDeleted = saveGuard.remoteDeleted
+            guardState = outcome
+            if case .committed(let saved) = outcome {
                 onSaved(saved)
                 dismiss()
-            } catch let apiError as APIError {
-                guard await coordinator.isCurrent(stamp: stamp) else { return }
-                if mode == .edit && apiError.statusCode == 404 {
-                    remoteDeleted = true
-                    commitState = .failed("订阅已在服务端被删除，未自动新建。")
-                } else if apiError.isNetworkError {
-                    commitState = .unknown("网络中断，无法确认服务端是否已保存。为避免重复创建，请先刷新核对。")
-                } else {
-                    commitState = .failed(apiError.localizedDescription)
-                }
-            } catch {
-                guard await coordinator.isCurrent(stamp: stamp) else { return }
-                commitState = .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    private func verifyReadBack() {
+        Task {
+            let outcome = await saveGuard.verifyByReadBack(
+                stamp: stamp,
+                coordinator: coordinator
+            )
+            guardState = outcome
+            if case .committed(let saved) = outcome {
+                onSaved(saved)
+                dismiss()
             }
         }
     }

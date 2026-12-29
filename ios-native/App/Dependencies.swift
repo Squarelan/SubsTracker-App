@@ -4,6 +4,10 @@ import SubsTrackerCore
 import SubsTrackerShared
 
 final class AppDependencies: ObservableObject {
+    static let sharedLive = AppDependencies.makeLive()
+
+    let identity: AppIdentity
+    let defaults: UserDefaults
     let coordinator: SessionCoordinator
     let profileStore: ProfileStore
     let credentialStore: CredentialStore
@@ -12,7 +16,9 @@ final class AppDependencies: ObservableObject {
     let widgetWriter: WidgetWriter
     let notificationReconciler: LocalNotificationReconciler
     let backgroundRefreshManager: BackgroundRefreshManager
+    let migrationCoordinator: LegacyMigrationCoordinator?
     let legacyRevoker: LegacyCredentialRevoking?
+    let unknownWriteTracker = PendingUnknownWriteTracker()
     let urlSession: URLSession
     let updateEndpointURL: URL
     let nowProvider: @Sendable () -> Date
@@ -20,10 +26,12 @@ final class AppDependencies: ObservableObject {
     let forcedDarkMode: Bool
     let startUnlockedForLockTest: Bool
 
+    @Published var pendingMigrationRetry = false
+
     @Published var biometricLockEnabled: Bool {
         didSet {
             if !isUITestFixture {
-                UserDefaults.standard.set(biometricLockEnabled, forKey: lockKey)
+                defaults.set(biometricLockEnabled, forKey: lockKey)
             }
         }
     }
@@ -31,14 +39,18 @@ final class AppDependencies: ObservableObject {
     @Published var navPrefs: NavigationPreferences {
         didSet {
             if !isUITestFixture {
-                navPrefs.save()
+                navPrefs.save(defaults: defaults, key: LegacyMigrationCoordinator.targetNavPrefsKey)
             }
         }
     }
 
-    private let lockKey = "subs_native_biometric_lock_enabled"
+    private let lockKey = LegacyMigrationCoordinator.targetBiometricLockKey
+    private let bgLock = NSLock()
+    private var bgRefreshRegistered = false
 
     init(
+        identity: AppIdentity = .current,
+        defaults: UserDefaults = .standard,
         profileStore: ProfileStore,
         credentialStore: CredentialStore,
         snapshotStore: SnapshotStore,
@@ -46,6 +58,7 @@ final class AppDependencies: ObservableObject {
         widgetWriter: WidgetWriter,
         notificationReconciler: LocalNotificationReconciler,
         backgroundRefreshManager: BackgroundRefreshManager = BackgroundRefreshManager(),
+        migrationCoordinator: LegacyMigrationCoordinator? = nil,
         legacyRevoker: LegacyCredentialRevoking? = nil,
         urlSession: URLSession,
         updateEndpointURL: URL = AppUpdateChecker.defaultEndpointURL,
@@ -56,6 +69,8 @@ final class AppDependencies: ObservableObject {
         initialNavPrefs: NavigationPreferences? = nil,
         startUnlockedForLockTest: Bool = false
     ) {
+        self.identity = identity
+        self.defaults = defaults
         self.profileStore = profileStore
         self.credentialStore = credentialStore
         self.snapshotStore = snapshotStore
@@ -63,15 +78,16 @@ final class AppDependencies: ObservableObject {
         self.widgetWriter = widgetWriter
         self.notificationReconciler = notificationReconciler
         self.backgroundRefreshManager = backgroundRefreshManager
-        self.legacyRevoker = legacyRevoker
+        self.migrationCoordinator = migrationCoordinator
+        self.legacyRevoker = legacyRevoker ?? migrationCoordinator
         self.urlSession = urlSession
         self.updateEndpointURL = updateEndpointURL
         self.nowProvider = nowProvider
         self.isUITestFixture = isUITestFixture
         self.forcedDarkMode = forcedDarkMode
         self.startUnlockedForLockTest = startUnlockedForLockTest
-        self.biometricLockEnabled = initialBiometricLockEnabled ?? UserDefaults.standard.bool(forKey: lockKey)
-        self.navPrefs = initialNavPrefs ?? (isUITestFixture ? .default : NavigationPreferences.load())
+        self.biometricLockEnabled = initialBiometricLockEnabled ?? defaults.bool(forKey: lockKey)
+        self.navPrefs = initialNavPrefs ?? (isUITestFixture ? .default : NavigationPreferences.load(defaults: defaults, key: LegacyMigrationCoordinator.targetNavPrefsKey))
         let authRepo = AuthRepository(session: urlSession)
         self.coordinator = SessionCoordinator(
             profileStore: profileStore,
@@ -81,9 +97,136 @@ final class AppDependencies: ObservableObject {
             urlSession: urlSession,
             widgetCleaner: widgetWriter,
             notificationCleaner: notificationReconciler,
-            legacyRevoker: legacyRevoker,
+            legacyRevoker: legacyRevoker ?? migrationCoordinator,
             nowProvider: nowProvider
         )
+    }
+
+    @MainActor
+    @discardableResult
+    func performStartupSequence(lockController: AppLockController) async -> LegacyMigrationOutcome? {
+        var migrationOutcome: LegacyMigrationOutcome?
+        if let migrationCoordinator {
+            let outcome = migrationCoordinator.runIfNeeded()
+            migrationOutcome = outcome
+            // Re-read migrated live preferences BEFORE restoring session or rendering sensitive views.
+            biometricLockEnabled = defaults.bool(forKey: lockKey)
+            navPrefs = NavigationPreferences.load(defaults: defaults, key: LegacyMigrationCoordinator.targetNavPrefsKey)
+
+            switch outcome {
+            case .deferredKeychainLocked:
+                pendingMigrationRetry = true
+                if biometricLockEnabled && !startUnlockedForLockTest {
+                    lockController.onColdLaunch(lockEnabled: true)
+                }
+                await coordinator.reportStartupDeferred(message: "设备钥匙串暂时锁定，旧版数据已安全保留，解锁后将自动继续迁移。")
+                return outcome
+            case .migratedRequiresRelogin(_, _, let reason):
+                pendingMigrationRetry = false
+                if biometricLockEnabled && !startUnlockedForLockTest {
+                    lockController.onColdLaunch(lockEnabled: true)
+                }
+                await coordinator.requireReloginAfterMigration(message: reason)
+                return outcome
+            default:
+                pendingMigrationRetry = false
+            }
+        }
+
+        if biometricLockEnabled && !startUnlockedForLockTest {
+            lockController.onColdLaunch(lockEnabled: true)
+        }
+        await coordinator.restoreSession()
+        return migrationOutcome
+    }
+
+    @MainActor
+    @discardableResult
+    func retryDeferredMigrationIfNeeded(lockController: AppLockController) async -> LegacyMigrationOutcome? {
+        guard pendingMigrationRetry else { return nil }
+        return await performStartupSequence(lockController: lockController)
+    }
+
+    @discardableResult
+    func registerBackgroundRefreshOnLaunch() -> Bool {
+        bgLock.lock()
+        if bgRefreshRegistered {
+            bgLock.unlock()
+            return true
+        }
+        bgRefreshRegistered = true
+        bgLock.unlock()
+        return backgroundRefreshManager.register { [weak self] in
+            guard let self else { return false }
+            return await self.performBackgroundRefreshCycle()
+        }
+    }
+
+    @discardableResult
+    func scheduleBackgroundRefreshIfEligible() async -> Bool {
+        guard await notificationReconciler.isEnabled else {
+            cancelBackgroundRefresh()
+            return false
+        }
+        guard case .authenticated = await coordinator.currentStatus() else {
+            cancelBackgroundRefresh()
+            return false
+        }
+        return backgroundRefreshManager.scheduleNextRefresh(now: nowProvider())
+    }
+
+    func cancelBackgroundRefresh() {
+        backgroundRefreshManager.cancelPendingRefresh()
+    }
+
+    /// Headless background refresh cycle (callable with zero UI open).
+    /// Checks opt-in state, active session, fetches fresh bootstrap or acceptable snapshot,
+    /// reconciles notifications/Widget, and schedules next refresh.
+    func performBackgroundRefreshCycle() async -> Bool {
+        guard !Task.isCancelled else { return false }
+        guard await notificationReconciler.isEnabled else {
+            cancelBackgroundRefresh()
+            return false
+        }
+        if case .loading = await coordinator.currentStatus() {
+            await coordinator.restoreSession()
+        }
+        guard case .authenticated(let profile, let stamp) = await coordinator.currentStatus(),
+              let client = await coordinator.currentClient() else {
+            cancelBackgroundRefresh()
+            return false
+        }
+
+        let bootstrap: BootstrapData
+        do {
+            let fresh = try await BootstrapRepository(client: client).fetchBootstrap()
+            guard !Task.isCancelled, await coordinator.isCurrent(stamp: stamp) else {
+                return false
+            }
+            _ = await coordinator.commitBootstrap(fresh, for: stamp, requestSeq: Int(nowProvider().timeIntervalSince1970), now: nowProvider())
+            bootstrap = fresh
+        } catch {
+            guard !Task.isCancelled, await coordinator.isCurrent(stamp: stamp),
+                  let cached = snapshotStore.loadBootstrap(serverID: profile.id)?.data else {
+                return false
+            }
+            bootstrap = cached
+        }
+
+        guard !Task.isCancelled, await coordinator.isCurrent(stamp: stamp) else {
+            return false
+        }
+        let summary = await syncDeviceRemindersAndWidget(
+            bootstrap: bootstrap,
+            serverID: profile.id,
+            serverName: profile.name,
+            stamp: stamp
+        )
+        guard !Task.isCancelled, await coordinator.isCurrent(stamp: stamp) else {
+            return false
+        }
+        _ = backgroundRefreshManager.scheduleNextRefresh(now: nowProvider())
+        return (summary?.failedCount ?? 0) == 0
     }
 
     func syncDeviceRemindersAndWidget(
@@ -99,34 +242,92 @@ final class AppDependencies: ObservableObject {
             serverID: serverID,
             serverName: serverName,
             isLocked: biometricLockEnabled,
-            urlScheme: AppIdentity.current.urlScheme
+            urlScheme: identity.urlScheme
         )
         let summary = await notificationReconciler.reconcile(
             bootstrap: bootstrap,
             serverID: serverID,
             now: nowProvider(),
-            urlScheme: AppIdentity.current.urlScheme
+            urlScheme: identity.urlScheme,
+            epoch: stamp.epoch
         )
         return summary
+    }
+
+    /// Testable factory supporting synthetic legacy containers, injected Keychain/BGTask/Notification doubles.
+    /// Production legacy migration runs ONLY when `allowLegacyMigration` is true AND `!identity.isPreviewOrDevelopment`.
+    static func makeConfigured(
+        identity: AppIdentity,
+        defaults: UserDefaults,
+        legacyDefaults: UserDefaults? = nil,
+        credentialStore: CredentialStore,
+        legacyKeychain: LegacyKeychainAdapter? = nil,
+        notificationClient: UserNotificationClient = SystemUserNotificationClient(),
+        biometricAdapter: BiometricAuthAdapter = SystemBiometricAdapter(),
+        backgroundScheduler: BackgroundTaskScheduling = SystemBackgroundTaskScheduler(),
+        widgetWriter: WidgetWriter? = nil,
+        urlSession: URLSession = .shared,
+        updateEndpointURL: URL = AppUpdateChecker.defaultEndpointURL,
+        nowProvider: @escaping @Sendable () -> Date = { Date() },
+        allowLegacyMigration: Bool = false
+    ) -> AppDependencies {
+        let namespace = identity.bundleIdentifier
+        let profileStore = ProfileStore(defaults: defaults, namespace: namespace)
+        let snapshotStore = SnapshotStore(defaults: defaults, namespace: namespace)
+        let reconciler = LocalNotificationReconciler(client: notificationClient, defaults: defaults, namespace: namespace)
+        let bgManager = BackgroundRefreshManager(taskIdentifier: identity.bgTaskIdentifier, scheduler: backgroundScheduler)
+        let writer = widgetWriter ?? WidgetWriter(appGroupID: identity.appGroupID)
+
+        let migration: LegacyMigrationCoordinator?
+        if allowLegacyMigration && !identity.isPreviewOrDevelopment,
+           let legacyDefaults,
+           let legacyKeychain {
+            migration = LegacyMigrationCoordinator(
+                legacyDefaults: legacyDefaults,
+                targetDefaults: defaults,
+                targetNamespace: namespace,
+                profileStore: profileStore,
+                credentialStore: credentialStore,
+                legacyKeychain: legacyKeychain,
+                nowProvider: nowProvider
+            )
+        } else {
+            migration = nil
+        }
+
+        return AppDependencies(
+            identity: identity,
+            defaults: defaults,
+            profileStore: profileStore,
+            credentialStore: credentialStore,
+            snapshotStore: snapshotStore,
+            biometricAdapter: biometricAdapter,
+            widgetWriter: writer,
+            notificationReconciler: reconciler,
+            backgroundRefreshManager: bgManager,
+            migrationCoordinator: migration,
+            legacyRevoker: migration,
+            urlSession: urlSession,
+            updateEndpointURL: updateEndpointURL,
+            nowProvider: nowProvider
+        )
     }
 
     static func makeLive(arguments: [String] = ProcessInfo.processInfo.arguments) -> AppDependencies {
         if arguments.contains("--ui-test-fixture") {
             return makeFixtureHarness(arguments: arguments)
         }
-        let namespace = Bundle.main.bundleIdentifier ?? "dev.sqdevs.substracker.native.preview"
-        let profileStore = ProfileStore(defaults: .standard, namespace: namespace)
-        let credentialStore = KeychainCredentialStore(service: namespace)
-        let snapshotStore = SnapshotStore(defaults: .standard, namespace: namespace)
-        let reconciler = LocalNotificationReconciler(defaults: .standard, namespace: namespace)
-        return AppDependencies(
-            profileStore: profileStore,
-            credentialStore: credentialStore,
-            snapshotStore: snapshotStore,
-            biometricAdapter: SystemBiometricAdapter(),
-            widgetWriter: WidgetWriter(),
-            notificationReconciler: reconciler,
-            urlSession: .shared
+        let identity = AppIdentity.current
+        let namespace = identity.bundleIdentifier
+        // Strict isolation: Preview/Development builds NEVER read production legacy Keychain or credentials.
+        let allowProdMigration = !identity.isPreviewOrDevelopment
+        return makeConfigured(
+            identity: identity,
+            defaults: .standard,
+            legacyDefaults: allowProdMigration ? .standard : nil,
+            credentialStore: KeychainCredentialStore(service: namespace),
+            legacyKeychain: allowProdMigration ? SystemLegacyKeychainAdapter() : nil,
+            allowLegacyMigration: allowProdMigration
         )
     }
 
@@ -801,8 +1002,75 @@ final class FixtureBackendStore: @unchecked Sendable {
     }
 
     func dashboardStats(isB: Bool) -> (Int, Data) {
-        let json = isB ? Self.dashboardBJSON : Self.dashboardAJSON
-        return (200, Data(json.utf8))
+        lock.lock()
+        defer { lock.unlock() }
+        if isB {
+            return (200, Data(Self.dashboardBJSON.utf8))
+        }
+        let current = get(false)
+        let fixedNow = DateParsing.parseISO8601("2026-12-28T05:00:00Z") ?? Date()
+        let tz = current.timezone
+        let activeSubs = current.subscriptions.filter(\.isActive)
+        let due7 = activeSubs.compactMap { sub -> [String: Any]? in
+            guard let exp = sub.parsedExpiryDate else { return nil }
+            let days = CalendarDay.daysBetween(from: fixedNow, to: exp, timezone: tz)
+            guard (0...7).contains(days) else { return nil }
+            return [
+                "id": "up-\(sub.id)",
+                "subId": sub.id,
+                "name": sub.name,
+                "expiryDate": String(sub.expiryDate.prefix(10)),
+                "daysRemaining": days,
+                "amount": sub.amount ?? 0,
+                "currency": sub.currency,
+                "category": sub.category
+            ]
+        }
+        let allRecentPayments: [[String: Any]] = current.subscriptions.flatMap { sub in
+            sub.paymentHistory.map { p in
+                [
+                    "id": p.id,
+                    "subId": sub.id,
+                    "name": sub.name,
+                    "date": p.date,
+                    "amount": p.amount,
+                    "currency": p.currency,
+                    "note": p.note
+                ]
+            }
+        }
+        let extraRenewAmount = current.subscriptions
+            .flatMap(\.paymentHistory)
+            .filter { $0.id.hasPrefix("pay-renew-") }
+            .reduce(0.0) { $0 + $1.amount }
+        let monthly = 627.0 + extraRenewAmount + 21.0
+        let obj: [String: Any] = [
+            "success": true,
+            "data": [
+                "monthlyExpense": ["amount": monthly, "trend": 12.5, "trendDirection": "up"],
+                "yearlyExpense": ["amount": 2480.0 + extraRenewAmount, "monthlyAverage": (2480.0 + extraRenewAmount) / 12.0],
+                "recurringExpense": ["monthly": 268.5, "yearly": 3222.0, "pricedCount": activeSubs.count],
+                "exchangeRatesMeta": ["source": "remote", "provider": "ECB", "date": "2026-12-28"],
+                "activeSubscriptions": ["active": activeSubs.count, "total": current.subscriptions.count, "expiringSoon": due7.count],
+                "recentPayments": Array(allRecentPayments.prefix(6)),
+                "upcomingRenewals": due7,
+                "expenseByCategory": [
+                    ["category": "云服务", "amount": 112.0, "percentage": 42],
+                    ["category": "流媒体", "amount": 78.0, "percentage": 29],
+                    ["category": "AI 工具", "amount": 52.5, "percentage": 20],
+                    ["category": "域名", "amount": 26.0, "percentage": 9]
+                ],
+                "expenseByType": [
+                    ["type": "云存储", "amount": 98.0, "percentage": 37],
+                    ["type": "影音", "amount": 78.0, "percentage": 29],
+                    ["type": "开发", "amount": 52.5, "percentage": 20],
+                    ["type": "其他", "amount": 40.0, "percentage": 14]
+                ],
+                "schedulerStatus": ["status": "ok", "lastRunAt": "2026-12-28T05:00:03Z", "checkedCount": activeSubs.count, "sentCount": 2],
+                "timezone": tz
+            ]
+        ]
+        return (200, (try? JSONSerialization.data(withJSONObject: obj)) ?? Data(Self.dashboardAJSON.utf8))
     }
 
     func notificationLogs(isB: Bool, queryItems: [URLQueryItem]) -> (Int, Data) {
@@ -976,6 +1244,14 @@ private final class FixtureURLProtocol: URLProtocol {
             if obj["CLEAR_SECRET_FIELDS"] != nil {
                 sendData(url: url, status: 400, data: Data(#"{"success":false,"message":"测试接口不允许携带 CLEAR_SECRET_FIELDS"}"#.utf8))
                 return
+            }
+            let type = (obj["type"] as? String)?.lowercased() ?? ""
+            if type == "webhook" {
+                let draftURL = (obj["WEBHOOK_URL"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                if draftURL.isEmpty || draftURL.contains("fail") {
+                    sendData(url: url, status: 400, data: Data(#"{"success":false,"message":"Webhook 地址未配置或不可达，未写入配置"}"#.utf8))
+                    return
+                }
             }
             sendData(url: url, status: 200, data: Data(#"{"success":true,"message":"测试通知发送成功（模拟）"}"#.utf8))
             return
