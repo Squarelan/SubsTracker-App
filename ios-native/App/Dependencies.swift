@@ -19,8 +19,20 @@ final class AppDependencies: ObservableObject {
     let migrationCoordinator: LegacyMigrationCoordinator?
     let legacyRevoker: LegacyCredentialRevoking?
     let unknownWriteTracker = PendingUnknownWriteTracker()
-    let lockController = AppLockController()
-    let pendingIntents = PendingIntentQueue()
+    @MainActor private var _lockController: AppLockController?
+    @MainActor var lockController: AppLockController {
+        if let existing = _lockController { return existing }
+        let created = AppLockController()
+        _lockController = created
+        return created
+    }
+    @MainActor private var _pendingIntents: PendingIntentQueue?
+    @MainActor var pendingIntents: PendingIntentQueue {
+        if let existing = _pendingIntents { return existing }
+        let created = PendingIntentQueue()
+        _pendingIntents = created
+        return created
+    }
     let urlSession: URLSession
     let updateEndpointURL: URL
     let nowProvider: @Sendable () -> Date

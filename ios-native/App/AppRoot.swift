@@ -17,7 +17,7 @@ struct AppRoot: View {
     @State private var profiles: [ServerProfile] = []
     @State private var pendingSwitchServerID: String?
     @State private var previousAuthenticatedServerID: String?
-    @State private var columnVisibility: NavigationSplitViewVisibility = .all
+    @State private var wantsPrimarySidebar = true
 
     private var activeProfile: ServerProfile? {
         if case .authenticated(let profile, _) = sessionStatus { return profile }
@@ -72,21 +72,18 @@ struct AppRoot: View {
             .onAppear {
                 if router.lastColumnMode != layout.columnMode {
                     router.lastColumnMode = layout.columnMode
-                    columnVisibility = layout.showsPrimarySidebarByDefault ? .all : .doubleColumn
+                    wantsPrimarySidebar = layout.showsPrimarySidebarByDefault
                 }
             }
             .onChange(of: layout.columnMode) { nextMode in
                 let prev = router.lastColumnMode
                 router.handleLayoutTransition(from: prev, to: nextMode)
-                columnVisibility = nextMode == .threeColumn ? .all : .doubleColumn
+                wantsPrimarySidebar = nextMode == .threeColumn
             }
             .background(
-                PrivacyLockWindowHost(
-                    isCurtainVisible: deps.lockController.isPrivacyCurtainVisible && (isAuthenticated || deps.lockController.isLoggingOut),
-                    isLockedOrLoggingOut: deps.lockController.isLocked || deps.lockController.isLoggingOut,
-                    message: deps.lockController.lockMessage,
-                    isAuthenticating: deps.lockController.isAuthenticating,
-                    isLoggingOut: deps.lockController.isLoggingOut,
+                PrivacyLockWindowBridge(
+                    lockController: deps.lockController,
+                    isAuthenticated: isAuthenticated,
                     forcedDarkMode: deps.forcedDarkMode,
                     onUnlock: triggerUnlock,
                     onLogoutConfirmed: {
@@ -307,14 +304,13 @@ struct AppRoot: View {
         layout: WorkspaceLayoutMetrics
     ) -> some View {
         if #available(iOS 16.0, *) {
-            NavigationSplitView(columnVisibility: $columnVisibility) {
+            AdaptiveSplitHost(showsPrimarySidebar: $wantsPrimarySidebar) {
                 sidebarColumn(profile: profile, layout: layout)
             } content: {
                 splitContentColumn(profile: profile, stamp: stamp, layout: layout)
             } detail: {
                 splitDetailColumn(profile: profile, stamp: stamp, layout: layout)
             }
-            .navigationSplitViewStyle(.balanced)
         } else {
             // iOS 15 fallback using NavigationView(.columns) without nesting TabView
             NavigationView {
@@ -739,6 +735,54 @@ struct AppRoot: View {
             activeServerID: profile.id
         ) {
             router.apply(deepLink: link, activeServerID: profile.id, columnMode: columnMode)
+        }
+    }
+}
+
+private struct PrivacyLockWindowBridge: View {
+    @ObservedObject var lockController: AppLockController
+    let isAuthenticated: Bool
+    let forcedDarkMode: Bool
+    let onUnlock: () -> Void
+    let onLogoutConfirmed: () -> Void
+
+    var body: some View {
+        PrivacyLockWindowHost(
+            isCurtainVisible: lockController.isPrivacyCurtainVisible && (isAuthenticated || lockController.isLoggingOut),
+            isLockedOrLoggingOut: lockController.isLocked || lockController.isLoggingOut,
+            message: lockController.lockMessage,
+            isAuthenticating: lockController.isAuthenticating,
+            isLoggingOut: lockController.isLoggingOut,
+            forcedDarkMode: forcedDarkMode,
+            onUnlock: onUnlock,
+            onLogoutConfirmed: onLogoutConfirmed
+        )
+    }
+}
+
+@available(iOS 16.0, *)
+private struct AdaptiveSplitHost<Sidebar: View, Content: View, Detail: View>: View {
+    @Binding var showsPrimarySidebar: Bool
+    @State private var columnVisibility: NavigationSplitViewVisibility = .all
+
+    @ViewBuilder let sidebar: () -> Sidebar
+    @ViewBuilder let content: () -> Content
+    @ViewBuilder let detail: () -> Detail
+
+    var body: some View {
+        NavigationSplitView(columnVisibility: $columnVisibility) {
+            sidebar()
+        } content: {
+            content()
+        } detail: {
+            detail()
+        }
+        .navigationSplitViewStyle(.balanced)
+        .onAppear {
+            columnVisibility = showsPrimarySidebar ? .all : .doubleColumn
+        }
+        .onChange(of: showsPrimarySidebar) { show in
+            columnVisibility = show ? .all : .doubleColumn
         }
     }
 }
