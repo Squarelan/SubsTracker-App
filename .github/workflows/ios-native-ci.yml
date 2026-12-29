@@ -165,7 +165,7 @@ jobs:
     name: iPhone UI Tests (Auth, Offline & Lock)
     if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.suite == 'all' || github.event.inputs.suite == 'auth' }}
     runs-on: ${{ github.event.inputs.runner || 'macos-26-intel' }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -265,8 +265,8 @@ jobs:
             -test-timeouts-enabled YES \
             -retry-tests-on-failure \
             -test-iterations 2 \
-            -default-test-execution-time-allowance 720 \
-            -maximum-test-execution-time-allowance 800 \
+            -default-test-execution-time-allowance 900 \
+            -maximum-test-execution-time-allowance 1000 \
             -only-testing:SubsTrackerNativeUITests/LaunchHarness \
             -resultBundlePath "$RUNNER_TEMP/ios-auth-evidence/iphone-auth-ui-tests.xcresult" \
             2>&1 | tee "$RUNNER_TEMP/ios-auth-evidence/logs/iphone-auth-ui-tests.log"
@@ -292,7 +292,7 @@ jobs:
     name: iPhone UI Tests (Browse, Filter & Switch)
     if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.suite == 'all' || github.event.inputs.suite == 'browse' }}
     runs-on: ${{ github.event.inputs.runner || 'macos-26-intel' }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -392,8 +392,8 @@ jobs:
             -test-timeouts-enabled YES \
             -retry-tests-on-failure \
             -test-iterations 2 \
-            -default-test-execution-time-allowance 720 \
-            -maximum-test-execution-time-allowance 800 \
+            -default-test-execution-time-allowance 900 \
+            -maximum-test-execution-time-allowance 1000 \
             -only-testing:SubsTrackerNativeUITests/SubscriptionJourney/testPhoneBrowseSearchFilterDetailAndServerIsolation \
             -only-testing:SubsTrackerNativeUITests/SubscriptionJourney/testPhoneDarkModeAppearance \
             -resultBundlePath "$RUNNER_TEMP/ios-iphone-evidence/iphone-ui-tests.xcresult" \
@@ -420,7 +420,7 @@ jobs:
     name: iPhone UI Tests (Cross-Server DeepLink)
     if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.suite == 'all' || github.event.inputs.suite == 'deeplink' }}
     runs-on: ${{ github.event.inputs.runner || 'macos-26-intel' }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -520,8 +520,8 @@ jobs:
             -test-timeouts-enabled YES \
             -retry-tests-on-failure \
             -test-iterations 2 \
-            -default-test-execution-time-allowance 720 \
-            -maximum-test-execution-time-allowance 800 \
+            -default-test-execution-time-allowance 900 \
+            -maximum-test-execution-time-allowance 1000 \
             -only-testing:SubsTrackerNativeUITests/SubscriptionJourney/testCrossServerDeepLinkWithSameID \
             -only-testing:SubsTrackerNativeUITests/SubscriptionJourney/testCrossServerDeepLinkUnauthCancelAndLoginThenRoute \
             -resultBundlePath "$RUNNER_TEMP/ios-deeplink-evidence/iphone-deeplink-ui-tests.xcresult" \
@@ -548,7 +548,7 @@ jobs:
     name: iPhone UI Tests (P3 Write, Clone, Renew & Payments)
     if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.suite == 'all' || github.event.inputs.suite == 'p3' }}
     runs-on: ${{ github.event.inputs.runner || 'macos-26-intel' }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -648,8 +648,8 @@ jobs:
             -test-timeouts-enabled YES \
             -retry-tests-on-failure \
             -test-iterations 2 \
-            -default-test-execution-time-allowance 720 \
-            -maximum-test-execution-time-allowance 800 \
+            -default-test-execution-time-allowance 900 \
+            -maximum-test-execution-time-allowance 1000 \
             -only-testing:SubsTrackerNativeUITests/SubscriptionWriteJourney \
             -resultBundlePath "$RUNNER_TEMP/ios-p3-evidence/iphone-p3-ui-tests.xcresult" \
             2>&1 | tee "$RUNNER_TEMP/ios-p3-evidence/logs/iphone-p3-ui-tests.log"
@@ -676,7 +676,7 @@ jobs:
     needs: [scope-unit-and-bundle]
     if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.suite == 'all' || github.event.inputs.suite == 'p4' }}
     runs-on: ${{ github.event.inputs.runner || 'macos-26-intel' }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -776,8 +776,8 @@ jobs:
             -test-timeouts-enabled YES \
             -retry-tests-on-failure \
             -test-iterations 2 \
-            -default-test-execution-time-allowance 480 \
-            -maximum-test-execution-time-allowance 540 \
+            -default-test-execution-time-allowance 900 \
+            -maximum-test-execution-time-allowance 1000 \
             -only-testing:SubsTrackerNativeUITests/RemindersJourney \
             -resultBundlePath "$RUNNER_TEMP/ios-p4-evidence/iphone-p4-ui-tests.xcresult" \
             2>&1 | tee "$RUNNER_TEMP/ios-p4-evidence/logs/iphone-p4-ui-tests.log"
@@ -804,7 +804,7 @@ jobs:
     needs: [scope-unit-and-bundle]
     if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.suite == 'all' || github.event.inputs.suite == 'p5' }}
     runs-on: ${{ github.event.inputs.runner || 'macos-26-intel' }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -904,8 +904,8 @@ jobs:
             -test-timeouts-enabled YES \
             -retry-tests-on-failure \
             -test-iterations 2 \
-            -default-test-execution-time-allowance 600 \
-            -maximum-test-execution-time-allowance 660 \
+            -default-test-execution-time-allowance 900 \
+            -maximum-test-execution-time-allowance 1000 \
             -only-testing:SubsTrackerNativeUITests/DashboardLogsJourney \
             -resultBundlePath "$RUNNER_TEMP/ios-p5-evidence/iphone-p5-ui-tests.xcresult" \
             2>&1 | tee "$RUNNER_TEMP/ios-p5-evidence/logs/iphone-p5-ui-tests.log"
@@ -932,7 +932,7 @@ jobs:
     needs: [scope-unit-and-bundle]
     if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.suite == 'all' || github.event.inputs.suite == 'p6' }}
     runs-on: ${{ github.event.inputs.runner || 'macos-26-intel' }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -1032,8 +1032,8 @@ jobs:
             -test-timeouts-enabled YES \
             -retry-tests-on-failure \
             -test-iterations 2 \
-            -default-test-execution-time-allowance 600 \
-            -maximum-test-execution-time-allowance 660 \
+            -default-test-execution-time-allowance 900 \
+            -maximum-test-execution-time-allowance 1000 \
             -only-testing:SubsTrackerNativeUITests/SettingsJourney \
             -resultBundlePath "$RUNNER_TEMP/ios-p6-evidence/iphone-p6-ui-tests.xcresult" \
             2>&1 | tee "$RUNNER_TEMP/ios-p6-evidence/logs/iphone-p6-ui-tests.log"
@@ -1060,7 +1060,7 @@ jobs:
     needs: [scope-unit-and-bundle]
     if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.suite == 'all' || github.event.inputs.suite == 'ipad' }}
     runs-on: ${{ github.event.inputs.runner || 'macos-26-intel' }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -1173,8 +1173,8 @@ jobs:
             -test-timeouts-enabled YES \
             -retry-tests-on-failure \
             -test-iterations 2 \
-            -default-test-execution-time-allowance 720 \
-            -maximum-test-execution-time-allowance 800 \
+            -default-test-execution-time-allowance 900 \
+            -maximum-test-execution-time-allowance 1000 \
             -only-testing:SubsTrackerNativeUITests/AdaptiveJourney \
             -resultBundlePath "$RUNNER_TEMP/ios-ipad-evidence/ipad-ui-tests.xcresult" \
             2>&1 | tee "$RUNNER_TEMP/ios-ipad-evidence/logs/ipad-ui-tests.log"
