@@ -68,6 +68,7 @@ jobs:
           echo "RUNNER_ARCH=$(uname -m)"
           sw_vers
           xcodebuild -version
+          ls -d /Applications/Xcode*.app || true
           xcodebuild -showsdks
           xcrun simctl list runtimes available
           xcrun simctl list devices available
@@ -105,15 +106,28 @@ jobs:
                       time.sleep(3)
               raise SystemExit(f"simctl list failed after 4 attempts: {last_err}")
 
+          def active_sdk_major():
+              try:
+                  out = subprocess.check_output(
+                      ["xcrun", "--sdk", "iphonesimulator", "--show-sdk-version"],
+                      text=True,
+                      timeout=30,
+                  ).strip()
+                  return int(out.split(".")[0])
+              except Exception:
+                  return 999
+
+          sdk_major = active_sdk_major()
           data = list_devices()
           iphones = []
           for rt, devs in data.get("devices", {}).items():
               m = re.search(r"iOS[- ](\d+)(?:[.-](\d+))?", rt)
               if not m: continue
               ver = (int(m.group(1)), int(m.group(2) or 0))
+              sdk_match = 1 if ver[0] <= sdk_major else 0
               for d in devs:
                   if d.get("isAvailable") and d.get("name", "").startswith("iPhone"):
-                      score = (ver, 1 if "Pro" in d["name"] and "Max" not in d["name"] else 0, d["name"])
+                      score = (sdk_match, ver, 1 if "Pro" in d["name"] and "Max" not in d["name"] else 0, d["name"])
                       iphones.append((score, d["name"], d["udid"], rt))
           iphones.sort(reverse=True)
           if not iphones: sys.exit(1)
@@ -202,15 +216,28 @@ jobs:
                       time.sleep(3)
               raise SystemExit(f"simctl list failed after 4 attempts: {last_err}")
 
+          def active_sdk_major():
+              try:
+                  out = subprocess.check_output(
+                      ["xcrun", "--sdk", "iphonesimulator", "--show-sdk-version"],
+                      text=True,
+                      timeout=30,
+                  ).strip()
+                  return int(out.split(".")[0])
+              except Exception:
+                  return 999
+
+          sdk_major = active_sdk_major()
           data = list_devices()
           iphones = []
           for rt, devs in data.get("devices", {}).items():
               m = re.search(r"iOS[- ](\d+)(?:[.-](\d+))?", rt)
               if not m: continue
               ver = (int(m.group(1)), int(m.group(2) or 0))
+              sdk_match = 1 if ver[0] <= sdk_major else 0
               for d in devs:
                   if d.get("isAvailable") and d.get("name", "").startswith("iPhone"):
-                      score = (ver, 1 if "Pro" in d["name"] and "Max" not in d["name"] else 0, d["name"])
+                      score = (sdk_match, ver, 1 if "Pro" in d["name"] and "Max" not in d["name"] else 0, d["name"])
                       iphones.append((score, d["name"], d["udid"], rt))
           iphones.sort(reverse=True)
           if not iphones: sys.exit(1)
@@ -378,15 +405,28 @@ jobs:
                       time.sleep(3)
               raise SystemExit(f"simctl list failed after 4 attempts: {last_err}")
 
+          def active_sdk_major():
+              try:
+                  out = subprocess.check_output(
+                      ["xcrun", "--sdk", "iphonesimulator", "--show-sdk-version"],
+                      text=True,
+                      timeout=30,
+                  ).strip()
+                  return int(out.split(".")[0])
+              except Exception:
+                  return 999
+
+          sdk_major = active_sdk_major()
           data = list_devices()
           iphones = []
           for rt, devs in data.get("devices", {}).items():
               m = re.search(r"iOS[- ](\d+)(?:[.-](\d+))?", rt)
               if not m: continue
               ver = (int(m.group(1)), int(m.group(2) or 0))
+              sdk_match = 1 if ver[0] <= sdk_major else 0
               for d in devs:
                   if d.get("isAvailable") and d.get("name", "").startswith("iPhone"):
-                      score = (ver, 1 if "Pro" in d["name"] and "Max" not in d["name"] else 0, d["name"])
+                      score = (sdk_match, ver, 1 if "Pro" in d["name"] and "Max" not in d["name"] else 0, d["name"])
                       iphones.append((score, d["name"], d["udid"], rt))
           iphones.sort(reverse=True)
           if not iphones: sys.exit(1)
@@ -554,15 +594,28 @@ jobs:
                       time.sleep(3)
               raise SystemExit(f"simctl list failed after 4 attempts: {last_err}")
 
+          def active_sdk_major():
+              try:
+                  out = subprocess.check_output(
+                      ["xcrun", "--sdk", "iphonesimulator", "--show-sdk-version"],
+                      text=True,
+                      timeout=30,
+                  ).strip()
+                  return int(out.split(".")[0])
+              except Exception:
+                  return 999
+
+          sdk_major = active_sdk_major()
           data = list_devices()
           iphones = []
           for rt, devs in data.get("devices", {}).items():
               m = re.search(r"iOS[- ](\d+)(?:[.-](\d+))?", rt)
               if not m: continue
               ver = (int(m.group(1)), int(m.group(2) or 0))
+              sdk_match = 1 if ver[0] <= sdk_major else 0
               for d in devs:
                   if d.get("isAvailable") and d.get("name", "").startswith("iPhone"):
-                      score = (ver, 1 if "Pro" in d["name"] and "Max" not in d["name"] else 0, d["name"])
+                      score = (sdk_match, ver, 1 if "Pro" in d["name"] and "Max" not in d["name"] else 0, d["name"])
                       iphones.append((score, d["name"], d["udid"], rt))
           iphones.sort(reverse=True)
           if not iphones: sys.exit(1)
@@ -730,15 +783,28 @@ jobs:
                       time.sleep(3)
               raise SystemExit(f"simctl list failed after 4 attempts: {last_err}")
 
+          def active_sdk_major():
+              try:
+                  out = subprocess.check_output(
+                      ["xcrun", "--sdk", "iphonesimulator", "--show-sdk-version"],
+                      text=True,
+                      timeout=30,
+                  ).strip()
+                  return int(out.split(".")[0])
+              except Exception:
+                  return 999
+
+          sdk_major = active_sdk_major()
           data = list_devices()
           iphones = []
           for rt, devs in data.get("devices", {}).items():
               m = re.search(r"iOS[- ](\d+)(?:[.-](\d+))?", rt)
               if not m: continue
               ver = (int(m.group(1)), int(m.group(2) or 0))
+              sdk_match = 1 if ver[0] <= sdk_major else 0
               for d in devs:
                   if d.get("isAvailable") and d.get("name", "").startswith("iPhone"):
-                      score = (ver, 1 if "Pro" in d["name"] and "Max" not in d["name"] else 0, d["name"])
+                      score = (sdk_match, ver, 1 if "Pro" in d["name"] and "Max" not in d["name"] else 0, d["name"])
                       iphones.append((score, d["name"], d["udid"], rt))
           iphones.sort(reverse=True)
           if not iphones: sys.exit(1)
@@ -907,15 +973,28 @@ jobs:
                       time.sleep(3)
               raise SystemExit(f"simctl list failed after 4 attempts: {last_err}")
 
+          def active_sdk_major():
+              try:
+                  out = subprocess.check_output(
+                      ["xcrun", "--sdk", "iphonesimulator", "--show-sdk-version"],
+                      text=True,
+                      timeout=30,
+                  ).strip()
+                  return int(out.split(".")[0])
+              except Exception:
+                  return 999
+
+          sdk_major = active_sdk_major()
           data = list_devices()
           iphones = []
           for rt, devs in data.get("devices", {}).items():
               m = re.search(r"iOS[- ](\d+)(?:[.-](\d+))?", rt)
               if not m: continue
               ver = (int(m.group(1)), int(m.group(2) or 0))
+              sdk_match = 1 if ver[0] <= sdk_major else 0
               for d in devs:
                   if d.get("isAvailable") and d.get("name", "").startswith("iPhone"):
-                      score = (ver, 1 if "Pro" in d["name"] and "Max" not in d["name"] else 0, d["name"])
+                      score = (sdk_match, ver, 1 if "Pro" in d["name"] and "Max" not in d["name"] else 0, d["name"])
                       iphones.append((score, d["name"], d["udid"], rt))
           iphones.sort(reverse=True)
           if not iphones: sys.exit(1)
@@ -1084,15 +1163,28 @@ jobs:
                       time.sleep(3)
               raise SystemExit(f"simctl list failed after 4 attempts: {last_err}")
 
+          def active_sdk_major():
+              try:
+                  out = subprocess.check_output(
+                      ["xcrun", "--sdk", "iphonesimulator", "--show-sdk-version"],
+                      text=True,
+                      timeout=30,
+                  ).strip()
+                  return int(out.split(".")[0])
+              except Exception:
+                  return 999
+
+          sdk_major = active_sdk_major()
           data = list_devices()
           iphones = []
           for rt, devs in data.get("devices", {}).items():
               m = re.search(r"iOS[- ](\d+)(?:[.-](\d+))?", rt)
               if not m: continue
               ver = (int(m.group(1)), int(m.group(2) or 0))
+              sdk_match = 1 if ver[0] <= sdk_major else 0
               for d in devs:
                   if d.get("isAvailable") and d.get("name", "").startswith("iPhone"):
-                      score = (ver, 1 if "Pro" in d["name"] and "Max" not in d["name"] else 0, d["name"])
+                      score = (sdk_match, ver, 1 if "Pro" in d["name"] and "Max" not in d["name"] else 0, d["name"])
                       iphones.append((score, d["name"], d["udid"], rt))
           iphones.sort(reverse=True)
           if not iphones: sys.exit(1)
@@ -1261,15 +1353,28 @@ jobs:
                       time.sleep(3)
               raise SystemExit(f"simctl list failed after 4 attempts: {last_err}")
 
+          def active_sdk_major():
+              try:
+                  out = subprocess.check_output(
+                      ["xcrun", "--sdk", "iphonesimulator", "--show-sdk-version"],
+                      text=True,
+                      timeout=30,
+                  ).strip()
+                  return int(out.split(".")[0])
+              except Exception:
+                  return 999
+
+          sdk_major = active_sdk_major()
           data = list_devices()
           iphones = []
           for rt, devs in data.get("devices", {}).items():
               m = re.search(r"iOS[- ](\d+)(?:[.-](\d+))?", rt)
               if not m: continue
               ver = (int(m.group(1)), int(m.group(2) or 0))
+              sdk_match = 1 if ver[0] <= sdk_major else 0
               for d in devs:
                   if d.get("isAvailable") and d.get("name", "").startswith("iPhone"):
-                      score = (ver, 1 if "Pro" in d["name"] and "Max" not in d["name"] else 0, d["name"])
+                      score = (sdk_match, ver, 1 if "Pro" in d["name"] and "Max" not in d["name"] else 0, d["name"])
                       iphones.append((score, d["name"], d["udid"], rt))
           iphones.sort(reverse=True)
           if not iphones: sys.exit(1)
@@ -1451,15 +1556,28 @@ jobs:
                   return -1
               return 0
 
+          def active_sdk_major():
+              try:
+                  out = subprocess.check_output(
+                      ["xcrun", "--sdk", "iphonesimulator", "--show-sdk-version"],
+                      text=True,
+                      timeout=30,
+                  ).strip()
+                  return int(out.split(".")[0])
+              except Exception:
+                  return 999
+
+          sdk_major = active_sdk_major()
           data = list_devices()
           ipads = []
           for rt, devs in data.get("devices", {}).items():
               m = re.search(r"iOS[- ](\d+)(?:[.-](\d+))?", rt)
               if not m: continue
               ver = (int(m.group(1)), int(m.group(2) or 0))
+              sdk_match = 1 if ver[0] <= sdk_major else 0
               for d in devs:
                   if d.get("isAvailable") and d.get("name", "").startswith("iPad"):
-                      score = (ver, size_pref(d["name"]), d["name"])
+                      score = (sdk_match, ver, size_pref(d["name"]), d["name"])
                       ipads.append((score, d["name"], d["udid"], rt))
           ipads.sort(reverse=True)
           if not ipads: sys.exit(1)

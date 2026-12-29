@@ -1061,32 +1061,42 @@ final class FixtureBackendStore: @unchecked Sendable {
             .filter { $0.id.hasPrefix("pay-renew-") }
             .reduce(0.0) { $0 + $1.amount }
         let monthly = 627.0 + extraRenewAmount + 21.0
-        let obj: [String: Any] = [
-            "success": true,
-            "data": [
-                "monthlyExpense": ["amount": monthly, "trend": 12.5, "trendDirection": "up"],
-                "yearlyExpense": ["amount": 2480.0 + extraRenewAmount, "monthlyAverage": (2480.0 + extraRenewAmount) / 12.0],
-                "recurringExpense": ["monthly": 268.5, "yearly": 3222.0, "pricedCount": activeSubs.count],
-                "exchangeRatesMeta": ["source": "remote", "provider": "ECB", "date": "2026-12-28"],
-                "activeSubscriptions": ["active": activeSubs.count, "total": current.subscriptions.count, "expiringSoon": due7.count],
-                "recentPayments": Array(allRecentPayments.prefix(6)),
-                "upcomingRenewals": due7,
-                "expenseByCategory": [
-                    ["category": "云服务", "amount": 112.0, "percentage": 42],
-                    ["category": "流媒体", "amount": 78.0, "percentage": 29],
-                    ["category": "AI 工具", "amount": 52.5, "percentage": 20],
-                    ["category": "域名", "amount": 26.0, "percentage": 9]
-                ],
-                "expenseByType": [
-                    ["type": "云存储", "amount": 98.0, "percentage": 37],
-                    ["type": "影音", "amount": 78.0, "percentage": 29],
-                    ["type": "开发", "amount": 52.5, "percentage": 20],
-                    ["type": "其他", "amount": 40.0, "percentage": 14]
-                ],
-                "schedulerStatus": ["status": "ok", "lastRunAt": "2026-12-28T05:00:03Z", "checkedCount": activeSubs.count, "sentCount": 2],
-                "timezone": tz
-            ]
+        let monthlyExpense: [String: Any] = ["amount": monthly, "trend": 12.5, "trendDirection": "up"]
+        let yearlyExpense: [String: Any] = ["amount": 2480.0 + extraRenewAmount, "monthlyAverage": (2480.0 + extraRenewAmount) / 12.0]
+        let recurringExpense: [String: Any] = ["monthly": 268.5, "yearly": 3222.0, "pricedCount": activeSubs.count]
+        let exchangeRatesMeta: [String: Any] = ["source": "remote", "provider": "ECB", "date": "2026-12-28"]
+        let activeSubscriptions: [String: Any] = ["active": activeSubs.count, "total": current.subscriptions.count, "expiringSoon": due7.count]
+        let expenseByCategory: [[String: Any]] = [
+            ["category": "云服务", "amount": 112.0, "percentage": 42],
+            ["category": "流媒体", "amount": 78.0, "percentage": 29],
+            ["category": "AI 工具", "amount": 52.5, "percentage": 20],
+            ["category": "域名", "amount": 26.0, "percentage": 9]
         ]
+        let expenseByType: [[String: Any]] = [
+            ["type": "云存储", "amount": 98.0, "percentage": 37],
+            ["type": "影音", "amount": 78.0, "percentage": 29],
+            ["type": "开发", "amount": 52.5, "percentage": 20],
+            ["type": "其他", "amount": 40.0, "percentage": 14]
+        ]
+        let schedulerStatus: [String: Any] = [
+            "status": "ok",
+            "lastRunAt": "2026-12-28T05:00:03Z",
+            "checkedCount": activeSubs.count,
+            "sentCount": 2
+        ]
+        var data: [String: Any] = [:]
+        data["monthlyExpense"] = monthlyExpense
+        data["yearlyExpense"] = yearlyExpense
+        data["recurringExpense"] = recurringExpense
+        data["exchangeRatesMeta"] = exchangeRatesMeta
+        data["activeSubscriptions"] = activeSubscriptions
+        data["recentPayments"] = Array(allRecentPayments.prefix(6))
+        data["upcomingRenewals"] = due7
+        data["expenseByCategory"] = expenseByCategory
+        data["expenseByType"] = expenseByType
+        data["schedulerStatus"] = schedulerStatus
+        data["timezone"] = tz
+        let obj: [String: Any] = ["success": true, "data": data]
         return (200, (try? JSONSerialization.data(withJSONObject: obj)) ?? Data(Self.dashboardAJSON.utf8))
     }
 
