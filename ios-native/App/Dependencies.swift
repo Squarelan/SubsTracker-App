@@ -199,7 +199,7 @@ final class AppDependencies: ObservableObject {
 
         let bootstrap: BootstrapData
         do {
-            let fresh = try await BootstrapRepository(client: client).fetchBootstrap()
+            let fresh = try await BootstrapRepository(client: client).fetch()
             guard !Task.isCancelled, await coordinator.isCurrent(stamp: stamp) else {
                 return false
             }
