@@ -43,13 +43,16 @@ echo "MODE=$MODE DEVICE_KIND=$DEVICE_KIND"
 xcodebuild -version
 echo "IPHONESIMULATOR_SDK=$(xcrun --sdk iphonesimulator --show-sdk-version 2>/dev/null || echo unknown)"
 
-SIM_JSON="$(xcrun simctl list devices available -j)"
-read -r UDID DEV_NAME DEV_RUNTIME < <(python3 - "$DEVICE_KIND" "$EXPLICIT_UDID" <<'PY' <<< "$SIM_JSON"
+SIM_JSON_FILE="$(mktemp)"
+trap 'rm -f "$SIM_JSON_FILE"' EXIT
+xcrun simctl list devices available -j > "$SIM_JSON_FILE"
+read -r UDID DEV_NAME DEV_RUNTIME < <(python3 - "$DEVICE_KIND" "$EXPLICIT_UDID" "$SIM_JSON_FILE" <<'PY'
 import json, re, subprocess, sys
 
 kind = sys.argv[1].lower()
 explicit = sys.argv[2].strip()
-data = json.loads(sys.stdin.read())
+with open(sys.argv[3], "r", encoding="utf-8") as f:
+    data = json.load(f)
 
 if explicit:
     for rt, items in data.get("devices", {}).items():

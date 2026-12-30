@@ -97,16 +97,19 @@ echo "=== XCODE BUILD SETTINGS DEPLOYMENT TARGET CHECK ==="
 REQUIRED_TARGETS="SubsTrackerShared,SubsTrackerCore,SubsTrackerNative,SubsTrackerNativeWidget,SubsTrackerNativeTests,SubsTrackerNativeUITests"
 
 cd "$PROJ_DIR"
+TMP_SETTINGS="$(mktemp)"
+trap 'rm -f "$TMP_SETTINGS"' EXIT
 for cfg in Debug Preview Release; do
   echo "--- Configuration: $cfg ---"
-  SETTINGS_OUT="$(xcodebuild -project SubsTrackerNative.xcodeproj -alltargets -configuration "$cfg" -showBuildSettings)"
-  "$PYTHON_BIN" - "$cfg" "$EXPECTED_TARGET" "$REQUIRED_TARGETS" <<'PY' <<< "$SETTINGS_OUT"
+  xcodebuild -project SubsTrackerNative.xcodeproj -alltargets -configuration "$cfg" -showBuildSettings > "$TMP_SETTINGS"
+  "$PYTHON_BIN" - "$cfg" "$EXPECTED_TARGET" "$REQUIRED_TARGETS" "$TMP_SETTINGS" <<'PY'
 import re, sys
 
 cfg = sys.argv[1]
 expected = sys.argv[2]
 required = [t.strip() for t in sys.argv[3].split(",") if t.strip()]
-raw = sys.stdin.read()
+with open(sys.argv[4], "r", encoding="utf-8", errors="replace") as f:
+    raw = f.read()
 
 def parse_ver(v):
     v = (v or "").strip()
