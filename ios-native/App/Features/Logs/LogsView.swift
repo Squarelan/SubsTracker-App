@@ -151,7 +151,8 @@ struct LogsView: View {
                             HStack {
                                 Spacer()
                                 if logsStore.isAppendingNotify {
-                                    ProgressView()
+                                    Text("加载中…")
+                                        .foregroundStyle(.secondary)
                                 } else {
                                     Text("加载更多")
                                         .fontWeight(.semibold)
@@ -630,7 +631,8 @@ struct LogsSplitContentColumn: View {
                             HStack {
                                 Spacer()
                                 if logsStore.isAppendingNotify {
-                                    ProgressView()
+                                    Text("加载中…")
+                                        .foregroundStyle(.secondary)
                                 } else {
                                     Text("加载更多")
                                         .fontWeight(.semibold)

@@ -45,9 +45,13 @@ final class DashboardLogsJourney: XCTestCase {
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.navigationBars["7 天内到期"].waitForExistence(timeout: 8))
         app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["仪表盘"].waitForExistence(timeout: 8))
 
         // 3. Logs center: expand first notification log -> verify secret redacted -> copy summary
         app.tabBars.buttons["日志"].tap()
+        if !app.navigationBars["日志"].waitForExistence(timeout: 4) {
+            app.tabBars.buttons["日志"].tap()
+        }
         XCTAssertTrue(app.navigationBars["日志"].waitForExistence(timeout: 10))
         let firstLog = app.buttons["notify_log_row_A-log-fail-1"]
         XCTAssertTrue(firstLog.waitForExistence(timeout: 10))

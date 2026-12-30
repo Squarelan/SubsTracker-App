@@ -15,6 +15,24 @@ final class PadMutationJourney: XCTestCase {
         add(shot)
     }
 
+    private func swipeRightDetailPaneUp(_ app: XCUIApplication) {
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.78, dy: 0.78))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.78, dy: 0.22))
+        start.press(forDuration: 0.05, thenDragTo: end)
+    }
+
+    private func swipeRightDetailPaneDown(_ app: XCUIApplication) {
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.78, dy: 0.25))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.78, dy: 0.78))
+        start.press(forDuration: 0.05, thenDragTo: end)
+    }
+
+    private func swipeMiddleColumn(_ app: XCUIApplication, up: Bool) {
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.36, dy: up ? 0.78 : 0.25))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.36, dy: up ? 0.22 : 0.78))
+        start.press(forDuration: 0.05, thenDragTo: end)
+    }
+
     private func revealSubscriptionListIfNeeded(in app: XCUIApplication) {
         let firstRow = app.buttons["sub_row_sub-shared-1"]
         if firstRow.waitForExistence(timeout: 5) { return }
@@ -74,7 +92,12 @@ final class PadMutationJourney: XCTestCase {
         XCTAssertTrue(saveBtn.waitForExistence(timeout: 6))
         saveBtn.tap()
 
+        revealSubscriptionListIfNeeded(in: app)
         let createdRow = app.buttons["sub_row_sub-created-1"]
+        for _ in 0..<4 {
+            if createdRow.exists && createdRow.isHittable { break }
+            swipeMiddleColumn(app, up: true)
+        }
         XCTAssertTrue(createdRow.waitForExistence(timeout: 10))
         createdRow.tap()
         XCTAssertTrue(app.staticTexts["detail_sub_name"].waitForExistence(timeout: 8))
@@ -112,7 +135,10 @@ final class PadMutationJourney: XCTestCase {
 
         // 3. Edit newly created payment record
         let payRow = app.buttons["payment_row_pay-renew-1"]
-        if !payRow.isHittable { app.swipeUp() }
+        for _ in 0..<4 {
+            if payRow.exists && payRow.isHittable { break }
+            swipeRightDetailPaneUp(app)
+        }
         XCTAssertTrue(payRow.waitForExistence(timeout: 10))
         payRow.tap()
 
@@ -130,7 +156,10 @@ final class PadMutationJourney: XCTestCase {
 
         // 4. Manage reminder rules in detail pane
         let manageRulesBtn = app.buttons["detail_manage_rules_button"]
-        if !manageRulesBtn.isHittable { app.swipeDown() }
+        for _ in 0..<4 {
+            if manageRulesBtn.exists && manageRulesBtn.isHittable { break }
+            swipeRightDetailPaneDown(app)
+        }
         XCTAssertTrue(manageRulesBtn.waitForExistence(timeout: 8))
         manageRulesBtn.tap()
 

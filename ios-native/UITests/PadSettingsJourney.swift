@@ -15,6 +15,18 @@ final class PadSettingsJourney: XCTestCase {
         add(shot)
     }
 
+    private func swipeRightDetailPaneUp(_ app: XCUIApplication) {
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.78, dy: 0.78))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.78, dy: 0.22))
+        start.press(forDuration: 0.05, thenDragTo: end)
+    }
+
+    private func swipeMiddleColumn(_ app: XCUIApplication, up: Bool) {
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.36, dy: up ? 0.78 : 0.25))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.36, dy: up ? 0.22 : 0.78))
+        start.press(forDuration: 0.05, thenDragTo: end)
+    }
+
     private func tapSidebarTab(_ id: String, in app: XCUIApplication) {
         let btn = app.buttons[id]
         if btn.waitForExistence(timeout: 5) {
@@ -58,7 +70,10 @@ final class PadSettingsJourney: XCTestCase {
         XCTAssertTrue(emerald.waitForExistence(timeout: 8))
         emerald.tap()
         let applyNav = app.buttons["nav_apply_button"]
-        if !applyNav.isHittable { app.swipeUp() }
+        for _ in 0..<4 {
+            if applyNav.exists && applyNav.isHittable { break }
+            swipeRightDetailPaneUp(app)
+        }
         XCTAssertTrue(applyNav.waitForExistence(timeout: 6))
         applyNav.tap()
         sleep(1)
@@ -82,7 +97,10 @@ final class PadSettingsJourney: XCTestCase {
 
         // 5. About & iOS-only update check (must NOT show .apk)
         let aboutRow = app.buttons["settings_split_row_about"]
-        if !aboutRow.isHittable { app.swipeUp() }
+        for _ in 0..<3 {
+            if aboutRow.exists && aboutRow.isHittable { break }
+            swipeMiddleColumn(app, up: true)
+        }
         XCTAssertTrue(aboutRow.waitForExistence(timeout: 6))
         aboutRow.tap()
         let checkUpdateBtn = app.buttons["about_check_update_button"]
@@ -94,7 +112,10 @@ final class PadSettingsJourney: XCTestCase {
 
         // 6. Channels 2-column split + dirty switch guard
         let channelsRow = app.buttons["settings_split_row_channels"]
-        if !channelsRow.isHittable { app.swipeDown() }
+        for _ in 0..<3 {
+            if channelsRow.exists && channelsRow.isHittable { break }
+            swipeMiddleColumn(app, up: false)
+        }
         XCTAssertTrue(channelsRow.waitForExistence(timeout: 6))
         channelsRow.tap()
 
@@ -107,7 +128,10 @@ final class PadSettingsJourney: XCTestCase {
         barkServerField.typeText("/custom")
 
         let webhookRow = app.buttons["channel_row_webhook"]
-        if !webhookRow.isHittable { app.swipeUp() }
+        for _ in 0..<3 {
+            if webhookRow.exists && webhookRow.isHittable { break }
+            swipeMiddleColumn(app, up: true)
+        }
         XCTAssertTrue(webhookRow.waitForExistence(timeout: 6))
         webhookRow.tap()
 

@@ -167,11 +167,15 @@ public final class LogsStore: ObservableObject {
 
         let fetcher = self.fetcher
         notifyTask = Task { [weak self] in
+            defer {
+                Task { @MainActor [weak self] in
+                    if let self, self.notifySeq == seq {
+                        self.isAppendingNotify = false
+                    }
+                }
+            }
             guard let client = await coordinator.currentClient(),
                   client.currentStamp == stamp else {
-                await MainActor.run { [weak self] in
-                    if self?.notifySeq == seq { self?.isAppendingNotify = false }
-                }
                 return
             }
             do {

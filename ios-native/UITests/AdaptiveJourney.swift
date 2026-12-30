@@ -16,6 +16,25 @@ final class AdaptiveJourney: XCTestCase {
         add(tree)
     }
 
+    private func tapSidebarTab(_ id: String, in app: XCUIApplication) {
+        let btn = app.buttons[id]
+        if btn.waitForExistence(timeout: 5) {
+            btn.tap()
+            return
+        }
+        for label in ["显示边栏", "ToggleSidebar", "Show Sidebar"] {
+            let toggle = app.buttons[label].firstMatch
+            if toggle.exists {
+                toggle.tap()
+                if btn.waitForExistence(timeout: 4) {
+                    btn.tap()
+                    return
+                }
+            }
+        }
+        XCTFail("Could not locate sidebar tab button: \(id)")
+    }
+
     private func revealSubscriptionListIfNeeded(in app: XCUIApplication) {
         let firstRow = app.buttons["sub_row_sub-shared-1"]
         if firstRow.waitForExistence(timeout: 5) { return }
@@ -137,9 +156,7 @@ final class AdaptiveJourney: XCTestCase {
         XCTAssertEqual(detailName.label, "A-GitHub Pro")
 
         // 5. Switch to Settings via primary sidebar -> double-column Settings -> Channels 2-column (NO 4th column)
-        let settingsSidebar = app.buttons["sidebar_tab_settings"]
-        XCTAssertTrue(settingsSidebar.waitForExistence(timeout: 8))
-        settingsSidebar.tap()
+        tapSidebarTab("sidebar_tab_settings", in: app)
         let channelsRow = app.buttons["settings_split_row_channels"]
         XCTAssertTrue(channelsRow.waitForExistence(timeout: 8))
         snap("p8-b1-04-settings-double-column")
@@ -159,7 +176,7 @@ final class AdaptiveJourney: XCTestCase {
 
         // 6. Reverse resize check: back to subscriptions -> shrink to 390pt -> pop detail -> expand to 1194pt
         // Exited detail MUST NOT auto-resurrect.
-        app.buttons["sidebar_tab_subscriptions"].tap()
+        tapSidebarTab("sidebar_tab_subscriptions", in: app)
         XCTAssertTrue(app.descendants(matching: .any)["detail_pane_sub-2"].waitForExistence(timeout: 8))
         app.buttons["debug_width_390"].tap()
         sleep(1)

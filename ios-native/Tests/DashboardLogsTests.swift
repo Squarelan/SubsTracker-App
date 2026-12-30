@@ -134,6 +134,64 @@ final class DashboardLogsTests: XCTestCase {
         let sch = try await LogsRepository(client: client).fetchSchedulerLogs()
         XCTAssertEqual(sch.first?.attempted, 1)
     }
+
+    @MainActor
+    func testLogsStoreFixtureCursorPaginationAppendsPage2AndClearsAppendingFlag() async throws {
+        StubURLProtocol.setHandler { req in
+            let url = req.url ?? URL(string: "https://a.fixture.invalid")!
+            func resp(_ status: Int, _ body: String) -> (HTTPURLResponse, Data) {
+                (HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!, Data(body.utf8))
+            }
+            if url.path == "/api/notification-logs" {
+                let cursor = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                    .queryItems?.first(where: { $0.name == "cursor" })?.value ?? ""
+                if cursor == "page2" {
+                    return resp(200, #"{"logs":[{"key":"A-log-p2-1","timestamp":"2026-12-26T09:00:00Z","subId":"sub-2","channel":"telegram","status":"success","title":"A 历史通知（第2页）","content":"Telegram 投递成功","raw":"OK"}],"cursor":null,"hasMore":false,"truncated":false}"#)
+                }
+                return resp(200, #"{"logs":[{"key":"A-log-fail-1","timestamp":"2026-12-28T03:00:00Z","subId":"sub-3","channel":"webhook","status":"failed","title":"A 逾期提醒失败","content":"hook","error":"HTTP 502","raw":"{}"},{"key":"A-log-ok-1","timestamp":"2026-12-27T09:00:00Z","subId":"sub-shared-1","channel":"bark","status":"success","title":"A 到期提醒已发送","content":"iCloud+","raw":"200 OK"}],"cursor":"page2","hasMore":true,"truncated":false}"#)
+            }
+            return resp(404, #"{"success":false}"#)
+        }
+
+        let suite = "dev.sqdevs.test.logs.fixture.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let profiles = ProfileStore(defaults: defaults, namespace: suite)
+        let creds = InMemoryCredentialStore()
+        let snapshots = SnapshotStore(defaults: defaults, namespace: suite)
+        let p = ServerProfile(id: "srv-a", name: "A", baseUrl: "https://a.fixture.invalid", username: "u")
+        profiles.saveProfiles([p])
+        profiles.setActiveServerID(p.id)
+        try creds.saveSession(serverID: p.id, session: AuthSession(token: "t", expiresAt: fixedNow.addingTimeInterval(3600), expiresInSeconds: 3600))
+        let coord = SessionCoordinator(profileStore: profiles, credentialStore: creds, snapshotStore: snapshots, authRepository: AuthRepository(session: StubURLProtocol.makeSession()), nowProvider: { self.fixedNow })
+        await coord.restoreSession()
+        guard case .authenticated(_, let stamp) = await coord.currentStatus() else {
+            return XCTFail("Expected authenticated")
+        }
+
+        let store = LogsStore(fetcher: DefaultLogsFetcher())
+        store.bind(stamp: stamp)
+        store.reloadNotifyLogs(coordinator: coord)
+
+        var waited = 0
+        while (store.isLoadingNotify || store.notifyLogs.isEmpty) && waited < 40 {
+            try await Task.sleep(nanoseconds: 50_000_000)
+            waited += 1
+        }
+        XCTAssertEqual(store.notifyLogs.map(\.key), ["A-log-fail-1", "A-log-ok-1"])
+        XCTAssertTrue(store.notifyHasMore)
+
+        store.loadMoreNotifyLogs(coordinator: coord)
+        waited = 0
+        while (store.isAppendingNotify || store.notifyLogs.count < 3) && waited < 40 {
+            try await Task.sleep(nanoseconds: 50_000_000)
+            waited += 1
+        }
+        XCTAssertEqual(store.notifyLogs.map(\.key), ["A-log-fail-1", "A-log-ok-1", "A-log-p2-1"])
+        XCTAssertFalse(store.isAppendingNotify)
+        XCTAssertFalse(store.notifyHasMore)
+    }
 }
 
 private final class FakeLogsFetcher: LogsFetching, @unchecked Sendable {
