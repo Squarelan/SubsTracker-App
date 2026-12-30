@@ -2,6 +2,7 @@ import SwiftUI
 import SubsTrackerCore
 
 struct ScheduleView: View {
+    @Environment(\.workspaceLayoutMetrics) private var layoutMetrics
     let coordinator: SessionCoordinator
     @ObservedObject var bootstrapStore: BootstrapStore
     let initialConfig: SafeConfig
@@ -197,6 +198,8 @@ struct ScheduleView: View {
                 .accessibilityIdentifier("schedule_save_button")
             }
         }
+        .centeredAdaptiveMaxWidth(layoutMetrics.editorFormMaxWidth)
+        .background(Color(.systemGroupedBackground))
         .navigationTitle("时区与通知时段")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showingTimezonePicker) {

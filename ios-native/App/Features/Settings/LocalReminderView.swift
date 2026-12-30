@@ -7,6 +7,7 @@ import SubsTrackerShared
 /// Requests notification permission ONLY when the user turns on the toggle; hides Android-only options.
 struct LocalReminderView: View {
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.workspaceLayoutMetrics) private var layoutMetrics
     @ObservedObject var deps: AppDependencies
     @ObservedObject var bootstrapStore: BootstrapStore
     let activeProfile: ServerProfile?
@@ -107,18 +108,30 @@ struct LocalReminderView: View {
                     } else {
                         ForEach(summary.previewItems) { item in
                             VStack(alignment: .leading, spacing: 3) {
-                                HStack {
+                                if layoutMetrics.isAccessibilityCategory {
                                     Text(item.title)
                                         .font(.subheadline.weight(.semibold))
-                                    Spacer()
+                                        .fixedSize(horizontal: false, vertical: true)
                                     Text(formatReminderTime(item.scheduledAtUTC))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                         .monospacedDigit()
+                                } else {
+                                    HStack(alignment: .top, spacing: 8) {
+                                        Text(item.title)
+                                            .font(.subheadline.weight(.semibold))
+                                            .fixedSize(horizontal: false, vertical: true)
+                                        Spacer(minLength: 4)
+                                        Text(formatReminderTime(item.scheduledAtUTC))
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .monospacedDigit()
+                                    }
                                 }
                                 Text(item.body)
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                             .padding(.vertical, 2)
                         }
@@ -184,6 +197,8 @@ struct LocalReminderView: View {
                 Text("桌面小组件")
             }
         }
+        .centeredAdaptiveMaxWidth(layoutMetrics.editorFormMaxWidth)
+        .background(Color(.systemGroupedBackground))
         .navigationTitle("本地通知与小组件")
         .navigationBarTitleDisplayMode(.inline)
         .task {

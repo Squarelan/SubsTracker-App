@@ -295,6 +295,7 @@ struct AppRoot: View {
                 }
             }
         }
+        .environment(\.horizontalSizeClass, .compact)
     }
 
     @ViewBuilder
@@ -303,8 +304,12 @@ struct AppRoot: View {
         stamp: SessionStamp,
         layout: WorkspaceLayoutMetrics
     ) -> some View {
+        let usesMiddleColumn = router.selectedTab != .dashboard
         if #available(iOS 16.0, *) {
-            AdaptiveSplitHost(showsPrimarySidebar: $wantsPrimarySidebar) {
+            AdaptiveSplitHost(
+                showsPrimarySidebar: $wantsPrimarySidebar,
+                usesMiddleColumn: usesMiddleColumn
+            ) {
                 sidebarColumn(profile: profile, layout: layout)
             } content: {
                 splitContentColumn(profile: profile, stamp: stamp, layout: layout)
@@ -313,12 +318,20 @@ struct AppRoot: View {
             }
         } else {
             // iOS 15 fallback using NavigationView(.columns) without nesting TabView
-            NavigationView {
-                sidebarColumn(profile: profile, layout: layout)
-                splitContentColumn(profile: profile, stamp: stamp, layout: layout)
-                splitDetailColumn(profile: profile, stamp: stamp, layout: layout)
+            if usesMiddleColumn {
+                NavigationView {
+                    sidebarColumn(profile: profile, layout: layout)
+                    splitContentColumn(profile: profile, stamp: stamp, layout: layout)
+                    splitDetailColumn(profile: profile, stamp: stamp, layout: layout)
+                }
+                .navigationViewStyle(.columns)
+            } else {
+                NavigationView {
+                    sidebarColumn(profile: profile, layout: layout)
+                    splitDetailColumn(profile: profile, stamp: stamp, layout: layout)
+                }
+                .navigationViewStyle(.columns)
             }
-            .navigationViewStyle(.columns)
         }
     }
 
@@ -340,6 +353,7 @@ struct AppRoot: View {
                                 : Color.clear
                         )
                         .accessibilityIdentifier("sidebar_tab_\(tab.rawValue)")
+                        .hoverEffect(.highlight)
                     }
                 }
             }
@@ -370,6 +384,7 @@ struct AppRoot: View {
                         .frame(minWidth: 340, minHeight: 320)
                 }
                 .accessibilityIdentifier("sidebar_server_picker_button")
+                .hoverEffect(.highlight)
             }
         }
         .listStyle(.sidebar)
@@ -400,7 +415,8 @@ struct AppRoot: View {
                 onOpenServerPicker: { router.isShowingServerPicker = true },
                 isEmbeddedInSplit: true,
                 hiddenTabs: [],
-                onOpenHiddenTab: { tab in router.selectedTab = tab }
+                onOpenHiddenTab: { tab in router.selectedTab = tab },
+                onDataMutated: { deps.notifyDataMutated() }
             )
         case .settings:
             SettingsSplitContentColumn(
@@ -421,13 +437,13 @@ struct AppRoot: View {
             .navigationTitle("仪表盘")
             .navigationBarTitleDisplayMode(.inline)
         case .logs:
-            EmptyStateView(
-                systemImage: "list.bullet.rectangle",
-                title: "日志中心",
-                description: "右侧展示通知与调度日志。"
+            LogsSplitContentColumn(
+                logsStore: logsStore,
+                bootstrapStore: bootstrapStore,
+                router: router,
+                stamp: stamp,
+                coordinator: deps.coordinator
             )
-            .navigationTitle("日志")
-            .navigationBarTitleDisplayMode(.inline)
         }
     }
 
@@ -510,6 +526,7 @@ struct AppRoot: View {
                 snapshotStore: deps.snapshotStore,
                 unknownWriteTracker: deps.unknownWriteTracker,
                 nowProvider: deps.nowProvider,
+                isEmbeddedInSplit: true,
                 onSyncDeviceReminders: {
                     guard let data = bootstrapStore.data else { return nil }
                     return await deps.syncDeviceRemindersAndWidget(
@@ -521,11 +538,9 @@ struct AppRoot: View {
                 }
             )
         case .logs:
-            LogsView(
+            LogsSplitDetailColumn(
                 logsStore: logsStore,
-                bootstrapStore: bootstrapStore,
-                stamp: stamp,
-                coordinator: deps.coordinator
+                router: router
             )
         }
     }
@@ -584,6 +599,7 @@ struct AppRoot: View {
                 snapshotStore: deps.snapshotStore,
                 unknownWriteTracker: deps.unknownWriteTracker,
                 nowProvider: deps.nowProvider,
+                isEmbeddedInSplit: true,
                 onSyncDeviceReminders: {
                     guard let data = bootstrapStore.data else { return nil }
                     return await deps.syncDeviceRemindersAndWidget(
@@ -595,11 +611,9 @@ struct AppRoot: View {
                 }
             )
         case .logs:
-            LogsView(
+            LogsSplitDetailColumn(
                 logsStore: logsStore,
-                bootstrapStore: bootstrapStore,
-                stamp: stamp,
-                coordinator: deps.coordinator
+                router: router
             )
         case .settings:
             SettingsView(
@@ -763,26 +777,49 @@ private struct PrivacyLockWindowBridge: View {
 @available(iOS 16.0, *)
 private struct AdaptiveSplitHost<Sidebar: View, Content: View, Detail: View>: View {
     @Binding var showsPrimarySidebar: Bool
+    let usesMiddleColumn: Bool
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
 
     @ViewBuilder let sidebar: () -> Sidebar
     @ViewBuilder let content: () -> Content
     @ViewBuilder let detail: () -> Detail
 
-    var body: some View {
-        NavigationSplitView(columnVisibility: $columnVisibility) {
-            sidebar()
-        } content: {
-            content()
-        } detail: {
-            detail()
+    private func desiredVisibility(showSidebar: Bool) -> NavigationSplitViewVisibility {
+        if usesMiddleColumn {
+            return showSidebar ? .all : .doubleColumn
+        } else {
+            return showSidebar ? .all : .detailOnly
         }
-        .navigationSplitViewStyle(.balanced)
+    }
+
+    var body: some View {
+        Group {
+            if usesMiddleColumn {
+                NavigationSplitView(columnVisibility: $columnVisibility) {
+                    sidebar()
+                } content: {
+                    content()
+                } detail: {
+                    detail()
+                }
+                .navigationSplitViewStyle(.balanced)
+            } else {
+                NavigationSplitView(columnVisibility: $columnVisibility) {
+                    sidebar()
+                } detail: {
+                    detail()
+                }
+                .navigationSplitViewStyle(.balanced)
+            }
+        }
         .onAppear {
-            columnVisibility = showsPrimarySidebar ? .all : .doubleColumn
+            columnVisibility = desiredVisibility(showSidebar: showsPrimarySidebar)
         }
         .onChange(of: showsPrimarySidebar) { show in
-            columnVisibility = show ? .all : .doubleColumn
+            columnVisibility = desiredVisibility(showSidebar: show)
+        }
+        .onChange(of: usesMiddleColumn) { _ in
+            columnVisibility = desiredVisibility(showSidebar: showsPrimarySidebar)
         }
     }
 }

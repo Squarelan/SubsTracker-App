@@ -46,6 +46,32 @@ struct RuleActionsSection: View {
                             }
                             .disabled(busyRuleIDs.contains(rule.id))
                         }
+                        .contextMenu {
+                            let isOn = localOverrides[rule.id] ?? rule.isEnabled
+                            let isAcked = !(rule.acknowledgedAt ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            Button {
+                                toggleRule(rule, nextEnabled: !isOn)
+                            } label: {
+                                Label(isOn ? "停用规则" : "启用规则",
+                                      systemImage: isOn ? "pause.circle" : "play.circle")
+                            }
+                            .disabled(busyRuleIDs.contains(rule.id))
+                            if rule.type == "after_expiry" && isOn && !isAcked {
+                                Button {
+                                    acknowledge(rule)
+                                } label: {
+                                    Label("确认已处理", systemImage: "checkmark.circle")
+                                }
+                                .disabled(busyRuleIDs.contains(rule.id))
+                            }
+                            Divider()
+                            Button(role: .destructive) {
+                                deleteRule(rule)
+                            } label: {
+                                Label("删除规则", systemImage: "trash")
+                            }
+                            .disabled(busyRuleIDs.contains(rule.id))
+                        }
                 }
             }
         } header: {

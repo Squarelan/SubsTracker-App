@@ -640,71 +640,74 @@ struct SettingsSplitDetailColumn: View {
                 EmptyStateView(systemImage: "paperplane", title: "选择通知渠道", description: "在左侧点选任意渠道进行编辑。")
             }
         } else if let section = router.selectedSettingsSection {
-            switch section {
-            case .account:
-                if let cfg = effectiveConfig {
-                    AccountView(
+            Group {
+                switch section {
+                case .account:
+                    if let cfg = effectiveConfig {
+                        AccountView(
+                            deps: deps,
+                            initialConfig: cfg,
+                            stamp: activeStamp,
+                            onConfigUpdated: { next in state.loadedConfig = next },
+                            onRequireRelogin: onLogoutConfirmed
+                        )
+                    } else {
+                        loadingPlaceholder
+                    }
+                case .schedule:
+                    if let cfg = effectiveConfig {
+                        ScheduleView(
+                            coordinator: deps.coordinator,
+                            bootstrapStore: bootstrapStore,
+                            initialConfig: cfg,
+                            stamp: activeStamp,
+                            nowProvider: deps.nowProvider,
+                            onConfigUpdated: { next in state.loadedConfig = next },
+                            onSyncDeviceReminders: onSyncDeviceReminders
+                        )
+                    } else {
+                        loadingPlaceholder
+                    }
+                case .channels:
+                    EmptyStateView(systemImage: "paperplane", title: "选择通知渠道", description: "在左侧点选任意渠道进行编辑。")
+                case .localNotify:
+                    LocalReminderView(
                         deps: deps,
-                        initialConfig: cfg,
-                        stamp: activeStamp,
-                        onConfigUpdated: { next in state.loadedConfig = next },
-                        onRequireRelogin: onLogoutConfirmed
+                        bootstrapStore: bootstrapStore,
+                        activeProfile: activeProfile,
+                        stamp: activeStamp
                     )
-                } else {
-                    loadingPlaceholder
-                }
-            case .schedule:
-                if let cfg = effectiveConfig {
-                    ScheduleView(
+                case .navigation:
+                    NavigationViewEditor(deps: deps)
+                case .integration:
+                    if let cfg = effectiveConfig {
+                        IntegrationView(
+                            coordinator: deps.coordinator,
+                            initialConfig: cfg,
+                            activeProfile: activeProfile,
+                            stamp: activeStamp,
+                            onConfigUpdated: { next in state.loadedConfig = next }
+                        )
+                    } else {
+                        loadingPlaceholder
+                    }
+                case .backup:
+                    BackupView(
                         coordinator: deps.coordinator,
                         bootstrapStore: bootstrapStore,
-                        initialConfig: cfg,
-                        stamp: activeStamp,
-                        nowProvider: deps.nowProvider,
-                        onConfigUpdated: { next in state.loadedConfig = next },
-                        onSyncDeviceReminders: onSyncDeviceReminders
-                    )
-                } else {
-                    loadingPlaceholder
-                }
-            case .channels:
-                EmptyStateView(systemImage: "paperplane", title: "选择通知渠道", description: "在左侧点选任意渠道进行编辑。")
-            case .localNotify:
-                LocalReminderView(
-                    deps: deps,
-                    bootstrapStore: bootstrapStore,
-                    activeProfile: activeProfile,
-                    stamp: activeStamp
-                )
-            case .navigation:
-                NavigationViewEditor(deps: deps)
-            case .integration:
-                if let cfg = effectiveConfig {
-                    IntegrationView(
-                        coordinator: deps.coordinator,
-                        initialConfig: cfg,
+                        snapshotStore: deps.snapshotStore,
                         activeProfile: activeProfile,
                         stamp: activeStamp,
-                        onConfigUpdated: { next in state.loadedConfig = next }
+                        nowProvider: deps.nowProvider
                     )
-                } else {
-                    loadingPlaceholder
+                case .about:
+                    AboutView(
+                        deps: deps,
+                        serverVersion: state.serverVersion ?? bootstrapStore.data?.version
+                    )
                 }
-            case .backup:
-                BackupView(
-                    coordinator: deps.coordinator,
-                    bootstrapStore: bootstrapStore,
-                    snapshotStore: deps.snapshotStore,
-                    activeProfile: activeProfile,
-                    stamp: activeStamp,
-                    nowProvider: deps.nowProvider
-                )
-            case .about:
-                AboutView(
-                    deps: deps,
-                    serverVersion: state.serverVersion ?? bootstrapStore.data?.version
-                )
             }
+            .id("\(activeStamp.serverID):\(activeStamp.epoch):\(section.rawValue)")
         } else {
             EmptyStateView(
                 systemImage: "gearshape",

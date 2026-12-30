@@ -98,6 +98,8 @@ public final class PendingUnknownWriteTracker: @unchecked Sendable {
     private let lock = NSLock()
     private var unknownRenewals: [String: PendingRenewEntry] = [:]
     private var unknownSaves: [String: PendingSaveEntry] = [:]
+    private var inFlightRenewKeys: Set<String> = []
+    private var inFlightSaveKeys: Set<String> = []
 
     public init() {}
 
@@ -278,10 +280,52 @@ public final class PendingUnknownWriteTracker: @unchecked Sendable {
         lock.unlock()
     }
 
+    public func beginInFlightRenew(stamp: SessionStamp, subscriptionID: String) -> Bool {
+        let key = renewKey(stamp: stamp, subscriptionID: subscriptionID)
+        lock.lock()
+        defer { lock.unlock() }
+        return inFlightRenewKeys.insert(key).inserted
+    }
+
+    public func endInFlightRenew(stamp: SessionStamp, subscriptionID: String) {
+        let key = renewKey(stamp: stamp, subscriptionID: subscriptionID)
+        lock.lock()
+        inFlightRenewKeys.remove(key)
+        lock.unlock()
+    }
+
+    public func beginInFlightSave(
+        stamp: SessionStamp,
+        mode: SubscriptionFormMode,
+        editingID: String?,
+        cloneSourceID: String?,
+        payloadSignature: String
+    ) -> Bool {
+        let key = saveKey(stamp: stamp, mode: mode, editingID: editingID, cloneSourceID: cloneSourceID, payloadSignature: payloadSignature)
+        lock.lock()
+        defer { lock.unlock() }
+        return inFlightSaveKeys.insert(key).inserted
+    }
+
+    public func endInFlightSave(
+        stamp: SessionStamp,
+        mode: SubscriptionFormMode,
+        editingID: String?,
+        cloneSourceID: String?,
+        payloadSignature: String
+    ) {
+        let key = saveKey(stamp: stamp, mode: mode, editingID: editingID, cloneSourceID: cloneSourceID, payloadSignature: payloadSignature)
+        lock.lock()
+        inFlightSaveKeys.remove(key)
+        lock.unlock()
+    }
+
     public func clearAll() {
         lock.lock()
         unknownRenewals.removeAll()
         unknownSaves.removeAll()
+        inFlightRenewKeys.removeAll()
+        inFlightSaveKeys.removeAll()
         lock.unlock()
     }
 }
@@ -346,6 +390,16 @@ public final class RenewSubmissionGuard: @unchecked Sendable {
               let client = await coordinator.currentClient() else {
             state = .failed("当前会话已失效，请重新登录")
             return state
+        }
+
+        if let tracker {
+            guard tracker.beginInFlightRenew(stamp: stamp, subscriptionID: subscriptionID) else {
+                state = .failed("该订阅正在另一窗口中提交续订，请勿重复操作")
+                return state
+            }
+        }
+        defer {
+            tracker?.endInFlightRenew(stamp: stamp, subscriptionID: subscriptionID)
         }
 
         do {
@@ -604,6 +658,28 @@ public final class SubscriptionSaveGuard: @unchecked Sendable {
               let client = await coordinator.currentClient() else {
             state = .failed("当前会话已失效，请重新登录")
             return state
+        }
+
+        if let tracker {
+            guard tracker.beginInFlightSave(
+                stamp: stamp,
+                mode: mode,
+                editingID: editingID,
+                cloneSourceID: cloneSourceID,
+                payloadSignature: sig
+            ) else {
+                state = .failed("该订阅正在另一窗口中提交保存，请勿重复操作")
+                return state
+            }
+        }
+        defer {
+            tracker?.endInFlightSave(
+                stamp: stamp,
+                mode: mode,
+                editingID: editingID,
+                cloneSourceID: cloneSourceID,
+                payloadSignature: sig
+            )
         }
 
         let repo = SubscriptionRepository(client: client)

@@ -3,6 +3,7 @@ import SubsTrackerCore
 
 struct NavigationViewEditor: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.workspaceLayoutMetrics) private var layoutMetrics
     @ObservedObject var deps: AppDependencies
 
     @State private var draft: NavigationPreferences
@@ -217,6 +218,8 @@ struct NavigationViewEditor: View {
                 .accessibilityIdentifier("nav_reset_button")
             }
         }
+        .centeredAdaptiveMaxWidth(layoutMetrics.editorFormMaxWidth)
+        .background(Color(.systemGroupedBackground))
         .navigationTitle("外观与导航")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(isDirty)

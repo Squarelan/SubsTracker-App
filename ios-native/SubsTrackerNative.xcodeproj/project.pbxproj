@@ -128,6 +128,9 @@
 		EFCE9365287ED61DF93522A3 /* AdaptiveJourney.swift */ = {isa = PBXBuildFile; fileRef = 06AA159E95D662981E6B5384 /* AdaptiveJourney.swift */; };
 		5784C749FB58810DADC4A7BB /* DashboardLogsJourney.swift */ = {isa = PBXBuildFile; fileRef = 4A9EAB7A238E818DD1D9FE4C /* DashboardLogsJourney.swift */; };
 		C53F2954F69C851A1268FB5B /* LaunchHarness.swift */ = {isa = PBXBuildFile; fileRef = 228D06BB2D91948B79423425 /* LaunchHarness.swift */; };
+		74F52D3081A19A30BF2C0D01 /* PadAnalyticsJourney.swift */ = {isa = PBXBuildFile; fileRef = F469988FB551FD702AB36B05 /* PadAnalyticsJourney.swift */; };
+		6CC7878D4E9DCAC25658E3B3 /* PadMutationJourney.swift */ = {isa = PBXBuildFile; fileRef = EB578529E8EB79F79C8B7762 /* PadMutationJourney.swift */; };
+		103A578DFFAB2494A50E5706 /* PadSettingsJourney.swift */ = {isa = PBXBuildFile; fileRef = F39370E845E0D76BA2449FBF /* PadSettingsJourney.swift */; };
 		F333F305AB0D8FCA6EE68E92 /* RemindersJourney.swift */ = {isa = PBXBuildFile; fileRef = 93769F9FBE4AB0A805968C05 /* RemindersJourney.swift */; };
 		0153CE6891D4109ACBD4B94B /* SettingsJourney.swift */ = {isa = PBXBuildFile; fileRef = 440D175905867549C3D4B725 /* SettingsJourney.swift */; };
 		F15750B0899342C9D67FBD46 /* SubscriptionJourney.swift */ = {isa = PBXBuildFile; fileRef = F32B1B314E23F2BB0AECF83A /* SubscriptionJourney.swift */; };
@@ -346,12 +349,15 @@
 		E042684315A66692ED71C2B0 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SettingsView.swift; path = App/Features/Settings/SettingsView.swift; sourceTree = "<group>"; };
 		E1BD02FDDFC8832A9E7024CA /* SafeConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SafeConfig.swift; path = Core/Models/SafeConfig.swift; sourceTree = "<group>"; };
 		E3C086C15D0012C861F48D95 /* WidgetWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WidgetWriter.swift; path = Core/Services/WidgetWriter.swift; sourceTree = "<group>"; };
+		EB578529E8EB79F79C8B7762 /* PadMutationJourney.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PadMutationJourney.swift; path = UITests/PadMutationJourney.swift; sourceTree = "<group>"; };
 		EB5FA7C7E3F3A156A997AD73 /* SettingsToolsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SettingsToolsTests.swift; path = Tests/SettingsToolsTests.swift; sourceTree = "<group>"; };
 		EC7BDEE573AEE6E786225F94 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Assets.xcassets; path = App/Resources/Assets.xcassets; sourceTree = "<group>"; };
 		EF5BF19DB37A4AC007F221EF /* RefreshGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = RefreshGate.swift; path = Core/Network/RefreshGate.swift; sourceTree = "<group>"; };
 		F04BEC9E3D4FF8D953FE154A /* ServerPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ServerPicker.swift; path = App/Features/Auth/ServerPicker.swift; sourceTree = "<group>"; };
 		F1F19E56D419059FE4655A58 /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Release.xcconfig; path = Config/Release.xcconfig; sourceTree = "<group>"; };
 		F32B1B314E23F2BB0AECF83A /* SubscriptionJourney.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SubscriptionJourney.swift; path = UITests/SubscriptionJourney.swift; sourceTree = "<group>"; };
+		F39370E845E0D76BA2449FBF /* PadSettingsJourney.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PadSettingsJourney.swift; path = UITests/PadSettingsJourney.swift; sourceTree = "<group>"; };
+		F469988FB551FD702AB36B05 /* PadAnalyticsJourney.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PadAnalyticsJourney.swift; path = UITests/PadAnalyticsJourney.swift; sourceTree = "<group>"; };
 		F9201990FFFA88F923175F13 /* DashboardLogsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DashboardLogsTests.swift; path = Tests/DashboardLogsTests.swift; sourceTree = "<group>"; };
 		FA01018F4792B91481A4C6D9 /* SessionIsolationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SessionIsolationTests.swift; path = Tests/SessionIsolationTests.swift; sourceTree = "<group>"; };
 		FC9E587FF9D430702329DFEA /* LogsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LogsStore.swift; path = Core/Data/LogsStore.swift; sourceTree = "<group>"; };
@@ -611,6 +617,9 @@
 				06AA159E95D662981E6B5384,
 				4A9EAB7A238E818DD1D9FE4C,
 				228D06BB2D91948B79423425,
+				F469988FB551FD702AB36B05,
+				EB578529E8EB79F79C8B7762,
+				F39370E845E0D76BA2449FBF,
 				93769F9FBE4AB0A805968C05,
 				440D175905867549C3D4B725,
 				F32B1B314E23F2BB0AECF83A,
@@ -958,6 +967,9 @@
 				EFCE9365287ED61DF93522A3,
 				5784C749FB58810DADC4A7BB,
 				C53F2954F69C851A1268FB5B,
+				74F52D3081A19A30BF2C0D01,
+				6CC7878D4E9DCAC25658E3B3,
+				103A578DFFAB2494A50E5706,
 				F333F305AB0D8FCA6EE68E92,
 				0153CE6891D4109ACBD4B94B,
 				F15750B0899342C9D67FBD46,

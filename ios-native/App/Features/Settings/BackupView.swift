@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 import SubsTrackerCore
 
 struct BackupView: View {
+    @Environment(\.workspaceLayoutMetrics) private var layoutMetrics
     let coordinator: SessionCoordinator
     @ObservedObject var bootstrapStore: BootstrapStore
     let snapshotStore: SnapshotStore
@@ -189,6 +190,8 @@ struct BackupView: View {
                 }
             }
         }
+        .centeredAdaptiveMaxWidth(layoutMetrics.editorFormMaxWidth)
+        .background(Color(.systemGroupedBackground))
         .navigationTitle("备份与恢复")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: stamp) { _ in

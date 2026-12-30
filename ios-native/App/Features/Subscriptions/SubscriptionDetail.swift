@@ -28,6 +28,8 @@ struct SubscriptionDetail: View {
     @State private var isMutating = false
     @State private var feedbackMessage: String?
     @State private var feedbackIsError = false
+    @State private var canRetryReconcileOnly = false
+    @State private var isRetryingReconcile = false
 
     private var activeSub: Subscription? {
         store.subscription ?? fallback
@@ -205,6 +207,7 @@ struct SubscriptionDetail: View {
         .sheet(item: $editingPayment) { payment in
             PaymentEditor(
                 subscriptionID: subscriptionID,
+                subscriptionName: activeSub?.name,
                 payment: payment,
                 stamp: stamp,
                 coordinator: coordinator,
@@ -256,18 +259,36 @@ struct SubscriptionDetail: View {
         )
         if let onSyncDeviceReminders, let summary = await onSyncDeviceReminders() {
             if summary.isPartialFailure {
-                showFeedback("\(message)（\(summary.statusDescription)）", isError: true)
+                showFeedback("\(message)（\(summary.statusDescription)）", isError: true, allowRetryReconcileOnly: true)
             } else {
-                showFeedback("\(message) · \(summary.statusDescription)", isError: false)
+                showFeedback("\(message) · \(summary.statusDescription)", isError: false, allowRetryReconcileOnly: false)
             }
         } else {
-            showFeedback(message, isError: false)
+            showFeedback(message, isError: false, allowRetryReconcileOnly: false)
         }
     }
 
-    private func showFeedback(_ text: String, isError: Bool) {
+    private func retryLocalReconcileOnly() {
+        guard !isRetryingReconcile, let onSyncDeviceReminders else { return }
+        isRetryingReconcile = true
+        Task {
+            defer { isRetryingReconcile = false }
+            if let summary = await onSyncDeviceReminders() {
+                if summary.isPartialFailure {
+                    showFeedback("提醒规则已保存，本机重排仍失败（\(summary.statusDescription)）", isError: true, allowRetryReconcileOnly: true)
+                } else {
+                    showFeedback("本机提醒已重新排程 · \(summary.statusDescription)", isError: false, allowRetryReconcileOnly: false)
+                }
+            } else {
+                showFeedback("当前无法执行本机提醒重排", isError: true, allowRetryReconcileOnly: true)
+            }
+        }
+    }
+
+    private func showFeedback(_ text: String, isError: Bool, allowRetryReconcileOnly: Bool = false) {
         feedbackMessage = text
         feedbackIsError = isError
+        canRetryReconcileOnly = allowRetryReconcileOnly
     }
 
     private func toggleStatus(_ sub: Subscription) {
@@ -363,9 +384,12 @@ struct SubscriptionDetail: View {
                     StatusBanner(
                         icon: feedbackIsError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill",
                         text: feedbackMessage,
-                        tint: feedbackIsError ? .red : .green
+                        tint: feedbackIsError ? .red : .green,
+                        actionTitle: canRetryReconcileOnly ? (isRetryingReconcile ? "排程中…" : "仅重新排程") : nil,
+                        action: canRetryReconcileOnly ? retryLocalReconcileOnly : nil
                     )
                     .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
+                    .accessibilityIdentifier(canRetryReconcileOnly ? "detail_retry_reconcile_only_banner" : "detail_feedback_banner")
                 }
             }
 

@@ -4,6 +4,7 @@ import SubsTrackerCore
 /// S04 / S05: Shared native Form editor for create, clone, and edit flows.
 struct SubscriptionEditor: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.workspaceLayoutMetrics) private var layoutMetrics
 
     let mode: SubscriptionFormMode
     let timezone: String
@@ -274,6 +275,7 @@ struct SubscriptionEditor: View {
                 }
                 .disabled(isSubmitting)
                 .accessibilityIdentifier("editor_cancel_button")
+        .keyboardShortcut(.cancelAction)
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button {
@@ -287,6 +289,7 @@ struct SubscriptionEditor: View {
                 }
                 .disabled(saveDisabled)
                 .accessibilityIdentifier("editor_save_button")
+        .keyboardShortcut("s", modifiers: .command)
             }
         }
         .alert(
@@ -316,10 +319,14 @@ struct SubscriptionEditor: View {
             Text("系统尚未确认上一笔提交是否已在服务端落库（可能存在延迟或外部变更）。再次提交可能导致重复创建或覆盖，请核实后再解锁。")
         }
 
+        let adaptiveForm = form
+            .centeredAdaptiveMaxWidth(layoutMetrics.editorFormMaxWidth)
+            .background(Color(.systemGroupedBackground))
+
         if #available(iOS 16.0, *) {
-            NavigationStack { form }
+            NavigationStack { adaptiveForm }
         } else {
-            NavigationView { form }.navigationViewStyle(.stack)
+            NavigationView { adaptiveForm }.navigationViewStyle(.stack)
         }
     }
 

@@ -2,6 +2,7 @@ import SwiftUI
 import SubsTrackerCore
 
 struct ChannelEditor: View {
+    @Environment(\.workspaceLayoutMetrics) private var layoutMetrics
     let descriptor: ChannelDescriptor
     let coordinator: SessionCoordinator
     let initialConfig: SafeConfig
@@ -112,6 +113,8 @@ struct ChannelEditor: View {
                 Text("测试发送会真实发出一条测试消息，不会持久化草稿，也不会清除服务端已有密钥。")
             }
         }
+        .centeredAdaptiveMaxWidth(layoutMetrics.editorFormMaxWidth)
+        .background(Color(.systemGroupedBackground))
         .navigationTitle(descriptor.title)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: hydrateDraft)

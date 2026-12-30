@@ -7,6 +7,7 @@ import SubsTrackerCore
 ///   supports preset apply & template save/apply with overwrite confirmation).
 struct RuleEditor: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.workspaceLayoutMetrics) private var layoutMetrics
 
     enum Mode {
         case draft(rules: Binding<[ReminderRule]>)
@@ -200,6 +201,7 @@ struct RuleEditor: View {
             ToolbarItem(placement: .cancellationAction) {
                 Button("取消") { dismiss() }
                     .disabled(isBusy)
+                    .keyboardShortcut(.cancelAction)
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button {
@@ -213,6 +215,7 @@ struct RuleEditor: View {
                 }
                 .disabled(isBusy || hasDuplicateIDs)
                 .accessibilityIdentifier("rule_editor_save_button")
+                .keyboardShortcut("s", modifiers: .command)
             }
         }
         .sheet(item: $editingRule) { rule in
@@ -251,10 +254,14 @@ struct RuleEditor: View {
             Text("已存在名为「\(pendingOverwriteTemplateName ?? "")」的模板。取消将保留当前草稿。")
         }
 
+        let adaptiveForm = form
+            .centeredAdaptiveMaxWidth(layoutMetrics.editorFormMaxWidth)
+            .background(Color(.systemGroupedBackground))
+
         if #available(iOS 16.0, *) {
-            NavigationStack { form }
+            NavigationStack { adaptiveForm }
         } else {
-            NavigationView { form }.navigationViewStyle(.stack)
+            NavigationView { adaptiveForm }.navigationViewStyle(.stack)
         }
     }
 
@@ -473,6 +480,7 @@ struct RuleEditor: View {
 
 private struct RuleItemSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.workspaceLayoutMetrics) private var layoutMetrics
 
     let ruleID: String
     let isNew: Bool
@@ -598,10 +606,14 @@ private struct RuleItemSheet: View {
             }
         }
 
+        let adaptiveItemForm = form
+            .centeredAdaptiveMaxWidth(layoutMetrics.editorFormMaxWidth)
+            .background(Color(.systemGroupedBackground))
+
         if #available(iOS 16.0, *) {
-            NavigationStack { form }
+            NavigationStack { adaptiveItemForm }
         } else {
-            NavigationView { form }.navigationViewStyle(.stack)
+            NavigationView { adaptiveItemForm }.navigationViewStyle(.stack)
         }
     }
 }

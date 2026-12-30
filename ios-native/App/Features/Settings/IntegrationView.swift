@@ -3,6 +3,7 @@ import UIKit
 import SubsTrackerCore
 
 struct IntegrationView: View {
+    @Environment(\.workspaceLayoutMetrics) private var layoutMetrics
     let coordinator: SessionCoordinator
     let initialConfig: SafeConfig
     let activeProfile: ServerProfile
@@ -112,6 +113,7 @@ struct IntegrationView: View {
                 Text(snippetJSON(includeDraftToken: false))
                     .font(.caption.monospaced())
                     .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 Button {
                     copyToLocalExpiringClipboard(snippetJSON(includeDraftToken: false))
@@ -155,6 +157,8 @@ struct IntegrationView: View {
                 .accessibilityIdentifier("integration_save_button")
             }
         }
+        .centeredAdaptiveMaxWidth(layoutMetrics.editorFormMaxWidth)
+        .background(Color(.systemGroupedBackground))
         .navigationTitle("MCP 与第三方 API")
         .navigationBarTitleDisplayMode(.inline)
         .onDisappear {

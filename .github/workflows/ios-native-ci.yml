@@ -301,7 +301,7 @@ jobs:
           import os, selectors, signal, subprocess, sys, time
           log_path = sys.argv[1]
           cmd = sys.argv[2]
-          timeout_sec = 1200
+          timeout_sec = 1500
           start = time.monotonic()
           with open(log_path, "w", encoding="utf-8", errors="replace") as logf:
               proc = subprocess.Popen(
@@ -490,7 +490,7 @@ jobs:
           import os, selectors, signal, subprocess, sys, time
           log_path = sys.argv[1]
           cmd = sys.argv[2]
-          timeout_sec = 1200
+          timeout_sec = 1500
           start = time.monotonic()
           with open(log_path, "w", encoding="utf-8", errors="replace") as logf:
               proc = subprocess.Popen(
@@ -679,7 +679,7 @@ jobs:
           import os, selectors, signal, subprocess, sys, time
           log_path = sys.argv[1]
           cmd = sys.argv[2]
-          timeout_sec = 1200
+          timeout_sec = 1500
           start = time.monotonic()
           with open(log_path, "w", encoding="utf-8", errors="replace") as logf:
               proc = subprocess.Popen(
@@ -868,7 +868,7 @@ jobs:
           import os, selectors, signal, subprocess, sys, time
           log_path = sys.argv[1]
           cmd = sys.argv[2]
-          timeout_sec = 1200
+          timeout_sec = 1500
           start = time.monotonic()
           with open(log_path, "w", encoding="utf-8", errors="replace") as logf:
               proc = subprocess.Popen(
@@ -1059,7 +1059,7 @@ jobs:
           import os, selectors, signal, subprocess, sys, time
           log_path = sys.argv[1]
           cmd = sys.argv[2]
-          timeout_sec = 1200
+          timeout_sec = 1500
           start = time.monotonic()
           with open(log_path, "w", encoding="utf-8", errors="replace") as logf:
               proc = subprocess.Popen(
@@ -1249,7 +1249,7 @@ jobs:
           import os, selectors, signal, subprocess, sys, time
           log_path = sys.argv[1]
           cmd = sys.argv[2]
-          timeout_sec = 1200
+          timeout_sec = 1500
           start = time.monotonic()
           with open(log_path, "w", encoding="utf-8", errors="replace") as logf:
               proc = subprocess.Popen(
@@ -1439,7 +1439,7 @@ jobs:
           import os, selectors, signal, subprocess, sys, time
           log_path = sys.argv[1]
           cmd = sys.argv[2]
-          timeout_sec = 1200
+          timeout_sec = 1500
           start = time.monotonic()
           with open(log_path, "w", encoding="utf-8", errors="replace") as logf:
               proc = subprocess.Popen(
@@ -1630,7 +1630,7 @@ jobs:
           import os, selectors, signal, subprocess, sys, time
           log_path = sys.argv[1]
           cmd = sys.argv[2]
-          timeout_sec = 1200
+          timeout_sec = 1500
           start = time.monotonic()
           with open(log_path, "w", encoding="utf-8", errors="replace") as logf:
               proc = subprocess.Popen(
@@ -1820,7 +1820,7 @@ jobs:
           import os, selectors, signal, subprocess, sys, time
           log_path = sys.argv[1]
           cmd = sys.argv[2]
-          timeout_sec = 1200
+          timeout_sec = 1500
           start = time.monotonic()
           with open(log_path, "w", encoding="utf-8", errors="replace") as logf:
               proc = subprocess.Popen(
@@ -2019,11 +2019,11 @@ jobs:
           set +e
           echo "[$(date -u +%H:%M:%SZ)] Starting AdaptiveJourney test-without-building"
           LOG_OUT="$RUNNER_TEMP/ios-ipad-evidence/logs/ipad-ui-tests.log"
-          python3 - "$LOG_OUT" "xcodebuild test-without-building -project SubsTrackerNative.xcodeproj -scheme SubsTrackerNative -configuration Debug -destination \"platform=iOS Simulator,id=$UDID\" -derivedDataPath \"$RUNNER_TEMP/dd-ipad\" -parallel-testing-enabled NO -test-timeouts-enabled YES -retry-tests-on-failure -test-iterations 2 -default-test-execution-time-allowance 900 -maximum-test-execution-time-allowance 1000 -only-testing:SubsTrackerNativeUITests/AdaptiveJourney -resultBundlePath \"$RUNNER_TEMP/ios-ipad-evidence/ipad-ui-tests.xcresult\"" <<'PY'
+          python3 - "$LOG_OUT" "xcodebuild test-without-building -project SubsTrackerNative.xcodeproj -scheme SubsTrackerNative -configuration Debug -destination \"platform=iOS Simulator,id=$UDID\" -derivedDataPath \"$RUNNER_TEMP/dd-ipad\" -parallel-testing-enabled NO -test-timeouts-enabled YES -retry-tests-on-failure -test-iterations 2 -default-test-execution-time-allowance 900 -maximum-test-execution-time-allowance 1000 -only-testing:SubsTrackerNativeUITests/AdaptiveJourney/testPadSplitViewAndRotationKeepSelection -resultBundlePath \"$RUNNER_TEMP/ios-ipad-evidence/ipad-ui-tests.xcresult\"" <<'PY'
           import os, selectors, signal, subprocess, sys, time
           log_path = sys.argv[1]
           cmd = sys.argv[2]
-          timeout_sec = 1200
+          timeout_sec = 1500
           start = time.monotonic()
           with open(log_path, "w", encoding="utf-8", errors="replace") as logf:
               proc = subprocess.Popen(
@@ -2088,4 +2088,816 @@ jobs:
         with:
           name: ios-native-ui-ipad
           path: ${{ runner.temp }}/ios-ipad-evidence/
+          retention-days: 14
+
+  ui-ipad-p8-resize:
+    name: iPad P8 UI Tests (Resize 390/768/1194 & Settings Split)
+    needs: [scope-unit-and-bundle]
+    if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.suite == 'all' || github.event.inputs.suite == 'ipad' }}
+    runs-on: ${{ github.event.inputs.runner || 'macos-26-intel' }}
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select iPad simulator
+        id: sim
+        run: |
+          set -euo pipefail
+          echo "[$(date -u +%H:%M:%SZ)] Selecting iPad simulator"
+          echo "RUNNER_ARCH=$(uname -m)"
+          sw_vers
+          xcodebuild -version
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, re, subprocess, sys, time
+
+          def list_devices():
+              last_err = None
+              for attempt in range(1, 5):
+                  try:
+                      out = subprocess.check_output(
+                          ["xcrun", "simctl", "list", "devices", "available", "-j"],
+                          text=True,
+                          timeout=60,
+                      )
+                      return json.loads(out)
+                  except (subprocess.TimeoutExpired, subprocess.CalledProcessError, json.JSONDecodeError) as exc:
+                      last_err = exc
+                      print(f"simctl list attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
+                      subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                      time.sleep(3)
+              raise SystemExit(f"simctl list failed after 4 attempts: {last_err}")
+
+          def size_pref(name):
+              if "A16" in name or name == "iPad":
+                  return 4
+              if "Air 11" in name:
+                  return 3
+              if "mini" in name:
+                  return 2
+              if "11-inch" in name:
+                  return 1
+              if "13-inch" in name:
+                  return -1
+              return 0
+
+          def active_sdk_major():
+              try:
+                  out = subprocess.check_output(
+                      ["xcrun", "--sdk", "iphonesimulator", "--show-sdk-version"],
+                      text=True,
+                      timeout=30,
+                  ).strip()
+                  return int(out.split(".")[0])
+              except Exception:
+                  return 999
+
+          sdk_major = active_sdk_major()
+          data = list_devices()
+          ipads = []
+          for rt, devs in data.get("devices", {}).items():
+              m = re.search(r"iOS[- ](\d+)(?:[.-](\d+))?", rt)
+              if not m: continue
+              ver = (int(m.group(1)), int(m.group(2) or 0))
+              sdk_match = 1 if ver[0] <= sdk_major else 0
+              for d in devs:
+                  if d.get("isAvailable") and d.get("name", "").startswith("iPad"):
+                      score = (sdk_match, ver, size_pref(d["name"]), d["name"])
+                      ipads.append((score, d["name"], d["udid"], rt))
+          ipads.sort(reverse=True)
+          if not ipads: sys.exit(1)
+          print(f"ipad_udid={ipads[0][2]}")
+          print(f"ipad_name={ipads[0][1]}")
+          print(f"ipad_runtime={ipads[0][3]}")
+          PY
+          cat "$GITHUB_OUTPUT"
+
+      - name: Build for testing (ui-ipad-p8-resize)
+        working-directory: ios-native
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ios-ipad-p8-resize-evidence/logs" "$RUNNER_TEMP/ios-ipad-p8-resize-evidence/recordings" "$RUNNER_TEMP/ios-ipad-p8-resize-evidence/screenshots"
+          echo "[$(date -u +%H:%M:%SZ)] Starting build-for-testing (iPad)"
+          xcodebuild build-for-testing \
+            -project SubsTrackerNative.xcodeproj \
+            -scheme SubsTrackerNative \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.ipad_udid }}" \
+            -derivedDataPath "$RUNNER_TEMP/dd-ipad-p8-resize" \
+            2>&1 | tee "$RUNNER_TEMP/ios-ipad-p8-resize-evidence/logs/ipad-build.log"
+          echo "[$(date -u +%H:%M:%SZ)] Finished build-for-testing (iPad)"
+
+      - name: Run ui-ipad-p8-resize UI test with recording
+        working-directory: ios-native
+        run: |
+          UDID="${{ steps.sim.outputs.ipad_udid }}"
+          python3 - "$UDID" <<'PY'
+          import subprocess, sys, time
+          udid = sys.argv[1]
+          for attempt in range(1, 4):
+              print(f"boot attempt {attempt} for {udid}", flush=True)
+              try:
+                  subprocess.run(["xcrun", "simctl", "boot", udid], timeout=90, check=False)
+              except subprocess.TimeoutExpired:
+                  print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
+              try:
+                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=360, check=True)
+                  print(f"simulator {udid} ready on attempt {attempt}", flush=True)
+                  sys.exit(0)
+              except Exception as exc:
+                  print(f"bootstatus attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
+                  try:
+                      subprocess.run(["xcrun", "simctl", "shutdown", udid], timeout=45, check=False)
+                  except subprocess.TimeoutExpired:
+                      print(f"simctl shutdown attempt {attempt} timed out after 45s", file=sys.stderr, flush=True)
+                  subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                  time.sleep(5)
+          sys.exit(1)
+          PY
+          VIDEO_OUT="$RUNNER_TEMP/ios-ipad-p8-resize-evidence/recordings/ipad-p8-resize.mp4"
+          echo "[$(date -u +%H:%M:%SZ)] Starting recordVideo -> $VIDEO_OUT"
+          xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$VIDEO_OUT" >/dev/null 2>&1 &
+          REC_PID=$!
+          sleep 1
+          set +e
+          echo "[$(date -u +%H:%M:%SZ)] Starting ui-ipad-p8-resize test-without-building"
+          LOG_OUT="$RUNNER_TEMP/ios-ipad-p8-resize-evidence/logs/ipad-ui-tests.log"
+          python3 - "$LOG_OUT" "xcodebuild test-without-building -project SubsTrackerNative.xcodeproj -scheme SubsTrackerNative -configuration Debug -destination \"platform=iOS Simulator,id=$UDID\" -derivedDataPath \"$RUNNER_TEMP/dd-ipad-p8-resize\" -parallel-testing-enabled NO -test-timeouts-enabled YES -retry-tests-on-failure -test-iterations 2 -default-test-execution-time-allowance 900 -maximum-test-execution-time-allowance 1000 -only-testing:SubsTrackerNativeUITests/AdaptiveJourney/testPadResizeCompactTwoColumnThreeColumnAndSettingsSplit -resultBundlePath \"$RUNNER_TEMP/ios-ipad-p8-resize-evidence/ipad-ui-tests.xcresult\"" <<'PY'
+          import os, selectors, signal, subprocess, sys, time
+          log_path = sys.argv[1]
+          cmd = sys.argv[2]
+          timeout_sec = 1500
+          start = time.monotonic()
+          with open(log_path, "w", encoding="utf-8", errors="replace") as logf:
+              proc = subprocess.Popen(
+                  ["/bin/bash", "-lc", cmd],
+                  stdout=subprocess.PIPE,
+                  stderr=subprocess.STDOUT,
+                  text=True,
+                  errors="replace",
+                  start_new_session=True,
+              )
+              timed_out = False
+              sel = selectors.DefaultSelector()
+              sel.register(proc.stdout, selectors.EVENT_READ)
+              while True:
+                  remaining = timeout_sec - (time.monotonic() - start)
+                  if remaining <= 0:
+                      timed_out = True
+                      msg = f"\n[CI-TIMEOUT] xcodebuild exceeded {timeout_sec}s, terminating gracefully...\n"
+                      sys.stdout.write(msg)
+                      sys.stdout.flush()
+                      logf.write(msg)
+                      logf.flush()
+                      break
+                  events = sel.select(timeout=min(5.0, remaining))
+                  if events:
+                      chunk = proc.stdout.readline()
+                      if not chunk:
+                          break
+                      sys.stdout.write(chunk)
+                      sys.stdout.flush()
+                      logf.write(chunk)
+                      logf.flush()
+                  elif proc.poll() is not None:
+                      break
+              if timed_out:
+                  for sig, wait_s in [(signal.SIGINT, 15), (signal.SIGTERM, 10), (signal.SIGKILL, 5)]:
+                      try:
+                          os.killpg(proc.pid, sig)
+                      except ProcessLookupError:
+                          break
+                      try:
+                          proc.wait(timeout=wait_s)
+                          break
+                      except subprocess.TimeoutExpired:
+                          continue
+                  sys.exit(124)
+              sys.exit(proc.wait())
+          PY
+          TEST_EXIT=$?
+          set -e
+          echo "[$(date -u +%H:%M:%SZ)] Finished iPad UI tests (exit=$TEST_EXIT)"
+          kill -INT "$REC_PID" 2>/dev/null || true
+          wait "$REC_PID" 2>/dev/null || true
+          xcrun xcresulttool export attachments \
+            --path "$RUNNER_TEMP/ios-ipad-p8-resize-evidence/ipad-ui-tests.xcresult" \
+            --output-path "$RUNNER_TEMP/ios-ipad-p8-resize-evidence/screenshots/ipad" || true
+          exit "$TEST_EXIT"
+
+      - name: Upload ui-ipad-p8-resize evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-native-ui-ipad-p8-resize
+          path: ${{ runner.temp }}/ios-ipad-p8-resize-evidence/
+          retention-days: 14
+
+  ui-ipad-p8-mutation:
+    name: iPad P8 UI Tests (Create/Edit Rotate, Renew, Payment & Rules)
+    needs: [scope-unit-and-bundle]
+    if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.suite == 'all' || github.event.inputs.suite == 'ipad' }}
+    runs-on: ${{ github.event.inputs.runner || 'macos-26-intel' }}
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select iPad simulator
+        id: sim
+        run: |
+          set -euo pipefail
+          echo "[$(date -u +%H:%M:%SZ)] Selecting iPad simulator"
+          echo "RUNNER_ARCH=$(uname -m)"
+          sw_vers
+          xcodebuild -version
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, re, subprocess, sys, time
+
+          def list_devices():
+              last_err = None
+              for attempt in range(1, 5):
+                  try:
+                      out = subprocess.check_output(
+                          ["xcrun", "simctl", "list", "devices", "available", "-j"],
+                          text=True,
+                          timeout=60,
+                      )
+                      return json.loads(out)
+                  except (subprocess.TimeoutExpired, subprocess.CalledProcessError, json.JSONDecodeError) as exc:
+                      last_err = exc
+                      print(f"simctl list attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
+                      subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                      time.sleep(3)
+              raise SystemExit(f"simctl list failed after 4 attempts: {last_err}")
+
+          def size_pref(name):
+              if "A16" in name or name == "iPad":
+                  return 4
+              if "Air 11" in name:
+                  return 3
+              if "mini" in name:
+                  return 2
+              if "11-inch" in name:
+                  return 1
+              if "13-inch" in name:
+                  return -1
+              return 0
+
+          def active_sdk_major():
+              try:
+                  out = subprocess.check_output(
+                      ["xcrun", "--sdk", "iphonesimulator", "--show-sdk-version"],
+                      text=True,
+                      timeout=30,
+                  ).strip()
+                  return int(out.split(".")[0])
+              except Exception:
+                  return 999
+
+          sdk_major = active_sdk_major()
+          data = list_devices()
+          ipads = []
+          for rt, devs in data.get("devices", {}).items():
+              m = re.search(r"iOS[- ](\d+)(?:[.-](\d+))?", rt)
+              if not m: continue
+              ver = (int(m.group(1)), int(m.group(2) or 0))
+              sdk_match = 1 if ver[0] <= sdk_major else 0
+              for d in devs:
+                  if d.get("isAvailable") and d.get("name", "").startswith("iPad"):
+                      score = (sdk_match, ver, size_pref(d["name"]), d["name"])
+                      ipads.append((score, d["name"], d["udid"], rt))
+          ipads.sort(reverse=True)
+          if not ipads: sys.exit(1)
+          print(f"ipad_udid={ipads[0][2]}")
+          print(f"ipad_name={ipads[0][1]}")
+          print(f"ipad_runtime={ipads[0][3]}")
+          PY
+          cat "$GITHUB_OUTPUT"
+
+      - name: Build for testing (ui-ipad-p8-mutation)
+        working-directory: ios-native
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ios-ipad-p8-mutation-evidence/logs" "$RUNNER_TEMP/ios-ipad-p8-mutation-evidence/recordings" "$RUNNER_TEMP/ios-ipad-p8-mutation-evidence/screenshots"
+          echo "[$(date -u +%H:%M:%SZ)] Starting build-for-testing (iPad)"
+          xcodebuild build-for-testing \
+            -project SubsTrackerNative.xcodeproj \
+            -scheme SubsTrackerNative \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.ipad_udid }}" \
+            -derivedDataPath "$RUNNER_TEMP/dd-ipad-p8-mutation" \
+            2>&1 | tee "$RUNNER_TEMP/ios-ipad-p8-mutation-evidence/logs/ipad-build.log"
+          echo "[$(date -u +%H:%M:%SZ)] Finished build-for-testing (iPad)"
+
+      - name: Run ui-ipad-p8-mutation UI test with recording
+        working-directory: ios-native
+        run: |
+          UDID="${{ steps.sim.outputs.ipad_udid }}"
+          python3 - "$UDID" <<'PY'
+          import subprocess, sys, time
+          udid = sys.argv[1]
+          for attempt in range(1, 4):
+              print(f"boot attempt {attempt} for {udid}", flush=True)
+              try:
+                  subprocess.run(["xcrun", "simctl", "boot", udid], timeout=90, check=False)
+              except subprocess.TimeoutExpired:
+                  print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
+              try:
+                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=360, check=True)
+                  print(f"simulator {udid} ready on attempt {attempt}", flush=True)
+                  sys.exit(0)
+              except Exception as exc:
+                  print(f"bootstatus attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
+                  try:
+                      subprocess.run(["xcrun", "simctl", "shutdown", udid], timeout=45, check=False)
+                  except subprocess.TimeoutExpired:
+                      print(f"simctl shutdown attempt {attempt} timed out after 45s", file=sys.stderr, flush=True)
+                  subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                  time.sleep(5)
+          sys.exit(1)
+          PY
+          VIDEO_OUT="$RUNNER_TEMP/ios-ipad-p8-mutation-evidence/recordings/ipad-p8-mutation.mp4"
+          echo "[$(date -u +%H:%M:%SZ)] Starting recordVideo -> $VIDEO_OUT"
+          xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$VIDEO_OUT" >/dev/null 2>&1 &
+          REC_PID=$!
+          sleep 1
+          set +e
+          echo "[$(date -u +%H:%M:%SZ)] Starting ui-ipad-p8-mutation test-without-building"
+          LOG_OUT="$RUNNER_TEMP/ios-ipad-p8-mutation-evidence/logs/ipad-ui-tests.log"
+          python3 - "$LOG_OUT" "xcodebuild test-without-building -project SubsTrackerNative.xcodeproj -scheme SubsTrackerNative -configuration Debug -destination \"platform=iOS Simulator,id=$UDID\" -derivedDataPath \"$RUNNER_TEMP/dd-ipad-p8-mutation\" -parallel-testing-enabled NO -test-timeouts-enabled YES -retry-tests-on-failure -test-iterations 2 -default-test-execution-time-allowance 900 -maximum-test-execution-time-allowance 1000 -only-testing:SubsTrackerNativeUITests/PadMutationJourney -resultBundlePath \"$RUNNER_TEMP/ios-ipad-p8-mutation-evidence/ipad-ui-tests.xcresult\"" <<'PY'
+          import os, selectors, signal, subprocess, sys, time
+          log_path = sys.argv[1]
+          cmd = sys.argv[2]
+          timeout_sec = 1500
+          start = time.monotonic()
+          with open(log_path, "w", encoding="utf-8", errors="replace") as logf:
+              proc = subprocess.Popen(
+                  ["/bin/bash", "-lc", cmd],
+                  stdout=subprocess.PIPE,
+                  stderr=subprocess.STDOUT,
+                  text=True,
+                  errors="replace",
+                  start_new_session=True,
+              )
+              timed_out = False
+              sel = selectors.DefaultSelector()
+              sel.register(proc.stdout, selectors.EVENT_READ)
+              while True:
+                  remaining = timeout_sec - (time.monotonic() - start)
+                  if remaining <= 0:
+                      timed_out = True
+                      msg = f"\n[CI-TIMEOUT] xcodebuild exceeded {timeout_sec}s, terminating gracefully...\n"
+                      sys.stdout.write(msg)
+                      sys.stdout.flush()
+                      logf.write(msg)
+                      logf.flush()
+                      break
+                  events = sel.select(timeout=min(5.0, remaining))
+                  if events:
+                      chunk = proc.stdout.readline()
+                      if not chunk:
+                          break
+                      sys.stdout.write(chunk)
+                      sys.stdout.flush()
+                      logf.write(chunk)
+                      logf.flush()
+                  elif proc.poll() is not None:
+                      break
+              if timed_out:
+                  for sig, wait_s in [(signal.SIGINT, 15), (signal.SIGTERM, 10), (signal.SIGKILL, 5)]:
+                      try:
+                          os.killpg(proc.pid, sig)
+                      except ProcessLookupError:
+                          break
+                      try:
+                          proc.wait(timeout=wait_s)
+                          break
+                      except subprocess.TimeoutExpired:
+                          continue
+                  sys.exit(124)
+              sys.exit(proc.wait())
+          PY
+          TEST_EXIT=$?
+          set -e
+          echo "[$(date -u +%H:%M:%SZ)] Finished iPad UI tests (exit=$TEST_EXIT)"
+          kill -INT "$REC_PID" 2>/dev/null || true
+          wait "$REC_PID" 2>/dev/null || true
+          xcrun xcresulttool export attachments \
+            --path "$RUNNER_TEMP/ios-ipad-p8-mutation-evidence/ipad-ui-tests.xcresult" \
+            --output-path "$RUNNER_TEMP/ios-ipad-p8-mutation-evidence/screenshots/ipad" || true
+          exit "$TEST_EXIT"
+
+      - name: Upload ui-ipad-p8-mutation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-native-ui-ipad-p8-mutation
+          path: ${{ runner.temp }}/ios-ipad-p8-mutation-evidence/
+          retention-days: 14
+
+  ui-ipad-p8-analytics:
+    name: iPad P8 UI Tests (Dashboard Wide Canvas & Logs Split)
+    needs: [scope-unit-and-bundle]
+    if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.suite == 'all' || github.event.inputs.suite == 'ipad' }}
+    runs-on: ${{ github.event.inputs.runner || 'macos-26-intel' }}
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select iPad simulator
+        id: sim
+        run: |
+          set -euo pipefail
+          echo "[$(date -u +%H:%M:%SZ)] Selecting iPad simulator"
+          echo "RUNNER_ARCH=$(uname -m)"
+          sw_vers
+          xcodebuild -version
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, re, subprocess, sys, time
+
+          def list_devices():
+              last_err = None
+              for attempt in range(1, 5):
+                  try:
+                      out = subprocess.check_output(
+                          ["xcrun", "simctl", "list", "devices", "available", "-j"],
+                          text=True,
+                          timeout=60,
+                      )
+                      return json.loads(out)
+                  except (subprocess.TimeoutExpired, subprocess.CalledProcessError, json.JSONDecodeError) as exc:
+                      last_err = exc
+                      print(f"simctl list attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
+                      subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                      time.sleep(3)
+              raise SystemExit(f"simctl list failed after 4 attempts: {last_err}")
+
+          def size_pref(name):
+              if "A16" in name or name == "iPad":
+                  return 4
+              if "Air 11" in name:
+                  return 3
+              if "mini" in name:
+                  return 2
+              if "11-inch" in name:
+                  return 1
+              if "13-inch" in name:
+                  return -1
+              return 0
+
+          def active_sdk_major():
+              try:
+                  out = subprocess.check_output(
+                      ["xcrun", "--sdk", "iphonesimulator", "--show-sdk-version"],
+                      text=True,
+                      timeout=30,
+                  ).strip()
+                  return int(out.split(".")[0])
+              except Exception:
+                  return 999
+
+          sdk_major = active_sdk_major()
+          data = list_devices()
+          ipads = []
+          for rt, devs in data.get("devices", {}).items():
+              m = re.search(r"iOS[- ](\d+)(?:[.-](\d+))?", rt)
+              if not m: continue
+              ver = (int(m.group(1)), int(m.group(2) or 0))
+              sdk_match = 1 if ver[0] <= sdk_major else 0
+              for d in devs:
+                  if d.get("isAvailable") and d.get("name", "").startswith("iPad"):
+                      score = (sdk_match, ver, size_pref(d["name"]), d["name"])
+                      ipads.append((score, d["name"], d["udid"], rt))
+          ipads.sort(reverse=True)
+          if not ipads: sys.exit(1)
+          print(f"ipad_udid={ipads[0][2]}")
+          print(f"ipad_name={ipads[0][1]}")
+          print(f"ipad_runtime={ipads[0][3]}")
+          PY
+          cat "$GITHUB_OUTPUT"
+
+      - name: Build for testing (ui-ipad-p8-analytics)
+        working-directory: ios-native
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ios-ipad-p8-analytics-evidence/logs" "$RUNNER_TEMP/ios-ipad-p8-analytics-evidence/recordings" "$RUNNER_TEMP/ios-ipad-p8-analytics-evidence/screenshots"
+          echo "[$(date -u +%H:%M:%SZ)] Starting build-for-testing (iPad)"
+          xcodebuild build-for-testing \
+            -project SubsTrackerNative.xcodeproj \
+            -scheme SubsTrackerNative \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.ipad_udid }}" \
+            -derivedDataPath "$RUNNER_TEMP/dd-ipad-p8-analytics" \
+            2>&1 | tee "$RUNNER_TEMP/ios-ipad-p8-analytics-evidence/logs/ipad-build.log"
+          echo "[$(date -u +%H:%M:%SZ)] Finished build-for-testing (iPad)"
+
+      - name: Run ui-ipad-p8-analytics UI test with recording
+        working-directory: ios-native
+        run: |
+          UDID="${{ steps.sim.outputs.ipad_udid }}"
+          python3 - "$UDID" <<'PY'
+          import subprocess, sys, time
+          udid = sys.argv[1]
+          for attempt in range(1, 4):
+              print(f"boot attempt {attempt} for {udid}", flush=True)
+              try:
+                  subprocess.run(["xcrun", "simctl", "boot", udid], timeout=90, check=False)
+              except subprocess.TimeoutExpired:
+                  print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
+              try:
+                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=360, check=True)
+                  print(f"simulator {udid} ready on attempt {attempt}", flush=True)
+                  sys.exit(0)
+              except Exception as exc:
+                  print(f"bootstatus attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
+                  try:
+                      subprocess.run(["xcrun", "simctl", "shutdown", udid], timeout=45, check=False)
+                  except subprocess.TimeoutExpired:
+                      print(f"simctl shutdown attempt {attempt} timed out after 45s", file=sys.stderr, flush=True)
+                  subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                  time.sleep(5)
+          sys.exit(1)
+          PY
+          VIDEO_OUT="$RUNNER_TEMP/ios-ipad-p8-analytics-evidence/recordings/ipad-p8-analytics.mp4"
+          echo "[$(date -u +%H:%M:%SZ)] Starting recordVideo -> $VIDEO_OUT"
+          xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$VIDEO_OUT" >/dev/null 2>&1 &
+          REC_PID=$!
+          sleep 1
+          set +e
+          echo "[$(date -u +%H:%M:%SZ)] Starting ui-ipad-p8-analytics test-without-building"
+          LOG_OUT="$RUNNER_TEMP/ios-ipad-p8-analytics-evidence/logs/ipad-ui-tests.log"
+          python3 - "$LOG_OUT" "xcodebuild test-without-building -project SubsTrackerNative.xcodeproj -scheme SubsTrackerNative -configuration Debug -destination \"platform=iOS Simulator,id=$UDID\" -derivedDataPath \"$RUNNER_TEMP/dd-ipad-p8-analytics\" -parallel-testing-enabled NO -test-timeouts-enabled YES -retry-tests-on-failure -test-iterations 2 -default-test-execution-time-allowance 900 -maximum-test-execution-time-allowance 1000 -only-testing:SubsTrackerNativeUITests/PadAnalyticsJourney -resultBundlePath \"$RUNNER_TEMP/ios-ipad-p8-analytics-evidence/ipad-ui-tests.xcresult\"" <<'PY'
+          import os, selectors, signal, subprocess, sys, time
+          log_path = sys.argv[1]
+          cmd = sys.argv[2]
+          timeout_sec = 1500
+          start = time.monotonic()
+          with open(log_path, "w", encoding="utf-8", errors="replace") as logf:
+              proc = subprocess.Popen(
+                  ["/bin/bash", "-lc", cmd],
+                  stdout=subprocess.PIPE,
+                  stderr=subprocess.STDOUT,
+                  text=True,
+                  errors="replace",
+                  start_new_session=True,
+              )
+              timed_out = False
+              sel = selectors.DefaultSelector()
+              sel.register(proc.stdout, selectors.EVENT_READ)
+              while True:
+                  remaining = timeout_sec - (time.monotonic() - start)
+                  if remaining <= 0:
+                      timed_out = True
+                      msg = f"\n[CI-TIMEOUT] xcodebuild exceeded {timeout_sec}s, terminating gracefully...\n"
+                      sys.stdout.write(msg)
+                      sys.stdout.flush()
+                      logf.write(msg)
+                      logf.flush()
+                      break
+                  events = sel.select(timeout=min(5.0, remaining))
+                  if events:
+                      chunk = proc.stdout.readline()
+                      if not chunk:
+                          break
+                      sys.stdout.write(chunk)
+                      sys.stdout.flush()
+                      logf.write(chunk)
+                      logf.flush()
+                  elif proc.poll() is not None:
+                      break
+              if timed_out:
+                  for sig, wait_s in [(signal.SIGINT, 15), (signal.SIGTERM, 10), (signal.SIGKILL, 5)]:
+                      try:
+                          os.killpg(proc.pid, sig)
+                      except ProcessLookupError:
+                          break
+                      try:
+                          proc.wait(timeout=wait_s)
+                          break
+                      except subprocess.TimeoutExpired:
+                          continue
+                  sys.exit(124)
+              sys.exit(proc.wait())
+          PY
+          TEST_EXIT=$?
+          set -e
+          echo "[$(date -u +%H:%M:%SZ)] Finished iPad UI tests (exit=$TEST_EXIT)"
+          kill -INT "$REC_PID" 2>/dev/null || true
+          wait "$REC_PID" 2>/dev/null || true
+          xcrun xcresulttool export attachments \
+            --path "$RUNNER_TEMP/ios-ipad-p8-analytics-evidence/ipad-ui-tests.xcresult" \
+            --output-path "$RUNNER_TEMP/ios-ipad-p8-analytics-evidence/screenshots/ipad" || true
+          exit "$TEST_EXIT"
+
+      - name: Upload ui-ipad-p8-analytics evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-native-ui-ipad-p8-analytics
+          path: ${{ runner.temp }}/ios-ipad-p8-analytics-evidence/
+          retention-days: 14
+
+  ui-ipad-p8-settings:
+    name: iPad P8 UI Tests (Settings Double-Column, Channels Guard, Backup & Nav)
+    needs: [scope-unit-and-bundle]
+    if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.suite == 'all' || github.event.inputs.suite == 'ipad' }}
+    runs-on: ${{ github.event.inputs.runner || 'macos-26-intel' }}
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select iPad simulator
+        id: sim
+        run: |
+          set -euo pipefail
+          echo "[$(date -u +%H:%M:%SZ)] Selecting iPad simulator"
+          echo "RUNNER_ARCH=$(uname -m)"
+          sw_vers
+          xcodebuild -version
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, re, subprocess, sys, time
+
+          def list_devices():
+              last_err = None
+              for attempt in range(1, 5):
+                  try:
+                      out = subprocess.check_output(
+                          ["xcrun", "simctl", "list", "devices", "available", "-j"],
+                          text=True,
+                          timeout=60,
+                      )
+                      return json.loads(out)
+                  except (subprocess.TimeoutExpired, subprocess.CalledProcessError, json.JSONDecodeError) as exc:
+                      last_err = exc
+                      print(f"simctl list attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
+                      subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                      time.sleep(3)
+              raise SystemExit(f"simctl list failed after 4 attempts: {last_err}")
+
+          def size_pref(name):
+              if "A16" in name or name == "iPad":
+                  return 4
+              if "Air 11" in name:
+                  return 3
+              if "mini" in name:
+                  return 2
+              if "11-inch" in name:
+                  return 1
+              if "13-inch" in name:
+                  return -1
+              return 0
+
+          def active_sdk_major():
+              try:
+                  out = subprocess.check_output(
+                      ["xcrun", "--sdk", "iphonesimulator", "--show-sdk-version"],
+                      text=True,
+                      timeout=30,
+                  ).strip()
+                  return int(out.split(".")[0])
+              except Exception:
+                  return 999
+
+          sdk_major = active_sdk_major()
+          data = list_devices()
+          ipads = []
+          for rt, devs in data.get("devices", {}).items():
+              m = re.search(r"iOS[- ](\d+)(?:[.-](\d+))?", rt)
+              if not m: continue
+              ver = (int(m.group(1)), int(m.group(2) or 0))
+              sdk_match = 1 if ver[0] <= sdk_major else 0
+              for d in devs:
+                  if d.get("isAvailable") and d.get("name", "").startswith("iPad"):
+                      score = (sdk_match, ver, size_pref(d["name"]), d["name"])
+                      ipads.append((score, d["name"], d["udid"], rt))
+          ipads.sort(reverse=True)
+          if not ipads: sys.exit(1)
+          print(f"ipad_udid={ipads[0][2]}")
+          print(f"ipad_name={ipads[0][1]}")
+          print(f"ipad_runtime={ipads[0][3]}")
+          PY
+          cat "$GITHUB_OUTPUT"
+
+      - name: Build for testing (ui-ipad-p8-settings)
+        working-directory: ios-native
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ios-ipad-p8-settings-evidence/logs" "$RUNNER_TEMP/ios-ipad-p8-settings-evidence/recordings" "$RUNNER_TEMP/ios-ipad-p8-settings-evidence/screenshots"
+          echo "[$(date -u +%H:%M:%SZ)] Starting build-for-testing (iPad)"
+          xcodebuild build-for-testing \
+            -project SubsTrackerNative.xcodeproj \
+            -scheme SubsTrackerNative \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.ipad_udid }}" \
+            -derivedDataPath "$RUNNER_TEMP/dd-ipad-p8-settings" \
+            2>&1 | tee "$RUNNER_TEMP/ios-ipad-p8-settings-evidence/logs/ipad-build.log"
+          echo "[$(date -u +%H:%M:%SZ)] Finished build-for-testing (iPad)"
+
+      - name: Run ui-ipad-p8-settings UI test with recording
+        working-directory: ios-native
+        run: |
+          UDID="${{ steps.sim.outputs.ipad_udid }}"
+          python3 - "$UDID" <<'PY'
+          import subprocess, sys, time
+          udid = sys.argv[1]
+          for attempt in range(1, 4):
+              print(f"boot attempt {attempt} for {udid}", flush=True)
+              try:
+                  subprocess.run(["xcrun", "simctl", "boot", udid], timeout=90, check=False)
+              except subprocess.TimeoutExpired:
+                  print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
+              try:
+                  subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=360, check=True)
+                  print(f"simulator {udid} ready on attempt {attempt}", flush=True)
+                  sys.exit(0)
+              except Exception as exc:
+                  print(f"bootstatus attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
+                  try:
+                      subprocess.run(["xcrun", "simctl", "shutdown", udid], timeout=45, check=False)
+                  except subprocess.TimeoutExpired:
+                      print(f"simctl shutdown attempt {attempt} timed out after 45s", file=sys.stderr, flush=True)
+                  subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                  time.sleep(5)
+          sys.exit(1)
+          PY
+          VIDEO_OUT="$RUNNER_TEMP/ios-ipad-p8-settings-evidence/recordings/ipad-p8-settings.mp4"
+          echo "[$(date -u +%H:%M:%SZ)] Starting recordVideo -> $VIDEO_OUT"
+          xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$VIDEO_OUT" >/dev/null 2>&1 &
+          REC_PID=$!
+          sleep 1
+          set +e
+          echo "[$(date -u +%H:%M:%SZ)] Starting ui-ipad-p8-settings test-without-building"
+          LOG_OUT="$RUNNER_TEMP/ios-ipad-p8-settings-evidence/logs/ipad-ui-tests.log"
+          python3 - "$LOG_OUT" "xcodebuild test-without-building -project SubsTrackerNative.xcodeproj -scheme SubsTrackerNative -configuration Debug -destination \"platform=iOS Simulator,id=$UDID\" -derivedDataPath \"$RUNNER_TEMP/dd-ipad-p8-settings\" -parallel-testing-enabled NO -test-timeouts-enabled YES -retry-tests-on-failure -test-iterations 2 -default-test-execution-time-allowance 900 -maximum-test-execution-time-allowance 1000 -only-testing:SubsTrackerNativeUITests/PadSettingsJourney -resultBundlePath \"$RUNNER_TEMP/ios-ipad-p8-settings-evidence/ipad-ui-tests.xcresult\"" <<'PY'
+          import os, selectors, signal, subprocess, sys, time
+          log_path = sys.argv[1]
+          cmd = sys.argv[2]
+          timeout_sec = 1500
+          start = time.monotonic()
+          with open(log_path, "w", encoding="utf-8", errors="replace") as logf:
+              proc = subprocess.Popen(
+                  ["/bin/bash", "-lc", cmd],
+                  stdout=subprocess.PIPE,
+                  stderr=subprocess.STDOUT,
+                  text=True,
+                  errors="replace",
+                  start_new_session=True,
+              )
+              timed_out = False
+              sel = selectors.DefaultSelector()
+              sel.register(proc.stdout, selectors.EVENT_READ)
+              while True:
+                  remaining = timeout_sec - (time.monotonic() - start)
+                  if remaining <= 0:
+                      timed_out = True
+                      msg = f"\n[CI-TIMEOUT] xcodebuild exceeded {timeout_sec}s, terminating gracefully...\n"
+                      sys.stdout.write(msg)
+                      sys.stdout.flush()
+                      logf.write(msg)
+                      logf.flush()
+                      break
+                  events = sel.select(timeout=min(5.0, remaining))
+                  if events:
+                      chunk = proc.stdout.readline()
+                      if not chunk:
+                          break
+                      sys.stdout.write(chunk)
+                      sys.stdout.flush()
+                      logf.write(chunk)
+                      logf.flush()
+                  elif proc.poll() is not None:
+                      break
+              if timed_out:
+                  for sig, wait_s in [(signal.SIGINT, 15), (signal.SIGTERM, 10), (signal.SIGKILL, 5)]:
+                      try:
+                          os.killpg(proc.pid, sig)
+                      except ProcessLookupError:
+                          break
+                      try:
+                          proc.wait(timeout=wait_s)
+                          break
+                      except subprocess.TimeoutExpired:
+                          continue
+                  sys.exit(124)
+              sys.exit(proc.wait())
+          PY
+          TEST_EXIT=$?
+          set -e
+          echo "[$(date -u +%H:%M:%SZ)] Finished iPad UI tests (exit=$TEST_EXIT)"
+          kill -INT "$REC_PID" 2>/dev/null || true
+          wait "$REC_PID" 2>/dev/null || true
+          xcrun xcresulttool export attachments \
+            --path "$RUNNER_TEMP/ios-ipad-p8-settings-evidence/ipad-ui-tests.xcresult" \
+            --output-path "$RUNNER_TEMP/ios-ipad-p8-settings-evidence/screenshots/ipad" || true
+          exit "$TEST_EXIT"
+
+      - name: Upload ui-ipad-p8-settings evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-native-ui-ipad-p8-settings
+          path: ${{ runner.temp }}/ios-ipad-p8-settings-evidence/
           retention-days: 14

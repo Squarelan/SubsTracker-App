@@ -154,6 +154,66 @@ final class SceneRoutingTests: XCTestCase {
         XCTAssertNil(winA.selectedSubscriptionID)
         XCTAssertNil(winB.selectedSubscriptionID)
     }
+
+    func testCrossWindowInFlightRenewSingleFlightAndServerIsolation() {
+        let tracker = PendingUnknownWriteTracker()
+        let stampA = SessionStamp(serverID: "srv-a", epoch: 1)
+        let stampB = SessionStamp(serverID: "srv-b", epoch: 1)
+
+        // Window A starts renew on srv-a / sub-1
+        XCTAssertTrue(tracker.beginInFlightRenew(stamp: stampA, subscriptionID: "sub-1"))
+        // Window B cannot concurrently renew same (srv-a, sub-1)
+        XCTAssertFalse(tracker.beginInFlightRenew(stamp: stampA, subscriptionID: "sub-1"))
+        // Different subscription on same server is NOT blocked
+        XCTAssertTrue(tracker.beginInFlightRenew(stamp: stampA, subscriptionID: "sub-2"))
+        // Same subscription ID on different server is NOT blocked
+        XCTAssertTrue(tracker.beginInFlightRenew(stamp: stampB, subscriptionID: "sub-1"))
+
+        // Releasing Window A allows subsequent attempt
+        tracker.endInFlightRenew(stamp: stampA, subscriptionID: "sub-1")
+        XCTAssertTrue(tracker.beginInFlightRenew(stamp: stampA, subscriptionID: "sub-1"))
+
+        tracker.clearAll()
+        XCTAssertTrue(tracker.beginInFlightRenew(stamp: stampA, subscriptionID: "sub-1"))
+    }
+
+    func testCrossWindowUnknownRenewBlocksSameSubscriptionOnly() {
+        let tracker = PendingUnknownWriteTracker()
+        let stampA = SessionStamp(serverID: "srv-a", epoch: 1)
+        let stampB = SessionStamp(serverID: "srv-b", epoch: 1)
+        let sub1 = Subscription(
+            id: "sub-1", name: "Sub 1", subscriptionMode: "cycle",
+            customType: "", category: "", startDate: nil, expiryDate: "2027-01-01T00:00:00Z",
+            periodValue: 1, periodUnit: "month", endOfMonth: false,
+            notes: "", amount: 10, currency: "CNY", paymentHistory: [],
+            isActive: true, autoRenew: true, useLunar: false, reminderRules: []
+        )
+        let sub2 = Subscription(
+            id: "sub-2", name: "Sub 2", subscriptionMode: "cycle",
+            customType: "", category: "", startDate: nil, expiryDate: "2027-01-01T00:00:00Z",
+            periodValue: 1, periodUnit: "month", endOfMonth: false,
+            notes: "", amount: 20, currency: "CNY", paymentHistory: [],
+            isActive: true, autoRenew: true, useLunar: false, reminderRules: []
+        )
+
+        tracker.recordUnknownRenew(
+            stamp: stampA,
+            subscriptionID: sub1.id,
+            baselineExpiry: sub1.expiryDate,
+            baselineAmount: sub1.amount,
+            baselinePaymentIDs: [],
+            info: UnknownWriteInfo(message: "网络中断", status: .unverified)
+        )
+
+        let guardWinBSub1 = RenewSubmissionGuard(subscription: sub1, stamp: stampA, tracker: tracker)
+        XCTAssertFalse(guardWinBSub1.canSubmit, "Window B must be blocked by unknown renew on same (server, subID)")
+
+        let guardWinBSub2 = RenewSubmissionGuard(subscription: sub2, stamp: stampA, tracker: tracker)
+        XCTAssertTrue(guardWinBSub2.canSubmit, "Different subscription on same server must remain unblocked")
+
+        let guardServerBSub1 = RenewSubmissionGuard(subscription: sub1, stamp: stampB, tracker: tracker)
+        XCTAssertTrue(guardServerBSub1.canSubmit, "Same subscription ID on different server must remain unblocked")
+    }
 }
 
 private final class TestDummyNotifClient: UserNotificationClient, @unchecked Sendable {

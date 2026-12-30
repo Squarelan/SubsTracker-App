@@ -18,6 +18,7 @@ struct SubscriptionList: View {
     var hiddenTabs: [TabID] = []
     var onOpenHiddenTab: ((TabID) -> Void)? = nil
     var onSelectAnchorChanged: ((String?) -> Void)? = nil
+    var onDataMutated: (() -> Void)? = nil
 
     @State private var showingFilterSheet = false
     @State private var showingCreateSheet = false
@@ -229,6 +230,7 @@ struct SubscriptionList: View {
                                 }
                             }
                             .accessibilityIdentifier("sub_row_\(item.id)")
+                            .hoverEffect(.highlight)
                         }
                     } header: {
                         HStack {
@@ -277,6 +279,7 @@ struct SubscriptionList: View {
                     }
                     .accessibilityLabel("新建订阅")
                     .accessibilityIdentifier("sub_add_button")
+                    .keyboardShortcut("n", modifiers: .command)
 
                     Menu {
                         Button(action: refresh) {
@@ -383,6 +386,7 @@ struct SubscriptionList: View {
         actionError = nil
         actionFeedback = message
         highlightedID = saved.id
+        onDataMutated?()
         if saved.isActive && bootstrapStore.filter.tab == .inactive {
             bootstrapStore.filter.tab = .allActive
         } else if !saved.isActive && bootstrapStore.filter.tab != .inactive {
@@ -421,6 +425,7 @@ struct SubscriptionList: View {
                 try await SubscriptionRepository(client: client).toggleStatus(id: sub.id, isActive: targetState)
                 guard await coordinator.isCurrent(stamp: stamp) else { return }
                 actionFeedback = targetState ? "已启用「\(sub.name)」" : "已停用「\(sub.name)」"
+                onDataMutated?()
                 await bootstrapStore.invalidateAndRefresh(
                     coordinator: coordinator,
                     snapshotStore: snapshotStore,
@@ -455,6 +460,7 @@ struct SubscriptionList: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("quick_tab_\(tab.rawValue)")
+        .hoverEffect(.highlight)
     }
 
     private func activeExtraSummary(count: Int) -> String {

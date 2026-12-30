@@ -5,8 +5,10 @@ import SubsTrackerCore
 /// Never computes rolled-back expiry locally — reloads detail & bootstrap from server.
 struct PaymentEditor: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.workspaceLayoutMetrics) private var layoutMetrics
 
     let subscriptionID: String
+    var subscriptionName: String? = nil
     let payment: PaymentRecord
     let stamp: SessionStamp?
     let coordinator: SessionCoordinator
@@ -23,12 +25,14 @@ struct PaymentEditor: View {
 
     init(
         subscriptionID: String,
+        subscriptionName: String? = nil,
         payment: PaymentRecord,
         stamp: SessionStamp?,
         coordinator: SessionCoordinator,
         onChanged: @escaping () -> Void
     ) {
         self.subscriptionID = subscriptionID
+        self.subscriptionName = subscriptionName
         self.payment = payment
         self.stamp = stamp
         self.coordinator = coordinator
@@ -50,6 +54,16 @@ struct PaymentEditor: View {
             }
 
             Section("付款详情") {
+                if let subscriptionName, !subscriptionName.isEmpty {
+                    HStack {
+                        Text("所属订阅")
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text(subscriptionName)
+                            .fontWeight(.semibold)
+                            .accessibilityIdentifier("payment_target_name")
+                    }
+                }
                 Button {
                     showingDatePicker = true
                 } label: {
@@ -93,6 +107,7 @@ struct PaymentEditor: View {
             ToolbarItem(placement: .cancellationAction) {
                 Button("取消") { dismiss() }
                     .disabled(isBusy)
+                    .keyboardShortcut(.cancelAction)
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button("保存") {
@@ -101,6 +116,7 @@ struct PaymentEditor: View {
                 .disabled(isBusy)
                 .font(.body.weight(.semibold))
                 .accessibilityIdentifier("payment_save_button")
+                .keyboardShortcut("s", modifiers: .command)
             }
         }
         .sheet(isPresented: $showingDatePicker) {
@@ -122,10 +138,14 @@ struct PaymentEditor: View {
             Text("删除后将重新同步订阅详情，不自行推算到期日。")
         }
 
+        let adaptiveForm = form
+            .centeredAdaptiveMaxWidth(layoutMetrics.editorFormMaxWidth)
+            .background(Color(.systemGroupedBackground))
+
         if #available(iOS 16.0, *) {
-            NavigationStack { form }
+            NavigationStack { adaptiveForm }
         } else {
-            NavigationView { form }.navigationViewStyle(.stack)
+            NavigationView { adaptiveForm }.navigationViewStyle(.stack)
         }
     }
 

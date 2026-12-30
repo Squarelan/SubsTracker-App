@@ -12,6 +12,7 @@ public final class SceneRouter: ObservableObject {
     @Published public var isShowingChannelsColumn: Bool = false
     @Published public var selectedChannelID: String?
     @Published public var settingsPath: [AppRoute] = []
+    @Published public var selectedLogSegment: Int = 0
     @Published public var selectedNotifyLogKey: String?
     @Published public var selectedSchedulerLogKey: String?
     @Published public var isShowingServerPicker = false
@@ -29,6 +30,7 @@ public final class SceneRouter: ObservableObject {
         isShowingChannelsColumn = false
         selectedChannelID = nil
         settingsPath = []
+        selectedLogSegment = 0
         selectedNotifyLogKey = nil
         selectedSchedulerLogKey = nil
         isShowingFilterSheet = false

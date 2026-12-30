@@ -3,6 +3,7 @@ import SubsTrackerCore
 import SubsTrackerShared
 
 struct AboutView: View {
+    @Environment(\.workspaceLayoutMetrics) private var layoutMetrics
     @ObservedObject var deps: AppDependencies
     let serverVersion: String?
 
@@ -98,6 +99,8 @@ struct AboutView: View {
                 }
             }
         }
+        .centeredAdaptiveMaxWidth(layoutMetrics.editorFormMaxWidth)
+        .background(Color(.systemGroupedBackground))
         .navigationTitle("版本与更新")
         .navigationBarTitleDisplayMode(.inline)
     }

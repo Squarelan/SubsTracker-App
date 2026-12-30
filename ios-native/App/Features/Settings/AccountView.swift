@@ -2,6 +2,7 @@ import SwiftUI
 import SubsTrackerCore
 
 struct AccountView: View {
+    @Environment(\.workspaceLayoutMetrics) private var layoutMetrics
     @ObservedObject var deps: AppDependencies
     let initialConfig: SafeConfig
     let stamp: SessionStamp
@@ -117,6 +118,8 @@ struct AccountView: View {
                 Text("开启和关闭应用锁均需通过系统设备认证，取消验证不会变更当前状态。")
             }
         }
+        .centeredAdaptiveMaxWidth(layoutMetrics.editorFormMaxWidth)
+        .background(Color(.systemGroupedBackground))
         .navigationTitle("账号与应用锁")
         .navigationBarTitleDisplayMode(.inline)
         .onDisappear {

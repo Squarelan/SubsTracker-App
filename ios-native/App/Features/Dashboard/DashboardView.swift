@@ -12,6 +12,7 @@ enum DashboardRoute: Hashable {
 /// D01: Native SwiftUI dashboard with Swift Charts (iOS 16+) and accessible bar-table fallback (iOS 15).
 /// Keeps its own local navigation stack so due7 drill-down never modifies the Subscriptions tab's private filters.
 struct DashboardView: View {
+    @Environment(\.workspaceLayoutMetrics) private var layoutMetrics
     @ObservedObject var dashboardStore: DashboardStore
     @ObservedObject var bootstrapStore: BootstrapStore
     let activeProfile: ServerProfile?
@@ -20,6 +21,7 @@ struct DashboardView: View {
     let snapshotStore: SnapshotStore
     var unknownWriteTracker: PendingUnknownWriteTracker? = nil
     let nowProvider: @Sendable () -> Date
+    var isEmbeddedInSplit: Bool = false
     var onSyncDeviceReminders: (() async -> ReconcileSummary?)? = nil
 
     @State private var path: [DashboardRoute] = []
@@ -127,7 +129,7 @@ struct DashboardView: View {
             }
         }
         .navigationTitle("仪表盘")
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(isEmbeddedInSplit ? .inline : .large)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button(action: refresh) {
@@ -180,32 +182,32 @@ struct DashboardView: View {
             }
 
             Section {
-                Picker("维度", selection: $breakdownMode) {
-                    Text("按分类").tag(0)
-                    Text("按类型").tag(1)
-                }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("dashboard_breakdown_picker")
-
-                let slices = breakdownMode == 0 ? stats.expenseByCategory : stats.expenseByType
-                if slices.isEmpty {
-                    Text("暂无分项支出数据")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                if layoutMetrics.chartsSideBySide {
+                    HStack(alignment: .top, spacing: 16) {
+                        breakdownPanel(title: "按分类", slices: stats.expenseByCategory)
+                        Divider()
+                        breakdownPanel(title: "按类型", slices: stats.expenseByType)
+                    }
+                    .padding(.vertical, 4)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("dashboard_side_by_side_charts")
                 } else {
-                    breakdownChart(slices)
-                    ForEach(slices) { slice in
-                        HStack {
-                            Text(slice.label)
-                                .font(.body)
-                            Spacer()
-                            Text("\(slice.percentage)%")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .monospacedDigit()
-                            Text(CurrencyFormat.format(slice.amount, currency: "CNY"))
-                                .font(.body.weight(.semibold))
-                                .monospacedDigit()
+                    Picker("维度", selection: $breakdownMode) {
+                        Text("按分类").tag(0)
+                        Text("按类型").tag(1)
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("dashboard_breakdown_picker")
+
+                    let slices = breakdownMode == 0 ? stats.expenseByCategory : stats.expenseByType
+                    if slices.isEmpty {
+                        Text("暂无分项支出数据")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        breakdownChart(slices)
+                        ForEach(slices) { slice in
+                            breakdownSliceRow(slice)
                         }
                     }
                 }
@@ -251,6 +253,7 @@ struct DashboardView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .hoverEffect(.highlight)
                     }
                 }
             }
@@ -284,6 +287,7 @@ struct DashboardView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .hoverEffect(.highlight)
                     }
                 }
             }
@@ -324,7 +328,8 @@ struct DashboardView: View {
     }
 
     private func kpiGrid(_ stats: DashboardStats) -> some View {
-        let cols = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+        let count = max(1, layoutMetrics.dashboardMetricColumns)
+        let cols = Array(repeating: GridItem(.flexible(), spacing: 10), count: count)
         return LazyVGrid(columns: cols, spacing: 10) {
             kpiCard(
                 title: "本月实付",
@@ -360,6 +365,43 @@ struct DashboardView: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("dashboard_due7_button")
+            .hoverEffect(.highlight)
+        }
+    }
+
+    @ViewBuilder
+    private func breakdownPanel(title: String, slices: [ExpenseSlice]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.primary)
+            if slices.isEmpty {
+                Text("暂无数据")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                breakdownChart(slices)
+                ForEach(slices) { slice in
+                    breakdownSliceRow(slice)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func breakdownSliceRow(_ slice: ExpenseSlice) -> some View {
+        HStack {
+            Text(slice.label)
+                .font(.subheadline)
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            Text("\(slice.percentage)%")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+            Text(CurrencyFormat.format(slice.amount, currency: "CNY"))
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
         }
     }
 

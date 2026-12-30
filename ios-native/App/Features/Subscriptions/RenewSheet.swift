@@ -5,6 +5,7 @@ import SubsTrackerCore
 /// Blocks duplicate submission on unknown network outcome, preserves draft, and provides active read-back verification.
 struct RenewSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.workspaceLayoutMetrics) private var layoutMetrics
 
     let subscription: Subscription
     let timezone: String
@@ -79,10 +80,13 @@ struct RenewSheet: View {
 
     @ViewBuilder
     var body: some View {
+        let content = renewForm
+            .centeredAdaptiveMaxWidth(layoutMetrics.editorFormMaxWidth)
+            .background(Color(.systemGroupedBackground))
         if #available(iOS 16.0, *) {
-            NavigationStack { renewForm }
+            NavigationStack { content }
         } else {
-            NavigationView { renewForm }.navigationViewStyle(.stack)
+            NavigationView { content }.navigationViewStyle(.stack)
         }
     }
 
@@ -142,6 +146,7 @@ struct RenewSheet: View {
                     Spacer()
                     Text(subscription.name)
                         .fontWeight(.semibold)
+                        .accessibilityIdentifier("renew_target_name")
                 }
 
                 Button {
@@ -198,6 +203,7 @@ struct RenewSheet: View {
             ToolbarItem(placement: .cancellationAction) {
                 Button("关闭") { dismiss() }
                     .disabled(isSubmitting)
+                    .keyboardShortcut(.cancelAction)
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button {
@@ -211,6 +217,7 @@ struct RenewSheet: View {
                 }
                 .disabled(confirmDisabled)
                 .accessibilityIdentifier("renew_confirm_button")
+                .keyboardShortcut("s", modifiers: .command)
             }
         }
         .sheet(isPresented: $showingDatePicker) {
