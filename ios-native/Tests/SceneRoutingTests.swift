@@ -116,9 +116,17 @@ final class SceneRoutingTests: XCTestCase {
         XCTAssertTrue(deps.lockController.isLocked)
         XCTAssertTrue(deps.lockController.isPrivacyCurtainVisible)
 
-        // External deep link is consumed STRICTLY ONCE across multiple windows
+        // External deep link is held while locked, then consumed STRICTLY ONCE after unlock across multiple windows
         let url = URL(string: "substracker-preview://subscription/sub-shared-1?serverId=srv-a")!
         deps.enqueueExternalDeepLink(url, acceptedSchemes: ["substracker-preview"])
+        XCTAssertNil(deps.consumePendingDeepLinkIfReady(isAuthenticated: true, activeServerID: "srv-a"), "Locked windows must NOT consume deep links")
+
+        let unlocked = await deps.lockController.unlock(
+            expectedStamp: stamp1,
+            currentStamp: { stamp1 },
+            adapter: deps.biometricAdapter
+        )
+        XCTAssertTrue(unlocked)
         let winA = deps.consumePendingDeepLinkIfReady(isAuthenticated: true, activeServerID: "srv-a")
         let winB = deps.consumePendingDeepLinkIfReady(isAuthenticated: true, activeServerID: "srv-a")
         XCTAssertNotNil(winA)
