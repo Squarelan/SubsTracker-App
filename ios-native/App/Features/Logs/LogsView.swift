@@ -821,7 +821,7 @@ struct LogsSplitDetailColumn: View {
                     copyToast = "已复制脱敏摘要"
                 } label: {
                     Label("复制脱敏摘要", systemImage: "doc.on.doc")
-                        .fontWeight(.semibold)
+                        .font(.body.weight(.semibold))
                 }
                 .accessibilityIdentifier("logs_copy_redacted_\(entry.key)")
             }
