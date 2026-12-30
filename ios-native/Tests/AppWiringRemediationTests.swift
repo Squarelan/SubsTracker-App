@@ -651,18 +651,18 @@ final class AppWiringRemediationTests: XCTestCase {
 
         let callLock = NSLock()
         var callCount = 0
-        let bgRequestStarted = DispatchSemaphore(value: 0)
+        var bgStartedFlag = false
         let releaseBG = DispatchSemaphore(value: 0)
         StubURLProtocol.setHandler { req in
             let url = req.url ?? URL(string: "https://slowbg.fixture.invalid")!
             callLock.lock()
             callCount += 1
             let idx = callCount
+            if idx == 1 { bgStartedFlag = true }
             callLock.unlock()
 
             if idx == 1 {
-                // Background starts first (ticket 1), blocks deterministically until foreground commits Fresh-C
-                bgRequestStarted.signal()
+                // Background starts first (ticket 1), blocks on global queue until foreground commits Fresh-C
                 _ = releaseBG.wait(timeout: .now() + 5.0)
                 let http = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
                 return (http, self.round2BootstrapJSON(name: "Stale-B", version: "2.0"))
@@ -676,10 +676,21 @@ final class AppWiringRemediationTests: XCTestCase {
         let fgStore = BootstrapStore()
         fgStore.bind(stamp: stamp, coordinator: deps.coordinator, snapshotStore: deps.snapshotStore, nowProvider: { fixedNow }, autoRefresh: false)
 
-        let bgTask = Task {
+        let bgTask = Task.detached {
             await deps.performBackgroundRefreshCycle()
         }
-        _ = bgRequestStarted.wait(timeout: .now() + 5.0)
+        let deadline = Date().addingTimeInterval(5.0)
+        while Date() < deadline {
+            callLock.lock()
+            let started = bgStartedFlag
+            callLock.unlock()
+            if started { break }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        callLock.lock()
+        let didStartBG = bgStartedFlag
+        callLock.unlock()
+        XCTAssertTrue(didStartBG, "Background refresh request must start before foreground refresh")
 
         await fgStore.invalidateAndRefresh(coordinator: deps.coordinator, snapshotStore: deps.snapshotStore, nowProvider: { fixedNow })
         XCTAssertEqual(fgStore.data?.subscriptions.first?.name, "Fresh-C")

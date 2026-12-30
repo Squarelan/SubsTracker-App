@@ -29,6 +29,9 @@ final class StubURLProtocol: URLProtocol {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
+    private let stateLock = NSLock()
+    private var isStopped = false
+
     override func startLoading() {
         Self.lock.lock()
         Self.recordedRequests.append(request)
@@ -40,15 +43,31 @@ final class StubURLProtocol: URLProtocol {
             return
         }
 
-        do {
-            let (response, data) = try currentHandler(request)
-            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-            client?.urlProtocol(self, didLoad: data)
-            client?.urlProtocolDidFinishLoading(self)
-        } catch {
-            client?.urlProtocol(self, didFailWithError: error)
+        let capturedRequest = request
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self else { return }
+            do {
+                let (response, data) = try currentHandler(capturedRequest)
+                self.stateLock.lock()
+                let stopped = self.isStopped
+                self.stateLock.unlock()
+                guard !stopped else { return }
+                self.client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+                self.client?.urlProtocol(self, didLoad: data)
+                self.client?.urlProtocolDidFinishLoading(self)
+            } catch {
+                self.stateLock.lock()
+                let stopped = self.isStopped
+                self.stateLock.unlock()
+                guard !stopped else { return }
+                self.client?.urlProtocol(self, didFailWithError: error)
+            }
         }
     }
 
-    override func stopLoading() {}
+    override func stopLoading() {
+        stateLock.lock()
+        isStopped = true
+        stateLock.unlock()
+    }
 }
