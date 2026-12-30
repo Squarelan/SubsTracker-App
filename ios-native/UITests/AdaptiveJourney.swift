@@ -8,6 +8,14 @@ final class AdaptiveJourney: XCTestCase {
         add(shot)
     }
 
+    private func attachDiagnostics(_ name: String, app: XCUIApplication) {
+        snap(name)
+        let tree = XCTAttachment(string: app.debugDescription)
+        tree.name = "\(name)-tree.txt"
+        tree.lifetime = .keepAlways
+        add(tree)
+    }
+
     private func revealSubscriptionListIfNeeded(in app: XCUIApplication) {
         let firstRow = app.buttons["sub_row_sub-shared-1"]
         if firstRow.waitForExistence(timeout: 5) { return }
@@ -113,7 +121,10 @@ final class AdaptiveJourney: XCTestCase {
         app.buttons["debug_width_390"].tap()
         sleep(1)
         XCTAssertTrue(modeLabel.label.contains("singleStack"), "Expected singleStack at 390pt, got \(modeLabel.label)")
-        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 6), "singleStack must restore TabBar")
+        if !app.tabBars.firstMatch.waitForExistence(timeout: 6) {
+            attachDiagnostics("p8-b1-03-compact-390-missing-tabbar", app: app)
+            XCTFail("singleStack must restore TabBar at 390pt (window=\(app.windows.firstMatch.frame))")
+        }
         XCTAssertTrue(app.descendants(matching: .any)["detail_pane_sub-2"].waitForExistence(timeout: 8))
         XCTAssertEqual(detailName.label, "A-GitHub Pro")
         snap("p8-b1-03-compact-390-selected")
@@ -145,5 +156,21 @@ final class AdaptiveJourney: XCTestCase {
         XCTAssertTrue(backBtn.waitForExistence(timeout: 6))
         backBtn.tap()
         XCTAssertTrue(channelsRow.waitForExistence(timeout: 8))
+
+        // 6. Reverse resize check: back to subscriptions -> shrink to 390pt -> pop detail -> expand to 1194pt
+        // Exited detail MUST NOT auto-resurrect.
+        app.buttons["sidebar_tab_subscriptions"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["detail_pane_sub-2"].waitForExistence(timeout: 8))
+        app.buttons["debug_width_390"].tap()
+        sleep(1)
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 6))
+        let navBack = app.navigationBars.buttons.element(boundBy: 0)
+        XCTAssertTrue(navBack.waitForExistence(timeout: 6))
+        navBack.tap()
+        XCTAssertTrue(app.buttons["sub_row_sub-2"].waitForExistence(timeout: 8))
+        app.buttons["debug_width_1194"].tap()
+        sleep(1)
+        XCTAssertFalse(app.descendants(matching: .any)["detail_pane_sub-2"].exists, "Exited compact detail must NOT resurrect after expanding to 1194pt")
+        snap("p8-b1-06-pop-no-resurrect")
     }
 }

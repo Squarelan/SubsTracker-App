@@ -22,6 +22,7 @@ struct SubscriptionList: View {
 
     @State private var showingFilterSheet = false
     @State private var showingCreateSheet = false
+    @State private var isSearchPresented = false
     @State private var editingSubID: String?
     @State private var cloneSource: Subscription?
     @State private var renewingSub: Subscription?
@@ -250,8 +251,14 @@ struct SubscriptionList: View {
             .navigationBarTitleDisplayMode(isEmbeddedInSplit ? .inline : .large)
             .searchable(
                 text: $bootstrapStore.searchQuery,
+                isPresented: $isSearchPresented,
                 placement: .navigationBarDrawer(displayMode: .automatic),
                 prompt: "搜索名称、分类、类型或备注"
+            )
+            .background(
+                Button("") { isSearchPresented = true }
+                    .keyboardShortcut("f", modifiers: .command)
+                    .hidden()
             )
             .refreshable {
                 await bootstrapStore.invalidateAndRefresh(

@@ -22,6 +22,19 @@ final class WorkspaceLayoutTests: XCTestCase {
         XCTAssertEqual(m942.columnMode, .threeColumn)
         XCTAssertTrue(m942.showsPrimarySidebarByDefault)
         XCTAssertTrue(m942.usesSplitShell)
+
+        let m722 = WorkspaceLayout.resolve(windowWidth: 722, windowHeight: 1024)
+        XCTAssertEqual(m722.columnMode, .twoColumn)
+        let m943 = WorkspaceLayout.resolve(windowWidth: 943, windowHeight: 1024)
+        XCTAssertEqual(m943.columnMode, .threeColumn)
+
+        // Accessibility budget: sidebar 250, list 340, detail 480, sep 1 => 2-col 821, 3-col 1072
+        XCTAssertEqual(WorkspaceLayout.resolve(windowWidth: 820, windowHeight: 1024, isAccessibilityCategory: true).columnMode, .singleStack)
+        XCTAssertEqual(WorkspaceLayout.resolve(windowWidth: 821, windowHeight: 1024, isAccessibilityCategory: true).columnMode, .twoColumn)
+        XCTAssertEqual(WorkspaceLayout.resolve(windowWidth: 822, windowHeight: 1024, isAccessibilityCategory: true).columnMode, .twoColumn)
+        XCTAssertEqual(WorkspaceLayout.resolve(windowWidth: 1071, windowHeight: 1024, isAccessibilityCategory: true).columnMode, .twoColumn)
+        XCTAssertEqual(WorkspaceLayout.resolve(windowWidth: 1072, windowHeight: 1024, isAccessibilityCategory: true).columnMode, .threeColumn)
+        XCTAssertEqual(WorkspaceLayout.resolve(windowWidth: 1073, windowHeight: 1024, isAccessibilityCategory: true).columnMode, .threeColumn)
     }
 
     func testSafeAreaAndSystemSidebarDeduction() {
@@ -42,8 +55,24 @@ final class WorkspaceLayoutTests: XCTestCase {
             systemSidebarWidth: 260
         )
         XCTAssertEqual(withSidebar.contentWidth, 839)
+        XCTAssertEqual(withSidebar.columnMode, .threeColumn)
         XCTAssertEqual(withSidebar.dashboardMetricColumns, 2)
         XCTAssertTrue(withSidebar.chartsSideBySide)
+
+        // Wider-than-budget system sidebar leaves < 721pt -> MUST downgrade threeColumn -> twoColumn
+        let crampedBySidebar = WorkspaceLayout.resolve(
+            windowWidth: 960,
+            windowHeight: 800,
+            systemSidebarWidth: 280
+        )
+        XCTAssertEqual(crampedBySidebar.contentWidth, 679)
+        XCTAssertEqual(crampedBySidebar.columnMode, .twoColumn)
+
+        // Safe area + keyboard visibility never thrash horizontal column mode
+        let kbHidden = WorkspaceLayout.resolve(windowWidth: 942, windowHeight: 1024, isKeyboardVisible: false)
+        let kbShown = WorkspaceLayout.resolve(windowWidth: 942, windowHeight: 620, isKeyboardVisible: true)
+        XCTAssertEqual(kbHidden.columnMode, .threeColumn)
+        XCTAssertEqual(kbShown.columnMode, .threeColumn)
     }
 
     func testAccessibilityDynamicTypePrioritizesReadability() {

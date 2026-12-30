@@ -111,7 +111,16 @@ public enum WorkspaceLayout {
         let usable = max(0, windowWidth - max(0, safeAreaLeading) - max(0, safeAreaTrailing))
 
         let mode: WorkspaceColumnMode
-        if usable >= effectiveBudget.threeColumnMinimum {
+        if systemSidebarWidth > 0 {
+            let remaining = max(0, usable - systemSidebarWidth - effectiveBudget.separatorWidth)
+            if remaining >= effectiveBudget.twoColumnMinimum {
+                mode = .threeColumn
+            } else if usable >= effectiveBudget.twoColumnMinimum {
+                mode = .twoColumn
+            } else {
+                mode = .singleStack
+            }
+        } else if usable >= effectiveBudget.threeColumnMinimum {
             mode = .threeColumn
         } else if usable >= effectiveBudget.twoColumnMinimum {
             mode = .twoColumn
