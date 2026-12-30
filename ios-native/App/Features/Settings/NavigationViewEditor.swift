@@ -251,11 +251,7 @@ struct NavigationViewEditor: View {
 
     @ViewBuilder
     private var savePresetSheet: some View {
-        if #available(iOS 16.0, *) {
-            NavigationStack { savePresetContent }
-        } else {
-            NavigationView { savePresetContent }.navigationViewStyle(.stack)
-        }
+        NavigationStack { savePresetContent }
     }
 
     private var savePresetContent: some View {

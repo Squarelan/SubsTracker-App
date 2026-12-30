@@ -72,7 +72,7 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        LegacyNavigationHost(path: $router.settingsPath) {
+        NavigationStack(path: $router.settingsPath) {
             Form {
                 if effectiveConfig?.isDefaultPassword == true {
                     defaultPasswordBanner
@@ -256,17 +256,18 @@ struct SettingsView: View {
             } message: {
                 Text("将清除本机登录凭证、离线缓存与小组件快照，不影响服务端数据。")
             }
-        } destination: { route in
-            switch route {
-            case .localNotifySettings:
-                LocalReminderView(
-                    deps: deps,
-                    bootstrapStore: bootstrapStore,
-                    activeProfile: activeProfile,
-                    stamp: activeStamp
-                )
-            case .subscriptionDetail:
-                EmptyView()
+            .navigationDestination(for: AppRoute.self) { route in
+                switch route {
+                case .localNotifySettings:
+                    LocalReminderView(
+                        deps: deps,
+                        bootstrapStore: bootstrapStore,
+                        activeProfile: activeProfile,
+                        stamp: activeStamp
+                    )
+                case .subscriptionDetail:
+                    EmptyView()
+                }
             }
         }
     }

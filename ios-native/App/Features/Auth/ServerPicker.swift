@@ -128,11 +128,7 @@ struct ServerPicker: View {
             addServerSheet
         }
 
-        if #available(iOS 16.0, *) {
-            NavigationStack { content }
-        } else {
-            NavigationView { content }.navigationViewStyle(.stack)
-        }
+        NavigationStack { content }
     }
 
     @ViewBuilder
@@ -149,10 +145,6 @@ struct ServerPicker: View {
                 dismiss()
             }
         )
-        if #available(iOS 16.0, *) {
-            NavigationStack { form }
-        } else {
-            NavigationView { form }.navigationViewStyle(.stack)
-        }
+        NavigationStack { form }
     }
 }

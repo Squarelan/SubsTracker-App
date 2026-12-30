@@ -78,11 +78,7 @@ struct LogsView: View {
             }
         }
 
-        if #available(iOS 16.0, *) {
-            NavigationStack { content }
-        } else {
-            NavigationView { content }.navigationViewStyle(.stack)
-        }
+        NavigationStack { content }
     }
 
     @ViewBuilder
@@ -449,11 +445,7 @@ private struct NotifyLogFilterSheet: View {
             }
         }
 
-        if #available(iOS 16.0, *) {
-            NavigationStack { form }
-        } else {
-            NavigationView { form }.navigationViewStyle(.stack)
-        }
+        NavigationStack { form }
     }
 }
 
@@ -524,13 +516,13 @@ struct LogsSplitContentColumn: View {
                 logsStore.refreshSchedulerLogs(coordinator: coordinator)
             }
         }
-        .onChange(of: logsStore.notifyLogs) { items in
+        .onChange(of: logsStore.notifyLogs) { _, items in
             if let key = router.selectedNotifyLogKey,
                !items.contains(where: { $0.key == key }) {
                 router.selectedNotifyLogKey = nil
             }
         }
-        .onChange(of: logsStore.schedulerLogs) { items in
+        .onChange(of: logsStore.schedulerLogs) { _, items in
             if let key = router.selectedSchedulerLogKey,
                !items.contains(where: { $0.key == key }) {
                 router.selectedSchedulerLogKey = nil
@@ -762,8 +754,8 @@ struct LogsSplitDetailColumn: View {
                 }
             }
         }
-        .onChange(of: router.selectedNotifyLogKey) { _ in copyToast = nil }
-        .onChange(of: router.selectedLogSegment) { _ in copyToast = nil }
+        .onChange(of: router.selectedNotifyLogKey) { _, _ in copyToast = nil }
+        .onChange(of: router.selectedLogSegment) { _, _ in copyToast = nil }
     }
 
     private func notifyDetail(_ entry: NotifyLogEntry) -> some View {

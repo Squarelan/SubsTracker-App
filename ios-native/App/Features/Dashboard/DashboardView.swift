@@ -33,25 +33,16 @@ struct DashboardView: View {
     }
 
     var body: some View {
-        Group {
-            if #available(iOS 16.0, *) {
-                NavigationStack(path: $path) {
-                    dashboardContent
-                        .navigationDestination(for: DashboardRoute.self) { route in
-                            destinationView(route)
-                        }
+        NavigationStack(path: $path) {
+            dashboardContent
+                .navigationDestination(for: DashboardRoute.self) { route in
+                    destinationView(route)
                 }
-            } else {
-                NavigationView {
-                    dashboardContent
-                }
-                .navigationViewStyle(.stack)
-            }
         }
-        .onChange(of: stamp) { _ in
+        .onChange(of: stamp) { _, _ in
             path.removeAll()
         }
-        .onChange(of: bootstrapStore.dataVersion) { _ in
+        .onChange(of: bootstrapStore.dataVersion) { _, _ in
             guard stamp != nil else { return }
             dashboardStore.refresh(coordinator: coordinator, nowProvider: nowProvider)
         }
@@ -430,21 +421,17 @@ struct DashboardView: View {
     @ViewBuilder
     private func breakdownChart(_ slices: [ExpenseSlice]) -> some View {
         #if canImport(Charts)
-        if #available(iOS 16.0, *) {
-            Chart(slices) { slice in
-                BarMark(
-                    x: .value("金额", slice.amount),
-                    y: .value("项", slice.label)
-                )
-                .cornerRadius(4)
-                .foregroundStyle(.blue.gradient)
-            }
-            .frame(height: max(120, CGFloat(slices.count * 34)))
-            .padding(.vertical, 6)
-            .accessibilityIdentifier("dashboard_swift_chart")
-        } else {
-            fallbackBarChart(slices)
+        Chart(slices) { slice in
+            BarMark(
+                x: .value("金额", slice.amount),
+                y: .value("项", slice.label)
+            )
+            .cornerRadius(4)
+            .foregroundStyle(.blue.gradient)
         }
+        .frame(height: max(120, CGFloat(slices.count * 34)))
+        .padding(.vertical, 6)
+        .accessibilityIdentifier("dashboard_swift_chart")
         #else
         fallbackBarChart(slices)
         #endif

@@ -204,7 +204,7 @@ struct LocalReminderView: View {
         .task {
             await refreshStatus()
         }
-        .onChange(of: scenePhase) { phase in
+        .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 Task { await refreshStatus() }
             }

@@ -97,7 +97,6 @@
 		2DC83BF069DFF754EA410C53 /* SubscriptionEditor.swift */ = {isa = PBXBuildFile; fileRef = 45E0238EB4DD8E2A01630A66 /* SubscriptionEditor.swift */; };
 		519820D03430834AFAC855D0 /* SubscriptionList.swift */ = {isa = PBXBuildFile; fileRef = 196F59328E0C4548890A0C4F /* SubscriptionList.swift */; };
 		CA7AF54518332C7518396A82 /* SubscriptionWorkspace.swift */ = {isa = PBXBuildFile; fileRef = 08E2A03017CDDF02D529460B /* SubscriptionWorkspace.swift */; };
-		6FCD0C7E9FAE2CAD494A4FBA /* LegacyNavigationHost.swift */ = {isa = PBXBuildFile; fileRef = C0ACE62250681762B41149B1 /* LegacyNavigationHost.swift */; };
 		2C7E321ECCD6A6852C8F6763 /* Route.swift */ = {isa = PBXBuildFile; fileRef = A7630FB15A352FEBCF52A752 /* Route.swift */; };
 		2E0B88D5CFD158C862E2BE4C /* SceneRouter.swift */ = {isa = PBXBuildFile; fileRef = 0767D4DC4A5B7A7292B8C1ED /* SceneRouter.swift */; };
 		71A4FF8B135586A09B466B80 /* TabID.swift */ = {isa = PBXBuildFile; fileRef = 8D0114AC9FCFBA31B6E394BE /* TabID.swift */; };
@@ -329,7 +328,6 @@
 		B99D10E6C805D6B477E68F11 /* StartupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = StartupView.swift; path = App/Features/Auth/StartupView.swift; sourceTree = "<group>"; };
 		BB309FB269B352F0DF991990 /* WorkspaceLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WorkspaceLayoutTests.swift; path = Tests/WorkspaceLayoutTests.swift; sourceTree = "<group>"; };
 		BE93FF659A0DB537F138523B /* AppIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppIdentity.swift; path = Shared/AppIdentity.swift; sourceTree = "<group>"; };
-		C0ACE62250681762B41149B1 /* LegacyNavigationHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LegacyNavigationHost.swift; path = App/Routing/LegacyNavigationHost.swift; sourceTree = "<group>"; };
 		C23D10B4B201305984D689C0 /* WidgetEntryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WidgetEntryView.swift; path = Widget/WidgetEntryView.swift; sourceTree = "<group>"; };
 		C379F07A59C9A0ACE5CF5FFF /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = App/AppDelegate.swift; sourceTree = "<group>"; };
 		C453BD842F7ACB913A33E727 /* NavigationPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NavigationPreferences.swift; path = Core/Domain/NavigationPreferences.swift; sourceTree = "<group>"; };
@@ -565,7 +563,6 @@
 				45E0238EB4DD8E2A01630A66,
 				196F59328E0C4548890A0C4F,
 				08E2A03017CDDF02D529460B,
-				C0ACE62250681762B41149B1,
 				A7630FB15A352FEBCF52A752,
 				0767D4DC4A5B7A7292B8C1ED,
 				8D0114AC9FCFBA31B6E394BE,
@@ -929,7 +926,6 @@
 				2DC83BF069DFF754EA410C53,
 				519820D03430834AFAC855D0,
 				CA7AF54518332C7518396A82,
-				6FCD0C7E9FAE2CAD494A4FBA,
 				2C7E321ECCD6A6852C8F6763,
 				2E0B88D5CFD158C862E2BE4C,
 				71A4FF8B135586A09B466B80,
@@ -1026,7 +1022,7 @@
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_TESTABILITY = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -1048,7 +1044,7 @@
 				DYLIB_INSTALL_NAME_BASE = "@rpath";
 				GENERATE_INFOPLIST_FILE = YES;
 				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Frameworks";
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @loader_path/Frameworks";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID).shared";
 				PRODUCT_NAME = "$(TARGET_NAME:c99extidentifier)";
@@ -1067,7 +1063,7 @@
 				DYLIB_INSTALL_NAME_BASE = "@rpath";
 				GENERATE_INFOPLIST_FILE = YES;
 				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Frameworks";
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @loader_path/Frameworks";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID).core";
 				PRODUCT_NAME = "$(TARGET_NAME:c99extidentifier)";
@@ -1082,7 +1078,7 @@
 				CODE_SIGN_ENTITLEMENTS = Config/App.entitlements;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Config/App-Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID)";
 				PRODUCT_NAME = SubsTrackerNative;
@@ -1097,7 +1093,7 @@
 				CODE_SIGN_ENTITLEMENTS = Config/Widget.entitlements;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Config/Widget-Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(WIDGET_BUNDLE_ID)";
 				PRODUCT_NAME = SubsTrackerNativeWidget;
@@ -1111,7 +1107,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @loader_path/Frameworks";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID).tests";
 				PRODUCT_NAME = SubsTrackerNativeTests;
@@ -1123,7 +1119,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @loader_path/Frameworks";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID).uitests";
 				PRODUCT_NAME = SubsTrackerNativeUITests;
@@ -1138,7 +1134,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = dwarf-with-dsym;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_OPTIMIZATION_LEVEL = -O;
@@ -1159,7 +1155,7 @@
 				DYLIB_INSTALL_NAME_BASE = "@rpath";
 				GENERATE_INFOPLIST_FILE = YES;
 				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Frameworks";
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @loader_path/Frameworks";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID).shared";
 				PRODUCT_NAME = "$(TARGET_NAME:c99extidentifier)";
@@ -1178,7 +1174,7 @@
 				DYLIB_INSTALL_NAME_BASE = "@rpath";
 				GENERATE_INFOPLIST_FILE = YES;
 				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Frameworks";
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @loader_path/Frameworks";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID).core";
 				PRODUCT_NAME = "$(TARGET_NAME:c99extidentifier)";
@@ -1193,7 +1189,7 @@
 				CODE_SIGN_ENTITLEMENTS = Config/App.entitlements;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Config/App-Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID)";
 				PRODUCT_NAME = SubsTrackerNative;
@@ -1208,7 +1204,7 @@
 				CODE_SIGN_ENTITLEMENTS = Config/Widget.entitlements;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Config/Widget-Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(WIDGET_BUNDLE_ID)";
 				PRODUCT_NAME = SubsTrackerNativeWidget;
@@ -1222,7 +1218,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @loader_path/Frameworks";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID).tests";
 				PRODUCT_NAME = SubsTrackerNativeTests;
@@ -1234,7 +1230,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @loader_path/Frameworks";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID).uitests";
 				PRODUCT_NAME = SubsTrackerNativeUITests;
@@ -1249,7 +1245,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = dwarf-with-dsym;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_OPTIMIZATION_LEVEL = -O;
@@ -1270,7 +1266,7 @@
 				DYLIB_INSTALL_NAME_BASE = "@rpath";
 				GENERATE_INFOPLIST_FILE = YES;
 				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Frameworks";
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @loader_path/Frameworks";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID).shared";
 				PRODUCT_NAME = "$(TARGET_NAME:c99extidentifier)";
@@ -1289,7 +1285,7 @@
 				DYLIB_INSTALL_NAME_BASE = "@rpath";
 				GENERATE_INFOPLIST_FILE = YES;
 				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Frameworks";
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @loader_path/Frameworks";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID).core";
 				PRODUCT_NAME = "$(TARGET_NAME:c99extidentifier)";
@@ -1304,7 +1300,7 @@
 				CODE_SIGN_ENTITLEMENTS = Config/App.entitlements;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Config/App-Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID)";
 				PRODUCT_NAME = SubsTrackerNative;
@@ -1319,7 +1315,7 @@
 				CODE_SIGN_ENTITLEMENTS = Config/Widget.entitlements;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Config/Widget-Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(WIDGET_BUNDLE_ID)";
 				PRODUCT_NAME = SubsTrackerNativeWidget;
@@ -1333,7 +1329,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @loader_path/Frameworks";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID).tests";
 				PRODUCT_NAME = SubsTrackerNativeTests;
@@ -1345,7 +1341,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @loader_path/Frameworks";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID).uitests";
 				PRODUCT_NAME = SubsTrackerNativeUITests;

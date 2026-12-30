@@ -258,11 +258,7 @@ struct RuleEditor: View {
             .centeredAdaptiveMaxWidth(layoutMetrics.editorFormMaxWidth)
             .background(Color(.systemGroupedBackground))
 
-        if #available(iOS 16.0, *) {
-            NavigationStack { adaptiveForm }
-        } else {
-            NavigationView { adaptiveForm }.navigationViewStyle(.stack)
-        }
+        NavigationStack { adaptiveForm }
     }
 
     @ViewBuilder
@@ -301,11 +297,7 @@ struct RuleEditor: View {
             }
         }
 
-        if #available(iOS 16.0, *) {
-            NavigationStack { sheetForm }
-        } else {
-            NavigationView { sheetForm }.navigationViewStyle(.stack)
-        }
+        NavigationStack { sheetForm }
     }
 
     private func ruleDetailSubtitle(_ rule: ReminderRule) -> String {
@@ -610,10 +602,6 @@ private struct RuleItemSheet: View {
             .centeredAdaptiveMaxWidth(layoutMetrics.editorFormMaxWidth)
             .background(Color(.systemGroupedBackground))
 
-        if #available(iOS 16.0, *) {
-            NavigationStack { adaptiveItemForm }
-        } else {
-            NavigationView { adaptiveItemForm }.navigationViewStyle(.stack)
-        }
+        NavigationStack { adaptiveItemForm }
     }
 }

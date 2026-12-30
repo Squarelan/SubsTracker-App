@@ -26,7 +26,7 @@ struct SubscriptionWorkspace: View {
     }
 
     var body: some View {
-        LegacyNavigationHost(path: $router.subscriptionPath) {
+        NavigationStack(path: $router.subscriptionPath) {
             SubscriptionList(
                 bootstrapStore: bootstrapStore,
                 activeProfile: activeProfile,
@@ -43,35 +43,36 @@ struct SubscriptionWorkspace: View {
                 hiddenTabs: hiddenTabs,
                 onOpenHiddenTab: { tab in router.selectedTab = tab }
             )
-        } destination: { route in
-            switch route {
-            case .subscriptionDetail(let id):
-                SubscriptionDetail(
-                    subscriptionID: id,
-                    fallback: lookupSubscription(id),
-                    timezone: timezone,
-                    stamp: stamp,
-                    coordinator: coordinator,
-                    bootstrapStore: bootstrapStore,
-                    snapshotStore: snapshotStore,
-                    unknownWriteTracker: unknownWriteTracker,
-                    nowProvider: nowProvider,
-                    onReturnToList: {
-                        router.didPopCompactSubscriptionDetail()
-                    },
-                    onDeleted: {
-                        router.didPopCompactSubscriptionDetail()
-                    },
-                    onCloned: { cloned in
-                        router.selectSubscription(cloned.id, in: .singleStack)
-                    },
-                    onSyncDeviceReminders: onSyncDeviceReminders
-                )
-            case .localNotifySettings:
-                EmptyView()
+            .navigationDestination(for: AppRoute.self) { route in
+                switch route {
+                case .subscriptionDetail(let id):
+                    SubscriptionDetail(
+                        subscriptionID: id,
+                        fallback: lookupSubscription(id),
+                        timezone: timezone,
+                        stamp: stamp,
+                        coordinator: coordinator,
+                        bootstrapStore: bootstrapStore,
+                        snapshotStore: snapshotStore,
+                        unknownWriteTracker: unknownWriteTracker,
+                        nowProvider: nowProvider,
+                        onReturnToList: {
+                            router.didPopCompactSubscriptionDetail()
+                        },
+                        onDeleted: {
+                            router.didPopCompactSubscriptionDetail()
+                        },
+                        onCloned: { cloned in
+                            router.selectSubscription(cloned.id, in: .singleStack)
+                        },
+                        onSyncDeviceReminders: onSyncDeviceReminders
+                    )
+                case .localNotifySettings:
+                    EmptyView()
+                }
             }
         }
-        .onChange(of: router.subscriptionPath) { nextPath in
+        .onChange(of: router.subscriptionPath) { _, nextPath in
             if nextPath.isEmpty && router.lastColumnMode == .singleStack && router.selectedSubscriptionID != nil {
                 // User swiped back or tapped system back button in compact stack:
                 // clear selection while preserving listScrollAnchorID so expanding never resurrects it.

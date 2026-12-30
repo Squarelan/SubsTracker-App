@@ -205,11 +205,7 @@ struct MathKeypadSheet: View {
             }
         }
 
-        if #available(iOS 16.0, *) {
-            NavigationStack { content }
-        } else {
-            NavigationView { content }.navigationViewStyle(.stack)
-        }
+        NavigationStack { content }
     }
 
     private func handleKey(_ key: String) {

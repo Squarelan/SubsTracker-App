@@ -122,7 +122,7 @@ struct LoginView: View {
             }
             .centeredAdaptiveMaxWidth(layoutMetrics.loginFormMaxWidth)
             .background(Color(.systemGroupedBackground))
-            .onChange(of: model.errorMessage) { next in
+            .onChange(of: model.errorMessage) { _, next in
                 if next != nil {
                     withAnimation {
                         proxy.scrollTo("login_error_anchor", anchor: .center)
@@ -143,7 +143,7 @@ struct LoginView: View {
         .onAppear {
             applyPreselection()
         }
-        .onChange(of: preselectedServerID) { _ in
+        .onChange(of: preselectedServerID) { _, _ in
             applyPreselection()
         }
     }

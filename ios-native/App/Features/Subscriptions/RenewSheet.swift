@@ -83,11 +83,7 @@ struct RenewSheet: View {
         let content = renewForm
             .centeredAdaptiveMaxWidth(layoutMetrics.editorFormMaxWidth)
             .background(Color(.systemGroupedBackground))
-        if #available(iOS 16.0, *) {
-            NavigationStack { content }
-        } else {
-            NavigationView { content }.navigationViewStyle(.stack)
-        }
+        NavigationStack { content }
     }
 
     private var renewForm: some View {

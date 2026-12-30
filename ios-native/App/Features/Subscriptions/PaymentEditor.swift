@@ -142,11 +142,7 @@ struct PaymentEditor: View {
             .centeredAdaptiveMaxWidth(layoutMetrics.editorFormMaxWidth)
             .background(Color(.systemGroupedBackground))
 
-        if #available(iOS 16.0, *) {
-            NavigationStack { adaptiveForm }
-        } else {
-            NavigationView { adaptiveForm }.navigationViewStyle(.stack)
-        }
+        NavigationStack { adaptiveForm }
     }
 
     private func save() {

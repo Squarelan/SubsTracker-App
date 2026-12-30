@@ -19,16 +19,10 @@ struct WidgetEntryView: View {
             }
         }
 
-        if #available(iOS 17.0, *) {
-            content
-                .containerBackground(for: .widget) {
-                    Color(.systemBackground)
-                }
-        } else {
-            content
-                .padding()
-                .background(Color(.systemBackground))
-        }
+        content
+            .containerBackground(for: .widget) {
+                Color(.systemBackground)
+            }
     }
 
     private var emptyView: some View {

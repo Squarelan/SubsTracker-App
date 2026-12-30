@@ -9,9 +9,6 @@ final class SubscriptionJourney: XCTestCase {
     }
 
     private func openDeepLink(_ app: XCUIApplication, _ urlString: String) throws {
-        guard #available(iOS 16.4, *) else {
-            throw XCTSkip("XCUIApplication.open requires iOS 16.4+ runner")
-        }
         guard let url = URL(string: urlString) else {
             XCTFail("Invalid deep link URL: \(urlString)")
             return

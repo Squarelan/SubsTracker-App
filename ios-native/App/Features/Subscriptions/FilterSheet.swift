@@ -105,10 +105,6 @@ struct FilterSheet: View {
             }
         }
 
-        if #available(iOS 16.0, *) {
-            NavigationStack { form }
-        } else {
-            NavigationView { form }.navigationViewStyle(.stack)
-        }
+        NavigationStack { form }
     }
 }

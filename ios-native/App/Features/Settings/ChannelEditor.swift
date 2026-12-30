@@ -118,7 +118,7 @@ struct ChannelEditor: View {
         .navigationTitle(descriptor.title)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: hydrateDraft)
-        .onChange(of: currentSnapshot) { _ in
+        .onChange(of: currentSnapshot) { _, _ in
             onDirtyChanged?(isDirty)
         }
         .onDisappear {

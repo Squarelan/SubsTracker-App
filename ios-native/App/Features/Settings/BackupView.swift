@@ -194,7 +194,7 @@ struct BackupView: View {
         .background(Color(.systemGroupedBackground))
         .navigationTitle("备份与恢复")
         .navigationBarTitleDisplayMode(.inline)
-        .onChange(of: stamp) { _ in
+        .onChange(of: stamp) { _, _ in
             preflight = nil
             exportedJSON = nil
             pendingReplaceConfirm = false
@@ -246,11 +246,7 @@ struct BackupView: View {
 
     @ViewBuilder
     private var pasteImportSheet: some View {
-        if #available(iOS 16.0, *) {
-            NavigationStack { pasteImportContent }
-        } else {
-            NavigationView { pasteImportContent }.navigationViewStyle(.stack)
-        }
+        NavigationStack { pasteImportContent }
     }
 
     private var pasteImportContent: some View {

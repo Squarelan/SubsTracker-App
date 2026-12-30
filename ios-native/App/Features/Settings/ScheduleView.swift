@@ -256,11 +256,7 @@ private struct TimezonePickerSheet: View {
 
     @ViewBuilder
     var body: some View {
-        if #available(iOS 16.0, *) {
-            NavigationStack { timezoneList }
-        } else {
-            NavigationView { timezoneList }.navigationViewStyle(.stack)
-        }
+        NavigationStack { timezoneList }
     }
 
     private var timezoneList: some View {

@@ -220,7 +220,7 @@ struct DualCalendarSheet: View {
                     Text("农历").tag(true)
                 }
                 .pickerStyle(.segmented)
-                .onChange(of: isLunarMode) { toLunar in
+                .onChange(of: isLunarMode) { _, toLunar in
                     if toLunar {
                         syncLunarFromSolar()
                     } else {
@@ -236,18 +236,18 @@ struct DualCalendarSheet: View {
                             Text("\(y) 年").tag(y)
                         }
                     }
-                    .onChange(of: lunarYear) { _ in normalizeLunar() }
+                    .onChange(of: lunarYear) { _, _ in normalizeLunar() }
 
                     Picker("月份", selection: $lunarMonth) {
                         ForEach(1...12, id: \.self) { m in
                             Text("\(LunarCalendar.months[m - 1])月").tag(m)
                         }
                     }
-                    .onChange(of: lunarMonth) { _ in normalizeLunar() }
+                    .onChange(of: lunarMonth) { _, _ in normalizeLunar() }
 
                     if leapMonthOfYear == lunarMonth {
                         Toggle("闰\(LunarCalendar.months[lunarMonth - 1])月", isOn: $isLeap)
-                            .onChange(of: isLeap) { _ in normalizeLunar() }
+                            .onChange(of: isLeap) { _, _ in normalizeLunar() }
                     }
 
                     Picker("日期", selection: $lunarDay) {
@@ -307,11 +307,7 @@ struct DualCalendarSheet: View {
             }
         }
 
-        if #available(iOS 16.0, *) {
-            NavigationStack { form }
-        } else {
-            NavigationView { form }.navigationViewStyle(.stack)
-        }
+        NavigationStack { form }
     }
 
     private func normalizeLunar() {

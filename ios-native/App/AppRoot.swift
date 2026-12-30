@@ -75,7 +75,7 @@ struct AppRoot: View {
                     wantsPrimarySidebar = layout.showsPrimarySidebarByDefault
                 }
             }
-            .onChange(of: layout.columnMode) { nextMode in
+            .onChange(of: layout.columnMode) { _, nextMode in
                 let prev = router.lastColumnMode
                 router.handleLayoutTransition(from: prev, to: nextMode)
                 wantsPrimarySidebar = nextMode == .threeColumn
@@ -116,7 +116,7 @@ struct AppRoot: View {
                 deps.enqueueExternalDeepLink(url, acceptedSchemes: acceptedSchemes)
                 consumePendingDeepLinkIfReady(columnMode: layout.columnMode)
             }
-            .onChange(of: bootstrapStore.dataVersion) { _ in
+            .onChange(of: bootstrapStore.dataVersion) { _, _ in
                 guard let profile = activeProfile,
                       let stamp = activeStamp,
                       let data = bootstrapStore.data else { return }
@@ -129,7 +129,7 @@ struct AppRoot: View {
                     )
                 }
             }
-            .onChange(of: deps.mutationVersion) { _ in
+            .onChange(of: deps.mutationVersion) { _, _ in
                 guard activeStamp != nil else { return }
                 bootstrapStore.refresh(
                     coordinator: deps.coordinator,
@@ -137,7 +137,7 @@ struct AppRoot: View {
                     nowProvider: deps.nowProvider
                 )
             }
-            .onChange(of: scenePhase) { phase in
+            .onChange(of: scenePhase) { _, phase in
                 let mapped: AppScenePhase
                 switch phase {
                 case .active: mapped = .active
@@ -212,7 +212,7 @@ struct AppRoot: View {
             }
             .preferredColorScheme(deps.forcedDarkMode ? .dark : deps.navPrefs.themeMode.colorScheme)
             .tint(deps.navPrefs.palette.color)
-            .onChange(of: deps.navPrefs.tabs) { _ in
+            .onChange(of: deps.navPrefs.tabs) { _, _ in
                 if !deps.navPrefs.isVisible(tabID: router.selectedTab.rawValue) {
                     router.selectedTab = .subscriptions
                 }
@@ -305,33 +305,15 @@ struct AppRoot: View {
         layout: WorkspaceLayoutMetrics
     ) -> some View {
         let usesMiddleColumn = router.selectedTab != .dashboard
-        if #available(iOS 16.0, *) {
-            AdaptiveSplitHost(
-                showsPrimarySidebar: $wantsPrimarySidebar,
-                usesMiddleColumn: usesMiddleColumn
-            ) {
-                sidebarColumn(profile: profile, layout: layout)
-            } content: {
-                splitContentColumn(profile: profile, stamp: stamp, layout: layout)
-            } detail: {
-                splitDetailColumn(profile: profile, stamp: stamp, layout: layout)
-            }
-        } else {
-            // iOS 15 fallback using NavigationView(.columns) without nesting TabView
-            if usesMiddleColumn {
-                NavigationView {
-                    sidebarColumn(profile: profile, layout: layout)
-                    splitContentColumn(profile: profile, stamp: stamp, layout: layout)
-                    splitDetailColumn(profile: profile, stamp: stamp, layout: layout)
-                }
-                .navigationViewStyle(.columns)
-            } else {
-                NavigationView {
-                    sidebarColumn(profile: profile, layout: layout)
-                    splitDetailColumn(profile: profile, stamp: stamp, layout: layout)
-                }
-                .navigationViewStyle(.columns)
-            }
+        AdaptiveSplitHost(
+            showsPrimarySidebar: $wantsPrimarySidebar,
+            usesMiddleColumn: usesMiddleColumn
+        ) {
+            sidebarColumn(profile: profile, layout: layout)
+        } content: {
+            splitContentColumn(profile: profile, stamp: stamp, layout: layout)
+        } detail: {
+            splitDetailColumn(profile: profile, stamp: stamp, layout: layout)
         }
     }
 
@@ -666,11 +648,7 @@ struct AppRoot: View {
             cancelTitle: "取消切换",
             onCancel: cancelAction
         )
-        if #available(iOS 16.0, *) {
-            NavigationStack { view }
-        } else {
-            NavigationView { view }.navigationViewStyle(.stack)
-        }
+        NavigationStack { view }
     }
 
     @MainActor
@@ -774,7 +752,6 @@ private struct PrivacyLockWindowBridge: View {
     }
 }
 
-@available(iOS 16.0, *)
 private struct AdaptiveSplitHost<Sidebar: View, Content: View, Detail: View>: View {
     @Binding var showsPrimarySidebar: Bool
     let usesMiddleColumn: Bool
@@ -815,10 +792,10 @@ private struct AdaptiveSplitHost<Sidebar: View, Content: View, Detail: View>: Vi
         .onAppear {
             columnVisibility = desiredVisibility(showSidebar: showsPrimarySidebar)
         }
-        .onChange(of: showsPrimarySidebar) { show in
+        .onChange(of: showsPrimarySidebar) { _, show in
             columnVisibility = desiredVisibility(showSidebar: show)
         }
-        .onChange(of: usesMiddleColumn) { _ in
+        .onChange(of: usesMiddleColumn) { _, _ in
             columnVisibility = desiredVisibility(showSidebar: showsPrimarySidebar)
         }
     }
