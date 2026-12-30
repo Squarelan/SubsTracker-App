@@ -47,7 +47,8 @@ final class DashboardLogsTests: XCTestCase {
         profiles.setActiveServerID(p.id)
         try creds.saveSession(serverID: p.id, session: AuthSession(token: "t", expiresAt: fixedNow.addingTimeInterval(3600), expiresInSeconds: 3600))
 
-        let coord = SessionCoordinator(profileStore: profiles, credentialStore: creds, snapshotStore: snapshots, authRepository: AuthRepository(session: StubURLProtocol.makeSession()), nowProvider: { self.fixedNow })
+        let stubSession = StubURLProtocol.makeSession()
+        let coord = SessionCoordinator(profileStore: profiles, credentialStore: creds, snapshotStore: snapshots, authRepository: AuthRepository(session: stubSession), urlSession: stubSession, nowProvider: { self.fixedNow })
         await coord.restoreSession()
         guard case .authenticated(_, let stamp) = await coord.currentStatus() else {
             return XCTFail("Expected authenticated")
@@ -75,7 +76,8 @@ final class DashboardLogsTests: XCTestCase {
         profiles.saveProfiles([p])
         profiles.setActiveServerID(p.id)
         try creds.saveSession(serverID: p.id, session: AuthSession(token: "t", expiresAt: fixedNow.addingTimeInterval(3600), expiresInSeconds: 3600))
-        let coord = SessionCoordinator(profileStore: profiles, credentialStore: creds, snapshotStore: snapshots, authRepository: AuthRepository(session: StubURLProtocol.makeSession()), nowProvider: { self.fixedNow })
+        let stubSession = StubURLProtocol.makeSession()
+        let coord = SessionCoordinator(profileStore: profiles, credentialStore: creds, snapshotStore: snapshots, authRepository: AuthRepository(session: stubSession), urlSession: stubSession, nowProvider: { self.fixedNow })
         await coord.restoreSession()
         guard case .authenticated(_, let stamp) = await coord.currentStatus() else {
             return XCTFail("Expected authenticated")
@@ -164,7 +166,8 @@ final class DashboardLogsTests: XCTestCase {
         profiles.saveProfiles([p])
         profiles.setActiveServerID(p.id)
         try creds.saveSession(serverID: p.id, session: AuthSession(token: "t", expiresAt: fixedNow.addingTimeInterval(3600), expiresInSeconds: 3600))
-        let coord = SessionCoordinator(profileStore: profiles, credentialStore: creds, snapshotStore: snapshots, authRepository: AuthRepository(session: StubURLProtocol.makeSession()), nowProvider: { self.fixedNow })
+        let stubSession = StubURLProtocol.makeSession()
+        let coord = SessionCoordinator(profileStore: profiles, credentialStore: creds, snapshotStore: snapshots, authRepository: AuthRepository(session: stubSession), urlSession: stubSession, nowProvider: { self.fixedNow })
         await coord.restoreSession()
         guard case .authenticated(_, let stamp) = await coord.currentStatus() else {
             return XCTFail("Expected authenticated")
