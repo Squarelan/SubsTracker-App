@@ -92,11 +92,15 @@ final class PadMutationJourney: XCTestCase {
         XCTAssertTrue(saveBtn.waitForExistence(timeout: 6))
         saveBtn.tap()
 
-        revealSubscriptionListIfNeeded(in: app)
+        // Allow the list's post-save refresh and scrollTo to complete before dragging.
+        XCTAssertTrue(saveBtn.waitForNonExistence(timeout: 10), "The editor did not dismiss after saving")
         let createdRow = app.buttons["sub_row_sub-created-1"]
-        for _ in 0..<4 {
-            if createdRow.exists && createdRow.isHittable { break }
-            swipeMiddleColumn(app, up: true)
+        if !createdRow.waitForExistence(timeout: 8) {
+            revealSubscriptionListIfNeeded(in: app)
+            for _ in 0..<4 {
+                if createdRow.waitForExistence(timeout: 2) { break }
+                swipeMiddleColumn(app, up: true)
+            }
         }
         XCTAssertTrue(createdRow.waitForExistence(timeout: 10))
         createdRow.tap()

@@ -63,8 +63,17 @@ final class PadAnalyticsJourney: XCTestCase {
         firstDue7.tap()
         XCTAssertTrue(app.staticTexts["detail_sub_name"].waitForExistence(timeout: 8))
         snap("p8-b3-02-dashboard-drilldown")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        // The first button on a split view toggles the sidebar on iPadOS 27.
+        // The native back button exposes the previous title or a localized Back label.
+        let back = app.navigationBars.buttons.matching(NSPredicate(
+            format: "label CONTAINS %@ OR label BEGINSWITH %@ OR label BEGINSWITH %@ OR identifier == %@",
+            "7 天内到期", "Back", "返回", "Back"
+        )).firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 8), app.navigationBars.debugDescription)
+        back.tap()
         XCTAssertTrue(app.navigationBars["7 天内到期"].waitForExistence(timeout: 8))
+        XCTAssertTrue(firstDue7.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.staticTexts["detail_sub_name"].exists)
 
         // 2. Logs 2-column split: select notify log -> inspect redacted detail -> copy
         tapSidebarTab("sidebar_tab_logs", in: app)
