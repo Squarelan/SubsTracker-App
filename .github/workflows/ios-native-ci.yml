@@ -286,7 +286,8 @@ jobs:
                   print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
               try:
                   subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=360, check=True)
-                  print(f"simulator {udid} ready on attempt {attempt}", flush=True)
+                  print(f"simulator {udid} ready on attempt {attempt}; waiting 10s for AX daemon warmup", flush=True)
+                  time.sleep(10)
                   sys.exit(0)
               except Exception as exc:
                   print(f"bootstatus attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
@@ -357,7 +358,36 @@ jobs:
                       except subprocess.TimeoutExpired:
                           continue
                   sys.exit(124)
-              sys.exit(proc.wait())
+              rc = proc.wait()
+              if rc != 0:
+                  log_text = pathlib.Path(log_path).read_text(encoding="utf-8", errors="replace") if "pathlib" in globals() else open(log_path, encoding="utf-8", errors="replace").read()
+                  ax_init_err = ("Timed out waiting for AX loaded notification" in log_text) or ("Timed out while loading Accessibility" in log_text)
+                  tests_ran = ("Test Case '" in log_text) or ("XCTAssert" in log_text)
+                  if ax_init_err and not tests_ran:
+                      msg = "\n[CI-AX-RETRY] Simulator AX daemon failed before tests started; rebooting simulator and retrying once...\n"
+                      sys.stdout.write(msg); sys.stdout.flush()
+                      # Remove partial .xcresult before clean retry
+                      import re, shutil
+                      m = re.search(r'-resultBundlePath\s+"([^"]+)"', cmd)
+                      if m:
+                          shutil.rmtree(m.group(1), ignore_errors=True)
+                      um = re.search(r'id=([A-Fa-f0-9-]+)', cmd)
+                      if um:
+                          uid = um.group(1)
+                          subprocess.run(["xcrun", "simctl", "shutdown", uid], timeout=45, check=False)
+                          subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                          time.sleep(5)
+                          subprocess.run(["xcrun", "simctl", "boot", uid], timeout=90, check=False)
+                          subprocess.run(["xcrun", "simctl", "bootstatus", uid, "-b"], timeout=360, check=False)
+                          time.sleep(10)
+                      with open(log_path, "a", encoding="utf-8", errors="replace") as logf2:
+                          logf2.write(msg); logf2.flush()
+                          p2 = subprocess.Popen(["/bin/bash", "-lc", cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", start_new_session=True)
+                          for line2 in p2.stdout:
+                              sys.stdout.write(line2); sys.stdout.flush()
+                              logf2.write(line2); logf2.flush()
+                          rc = p2.wait()
+              sys.exit(rc)
           PY
           TEST_EXIT=$?
           set -e
@@ -476,7 +506,8 @@ jobs:
                   print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
               try:
                   subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=360, check=True)
-                  print(f"simulator {udid} ready on attempt {attempt}", flush=True)
+                  print(f"simulator {udid} ready on attempt {attempt}; waiting 10s for AX daemon warmup", flush=True)
+                  time.sleep(10)
                   sys.exit(0)
               except Exception as exc:
                   print(f"bootstatus attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
@@ -547,7 +578,36 @@ jobs:
                       except subprocess.TimeoutExpired:
                           continue
                   sys.exit(124)
-              sys.exit(proc.wait())
+              rc = proc.wait()
+              if rc != 0:
+                  log_text = pathlib.Path(log_path).read_text(encoding="utf-8", errors="replace") if "pathlib" in globals() else open(log_path, encoding="utf-8", errors="replace").read()
+                  ax_init_err = ("Timed out waiting for AX loaded notification" in log_text) or ("Timed out while loading Accessibility" in log_text)
+                  tests_ran = ("Test Case '" in log_text) or ("XCTAssert" in log_text)
+                  if ax_init_err and not tests_ran:
+                      msg = "\n[CI-AX-RETRY] Simulator AX daemon failed before tests started; rebooting simulator and retrying once...\n"
+                      sys.stdout.write(msg); sys.stdout.flush()
+                      # Remove partial .xcresult before clean retry
+                      import re, shutil
+                      m = re.search(r'-resultBundlePath\s+"([^"]+)"', cmd)
+                      if m:
+                          shutil.rmtree(m.group(1), ignore_errors=True)
+                      um = re.search(r'id=([A-Fa-f0-9-]+)', cmd)
+                      if um:
+                          uid = um.group(1)
+                          subprocess.run(["xcrun", "simctl", "shutdown", uid], timeout=45, check=False)
+                          subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                          time.sleep(5)
+                          subprocess.run(["xcrun", "simctl", "boot", uid], timeout=90, check=False)
+                          subprocess.run(["xcrun", "simctl", "bootstatus", uid, "-b"], timeout=360, check=False)
+                          time.sleep(10)
+                      with open(log_path, "a", encoding="utf-8", errors="replace") as logf2:
+                          logf2.write(msg); logf2.flush()
+                          p2 = subprocess.Popen(["/bin/bash", "-lc", cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", start_new_session=True)
+                          for line2 in p2.stdout:
+                              sys.stdout.write(line2); sys.stdout.flush()
+                              logf2.write(line2); logf2.flush()
+                          rc = p2.wait()
+              sys.exit(rc)
           PY
           TEST_EXIT=$?
           set -e
@@ -666,7 +726,8 @@ jobs:
                   print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
               try:
                   subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=360, check=True)
-                  print(f"simulator {udid} ready on attempt {attempt}", flush=True)
+                  print(f"simulator {udid} ready on attempt {attempt}; waiting 10s for AX daemon warmup", flush=True)
+                  time.sleep(10)
                   sys.exit(0)
               except Exception as exc:
                   print(f"bootstatus attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
@@ -737,7 +798,36 @@ jobs:
                       except subprocess.TimeoutExpired:
                           continue
                   sys.exit(124)
-              sys.exit(proc.wait())
+              rc = proc.wait()
+              if rc != 0:
+                  log_text = pathlib.Path(log_path).read_text(encoding="utf-8", errors="replace") if "pathlib" in globals() else open(log_path, encoding="utf-8", errors="replace").read()
+                  ax_init_err = ("Timed out waiting for AX loaded notification" in log_text) or ("Timed out while loading Accessibility" in log_text)
+                  tests_ran = ("Test Case '" in log_text) or ("XCTAssert" in log_text)
+                  if ax_init_err and not tests_ran:
+                      msg = "\n[CI-AX-RETRY] Simulator AX daemon failed before tests started; rebooting simulator and retrying once...\n"
+                      sys.stdout.write(msg); sys.stdout.flush()
+                      # Remove partial .xcresult before clean retry
+                      import re, shutil
+                      m = re.search(r'-resultBundlePath\s+"([^"]+)"', cmd)
+                      if m:
+                          shutil.rmtree(m.group(1), ignore_errors=True)
+                      um = re.search(r'id=([A-Fa-f0-9-]+)', cmd)
+                      if um:
+                          uid = um.group(1)
+                          subprocess.run(["xcrun", "simctl", "shutdown", uid], timeout=45, check=False)
+                          subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                          time.sleep(5)
+                          subprocess.run(["xcrun", "simctl", "boot", uid], timeout=90, check=False)
+                          subprocess.run(["xcrun", "simctl", "bootstatus", uid, "-b"], timeout=360, check=False)
+                          time.sleep(10)
+                      with open(log_path, "a", encoding="utf-8", errors="replace") as logf2:
+                          logf2.write(msg); logf2.flush()
+                          p2 = subprocess.Popen(["/bin/bash", "-lc", cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", start_new_session=True)
+                          for line2 in p2.stdout:
+                              sys.stdout.write(line2); sys.stdout.flush()
+                              logf2.write(line2); logf2.flush()
+                          rc = p2.wait()
+              sys.exit(rc)
           PY
           TEST_EXIT=$?
           set -e
@@ -856,7 +946,8 @@ jobs:
                   print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
               try:
                   subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=360, check=True)
-                  print(f"simulator {udid} ready on attempt {attempt}", flush=True)
+                  print(f"simulator {udid} ready on attempt {attempt}; waiting 10s for AX daemon warmup", flush=True)
+                  time.sleep(10)
                   sys.exit(0)
               except Exception as exc:
                   print(f"bootstatus attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
@@ -927,7 +1018,36 @@ jobs:
                       except subprocess.TimeoutExpired:
                           continue
                   sys.exit(124)
-              sys.exit(proc.wait())
+              rc = proc.wait()
+              if rc != 0:
+                  log_text = pathlib.Path(log_path).read_text(encoding="utf-8", errors="replace") if "pathlib" in globals() else open(log_path, encoding="utf-8", errors="replace").read()
+                  ax_init_err = ("Timed out waiting for AX loaded notification" in log_text) or ("Timed out while loading Accessibility" in log_text)
+                  tests_ran = ("Test Case '" in log_text) or ("XCTAssert" in log_text)
+                  if ax_init_err and not tests_ran:
+                      msg = "\n[CI-AX-RETRY] Simulator AX daemon failed before tests started; rebooting simulator and retrying once...\n"
+                      sys.stdout.write(msg); sys.stdout.flush()
+                      # Remove partial .xcresult before clean retry
+                      import re, shutil
+                      m = re.search(r'-resultBundlePath\s+"([^"]+)"', cmd)
+                      if m:
+                          shutil.rmtree(m.group(1), ignore_errors=True)
+                      um = re.search(r'id=([A-Fa-f0-9-]+)', cmd)
+                      if um:
+                          uid = um.group(1)
+                          subprocess.run(["xcrun", "simctl", "shutdown", uid], timeout=45, check=False)
+                          subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                          time.sleep(5)
+                          subprocess.run(["xcrun", "simctl", "boot", uid], timeout=90, check=False)
+                          subprocess.run(["xcrun", "simctl", "bootstatus", uid, "-b"], timeout=360, check=False)
+                          time.sleep(10)
+                      with open(log_path, "a", encoding="utf-8", errors="replace") as logf2:
+                          logf2.write(msg); logf2.flush()
+                          p2 = subprocess.Popen(["/bin/bash", "-lc", cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", start_new_session=True)
+                          for line2 in p2.stdout:
+                              sys.stdout.write(line2); sys.stdout.flush()
+                              logf2.write(line2); logf2.flush()
+                          rc = p2.wait()
+              sys.exit(rc)
           PY
           TEST_EXIT=$?
           set -e
@@ -1048,7 +1168,8 @@ jobs:
                   print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
               try:
                   subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=360, check=True)
-                  print(f"simulator {udid} ready on attempt {attempt}", flush=True)
+                  print(f"simulator {udid} ready on attempt {attempt}; waiting 10s for AX daemon warmup", flush=True)
+                  time.sleep(10)
                   sys.exit(0)
               except Exception as exc:
                   print(f"bootstatus attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
@@ -1119,7 +1240,36 @@ jobs:
                       except subprocess.TimeoutExpired:
                           continue
                   sys.exit(124)
-              sys.exit(proc.wait())
+              rc = proc.wait()
+              if rc != 0:
+                  log_text = pathlib.Path(log_path).read_text(encoding="utf-8", errors="replace") if "pathlib" in globals() else open(log_path, encoding="utf-8", errors="replace").read()
+                  ax_init_err = ("Timed out waiting for AX loaded notification" in log_text) or ("Timed out while loading Accessibility" in log_text)
+                  tests_ran = ("Test Case '" in log_text) or ("XCTAssert" in log_text)
+                  if ax_init_err and not tests_ran:
+                      msg = "\n[CI-AX-RETRY] Simulator AX daemon failed before tests started; rebooting simulator and retrying once...\n"
+                      sys.stdout.write(msg); sys.stdout.flush()
+                      # Remove partial .xcresult before clean retry
+                      import re, shutil
+                      m = re.search(r'-resultBundlePath\s+"([^"]+)"', cmd)
+                      if m:
+                          shutil.rmtree(m.group(1), ignore_errors=True)
+                      um = re.search(r'id=([A-Fa-f0-9-]+)', cmd)
+                      if um:
+                          uid = um.group(1)
+                          subprocess.run(["xcrun", "simctl", "shutdown", uid], timeout=45, check=False)
+                          subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                          time.sleep(5)
+                          subprocess.run(["xcrun", "simctl", "boot", uid], timeout=90, check=False)
+                          subprocess.run(["xcrun", "simctl", "bootstatus", uid, "-b"], timeout=360, check=False)
+                          time.sleep(10)
+                      with open(log_path, "a", encoding="utf-8", errors="replace") as logf2:
+                          logf2.write(msg); logf2.flush()
+                          p2 = subprocess.Popen(["/bin/bash", "-lc", cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", start_new_session=True)
+                          for line2 in p2.stdout:
+                              sys.stdout.write(line2); sys.stdout.flush()
+                              logf2.write(line2); logf2.flush()
+                          rc = p2.wait()
+              sys.exit(rc)
           PY
           TEST_EXIT=$?
           set -e
@@ -1239,7 +1389,8 @@ jobs:
                   print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
               try:
                   subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=360, check=True)
-                  print(f"simulator {udid} ready on attempt {attempt}", flush=True)
+                  print(f"simulator {udid} ready on attempt {attempt}; waiting 10s for AX daemon warmup", flush=True)
+                  time.sleep(10)
                   sys.exit(0)
               except Exception as exc:
                   print(f"bootstatus attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
@@ -1310,7 +1461,36 @@ jobs:
                       except subprocess.TimeoutExpired:
                           continue
                   sys.exit(124)
-              sys.exit(proc.wait())
+              rc = proc.wait()
+              if rc != 0:
+                  log_text = pathlib.Path(log_path).read_text(encoding="utf-8", errors="replace") if "pathlib" in globals() else open(log_path, encoding="utf-8", errors="replace").read()
+                  ax_init_err = ("Timed out waiting for AX loaded notification" in log_text) or ("Timed out while loading Accessibility" in log_text)
+                  tests_ran = ("Test Case '" in log_text) or ("XCTAssert" in log_text)
+                  if ax_init_err and not tests_ran:
+                      msg = "\n[CI-AX-RETRY] Simulator AX daemon failed before tests started; rebooting simulator and retrying once...\n"
+                      sys.stdout.write(msg); sys.stdout.flush()
+                      # Remove partial .xcresult before clean retry
+                      import re, shutil
+                      m = re.search(r'-resultBundlePath\s+"([^"]+)"', cmd)
+                      if m:
+                          shutil.rmtree(m.group(1), ignore_errors=True)
+                      um = re.search(r'id=([A-Fa-f0-9-]+)', cmd)
+                      if um:
+                          uid = um.group(1)
+                          subprocess.run(["xcrun", "simctl", "shutdown", uid], timeout=45, check=False)
+                          subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                          time.sleep(5)
+                          subprocess.run(["xcrun", "simctl", "boot", uid], timeout=90, check=False)
+                          subprocess.run(["xcrun", "simctl", "bootstatus", uid, "-b"], timeout=360, check=False)
+                          time.sleep(10)
+                      with open(log_path, "a", encoding="utf-8", errors="replace") as logf2:
+                          logf2.write(msg); logf2.flush()
+                          p2 = subprocess.Popen(["/bin/bash", "-lc", cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", start_new_session=True)
+                          for line2 in p2.stdout:
+                              sys.stdout.write(line2); sys.stdout.flush()
+                              logf2.write(line2); logf2.flush()
+                          rc = p2.wait()
+              sys.exit(rc)
           PY
           TEST_EXIT=$?
           set -e
@@ -1430,7 +1610,8 @@ jobs:
                   print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
               try:
                   subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=360, check=True)
-                  print(f"simulator {udid} ready on attempt {attempt}", flush=True)
+                  print(f"simulator {udid} ready on attempt {attempt}; waiting 10s for AX daemon warmup", flush=True)
+                  time.sleep(10)
                   sys.exit(0)
               except Exception as exc:
                   print(f"bootstatus attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
@@ -1501,7 +1682,36 @@ jobs:
                       except subprocess.TimeoutExpired:
                           continue
                   sys.exit(124)
-              sys.exit(proc.wait())
+              rc = proc.wait()
+              if rc != 0:
+                  log_text = pathlib.Path(log_path).read_text(encoding="utf-8", errors="replace") if "pathlib" in globals() else open(log_path, encoding="utf-8", errors="replace").read()
+                  ax_init_err = ("Timed out waiting for AX loaded notification" in log_text) or ("Timed out while loading Accessibility" in log_text)
+                  tests_ran = ("Test Case '" in log_text) or ("XCTAssert" in log_text)
+                  if ax_init_err and not tests_ran:
+                      msg = "\n[CI-AX-RETRY] Simulator AX daemon failed before tests started; rebooting simulator and retrying once...\n"
+                      sys.stdout.write(msg); sys.stdout.flush()
+                      # Remove partial .xcresult before clean retry
+                      import re, shutil
+                      m = re.search(r'-resultBundlePath\s+"([^"]+)"', cmd)
+                      if m:
+                          shutil.rmtree(m.group(1), ignore_errors=True)
+                      um = re.search(r'id=([A-Fa-f0-9-]+)', cmd)
+                      if um:
+                          uid = um.group(1)
+                          subprocess.run(["xcrun", "simctl", "shutdown", uid], timeout=45, check=False)
+                          subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                          time.sleep(5)
+                          subprocess.run(["xcrun", "simctl", "boot", uid], timeout=90, check=False)
+                          subprocess.run(["xcrun", "simctl", "bootstatus", uid, "-b"], timeout=360, check=False)
+                          time.sleep(10)
+                      with open(log_path, "a", encoding="utf-8", errors="replace") as logf2:
+                          logf2.write(msg); logf2.flush()
+                          p2 = subprocess.Popen(["/bin/bash", "-lc", cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", start_new_session=True)
+                          for line2 in p2.stdout:
+                              sys.stdout.write(line2); sys.stdout.flush()
+                              logf2.write(line2); logf2.flush()
+                          rc = p2.wait()
+              sys.exit(rc)
           PY
           TEST_EXIT=$?
           set -e
@@ -1622,7 +1832,8 @@ jobs:
                   print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
               try:
                   subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=360, check=True)
-                  print(f"simulator {udid} ready on attempt {attempt}", flush=True)
+                  print(f"simulator {udid} ready on attempt {attempt}; waiting 10s for AX daemon warmup", flush=True)
+                  time.sleep(10)
                   sys.exit(0)
               except Exception as exc:
                   print(f"bootstatus attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
@@ -1693,7 +1904,36 @@ jobs:
                       except subprocess.TimeoutExpired:
                           continue
                   sys.exit(124)
-              sys.exit(proc.wait())
+              rc = proc.wait()
+              if rc != 0:
+                  log_text = pathlib.Path(log_path).read_text(encoding="utf-8", errors="replace") if "pathlib" in globals() else open(log_path, encoding="utf-8", errors="replace").read()
+                  ax_init_err = ("Timed out waiting for AX loaded notification" in log_text) or ("Timed out while loading Accessibility" in log_text)
+                  tests_ran = ("Test Case '" in log_text) or ("XCTAssert" in log_text)
+                  if ax_init_err and not tests_ran:
+                      msg = "\n[CI-AX-RETRY] Simulator AX daemon failed before tests started; rebooting simulator and retrying once...\n"
+                      sys.stdout.write(msg); sys.stdout.flush()
+                      # Remove partial .xcresult before clean retry
+                      import re, shutil
+                      m = re.search(r'-resultBundlePath\s+"([^"]+)"', cmd)
+                      if m:
+                          shutil.rmtree(m.group(1), ignore_errors=True)
+                      um = re.search(r'id=([A-Fa-f0-9-]+)', cmd)
+                      if um:
+                          uid = um.group(1)
+                          subprocess.run(["xcrun", "simctl", "shutdown", uid], timeout=45, check=False)
+                          subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                          time.sleep(5)
+                          subprocess.run(["xcrun", "simctl", "boot", uid], timeout=90, check=False)
+                          subprocess.run(["xcrun", "simctl", "bootstatus", uid, "-b"], timeout=360, check=False)
+                          time.sleep(10)
+                      with open(log_path, "a", encoding="utf-8", errors="replace") as logf2:
+                          logf2.write(msg); logf2.flush()
+                          p2 = subprocess.Popen(["/bin/bash", "-lc", cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", start_new_session=True)
+                          for line2 in p2.stdout:
+                              sys.stdout.write(line2); sys.stdout.flush()
+                              logf2.write(line2); logf2.flush()
+                          rc = p2.wait()
+              sys.exit(rc)
           PY
           TEST_EXIT=$?
           set -e
@@ -1813,7 +2053,8 @@ jobs:
                   print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
               try:
                   subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=360, check=True)
-                  print(f"simulator {udid} ready on attempt {attempt}", flush=True)
+                  print(f"simulator {udid} ready on attempt {attempt}; waiting 10s for AX daemon warmup", flush=True)
+                  time.sleep(10)
                   sys.exit(0)
               except Exception as exc:
                   print(f"bootstatus attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
@@ -1884,7 +2125,36 @@ jobs:
                       except subprocess.TimeoutExpired:
                           continue
                   sys.exit(124)
-              sys.exit(proc.wait())
+              rc = proc.wait()
+              if rc != 0:
+                  log_text = pathlib.Path(log_path).read_text(encoding="utf-8", errors="replace") if "pathlib" in globals() else open(log_path, encoding="utf-8", errors="replace").read()
+                  ax_init_err = ("Timed out waiting for AX loaded notification" in log_text) or ("Timed out while loading Accessibility" in log_text)
+                  tests_ran = ("Test Case '" in log_text) or ("XCTAssert" in log_text)
+                  if ax_init_err and not tests_ran:
+                      msg = "\n[CI-AX-RETRY] Simulator AX daemon failed before tests started; rebooting simulator and retrying once...\n"
+                      sys.stdout.write(msg); sys.stdout.flush()
+                      # Remove partial .xcresult before clean retry
+                      import re, shutil
+                      m = re.search(r'-resultBundlePath\s+"([^"]+)"', cmd)
+                      if m:
+                          shutil.rmtree(m.group(1), ignore_errors=True)
+                      um = re.search(r'id=([A-Fa-f0-9-]+)', cmd)
+                      if um:
+                          uid = um.group(1)
+                          subprocess.run(["xcrun", "simctl", "shutdown", uid], timeout=45, check=False)
+                          subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                          time.sleep(5)
+                          subprocess.run(["xcrun", "simctl", "boot", uid], timeout=90, check=False)
+                          subprocess.run(["xcrun", "simctl", "bootstatus", uid, "-b"], timeout=360, check=False)
+                          time.sleep(10)
+                      with open(log_path, "a", encoding="utf-8", errors="replace") as logf2:
+                          logf2.write(msg); logf2.flush()
+                          p2 = subprocess.Popen(["/bin/bash", "-lc", cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", start_new_session=True)
+                          for line2 in p2.stdout:
+                              sys.stdout.write(line2); sys.stdout.flush()
+                              logf2.write(line2); logf2.flush()
+                          rc = p2.wait()
+              sys.exit(rc)
           PY
           TEST_EXIT=$?
           set -e
@@ -2017,7 +2287,8 @@ jobs:
                   print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
               try:
                   subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=360, check=True)
-                  print(f"simulator {udid} ready on attempt {attempt}", flush=True)
+                  print(f"simulator {udid} ready on attempt {attempt}; waiting 10s for AX daemon warmup", flush=True)
+                  time.sleep(10)
                   sys.exit(0)
               except Exception as exc:
                   print(f"bootstatus attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
@@ -2088,7 +2359,36 @@ jobs:
                       except subprocess.TimeoutExpired:
                           continue
                   sys.exit(124)
-              sys.exit(proc.wait())
+              rc = proc.wait()
+              if rc != 0:
+                  log_text = pathlib.Path(log_path).read_text(encoding="utf-8", errors="replace") if "pathlib" in globals() else open(log_path, encoding="utf-8", errors="replace").read()
+                  ax_init_err = ("Timed out waiting for AX loaded notification" in log_text) or ("Timed out while loading Accessibility" in log_text)
+                  tests_ran = ("Test Case '" in log_text) or ("XCTAssert" in log_text)
+                  if ax_init_err and not tests_ran:
+                      msg = "\n[CI-AX-RETRY] Simulator AX daemon failed before tests started; rebooting simulator and retrying once...\n"
+                      sys.stdout.write(msg); sys.stdout.flush()
+                      # Remove partial .xcresult before clean retry
+                      import re, shutil
+                      m = re.search(r'-resultBundlePath\s+"([^"]+)"', cmd)
+                      if m:
+                          shutil.rmtree(m.group(1), ignore_errors=True)
+                      um = re.search(r'id=([A-Fa-f0-9-]+)', cmd)
+                      if um:
+                          uid = um.group(1)
+                          subprocess.run(["xcrun", "simctl", "shutdown", uid], timeout=45, check=False)
+                          subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                          time.sleep(5)
+                          subprocess.run(["xcrun", "simctl", "boot", uid], timeout=90, check=False)
+                          subprocess.run(["xcrun", "simctl", "bootstatus", uid, "-b"], timeout=360, check=False)
+                          time.sleep(10)
+                      with open(log_path, "a", encoding="utf-8", errors="replace") as logf2:
+                          logf2.write(msg); logf2.flush()
+                          p2 = subprocess.Popen(["/bin/bash", "-lc", cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", start_new_session=True)
+                          for line2 in p2.stdout:
+                              sys.stdout.write(line2); sys.stdout.flush()
+                              logf2.write(line2); logf2.flush()
+                          rc = p2.wait()
+              sys.exit(rc)
           PY
           TEST_EXIT=$?
           set -e
@@ -2221,7 +2521,8 @@ jobs:
                   print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
               try:
                   subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=360, check=True)
-                  print(f"simulator {udid} ready on attempt {attempt}", flush=True)
+                  print(f"simulator {udid} ready on attempt {attempt}; waiting 10s for AX daemon warmup", flush=True)
+                  time.sleep(10)
                   sys.exit(0)
               except Exception as exc:
                   print(f"bootstatus attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
@@ -2292,7 +2593,36 @@ jobs:
                       except subprocess.TimeoutExpired:
                           continue
                   sys.exit(124)
-              sys.exit(proc.wait())
+              rc = proc.wait()
+              if rc != 0:
+                  log_text = pathlib.Path(log_path).read_text(encoding="utf-8", errors="replace") if "pathlib" in globals() else open(log_path, encoding="utf-8", errors="replace").read()
+                  ax_init_err = ("Timed out waiting for AX loaded notification" in log_text) or ("Timed out while loading Accessibility" in log_text)
+                  tests_ran = ("Test Case '" in log_text) or ("XCTAssert" in log_text)
+                  if ax_init_err and not tests_ran:
+                      msg = "\n[CI-AX-RETRY] Simulator AX daemon failed before tests started; rebooting simulator and retrying once...\n"
+                      sys.stdout.write(msg); sys.stdout.flush()
+                      # Remove partial .xcresult before clean retry
+                      import re, shutil
+                      m = re.search(r'-resultBundlePath\s+"([^"]+)"', cmd)
+                      if m:
+                          shutil.rmtree(m.group(1), ignore_errors=True)
+                      um = re.search(r'id=([A-Fa-f0-9-]+)', cmd)
+                      if um:
+                          uid = um.group(1)
+                          subprocess.run(["xcrun", "simctl", "shutdown", uid], timeout=45, check=False)
+                          subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                          time.sleep(5)
+                          subprocess.run(["xcrun", "simctl", "boot", uid], timeout=90, check=False)
+                          subprocess.run(["xcrun", "simctl", "bootstatus", uid, "-b"], timeout=360, check=False)
+                          time.sleep(10)
+                      with open(log_path, "a", encoding="utf-8", errors="replace") as logf2:
+                          logf2.write(msg); logf2.flush()
+                          p2 = subprocess.Popen(["/bin/bash", "-lc", cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", start_new_session=True)
+                          for line2 in p2.stdout:
+                              sys.stdout.write(line2); sys.stdout.flush()
+                              logf2.write(line2); logf2.flush()
+                          rc = p2.wait()
+              sys.exit(rc)
           PY
           TEST_EXIT=$?
           set -e
@@ -2425,7 +2755,8 @@ jobs:
                   print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
               try:
                   subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=360, check=True)
-                  print(f"simulator {udid} ready on attempt {attempt}", flush=True)
+                  print(f"simulator {udid} ready on attempt {attempt}; waiting 10s for AX daemon warmup", flush=True)
+                  time.sleep(10)
                   sys.exit(0)
               except Exception as exc:
                   print(f"bootstatus attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
@@ -2496,7 +2827,36 @@ jobs:
                       except subprocess.TimeoutExpired:
                           continue
                   sys.exit(124)
-              sys.exit(proc.wait())
+              rc = proc.wait()
+              if rc != 0:
+                  log_text = pathlib.Path(log_path).read_text(encoding="utf-8", errors="replace") if "pathlib" in globals() else open(log_path, encoding="utf-8", errors="replace").read()
+                  ax_init_err = ("Timed out waiting for AX loaded notification" in log_text) or ("Timed out while loading Accessibility" in log_text)
+                  tests_ran = ("Test Case '" in log_text) or ("XCTAssert" in log_text)
+                  if ax_init_err and not tests_ran:
+                      msg = "\n[CI-AX-RETRY] Simulator AX daemon failed before tests started; rebooting simulator and retrying once...\n"
+                      sys.stdout.write(msg); sys.stdout.flush()
+                      # Remove partial .xcresult before clean retry
+                      import re, shutil
+                      m = re.search(r'-resultBundlePath\s+"([^"]+)"', cmd)
+                      if m:
+                          shutil.rmtree(m.group(1), ignore_errors=True)
+                      um = re.search(r'id=([A-Fa-f0-9-]+)', cmd)
+                      if um:
+                          uid = um.group(1)
+                          subprocess.run(["xcrun", "simctl", "shutdown", uid], timeout=45, check=False)
+                          subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                          time.sleep(5)
+                          subprocess.run(["xcrun", "simctl", "boot", uid], timeout=90, check=False)
+                          subprocess.run(["xcrun", "simctl", "bootstatus", uid, "-b"], timeout=360, check=False)
+                          time.sleep(10)
+                      with open(log_path, "a", encoding="utf-8", errors="replace") as logf2:
+                          logf2.write(msg); logf2.flush()
+                          p2 = subprocess.Popen(["/bin/bash", "-lc", cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", start_new_session=True)
+                          for line2 in p2.stdout:
+                              sys.stdout.write(line2); sys.stdout.flush()
+                              logf2.write(line2); logf2.flush()
+                          rc = p2.wait()
+              sys.exit(rc)
           PY
           TEST_EXIT=$?
           set -e
@@ -2629,7 +2989,8 @@ jobs:
                   print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
               try:
                   subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=360, check=True)
-                  print(f"simulator {udid} ready on attempt {attempt}", flush=True)
+                  print(f"simulator {udid} ready on attempt {attempt}; waiting 10s for AX daemon warmup", flush=True)
+                  time.sleep(10)
                   sys.exit(0)
               except Exception as exc:
                   print(f"bootstatus attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
@@ -2700,7 +3061,36 @@ jobs:
                       except subprocess.TimeoutExpired:
                           continue
                   sys.exit(124)
-              sys.exit(proc.wait())
+              rc = proc.wait()
+              if rc != 0:
+                  log_text = pathlib.Path(log_path).read_text(encoding="utf-8", errors="replace") if "pathlib" in globals() else open(log_path, encoding="utf-8", errors="replace").read()
+                  ax_init_err = ("Timed out waiting for AX loaded notification" in log_text) or ("Timed out while loading Accessibility" in log_text)
+                  tests_ran = ("Test Case '" in log_text) or ("XCTAssert" in log_text)
+                  if ax_init_err and not tests_ran:
+                      msg = "\n[CI-AX-RETRY] Simulator AX daemon failed before tests started; rebooting simulator and retrying once...\n"
+                      sys.stdout.write(msg); sys.stdout.flush()
+                      # Remove partial .xcresult before clean retry
+                      import re, shutil
+                      m = re.search(r'-resultBundlePath\s+"([^"]+)"', cmd)
+                      if m:
+                          shutil.rmtree(m.group(1), ignore_errors=True)
+                      um = re.search(r'id=([A-Fa-f0-9-]+)', cmd)
+                      if um:
+                          uid = um.group(1)
+                          subprocess.run(["xcrun", "simctl", "shutdown", uid], timeout=45, check=False)
+                          subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                          time.sleep(5)
+                          subprocess.run(["xcrun", "simctl", "boot", uid], timeout=90, check=False)
+                          subprocess.run(["xcrun", "simctl", "bootstatus", uid, "-b"], timeout=360, check=False)
+                          time.sleep(10)
+                      with open(log_path, "a", encoding="utf-8", errors="replace") as logf2:
+                          logf2.write(msg); logf2.flush()
+                          p2 = subprocess.Popen(["/bin/bash", "-lc", cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", start_new_session=True)
+                          for line2 in p2.stdout:
+                              sys.stdout.write(line2); sys.stdout.flush()
+                              logf2.write(line2); logf2.flush()
+                          rc = p2.wait()
+              sys.exit(rc)
           PY
           TEST_EXIT=$?
           set -e
@@ -2833,7 +3223,8 @@ jobs:
                   print(f"simctl boot attempt {attempt} timed out after 90s", file=sys.stderr, flush=True)
               try:
                   subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=360, check=True)
-                  print(f"simulator {udid} ready on attempt {attempt}", flush=True)
+                  print(f"simulator {udid} ready on attempt {attempt}; waiting 10s for AX daemon warmup", flush=True)
+                  time.sleep(10)
                   sys.exit(0)
               except Exception as exc:
                   print(f"bootstatus attempt {attempt} failed: {exc}", file=sys.stderr, flush=True)
@@ -2904,7 +3295,36 @@ jobs:
                       except subprocess.TimeoutExpired:
                           continue
                   sys.exit(124)
-              sys.exit(proc.wait())
+              rc = proc.wait()
+              if rc != 0:
+                  log_text = pathlib.Path(log_path).read_text(encoding="utf-8", errors="replace") if "pathlib" in globals() else open(log_path, encoding="utf-8", errors="replace").read()
+                  ax_init_err = ("Timed out waiting for AX loaded notification" in log_text) or ("Timed out while loading Accessibility" in log_text)
+                  tests_ran = ("Test Case '" in log_text) or ("XCTAssert" in log_text)
+                  if ax_init_err and not tests_ran:
+                      msg = "\n[CI-AX-RETRY] Simulator AX daemon failed before tests started; rebooting simulator and retrying once...\n"
+                      sys.stdout.write(msg); sys.stdout.flush()
+                      # Remove partial .xcresult before clean retry
+                      import re, shutil
+                      m = re.search(r'-resultBundlePath\s+"([^"]+)"', cmd)
+                      if m:
+                          shutil.rmtree(m.group(1), ignore_errors=True)
+                      um = re.search(r'id=([A-Fa-f0-9-]+)', cmd)
+                      if um:
+                          uid = um.group(1)
+                          subprocess.run(["xcrun", "simctl", "shutdown", uid], timeout=45, check=False)
+                          subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                          time.sleep(5)
+                          subprocess.run(["xcrun", "simctl", "boot", uid], timeout=90, check=False)
+                          subprocess.run(["xcrun", "simctl", "bootstatus", uid, "-b"], timeout=360, check=False)
+                          time.sleep(10)
+                      with open(log_path, "a", encoding="utf-8", errors="replace") as logf2:
+                          logf2.write(msg); logf2.flush()
+                          p2 = subprocess.Popen(["/bin/bash", "-lc", cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", start_new_session=True)
+                          for line2 in p2.stdout:
+                              sys.stdout.write(line2); sys.stdout.flush()
+                              logf2.write(line2); logf2.flush()
+                          rc = p2.wait()
+              sys.exit(rc)
           PY
           TEST_EXIT=$?
           set -e

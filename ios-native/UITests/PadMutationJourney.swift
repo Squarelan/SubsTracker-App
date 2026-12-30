@@ -53,9 +53,18 @@ final class PadMutationJourney: XCTestCase {
             amountField.typeText("12+8")
         }
 
-        // Rotate mid-edit -> verify draft preserved
+        // Rotate mid-edit -> verify draft preserved (amount stays visible above keyboard;
+        // scroll lazy Form back to top so nameField returns into view).
         XCUIDevice.shared.orientation = .portrait
         sleep(1)
+        XCTAssertTrue(amountField.waitForExistence(timeout: 6))
+        XCTAssertEqual(amountField.value as? String, "12+8", "Draft amount expression must survive mid-edit rotation")
+        let formContainer = app.collectionViews.firstMatch.exists ? app.collectionViews.firstMatch : app
+        for _ in 0..<4 {
+            if nameField.exists { break }
+            formContainer.swipeDown()
+        }
+        XCTAssertTrue(nameField.waitForExistence(timeout: 6), "Name field must reappear after scrolling Form to top")
         XCTAssertEqual(nameField.value as? String, "iPad 新建测试", "Draft name must survive mid-edit rotation")
         snap("p8-b2-01a-editor-portrait-draft")
 
