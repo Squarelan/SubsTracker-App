@@ -581,7 +581,7 @@ struct AppRoot: View {
                 snapshotStore: deps.snapshotStore,
                 unknownWriteTracker: deps.unknownWriteTracker,
                 nowProvider: deps.nowProvider,
-                isEmbeddedInSplit: true,
+                isEmbeddedInSplit: false,
                 onSyncDeviceReminders: {
                     guard let data = bootstrapStore.data else { return nil }
                     return await deps.syncDeviceRemindersAndWidget(
@@ -593,9 +593,11 @@ struct AppRoot: View {
                 }
             )
         case .logs:
-            LogsSplitDetailColumn(
+            LogsView(
                 logsStore: logsStore,
-                router: router
+                bootstrapStore: bootstrapStore,
+                stamp: stamp,
+                coordinator: deps.coordinator
             )
         case .settings:
             SettingsView(
