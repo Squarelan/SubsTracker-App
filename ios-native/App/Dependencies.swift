@@ -256,6 +256,7 @@ final class AppDependencies: ObservableObject {
         }
 
         let bootstrap: BootstrapData
+        var expectedSeq: Int? = nil
         do {
             guard let ticket = await coordinator.issueBootstrapTicket(for: stamp) else {
                 return false
@@ -272,12 +273,14 @@ final class AppDependencies: ObservableObject {
             )
             if committed {
                 bootstrap = fresh
+                expectedSeq = ticket
             } else {
                 guard !Task.isCancelled, await coordinator.isCurrent(stamp: stamp),
                       let latest = snapshotStore.loadBootstrap(serverID: profile.id)?.data else {
                     return false
                 }
                 bootstrap = latest
+                expectedSeq = await coordinator.currentCommittedBootstrapSeq(for: stamp)
             }
         } catch {
             guard !Task.isCancelled, await coordinator.isCurrent(stamp: stamp),
@@ -285,16 +288,22 @@ final class AppDependencies: ObservableObject {
                 return false
             }
             bootstrap = cached
+            expectedSeq = await coordinator.currentCommittedBootstrapSeq(for: stamp)
         }
 
         guard !Task.isCancelled, await coordinator.isCurrent(stamp: stamp) else {
             return false
         }
+        if let expectedSeq, await coordinator.currentCommittedBootstrapSeq(for: stamp) > expectedSeq {
+            // A newer foreground/background bootstrap has already committed; do not overwrite its Widget or reminders.
+            return true
+        }
         let summary = await syncDeviceRemindersAndWidget(
             bootstrap: bootstrap,
             serverID: profile.id,
             serverName: profile.name,
-            stamp: stamp
+            stamp: stamp,
+            expectedBootstrapSeq: expectedSeq
         )
         guard !Task.isCancelled, await coordinator.isCurrent(stamp: stamp) else {
             return false
@@ -307,9 +316,13 @@ final class AppDependencies: ObservableObject {
         bootstrap: BootstrapData,
         serverID: String,
         serverName: String?,
-        stamp: SessionStamp
+        stamp: SessionStamp,
+        expectedBootstrapSeq: Int? = nil
     ) async -> ReconcileSummary? {
         guard await coordinator.isCurrent(stamp: stamp) else { return nil }
+        if let expectedBootstrapSeq, await coordinator.currentCommittedBootstrapSeq(for: stamp) > expectedBootstrapSeq {
+            return nil
+        }
         _ = widgetWriter.sync(
             bootstrap: bootstrap,
             now: nowProvider(),

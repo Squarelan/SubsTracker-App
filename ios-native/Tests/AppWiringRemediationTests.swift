@@ -651,6 +651,8 @@ final class AppWiringRemediationTests: XCTestCase {
 
         let callLock = NSLock()
         var callCount = 0
+        let bgRequestStarted = DispatchSemaphore(value: 0)
+        let releaseBG = DispatchSemaphore(value: 0)
         StubURLProtocol.setHandler { req in
             let url = req.url ?? URL(string: "https://slowbg.fixture.invalid")!
             callLock.lock()
@@ -659,8 +661,9 @@ final class AppWiringRemediationTests: XCTestCase {
             callLock.unlock()
 
             if idx == 1 {
-                // Background starts first (ticket 1), responds SLOWLY with stale B
-                Thread.sleep(forTimeInterval: 0.30)
+                // Background starts first (ticket 1), blocks deterministically until foreground commits Fresh-C
+                bgRequestStarted.signal()
+                _ = releaseBG.wait(timeout: .now() + 5.0)
                 let http = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
                 return (http, self.round2BootstrapJSON(name: "Stale-B", version: "2.0"))
             } else {
@@ -676,12 +679,13 @@ final class AppWiringRemediationTests: XCTestCase {
         let bgTask = Task {
             await deps.performBackgroundRefreshCycle()
         }
-        try await Task.sleep(nanoseconds: 60_000_000)
+        _ = bgRequestStarted.wait(timeout: .now() + 5.0)
 
         await fgStore.invalidateAndRefresh(coordinator: deps.coordinator, snapshotStore: deps.snapshotStore, nowProvider: { fixedNow })
         XCTAssertEqual(fgStore.data?.subscriptions.first?.name, "Fresh-C")
         _ = await deps.syncDeviceRemindersAndWidget(bootstrap: fgStore.data!, serverID: p.id, serverName: p.name, stamp: stamp)
 
+        releaseBG.signal()
         _ = await bgTask.value
 
         // Snapshot, Widget, and pending notifications must stay on Fresh-C (NEVER overwritten by Stale-B)

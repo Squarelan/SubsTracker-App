@@ -168,6 +168,15 @@ public actor SessionCoordinator {
         return true
     }
 
+    public func currentCommittedBootstrapSeq(for stamp: SessionStamp) -> Int {
+        guard case .authenticated(let active, let currentStamp) = status,
+              active.id == stamp.serverID,
+              currentStamp == stamp else {
+            return -1
+        }
+        return committedBootstrapSeq[stamp] ?? 0
+    }
+
     /// Serialized persistence & validity gate for dashboard stats payloads.
     public func commitDashboard(
         _ stats: DashboardStats,
