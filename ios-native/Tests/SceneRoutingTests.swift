@@ -2,6 +2,7 @@ import XCTest
 import Foundation
 @testable import SubsTrackerCore
 @testable import SubsTrackerNative
+import SubsTrackerShared
 
 final class SceneRoutingTests: XCTestCase {
     @MainActor
@@ -37,7 +38,7 @@ final class SceneRoutingTests: XCTestCase {
     func testNarrowDeepLinkToBThenExpandSelectsSameEntityWithoutDuplicateStack() {
         let router = SceneRouter()
         router.lastColumnMode = .singleStack
-        let link = ParsedDeepLink(serverID: "srv-a", target: .subscriptionDetail(id: "B"))
+        let link = ParsedDeepLink(target: .subscriptionDetail(id: "B"), serverID: "srv-a")
 
         router.apply(deepLink: link, activeServerID: "srv-a", columnMode: .singleStack)
         XCTAssertEqual(router.selectedTab, .subscriptions)
@@ -110,8 +111,8 @@ final class SceneRoutingTests: XCTestCase {
 
         // Process-level lock locks all windows sharing deps.lockController
         deps.biometricLockEnabled = true
-        deps.lockController.handleScenePhase(.background, isAuthenticated: true, lockEnabled: true, now: Date(timeIntervalSince1970: 1000))
-        deps.lockController.handleScenePhase(.active, isAuthenticated: true, lockEnabled: true, now: Date(timeIntervalSince1970: 1020))
+        deps.lockController.handleScenePhase(AppScenePhase.background, isAuthenticated: true, lockEnabled: true, now: Date(timeIntervalSince1970: 1000))
+        deps.lockController.handleScenePhase(AppScenePhase.active, isAuthenticated: true, lockEnabled: true, now: Date(timeIntervalSince1970: 1020))
         XCTAssertTrue(deps.lockController.isLocked)
         XCTAssertTrue(deps.lockController.isPrivacyCurtainVisible)
 
