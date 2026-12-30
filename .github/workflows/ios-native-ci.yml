@@ -61,6 +61,10 @@ jobs:
           chmod +x ios-native/Scripts/*.sh
           bash ios-native/Scripts/verify-scope.sh origin/main
 
+      - name: Verify deployment targets (iOS 17.0) and synthetic bundle gates
+        run: |
+          bash ios-native/Scripts/verify-deployment.sh
+
       - name: Inspect Xcode, SDKs and available Simulators
         run: |
           set -euo pipefail
@@ -72,10 +76,13 @@ jobs:
           xcodebuild -showsdks
           xcrun simctl list runtimes available
           xcrun simctl list devices available
-          if xcrun simctl list runtimes available | grep -q "iOS 15\."; then
-            echo "IOS15_RUNTIME_AVAILABLE=YES"
+          echo "MIN_DEPLOYMENT_TARGET=17.0"
+          echo "CI_SUITE=${{ github.event.inputs.suite || 'all' }}"
+          echo "IPHONESIMULATOR_SDK=$(xcrun --sdk iphonesimulator --show-sdk-version 2>/dev/null || echo unknown)"
+          if xcrun simctl list runtimes available | grep -q "iOS 17\."; then
+            echo "IOS17_RUNTIME_AVAILABLE=YES"
           else
-            echo "IOS15_RUNTIME_AVAILABLE=NO"
+            echo "IOS17_RUNTIME_AVAILABLE=NO"
           fi
 
       - name: Select iPhone simulator
@@ -124,6 +131,7 @@ jobs:
               m = re.search(r"iOS[- ](\d+)(?:[.-](\d+))?", rt)
               if not m: continue
               ver = (int(m.group(1)), int(m.group(2) or 0))
+              if ver[0] < 17: continue
               sdk_match = 1 if ver[0] <= sdk_major else 0
               for d in devs:
                   if d.get("isAvailable") and d.get("name", "").startswith("iPhone"):
@@ -234,6 +242,7 @@ jobs:
               m = re.search(r"iOS[- ](\d+)(?:[.-](\d+))?", rt)
               if not m: continue
               ver = (int(m.group(1)), int(m.group(2) or 0))
+              if ver[0] < 17: continue
               sdk_match = 1 if ver[0] <= sdk_major else 0
               for d in devs:
                   if d.get("isAvailable") and d.get("name", "").startswith("iPhone"):
@@ -423,6 +432,7 @@ jobs:
               m = re.search(r"iOS[- ](\d+)(?:[.-](\d+))?", rt)
               if not m: continue
               ver = (int(m.group(1)), int(m.group(2) or 0))
+              if ver[0] < 17: continue
               sdk_match = 1 if ver[0] <= sdk_major else 0
               for d in devs:
                   if d.get("isAvailable") and d.get("name", "").startswith("iPhone"):
@@ -612,6 +622,7 @@ jobs:
               m = re.search(r"iOS[- ](\d+)(?:[.-](\d+))?", rt)
               if not m: continue
               ver = (int(m.group(1)), int(m.group(2) or 0))
+              if ver[0] < 17: continue
               sdk_match = 1 if ver[0] <= sdk_major else 0
               for d in devs:
                   if d.get("isAvailable") and d.get("name", "").startswith("iPhone"):
@@ -801,6 +812,7 @@ jobs:
               m = re.search(r"iOS[- ](\d+)(?:[.-](\d+))?", rt)
               if not m: continue
               ver = (int(m.group(1)), int(m.group(2) or 0))
+              if ver[0] < 17: continue
               sdk_match = 1 if ver[0] <= sdk_major else 0
               for d in devs:
                   if d.get("isAvailable") and d.get("name", "").startswith("iPhone"):
@@ -992,6 +1004,7 @@ jobs:
               m = re.search(r"iOS[- ](\d+)(?:[.-](\d+))?", rt)
               if not m: continue
               ver = (int(m.group(1)), int(m.group(2) or 0))
+              if ver[0] < 17: continue
               sdk_match = 1 if ver[0] <= sdk_major else 0
               for d in devs:
                   if d.get("isAvailable") and d.get("name", "").startswith("iPhone"):
@@ -1182,6 +1195,7 @@ jobs:
               m = re.search(r"iOS[- ](\d+)(?:[.-](\d+))?", rt)
               if not m: continue
               ver = (int(m.group(1)), int(m.group(2) or 0))
+              if ver[0] < 17: continue
               sdk_match = 1 if ver[0] <= sdk_major else 0
               for d in devs:
                   if d.get("isAvailable") and d.get("name", "").startswith("iPhone"):
@@ -1372,6 +1386,7 @@ jobs:
               m = re.search(r"iOS[- ](\d+)(?:[.-](\d+))?", rt)
               if not m: continue
               ver = (int(m.group(1)), int(m.group(2) or 0))
+              if ver[0] < 17: continue
               sdk_match = 1 if ver[0] <= sdk_major else 0
               for d in devs:
                   if d.get("isAvailable") and d.get("name", "").startswith("iPhone"):
@@ -1563,6 +1578,7 @@ jobs:
               m = re.search(r"iOS[- ](\d+)(?:[.-](\d+))?", rt)
               if not m: continue
               ver = (int(m.group(1)), int(m.group(2) or 0))
+              if ver[0] < 17: continue
               sdk_match = 1 if ver[0] <= sdk_major else 0
               for d in devs:
                   if d.get("isAvailable") and d.get("name", "").startswith("iPhone"):
@@ -1753,6 +1769,7 @@ jobs:
               m = re.search(r"iOS[- ](\d+)(?:[.-](\d+))?", rt)
               if not m: continue
               ver = (int(m.group(1)), int(m.group(2) or 0))
+              if ver[0] < 17: continue
               sdk_match = 1 if ver[0] <= sdk_major else 0
               for d in devs:
                   if d.get("isAvailable") and d.get("name", "").startswith("iPhone"):
@@ -1956,6 +1973,7 @@ jobs:
               m = re.search(r"iOS[- ](\d+)(?:[.-](\d+))?", rt)
               if not m: continue
               ver = (int(m.group(1)), int(m.group(2) or 0))
+              if ver[0] < 17: continue
               sdk_match = 1 if ver[0] <= sdk_major else 0
               for d in devs:
                   if d.get("isAvailable") and d.get("name", "").startswith("iPad"):
@@ -2159,6 +2177,7 @@ jobs:
               m = re.search(r"iOS[- ](\d+)(?:[.-](\d+))?", rt)
               if not m: continue
               ver = (int(m.group(1)), int(m.group(2) or 0))
+              if ver[0] < 17: continue
               sdk_match = 1 if ver[0] <= sdk_major else 0
               for d in devs:
                   if d.get("isAvailable") and d.get("name", "").startswith("iPad"):
@@ -2362,6 +2381,7 @@ jobs:
               m = re.search(r"iOS[- ](\d+)(?:[.-](\d+))?", rt)
               if not m: continue
               ver = (int(m.group(1)), int(m.group(2) or 0))
+              if ver[0] < 17: continue
               sdk_match = 1 if ver[0] <= sdk_major else 0
               for d in devs:
                   if d.get("isAvailable") and d.get("name", "").startswith("iPad"):
@@ -2565,6 +2585,7 @@ jobs:
               m = re.search(r"iOS[- ](\d+)(?:[.-](\d+))?", rt)
               if not m: continue
               ver = (int(m.group(1)), int(m.group(2) or 0))
+              if ver[0] < 17: continue
               sdk_match = 1 if ver[0] <= sdk_major else 0
               for d in devs:
                   if d.get("isAvailable") and d.get("name", "").startswith("iPad"):
@@ -2768,6 +2789,7 @@ jobs:
               m = re.search(r"iOS[- ](\d+)(?:[.-](\d+))?", rt)
               if not m: continue
               ver = (int(m.group(1)), int(m.group(2) or 0))
+              if ver[0] < 17: continue
               sdk_match = 1 if ver[0] <= sdk_major else 0
               for d in devs:
                   if d.get("isAvailable") and d.get("name", "").startswith("iPad"):

@@ -39,7 +39,9 @@ while [ $# -gt 0 ]; do
 done
 
 echo "RUNNER_ARCH=$(uname -m)"
+echo "MODE=$MODE DEVICE_KIND=$DEVICE_KIND"
 xcodebuild -version
+echo "IPHONESIMULATOR_SDK=$(xcrun --sdk iphonesimulator --show-sdk-version 2>/dev/null || echo unknown)"
 
 SIM_JSON="$(xcrun simctl list devices available -j)"
 read -r UDID DEV_NAME DEV_RUNTIME < <(python3 - "$DEVICE_KIND" "$EXPLICIT_UDID" <<'PY' <<< "$SIM_JSON"
@@ -75,6 +77,8 @@ for rt, items in data.get("devices", {}).items():
     if not m:
         continue
     ver = (int(m.group(1)), int(m.group(2) or 0))
+    if ver[0] < 17:
+        continue
     sdk_match = 1 if ver[0] <= sdk_major else 0
     for d in items:
         if d.get("isAvailable") and d.get("name", "").startswith(prefix):
@@ -99,7 +103,12 @@ if [ "$MODE" = "unit" ]; then
 elif [ "$MODE" = "ui" ]; then
   ARGS+=(-only-testing:SubsTrackerNativeUITests)
 elif [ "$MODE" = "ipad" ]; then
-  ARGS+=(-only-testing:SubsTrackerNativeUITests/AdaptiveJourney)
+  ARGS+=(
+    -only-testing:SubsTrackerNativeUITests/AdaptiveJourney
+    -only-testing:SubsTrackerNativeUITests/PadMutationJourney
+    -only-testing:SubsTrackerNativeUITests/PadAnalyticsJourney
+    -only-testing:SubsTrackerNativeUITests/PadSettingsJourney
+  )
 fi
 
 xcodebuild test "${ARGS[@]}"

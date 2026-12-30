@@ -50,7 +50,20 @@ def q(value: str) -> str:
     return f'"{escaped}"'
 
 
+def read_deployment_target() -> str:
+    base_cfg = ROOT / "Config" / "Base.xcconfig"
+    for line in base_cfg.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if stripped.startswith("IPHONEOS_DEPLOYMENT_TARGET"):
+            _, val = stripped.split("=", 1)
+            target = val.strip()
+            if target:
+                return target
+    raise SystemExit(f"IPHONEOS_DEPLOYMENT_TARGET not found in {base_cfg}")
+
+
 def build_pbxproj() -> str:
+    deployment_target = read_deployment_target()
     shared_swift = collect_swift("Shared")
     core_swift = collect_swift("Core")
     app_swift = collect_swift("App")
@@ -477,7 +490,7 @@ def build_pbxproj() -> str:
         proj_s = {
             "SDKROOT": "iphoneos",
             "SUPPORTED_PLATFORMS": "iphoneos iphonesimulator",
-            "IPHONEOS_DEPLOYMENT_TARGET": "15.0",
+            "IPHONEOS_DEPLOYMENT_TARGET": deployment_target,
             "SWIFT_VERSION": "5.0",
             "CODE_SIGN_STYLE": "Automatic",
             "COPY_PHASE_STRIP": "NO",
@@ -496,7 +509,7 @@ def build_pbxproj() -> str:
             "LD_RUNPATH_SEARCH_PATHS": "$(inherited) @executable_path/Frameworks @loader_path/Frameworks",
             "SKIP_INSTALL": "YES",
             "CODE_SIGNING_ALLOWED": "NO",
-            "IPHONEOS_DEPLOYMENT_TARGET": "15.0",
+            "IPHONEOS_DEPLOYMENT_TARGET": deployment_target,
         }
         emit_bc(t_shared, cname, None, {
             **fw_common,
@@ -516,7 +529,7 @@ def build_pbxproj() -> str:
             "CODE_SIGN_ENTITLEMENTS": "Config/App.entitlements",
             "GENERATE_INFOPLIST_FILE": "NO",
             "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
-            "IPHONEOS_DEPLOYMENT_TARGET": "15.0",
+            "IPHONEOS_DEPLOYMENT_TARGET": deployment_target,
             "LD_RUNPATH_SEARCH_PATHS": "$(inherited) @executable_path/Frameworks",
             "TARGETED_DEVICE_FAMILY": "1,2",
         })
@@ -527,7 +540,7 @@ def build_pbxproj() -> str:
             "CODE_SIGN_ENTITLEMENTS": "Config/Widget.entitlements",
             "GENERATE_INFOPLIST_FILE": "NO",
             "APPLICATION_EXTENSION_API_ONLY": "YES",
-            "IPHONEOS_DEPLOYMENT_TARGET": "16.0",
+            "IPHONEOS_DEPLOYMENT_TARGET": deployment_target,
             "LD_RUNPATH_SEARCH_PATHS": "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks",
             "SKIP_INSTALL": "YES",
             "TARGETED_DEVICE_FAMILY": "1,2",
@@ -538,7 +551,7 @@ def build_pbxproj() -> str:
             "GENERATE_INFOPLIST_FILE": "YES",
             "BUNDLE_LOADER": "$(TEST_HOST)",
             "TEST_HOST": "$(BUILT_PRODUCTS_DIR)/SubsTrackerNative.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/SubsTrackerNative",
-            "IPHONEOS_DEPLOYMENT_TARGET": "15.0",
+            "IPHONEOS_DEPLOYMENT_TARGET": deployment_target,
             "LD_RUNPATH_SEARCH_PATHS": "$(inherited) @executable_path/Frameworks @loader_path/Frameworks",
         })
         emit_bc(t_uitests, cname, None, {
@@ -546,7 +559,7 @@ def build_pbxproj() -> str:
             "PRODUCT_NAME": "SubsTrackerNativeUITests",
             "GENERATE_INFOPLIST_FILE": "YES",
             "TEST_TARGET_NAME": "SubsTrackerNative",
-            "IPHONEOS_DEPLOYMENT_TARGET": "15.0",
+            "IPHONEOS_DEPLOYMENT_TARGET": deployment_target,
             "LD_RUNPATH_SEARCH_PATHS": "$(inherited) @executable_path/Frameworks @loader_path/Frameworks",
         })
     lines.append("/* End XCBuildConfiguration section */")
