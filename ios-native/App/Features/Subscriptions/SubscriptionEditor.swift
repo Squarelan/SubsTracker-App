@@ -260,44 +260,7 @@ struct SubscriptionEditor: View {
                 }
             }
 
-            CalendarPeriodSection(
-                subscriptionMode: $draft.subscriptionMode,
-                expiryAction: $draft.expiryAction,
-                periodValueText: $draft.periodValueText,
-                periodUnit: $draft.periodUnit,
-                useLunar: $draft.useLunar,
-                endOfMonth: $draft.endOfMonth,
-                startDateString: $draft.startDateString,
-                expiryDateString: $draft.expiryDateString,
-                chooseStart: { tool = .startDate },
-                chooseExpiry: { tool = .expiryDate }
-            )
-            .onChange(of: draft.subscriptionMode) { prev, next in
-                if next == "once" {
-                    draft.autoRenew = false
-                    draft.useLunar = false
-                    draft.endOfMonth = false
-                    if prev != "once" {
-                        draft.expiryAction = (mode == .edit && editingSubscription?.subscriptionMode != "once") ? "keep" : (draft.expiryAction ?? "delete")
-                        draft.deleteConfirmed = false
-                    }
-                    if draft.expiryDateString.isEmpty {
-                        draft.expiryDateString = CalendarDay.formatYYYYMMDD(Date().addingTimeInterval(30 * 86_400), timezone: timezone)
-                    }
-                } else if next == "lifetime" {
-                    draft.autoRenew = false
-                    draft.useLunar = false
-                    draft.endOfMonth = false
-                    draft.expiryAction = nil
-                    draft.deleteConfirmed = false
-                } else {
-                    draft.expiryAction = nil
-                    draft.deleteConfirmed = false
-                    if draft.expiryDateString.isEmpty {
-                        draft.expiryDateString = CalendarDay.formatYYYYMMDD(Date().addingTimeInterval(30 * 86_400), timezone: timezone)
-                    }
-                }
-            }
+            calendarSection
             if let pErr = validationErrors["period"] ?? validationErrors["expiry"] ?? validationErrors["start"] {
                 Section {
                     Text(pErr).font(.caption).foregroundStyle(.red)
@@ -305,52 +268,10 @@ struct SubscriptionEditor: View {
             }
 
             if draft.subscriptionMode != "lifetime" {
-                Section {
-                    if draft.rules.isEmpty {
-                        Text("暂未设置自定义提醒规则")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(draft.rules) { rule in
-                            HStack {
-                                Text(rule.summaryText)
-                                    .font(.subheadline)
-                                Spacer()
-                                Text(rule.isEnabled ? "已启用" : "已关闭")
-                                    .font(.caption)
-                                    .foregroundStyle(rule.isEnabled ? .green : .secondary)
-                            }
-                        }
-                    }
-                    Button {
-                        tool = .rules
-                    } label: {
-                        Label("管理提醒规则", systemImage: "bell.badge")
-                    }
-                    .accessibilityIdentifier("editor_manage_rules_button")
-                } header: {
-                    Text(mode == .clone ? "已随克隆生成的提醒规则" : "提醒规则")
-                } footer: {
-                    Text(mode == .clone ? "克隆规则已生成新 ID 并清除确认状态，完整保留启停开关。此处仅修改草稿。" : "此处修改仅影响表单草稿，随订阅保存一同提交。")
-                }
+                reminderRulesSection
             }
 
-            Section("高级") {
-                if draft.subscriptionMode != "once" && draft.subscriptionMode != "lifetime" {
-                    Toggle("自动续订", isOn: $draft.autoRenew)
-                        .accessibilityIdentifier("editor_autorenew_toggle")
-                }
-                Toggle("启用状态", isOn: $draft.isActive)
-                    .accessibilityIdentifier("editor_active_toggle")
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("备注")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    TextEditor(text: $draft.notes)
-                        .frame(minHeight: 72)
-                        .accessibilityIdentifier("editor_notes_field")
-                }
-            }
+            advancedSection
         }
         .navigationTitle(navTitle)
         .navigationBarTitleDisplayMode(.inline)
@@ -706,6 +627,105 @@ struct SubscriptionEditor: View {
                 iconConflictError = IconConflictError(message: conflict.message, serverState: conflict.serverState)
             } else if summary.failed > 0 {
                 iconSyncErrorMessage = "订阅已保存，图标仍待同步，可稍后自动重试"
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var calendarSection: some View {
+        CalendarPeriodSection(
+            subscriptionMode: $draft.subscriptionMode,
+            expiryAction: $draft.expiryAction,
+            periodValueText: $draft.periodValueText,
+            periodUnit: $draft.periodUnit,
+            useLunar: $draft.useLunar,
+            endOfMonth: $draft.endOfMonth,
+            startDateString: $draft.startDateString,
+            expiryDateString: $draft.expiryDateString,
+            chooseStart: { tool = .startDate },
+            chooseExpiry: { tool = .expiryDate }
+        )
+        .onChange(of: draft.subscriptionMode) { prev, next in
+            handleModeChange(from: prev, to: next)
+        }
+    }
+
+    private func handleModeChange(from prev: String, to next: String) {
+        if next == "once" {
+            draft.autoRenew = false
+            draft.useLunar = false
+            draft.endOfMonth = false
+            if prev != "once" {
+                let isEditExistingNonOnce = mode == .edit && editingSubscription?.subscriptionMode != "once"
+                draft.expiryAction = isEditExistingNonOnce ? "keep" : (draft.expiryAction ?? "delete")
+                draft.deleteConfirmed = false
+            }
+            if draft.expiryDateString.isEmpty {
+                draft.expiryDateString = CalendarDay.formatYYYYMMDD(Date().addingTimeInterval(30 * 86_400), timezone: timezone)
+            }
+        } else if next == "lifetime" {
+            draft.autoRenew = false
+            draft.useLunar = false
+            draft.endOfMonth = false
+            draft.expiryAction = nil
+            draft.deleteConfirmed = false
+        } else {
+            draft.expiryAction = nil
+            draft.deleteConfirmed = false
+            if draft.expiryDateString.isEmpty {
+                draft.expiryDateString = CalendarDay.formatYYYYMMDD(Date().addingTimeInterval(30 * 86_400), timezone: timezone)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var reminderRulesSection: some View {
+        Section {
+            if draft.rules.isEmpty {
+                Text("暂未设置自定义提醒规则")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(draft.rules) { rule in
+                    HStack {
+                        Text(rule.summaryText)
+                            .font(.subheadline)
+                        Spacer()
+                        Text(rule.isEnabled ? "已启用" : "已关闭")
+                            .font(.caption)
+                            .foregroundStyle(rule.isEnabled ? .green : .secondary)
+                    }
+                }
+            }
+            Button {
+                tool = .rules
+            } label: {
+                Label("管理提醒规则", systemImage: "bell.badge")
+            }
+            .accessibilityIdentifier("editor_manage_rules_button")
+        } header: {
+            Text(mode == .clone ? "已随克隆生成的提醒规则" : "提醒规则")
+        } footer: {
+            Text(mode == .clone ? "克隆规则已生成新 ID 并清除确认状态，完整保留启停开关。此处仅修改草稿。" : "此处修改仅影响表单草稿，随订阅保存一同提交。")
+        }
+    }
+
+    @ViewBuilder
+    private var advancedSection: some View {
+        Section("高级") {
+            if draft.subscriptionMode != "once" && draft.subscriptionMode != "lifetime" {
+                Toggle("自动续订", isOn: $draft.autoRenew)
+                    .accessibilityIdentifier("editor_autorenew_toggle")
+            }
+            Toggle("启用状态", isOn: $draft.isActive)
+                .accessibilityIdentifier("editor_active_toggle")
+            VStack(alignment: .leading, spacing: 4) {
+                Text("备注")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                TextEditor(text: $draft.notes)
+                    .frame(minHeight: 72)
+                    .accessibilityIdentifier("editor_notes_field")
             }
         }
     }
