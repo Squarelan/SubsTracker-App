@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/domain/subscription_icon.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/navigation_preferences.dart';
 import '../../core/widgets/adaptive_page_scaffold.dart';
@@ -11,11 +12,13 @@ import '../../core/widgets/responsive_layout.dart';
 import '../../data/models/subscription.dart';
 import '../auth/auth_controller.dart';
 import '../auth/session_scope.dart';
+import 'icon_sync_store.dart';
 import 'subscription_list_model.dart';
 import 'subscription_workspace.dart';
 import 'widgets/renew_sheet.dart';
 import 'widgets/subscription_actions_sheet.dart';
 import 'widgets/subscription_filter_sheet.dart';
+import 'widgets/subscription_icon_badge.dart';
 import 'widgets/subscription_row.dart';
 import 'widgets/subscription_search_header.dart';
 
@@ -350,6 +353,117 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
     );
   }
 
+  Future<void> _manualFlushIcons(String serverId) async {
+    final repo = ref.read(subscriptionRepositoryProvider);
+    final stamp = ref.read(activeSessionStampProvider);
+    if (repo == null || stamp == null || stamp.serverId != serverId) return;
+    final store = ref.read(iconSyncStoreProvider);
+    final summary = await store.flushPending(
+      serverId,
+      repo,
+      expectedStamp: stamp,
+      readCurrentStamp: () => ref.read(activeSessionStampProvider),
+    );
+    if (!mounted) return;
+    ref.read(iconRevisionTickProvider.notifier).bump();
+    if (summary.skipped) return;
+    final msg = summary.conflicts > 0
+        ? '同步完成：${summary.applied} 成功，${summary.conflicts} 冲突待处理'
+        : (summary.failed > 0
+            ? '同步部分失败：${summary.applied} 成功，${summary.failed} 待重试'
+            : '已同步 ${summary.applied} 个订阅图标');
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  Future<void> _resolveIconConflictDialog(
+    String serverId,
+    IconConflictRecord conflict,
+    Subscription? sub,
+  ) async {
+    final fields = sub != null
+        ? [sub.name, sub.customType, sub.category]
+        : const <String>[];
+    final localResolved =
+        resolveSubscriptionIcon(fields: fields, choice: conflict.localIcon);
+    final serverResolved = conflict.serverState != null
+        ? resolveSubscriptionIcon(
+            fields: fields,
+            choice: conflict.serverState!.icon,
+          )
+        : null;
+    final overwrite = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('图标同步冲突'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(sub?.name ?? conflict.subscriptionId),
+            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                if (serverResolved != null)
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SubscriptionIconBadge(resolved: serverResolved, size: 48),
+                      const SizedBox(height: 6),
+                      Text('服务器 v${conflict.serverState!.revision}'),
+                    ],
+                  ),
+                const Icon(Icons.compare_arrows_rounded),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SubscriptionIconBadge(resolved: localResolved, size: 48),
+                    const SizedBox(height: 6),
+                    const Text('本机待同步'),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ),
+        actions: [
+          FilledButton(
+            autofocus: true,
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('采用服务器版本'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('保留本机覆盖'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || overwrite == null) return;
+    final store = ref.read(iconSyncStoreProvider);
+    final stamp = ref.read(activeSessionStampProvider);
+    if (stamp == null || stamp.serverId != serverId) return;
+    try {
+      if (overwrite) {
+        final repo = ref.read(subscriptionRepositoryProvider);
+        if (repo == null) return;
+        await store.resolveConflictOverwrite(serverId, conflict.subscriptionId, repo);
+      } else {
+        await store.resolveConflictAcceptServer(serverId, conflict.subscriptionId);
+      }
+      if (!mounted) return;
+      ref.read(iconRevisionTickProvider.notifier).bump();
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(overwrite ? '已用本机图标覆盖服务器' : '已采用服务器图标版本')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ref.read(iconRevisionTickProvider.notifier).bump();
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text('处理冲突失败：$e')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen<bool>(
@@ -509,6 +623,58 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen> {
                 margin: EdgeInsets.fromLTRB(hPad, 4, hPad, 6),
               ),
             ),
+          SliverToBoxAdapter(
+            child: Consumer(
+              builder: (ctx, cRef, _) {
+                cRef.watch(iconRevisionTickProvider);
+                final activeServerId = cRef.watch(
+                  authControllerProvider.select((s) => s.activeProfile?.id),
+                );
+                if (activeServerId == null || activeServerId.isEmpty) {
+                  return const SizedBox.shrink();
+                }
+                final store = cRef.read(iconSyncStoreProvider);
+                final conflicts = store.listConflicts(activeServerId);
+                final pending = store.listPending(activeServerId);
+                if (conflicts.isNotEmpty) {
+                  final first = conflicts.first;
+                  Subscription? target;
+                  for (final s in subs) {
+                    if (s.id == first.subscriptionId) {
+                      target = s;
+                      break;
+                    }
+                  }
+                  return PageStatusBanner.warning(
+                    ctx,
+                    message: '有 ${conflicts.length} 个订阅图标存在版本冲突，请确认保留版本',
+                    actionLabel: '处理冲突',
+                    onAction: () => _resolveIconConflictDialog(
+                      activeServerId,
+                      first,
+                      target,
+                    ),
+                    margin: EdgeInsets.fromLTRB(hPad, 4, hPad, 6),
+                  );
+                }
+                if (pending.isNotEmpty) {
+                  return PageStatusBanner(
+                    icon: Icons.cloud_upload_outlined,
+                    message: '有 ${pending.length} 个订阅图标等待同步',
+                    color: Theme.of(ctx).colorScheme.primary,
+                    backgroundColor: Theme.of(ctx)
+                        .colorScheme
+                        .primary
+                        .withValues(alpha: 0.1),
+                    actionLabel: '立即同步',
+                    onAction: () => _manualFlushIcons(activeServerId),
+                    margin: EdgeInsets.fromLTRB(hPad, 4, hPad, 6),
+                  );
+                }
+                return const SizedBox.shrink();
+              },
+            ),
+          ),
           if (!ws.isSearching)
             SliverToBoxAdapter(
               child: SizedBox(

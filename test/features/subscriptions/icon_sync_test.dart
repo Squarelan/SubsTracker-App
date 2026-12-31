@@ -15,6 +15,7 @@ import 'package:substracker_app/data/models/server_profile.dart';
 import 'package:substracker_app/data/models/subscription.dart';
 import 'package:substracker_app/data/repositories/config_repository.dart';
 import 'package:substracker_app/data/repositories/subscription_repository.dart';
+import 'package:substracker_app/features/auth/session_scope.dart';
 import 'package:substracker_app/features/settings/backup_preflight.dart';
 import 'package:substracker_app/features/subscriptions/icon_sync_store.dart';
 import 'package:substracker_app/features/widgets/widget_privacy.dart';
@@ -274,7 +275,59 @@ void main() {
 
     expect(store.getPending('srv-1', 'ok-sub'), isNull);
     expect(store.getConfirmed('srv-1', 'ok-sub')?.revision, 2);
-    expect(store.getPending('srv-1', 'conflict-sub')?.mutationId, 'mut-409');
+    // 409 moves from pending -> persisted conflicts so auto-flush never loops 409
+    expect(store.getPending('srv-1', 'conflict-sub'), isNull);
+    final conflict = store.getConflict('srv-1', 'conflict-sub');
+    expect(conflict?.localMutationId, 'mut-409');
+    expect(conflict?.serverState?.revision, 5);
+
+    // Reload from disk verifies conflict persists across restarts
+    final reloaded = IconSyncStore(prefs);
+    expect(reloaded.getConflict('srv-1', 'conflict-sub')?.serverState?.revision, 5);
+    await reloaded.resolveConflictAcceptServer('srv-1', 'conflict-sub');
+    expect(reloaded.getConflict('srv-1', 'conflict-sub'), isNull);
+    expect(reloaded.getConfirmed('srv-1', 'conflict-sub')?.revision, 5);
+  });
+
+  test('flushPending aborts cleanly when SessionStamp changes mid-flight', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final store = IconSyncStore(prefs);
+    await store.queuePending(
+      'srv-a',
+      subId: 's1',
+      expectedRevision: 0,
+      icon: const SubscriptionIconPreference.symbol('cloud', color: 'blue'),
+      mutationId: 'mut-switch',
+    );
+    var currentStamp = const SessionStamp(serverId: 'srv-a', epoch: 1);
+    final client = ApiClient(
+      serverId: 'srv-a',
+      baseUrl: 'https://example.test',
+      tokenStore: _MemTokenStore(),
+      httpClientAdapter: _StubAdapter((opts) async {
+        // Simulate server switch while request is in-flight
+        currentStamp = const SessionStamp(serverId: 'srv-b', epoch: 2);
+        return ResponseBody.fromString(
+          jsonEncode({
+            'success': true,
+            'iconState': {'revision': 1, 'icon': {'v': 1, 'mode': 'symbol', 'value': 'cloud', 'color': 'blue'}},
+          }),
+          200,
+          headers: {Headers.contentTypeHeader: [Headers.jsonContentType]},
+        );
+      }),
+    );
+
+    final summary = await store.flushPending(
+      'srv-a',
+      SubscriptionRepository(client),
+      expectedStamp: const SessionStamp(serverId: 'srv-a', epoch: 1),
+      readCurrentStamp: () => currentStamp,
+    );
+    expect(summary.skipped, isTrue);
+    expect(store.getConfirmed('srv-a', 's1'), isNull);
+    expect(store.getPending('srv-a', 's1')?.mutationId, 'mut-switch');
   });
 
   test('backup preflight enforces 5 MiB limit and parses subscriptionIconsV1 and icon restore stats', () {

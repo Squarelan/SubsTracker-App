@@ -9,6 +9,7 @@ import '../../core/network/request_ticket.dart';
 import '../../features/auth/app_lock_controller.dart';
 import '../../features/auth/auth_controller.dart';
 import '../../features/auth/session_effects.dart';
+import '../../features/auth/session_scope.dart';
 import '../../features/notifications/local_notification_service.dart';
 import '../../features/subscriptions/icon_sync_store.dart';
 import '../../features/subscriptions/unknown_write_tracker.dart';
@@ -20,6 +21,24 @@ import 'deep_link_controller.dart';
 
 const MethodChannel _kBackgroundRefreshChannel =
     MethodChannel('dev.sqdevs.substracker/background_refresh');
+
+Future<void> _flushIconsIfEligible(Ref ref, SessionStamp stamp) async {
+  final bootstrap = ref.read(bootstrapControllerProvider).data;
+  if (bootstrap == null || !bootstrap.supportsSubscriptionIcons) return;
+  final repo = ref.read(subscriptionRepositoryProvider);
+  if (repo == null) return;
+  final store = ref.read(iconSyncStoreProvider);
+  if (store.listPending(stamp.serverId).isEmpty) return;
+  final summary = await store.flushPending(
+    stamp.serverId,
+    repo,
+    expectedStamp: stamp,
+    readCurrentStamp: () => ref.read(activeSessionStampProvider),
+  );
+  if (!summary.skipped && (summary.applied > 0 || summary.conflicts > 0)) {
+    ref.read(iconRevisionTickProvider.notifier).bump();
+  }
+}
 
 /// 创建全局单一所有者的会话副作用处理器：
 /// 统一协调 C 的提醒排程对账、N 的小组件隐私同步与清空，以及深链队列重置。
@@ -34,6 +53,7 @@ SessionEffectsCallback buildSessionEffectsHandler(Ref ref) {
         final stamp = event.stamp;
         if (stamp != null) {
           reconciler.setActiveSession(stamp.serverId, stamp.epoch);
+          unawaited(_flushIconsIfEligible(ref, stamp));
         }
       case SessionEventKind.switched:
         deepLinks.clearPending(preserveConfirmedSwitch: true);
@@ -90,6 +110,9 @@ SessionEffectsCallback buildSessionEffectsHandler(Ref ref) {
         final bootstrap = event.bootstrap;
         final stamp = event.stamp;
         if (bootstrap == null || stamp == null) return null;
+        if (bootstrap.supportsSubscriptionIcons) {
+          unawaited(_flushIconsIfEligible(ref, stamp));
+        }
         final lockEnabled = ref.read(appLockControllerProvider);
         final profile = ref.read(authControllerProvider).activeProfile;
         final dashboard = ref.read(dashboardControllerProvider).stats;
@@ -146,13 +169,46 @@ class SessionBindings extends ConsumerStatefulWidget {
   ConsumerState<SessionBindings> createState() => _SessionBindingsState();
 }
 
-class _SessionBindingsState extends ConsumerState<SessionBindings> {
+class _SessionBindingsState extends ConsumerState<SessionBindings>
+    with WidgetsBindingObserver {
   bool _channelAttached = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     Future.microtask(_attachIosBackgroundRefresh);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    final authStatus = ref.read(authControllerProvider).status;
+    final stamp = ref.read(activeSessionStampProvider);
+    final bootstrap = ref.read(bootstrapControllerProvider).data;
+    final repo = ref.read(subscriptionRepositoryProvider);
+    if (authStatus != AuthStatus.authenticated ||
+        stamp == null ||
+        bootstrap == null ||
+        !bootstrap.supportsSubscriptionIcons ||
+        repo == null) {
+      return;
+    }
+    final store = ref.read(iconSyncStoreProvider);
+    if (store.listPending(stamp.serverId).isEmpty) return;
+    unawaited(() async {
+      final summary = await store.flushPending(
+        stamp.serverId,
+        repo,
+        expectedStamp: stamp,
+        readCurrentStamp: () => ref.read(activeSessionStampProvider),
+      );
+      if (mounted &&
+          !summary.skipped &&
+          (summary.applied > 0 || summary.conflicts > 0)) {
+        ref.read(iconRevisionTickProvider.notifier).bump();
+      }
+    }());
   }
 
   void _attachIosBackgroundRefresh() {
@@ -175,6 +231,7 @@ class _SessionBindingsState extends ConsumerState<SessionBindings> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     if (_channelAttached) {
       _kBackgroundRefreshChannel.setMethodCallHandler(null);
     }

@@ -9,19 +9,80 @@ import '../../core/network/api_client.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../data/models/subscription.dart';
 import '../../data/repositories/subscription_repository.dart';
+import '../auth/session_scope.dart';
 
 class IconFlushSummary {
   const IconFlushSummary({
     this.applied = 0,
     this.conflicts = 0,
     this.failed = 0,
+    this.skipped = false,
   });
 
   final int applied;
   final int conflicts;
   final int failed;
+  final bool skipped;
 
   bool get hasPendingLeft => conflicts > 0 || failed > 0;
+}
+
+class IconConflictRecord {
+  const IconConflictRecord({
+    required this.subscriptionId,
+    required this.localIcon,
+    required this.localMutationId,
+    required this.localExpectedRevision,
+    required this.recordedAtMs,
+    this.serverState,
+    this.message = '图标已被其他设备更新',
+  });
+
+  final String subscriptionId;
+  final SubscriptionIconPreference localIcon;
+  final String localMutationId;
+  final int localExpectedRevision;
+  final int recordedAtMs;
+  final SubscriptionIconState? serverState;
+  final String message;
+
+  static IconConflictRecord? tryParse(dynamic raw) {
+    if (raw is! Map) return null;
+    final map = Map<String, dynamic>.from(raw);
+    final subId = map['subscriptionId'] as String?;
+    final localMutId = map['localMutationId'] as String?;
+    final localExpRev = (map['localExpectedRevision'] as num?)?.toInt();
+    final recordedAtMs = (map['recordedAtMs'] as num?)?.toInt() ?? 0;
+    final localIcon = SubscriptionIconPreference.tryParseStrict(map['localIcon']);
+    if (subId == null ||
+        subId.isEmpty ||
+        localMutId == null ||
+        localMutId.isEmpty ||
+        localExpRev == null ||
+        localExpRev < 0 ||
+        localIcon == null) {
+      return null;
+    }
+    return IconConflictRecord(
+      subscriptionId: subId,
+      localIcon: localIcon,
+      localMutationId: localMutId,
+      localExpectedRevision: localExpRev,
+      recordedAtMs: recordedAtMs,
+      serverState: SubscriptionIconState.tryParse(map['serverState']),
+      message: map['message'] as String? ?? '图标已被其他设备更新',
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'subscriptionId': subscriptionId,
+        'localIcon': localIcon.toJson(),
+        'localMutationId': localMutationId,
+        'localExpectedRevision': localExpectedRevision,
+        'recordedAtMs': recordedAtMs,
+        if (serverState != null) 'serverState': serverState!.toJson(),
+        'message': message,
+      };
 }
 
 class PendingIconMutation {
@@ -74,7 +135,7 @@ class PendingIconMutation {
       };
 }
 
-/// 按 `serverId` 隔离的图标状态与离线待同步队列（仅保存在本机 SharedPreferences）。
+/// 按 `serverId` 隔离的图标状态、离线待同步队列与 409 冲突记录（持久化于 SharedPreferences）。
 class IconSyncStore {
   IconSyncStore([this._prefs]);
 
@@ -82,7 +143,9 @@ class IconSyncStore {
   static const String _keyPrefix = 'substracker.icon_sync.v1.';
   final Map<String, Map<String, SubscriptionIconState>> _memConfirmed = {};
   final Map<String, Map<String, PendingIconMutation>> _memPending = {};
+  final Map<String, Map<String, IconConflictRecord>> _memConflicts = {};
   final Map<String, Map<String, SubscriptionIconPreference>> _memLocal = {};
+  final Set<String> _flushingServers = {};
 
   static String newMutationId() {
     final rng = Random.secure();
@@ -100,6 +163,7 @@ class IconSyncStore {
     if (_memConfirmed.containsKey(serverId)) return;
     final confirmed = <String, SubscriptionIconState>{};
     final pending = <String, PendingIconMutation>{};
+    final conflicts = <String, IconConflictRecord>{};
     final local = <String, SubscriptionIconPreference>{};
     final raw = _prefs?.getString(_storageKey(serverId));
     if (raw != null && raw.isNotEmpty) {
@@ -120,6 +184,13 @@ class IconSyncStore {
               if (e.key is String && m != null) pending[e.key as String] = m;
             }
           }
+          final cfMap = decoded['conflicts'];
+          if (cfMap is Map) {
+            for (final e in cfMap.entries) {
+              final c = IconConflictRecord.tryParse(e.value);
+              if (e.key is String && c != null) conflicts[e.key as String] = c;
+            }
+          }
           final lMap = decoded['local'];
           if (lMap is Map) {
             for (final e in lMap.entries) {
@@ -132,6 +203,7 @@ class IconSyncStore {
     }
     _memConfirmed[serverId] = confirmed;
     _memPending[serverId] = pending;
+    _memConflicts[serverId] = conflicts;
     _memLocal[serverId] = local;
   }
 
@@ -140,14 +212,18 @@ class IconSyncStore {
     if (prefs == null) return;
     final confirmed = _memConfirmed[serverId] ?? const {};
     final pending = _memPending[serverId] ?? const {};
+    final conflicts = _memConflicts[serverId] ?? const {};
     final local = _memLocal[serverId] ?? const {};
     final payload = jsonEncode({
       'confirmed': {for (final e in confirmed.entries) e.key: e.value.toJson()},
       'pending': {for (final e in pending.entries) e.key: e.value.toJson()},
+      'conflicts': {for (final e in conflicts.entries) e.key: e.value.toJson()},
       'local': {for (final e in local.entries) e.key: e.value.toJson()},
     });
     await prefs.setString(_storageKey(serverId), payload);
   }
+
+  bool isFlushing(String serverId) => _flushingServers.contains(serverId);
 
   SubscriptionIconState? getConfirmed(String serverId, String subId) {
     _ensureLoaded(serverId);
@@ -157,6 +233,11 @@ class IconSyncStore {
   PendingIconMutation? getPending(String serverId, String subId) {
     _ensureLoaded(serverId);
     return _memPending[serverId]?[subId];
+  }
+
+  IconConflictRecord? getConflict(String serverId, String subId) {
+    _ensureLoaded(serverId);
+    return _memConflicts[serverId]?[subId];
   }
 
   SubscriptionIconPreference? getLocalOnly(String serverId, String subId) {
@@ -169,7 +250,12 @@ class IconSyncStore {
     return List.unmodifiable(_memPending[serverId]?.values ?? const []);
   }
 
-  /// 解析当前展示的图标偏好与版本（优先级：离线待同步 -> 较新的服务器状态/缓存 -> 本机兜底 -> auto）。
+  List<IconConflictRecord> listConflicts(String serverId) {
+    _ensureLoaded(serverId);
+    return List.unmodifiable(_memConflicts[serverId]?.values ?? const []);
+  }
+
+  /// 解析当前展示的图标偏好与版本（优先级：冲突本机偏好 -> 离线待同步 -> 较新服务器状态/缓存 -> 本机兜底 -> auto）。
   SubscriptionIconState effectiveStateFor(
     String? serverId,
     Subscription sub,
@@ -183,6 +269,13 @@ class IconSyncStore {
           );
     }
     _ensureLoaded(serverId);
+    final conflict = _memConflicts[serverId]?[sub.id];
+    if (conflict != null) {
+      return SubscriptionIconState(
+        revision: conflict.serverState?.revision ?? conflict.localExpectedRevision,
+        icon: conflict.localIcon,
+      );
+    }
     final pending = _memPending[serverId]?[sub.id];
     if (pending != null) {
       return SubscriptionIconState(
@@ -221,6 +314,7 @@ class IconSyncStore {
     _ensureLoaded(serverId);
     _memConfirmed[serverId]![subId] = state;
     _memPending[serverId]!.remove(subId);
+    _memConflicts[serverId]!.remove(subId);
     _memLocal[serverId]!.remove(subId);
     await _persist(serverId);
   }
@@ -255,8 +349,19 @@ class IconSyncStore {
       createdAtMs: DateTime.now().millisecondsSinceEpoch,
     );
     _memPending[serverId]![subId] = entry;
+    _memConflicts[serverId]!.remove(subId);
     await _persist(serverId);
     return entry;
+  }
+
+  Future<void> recordConflict(
+    String serverId,
+    IconConflictRecord record,
+  ) async {
+    _ensureLoaded(serverId);
+    _memPending[serverId]!.remove(record.subscriptionId);
+    _memConflicts[serverId]![record.subscriptionId] = record;
+    await _persist(serverId);
   }
 
   Future<void> removePending(String serverId, String subId) async {
@@ -265,55 +370,178 @@ class IconSyncStore {
     await _persist(serverId);
   }
 
+  Future<void> clearConflict(String serverId, String subId) async {
+    _ensureLoaded(serverId);
+    _memConflicts[serverId]!.remove(subId);
+    await _persist(serverId);
+  }
+
+  /// 用户显式选择「采用服务器版本」解决冲突。
+  Future<void> resolveConflictAcceptServer(
+    String serverId,
+    String subId,
+  ) async {
+    _ensureLoaded(serverId);
+    final record = _memConflicts[serverId]?.remove(subId);
+    if (record?.serverState != null) {
+      _memConfirmed[serverId]![subId] = record!.serverState!;
+    }
+    _memPending[serverId]!.remove(subId);
+    await _persist(serverId);
+  }
+
+  /// 用户显式选择「保留本机覆盖」解决冲突（携带服务器最新 revision 与新 mutationId）。
+  Future<SubscriptionIconState> resolveConflictOverwrite(
+    String serverId,
+    String subId,
+    SubscriptionRepository repo,
+  ) async {
+    _ensureLoaded(serverId);
+    final record = _memConflicts[serverId]?[subId];
+    if (record == null) {
+      throw const ApiException(message: '冲突记录已不存在');
+    }
+    final latestRev = record.serverState?.revision ?? record.localExpectedRevision;
+    final mutationId = newMutationId();
+    try {
+      final saved = await repo.putIcon(
+        subId,
+        expectedRevision: latestRev,
+        mutationId: mutationId,
+        icon: record.localIcon,
+      );
+      await saveConfirmed(serverId, subId, saved);
+      return saved;
+    } on IconConflictException catch (e) {
+      await recordConflict(
+        serverId,
+        IconConflictRecord(
+          subscriptionId: subId,
+          localIcon: record.localIcon,
+          localMutationId: mutationId,
+          localExpectedRevision: latestRev,
+          recordedAtMs: DateTime.now().millisecondsSinceEpoch,
+          serverState: e.serverState,
+          message: e.message,
+        ),
+      );
+      rethrow;
+    }
+  }
+
   Future<void> clearForServer(String serverId) async {
     _memConfirmed.remove(serverId);
     _memPending.remove(serverId);
+    _memConflicts.remove(serverId);
     _memLocal.remove(serverId);
+    _flushingServers.remove(serverId);
     await _prefs?.remove(_storageKey(serverId));
   }
 
-  /// 按原始 `mutationId` 与 `expectedRevision` 幂等回放待同步图标变更。
-  /// - 成功：写入已确认状态并移除队列；
-  /// - 409 冲突：保留队列并计入 `conflicts`，绝不静默覆盖服务器版本；
-  /// - 网络/其他错误：保留队列并计入 `failed`。
+  /// 按原始 `mutationId` 与 `expectedRevision` 单飞幂等回放待同步图标变更。
+  /// - 切服/会话代次变更立即中止，零跨服污染；
+  /// - 409 冲突转入持久化 `conflicts` 并移出自动队列，避免死循环重试；
+  /// - 网络/5xx 错误保留在 `pending` 等待下次恢复/刷新重试。
   Future<IconFlushSummary> flushPending(
     String serverId,
-    SubscriptionRepository repo,
-  ) async {
+    SubscriptionRepository repo, {
+    SessionStamp? expectedStamp,
+    SessionStamp? Function()? readCurrentStamp,
+  }) async {
+    if (serverId.isEmpty) {
+      return const IconFlushSummary(skipped: true);
+    }
+    if (_flushingServers.contains(serverId)) {
+      return const IconFlushSummary(skipped: true);
+    }
+    bool stillCurrent() {
+      if (expectedStamp == null || readCurrentStamp == null) return true;
+      return readCurrentStamp() == expectedStamp;
+    }
+
+    if (!stillCurrent()) {
+      return const IconFlushSummary(skipped: true);
+    }
+
     _ensureLoaded(serverId);
     final entries = List<PendingIconMutation>.from(
       _memPending[serverId]?.values ?? const [],
     );
+    if (entries.isEmpty) {
+      return const IconFlushSummary();
+    }
+
+    _flushingServers.add(serverId);
     var applied = 0;
     var conflicts = 0;
     var failed = 0;
-    for (final entry in entries) {
-      try {
-        final saved = await repo.putIcon(
-          entry.subscriptionId,
-          expectedRevision: entry.expectedRevision,
-          mutationId: entry.mutationId,
-          icon: entry.icon,
-        );
-        await saveConfirmed(serverId, entry.subscriptionId, saved);
-        applied++;
-      } on IconConflictException {
-        conflicts++;
-      } on ApiException {
-        failed++;
-      } catch (_) {
-        failed++;
+    try {
+      for (final entry in entries) {
+        if (!stillCurrent()) {
+          return IconFlushSummary(
+            applied: applied,
+            conflicts: conflicts,
+            failed: failed,
+            skipped: true,
+          );
+        }
+        try {
+          final saved = await repo.putIcon(
+            entry.subscriptionId,
+            expectedRevision: entry.expectedRevision,
+            mutationId: entry.mutationId,
+            icon: entry.icon,
+          );
+          if (!stillCurrent()) {
+            return IconFlushSummary(
+              applied: applied,
+              conflicts: conflicts,
+              failed: failed,
+              skipped: true,
+            );
+          }
+          await saveConfirmed(serverId, entry.subscriptionId, saved);
+          applied++;
+        } on IconConflictException catch (e) {
+          if (!stillCurrent()) {
+            return IconFlushSummary(
+              applied: applied,
+              conflicts: conflicts,
+              failed: failed,
+              skipped: true,
+            );
+          }
+          await recordConflict(
+            serverId,
+            IconConflictRecord(
+              subscriptionId: entry.subscriptionId,
+              localIcon: entry.icon,
+              localMutationId: entry.mutationId,
+              localExpectedRevision: entry.expectedRevision,
+              recordedAtMs: DateTime.now().millisecondsSinceEpoch,
+              serverState: e.serverState,
+              message: e.message,
+            ),
+          );
+          conflicts++;
+        } on ApiException {
+          failed++;
+        } catch (_) {
+          failed++;
+        }
       }
+      return IconFlushSummary(
+        applied: applied,
+        conflicts: conflicts,
+        failed: failed,
+      );
+    } finally {
+      _flushingServers.remove(serverId);
     }
-    return IconFlushSummary(
-      applied: applied,
-      conflicts: conflicts,
-      failed: failed,
-    );
   }
 }
 
-/// 递增版本号以触发列表/详情在图标保存或同步后局部重绘。
+/// 递增版本号以触发列表/详情在图标保存、回放或冲突状态变更后局部重绘。
 class IconRevisionTick extends Notifier<int> {
   @override
   int build() => 0;
