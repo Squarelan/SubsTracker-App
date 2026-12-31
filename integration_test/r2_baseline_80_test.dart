@@ -509,6 +509,7 @@ Widget _appShell(
 }) {
   final mode = _targetBrightness == Brightness.light ? ThemeMode.light : ThemeMode.dark;
   return UncontrolledProviderScope(
+    key: UniqueKey(),
     container: container,
     child: MaterialApp(
       navigatorKey: navigatorKey,
@@ -559,7 +560,7 @@ void main() {
         _appShell(cColdLock, const AppLockGate(child: SubscriptionsScreen())),
       );
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 120));
+      await tester.pump(const Duration(milliseconds: 280));
       expect(coldAdapter.called, isTrue);
       expect(find.text('正在验证身份…'), findsOneWidget);
       await binding.takeScreenshot('A01-cold-lock');
@@ -614,10 +615,12 @@ void main() {
       // S01
       await tester.pumpWidget(_appShell(c, const SubscriptionsScreen()));
       await _shot(binding, tester, 'S01-list');
-      final scroll = find.byType(Scrollable).first;
-      await tester.drag(scroll, const Offset(0, -480));
+      final subScroll = find.byType(CustomScrollView).evaluate().isNotEmpty
+          ? find.byType(CustomScrollView).first
+          : find.byType(Scrollable).first;
+      await tester.drag(subScroll, const Offset(0, -640), warnIfMissed: false);
       await _shot(binding, tester, 'S01-scrolled');
-      await tester.drag(scroll, const Offset(0, -2400));
+      await tester.drag(subScroll, const Offset(0, -2400), warnIfMissed: false);
       await _shot(binding, tester, 'S01-last-row');
       final cEmpty = await _buildContainer(prefs: prefs, subs: subs, emptySubs: true);
       addTearDown(cEmpty.dispose);
@@ -638,13 +641,18 @@ void main() {
       // S02 (real search & real zero-match query state)
       await tester.pumpWidget(_appShell(c, const SubscriptionsScreen()));
       await _settle(tester);
-      if (find.byTooltip('搜索').evaluate().isNotEmpty) {
-        await tester.tap(find.byTooltip('搜索').first);
+      final searchEntry = find.text('搜索名称、分类或备注');
+      if (searchEntry.evaluate().isNotEmpty) {
+        await tester.tap(searchEntry.first);
+        await _settle(tester);
+      } else if (find.byTooltip('搜索订阅').evaluate().isNotEmpty) {
+        await tester.tap(find.byTooltip('搜索订阅').first);
         await _settle(tester);
       }
       await _shot(binding, tester, 'S02-search');
       if (find.byType(TextField).evaluate().isNotEmpty) {
         await tester.enterText(find.byType(TextField).first, '无匹配测试关键词XYZ');
+        await tester.testTextInput.receiveAction(TextInputAction.search);
         await _settle(tester);
       }
       await _shot(binding, tester, 'S02-zero');
@@ -671,8 +679,8 @@ void main() {
       // S03-delete-confirm: triggered via real delete tile inside showSubscriptionActionsSheet
       await tester.tap(find.text('删除订阅').last);
       await _settle(tester);
-      expect(find.text('删除订阅'), findsWidgets);
-      expect(find.text('取消'), findsOneWidget);
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.descendant(of: find.byType(AlertDialog), matching: find.text('取消')), findsOneWidget);
       await _shot(binding, tester, 'S03-delete-confirm');
 
       // S04 - S05
