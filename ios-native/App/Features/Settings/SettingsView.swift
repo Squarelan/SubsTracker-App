@@ -201,6 +201,20 @@ struct SettingsView: View {
                     }
 
                     NavigationLink {
+                        SubscriptionHistoryView(
+                            initialState: "archived",
+                            coordinator: deps.coordinator,
+                            bootstrapStore: bootstrapStore,
+                            snapshotStore: deps.snapshotStore,
+                            stamp: activeStamp,
+                            nowProvider: deps.nowProvider
+                        )
+                    } label: {
+                        Label("已归档与回收站", systemImage: "archivebox")
+                    }
+                    .accessibilityIdentifier("settings_history_link")
+
+                    NavigationLink {
                         BackupView(
                             coordinator: deps.coordinator,
                             bootstrapStore: bootstrapStore,

@@ -142,18 +142,19 @@ public final class PendingUnknownWriteTracker: @unchecked Sendable {
     public static func payloadSignature(_ payload: SubscriptionWritePayload) -> String {
         let amtStr = payload.amount.map { String(format: "%.4f", $0) } ?? "<nil>"
         let startStr = payload.startDate?.trimmingCharacters(in: .whitespacesAndNewlines).prefix(10).description ?? "<nil>"
-        let expStr = payload.expiryDate.trimmingCharacters(in: .whitespacesAndNewlines).prefix(10).description
+        let expStr = payload.expiryDate?.trimmingCharacters(in: .whitespacesAndNewlines).prefix(10).description ?? "<nil>"
         let effEndOfMonth = payload.useLunar ? false : payload.endOfMonth
         let rulesSig = normalizedRulesSignature(payload.reminderRules).joined(separator: ";")
         return [
             payload.name.trimmingCharacters(in: .whitespacesAndNewlines),
             payload.subscriptionMode,
+            payload.expiryAction ?? "<nil>",
             payload.customType.trimmingCharacters(in: .whitespacesAndNewlines),
             payload.category.trimmingCharacters(in: .whitespacesAndNewlines),
             startStr,
             expStr,
-            "\(payload.periodValue)",
-            payload.periodUnit,
+            payload.periodValue.map(String.init) ?? "<nil>",
+            payload.periodUnit ?? "<nil>",
             "\(effEndOfMonth)",
             payload.notes.trimmingCharacters(in: .whitespacesAndNewlines),
             amtStr,
@@ -937,8 +938,16 @@ public final class SubscriptionSaveGuard: @unchecked Sendable {
         guard sub.customType.trimmingCharacters(in: .whitespacesAndNewlines) == payload.customType.trimmingCharacters(in: .whitespacesAndNewlines) else { return false }
         guard sub.category.trimmingCharacters(in: .whitespacesAndNewlines) == payload.category.trimmingCharacters(in: .whitespacesAndNewlines) else { return false }
         guard normalizedOptionalDate(sub.startDate) == normalizedOptionalDate(payload.startDate) else { return false }
-        guard sub.expiryDate.prefix(10) == payload.expiryDate.prefix(10) else { return false }
-        guard sub.periodValue == payload.periodValue && sub.periodUnit == payload.periodUnit else { return false }
+        let subExpiryOpt: String? = sub.expiryDate.isEmpty ? nil : sub.expiryDate
+        guard normalizedOptionalDate(subExpiryOpt) == normalizedOptionalDate(payload.expiryDate) else { return false }
+        let isRecurringPayload = payload.subscriptionMode != "once" && payload.subscriptionMode != "lifetime"
+        if isRecurringPayload {
+            guard sub.periodValue == (payload.periodValue ?? sub.periodValue),
+                  sub.periodUnit == (payload.periodUnit ?? sub.periodUnit) else { return false }
+        }
+        if payload.subscriptionMode == "once" {
+            guard sub.expiryAction == payload.expiryAction else { return false }
+        }
         let expectedEndOfMonth = payload.useLunar ? false : payload.endOfMonth
         guard sub.endOfMonth == expectedEndOfMonth else { return false }
         guard sub.notes.trimmingCharacters(in: .whitespacesAndNewlines) == payload.notes.trimmingCharacters(in: .whitespacesAndNewlines) else { return false }

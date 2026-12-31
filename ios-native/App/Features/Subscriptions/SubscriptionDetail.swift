@@ -694,12 +694,14 @@ struct SubscriptionDetail: View {
 
     @ViewBuilder
     private func detailForm(_ sub: Subscription) -> some View {
-        let daysLeft = sub.parsedExpiryDate.map {
+        let daysLeft = sub.isLifetime ? nil : sub.parsedExpiryDate.map {
             CalendarDay.daysBetween(from: nowProvider(), to: $0, timezone: timezone)
         }
-        let expiryDisplay = sub.parsedExpiryDate.map {
-            CalendarDay.formatYYYYMMDD($0, timezone: timezone)
-        } ?? sub.expiryDate
+        let expiryDisplay = sub.isLifetime
+            ? "永久有效"
+            : (sub.parsedExpiryDate.map {
+                CalendarDay.formatYYYYMMDD($0, timezone: timezone)
+            } ?? (sub.expiryDate.isEmpty ? "日期待确认" : sub.expiryDate))
 
         List {
             if let feedbackMessage {
@@ -784,13 +786,13 @@ struct SubscriptionDetail: View {
                         }
                         HStack(alignment: .firstTextBaseline) {
                             VStack(alignment: .leading, spacing: 6) {
-                                Text(Appearance.statusLabel(isActive: sub.isActive, daysLeft: daysLeft))
+                                Text(sub.isLifetime ? "永久有效" : Appearance.statusLabel(isActive: sub.isActive, daysLeft: daysLeft))
                                     .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(Appearance.statusColor(isActive: sub.isActive, daysLeft: daysLeft))
+                                    .foregroundStyle(sub.isLifetime ? .green : Appearance.statusColor(isActive: sub.isActive, daysLeft: daysLeft))
                                 Text(expiryDisplay)
                                     .font(.title3.weight(.semibold))
                                     .monospacedDigit()
-                                if sub.useLunar {
+                                if sub.useLunar && !sub.isLifetime {
                                     Label("农历周期", systemImage: "moon.stars")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
@@ -814,17 +816,19 @@ struct SubscriptionDetail: View {
                         }
                     }
 
-                    Button {
-                        showingRenewSheet = true
-                    } label: {
-                        Text("立即续订")
-                            .font(.body.weight(.semibold))
-                            .frame(maxWidth: .infinity, minHeight: 30, alignment: .center)
+                    if sub.canRenew {
+                        Button {
+                            showingRenewSheet = true
+                        } label: {
+                            Text("立即续订")
+                                .font(.body.weight(.semibold))
+                                .frame(maxWidth: .infinity, minHeight: 30, alignment: .center)
+                        }
+                        .nativeAction(prominent: true)
+                        .controlSize(.large)
+                        .disabled(isMutating)
+                        .accessibilityIdentifier("detail_renew_button")
                     }
-                    .nativeAction(prominent: true)
-                    .controlSize(.large)
-                    .disabled(isMutating)
-                    .accessibilityIdentifier("detail_renew_button")
                 }
                 .padding(.vertical, 4)
                 .accessibilityElement(children: .contain)
@@ -836,8 +840,13 @@ struct SubscriptionDetail: View {
                 if !sub.customType.isEmpty {
                     detailRow(label: "类型", value: sub.customType)
                 }
-                detailRow(label: "周期模式", value: sub.subscriptionMode == "reset" ? "到期重置" : "循环订阅")
-                detailRow(label: "自动续订", value: sub.autoRenew ? "已开启" : "已关闭")
+                detailRow(label: "订阅模式", value: sub.mode.label)
+                if sub.isRecurring {
+                    detailRow(label: "自动续订", value: sub.autoRenew ? "已开启" : "已关闭")
+                }
+                if sub.isOnce, let act = ExpiryAction.tryParse(sub.expiryAction) {
+                    detailRow(label: "过期处理", value: act.label)
+                }
                 detailRow(label: "状态", value: sub.isActive ? "活跃" : "已停用")
                 if let startDate = sub.startDate, !startDate.isEmpty {
                     detailRow(label: "开始日期", value: CalendarDay.displayDate(startDate, timezone: timezone), monospaced: true)
@@ -854,7 +863,8 @@ struct SubscriptionDetail: View {
                 }
             }
 
-            RuleActionsSection(
+            if !sub.isLifetime {
+                RuleActionsSection(
                 subscriptionID: subscriptionID,
                 rules: store.rules ?? sub.reminderRules,
                 isLoading: store.isLoadingRules && store.rules == nil,
@@ -872,6 +882,7 @@ struct SubscriptionDetail: View {
                     showFeedback(text, isError: isErr)
                 }
             )
+            }
 
             Section("付款记录") {
                 if sub.paymentHistory.isEmpty {

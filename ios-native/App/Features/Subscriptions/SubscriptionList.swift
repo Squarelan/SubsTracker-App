@@ -412,12 +412,14 @@ struct SubscriptionList: View {
                 : Color(.secondarySystemGroupedBackground)
         )
         .swipeActions(edge: .leading, allowsFullSwipe: false) {
-            Button {
-                renewingSub = item.subscription
-            } label: {
-                Label("续订", systemImage: "arrow.triangle.2.circlepath")
+            if item.subscription.canRenew {
+                Button {
+                    renewingSub = item.subscription
+                } label: {
+                    Label("续订", systemImage: "arrow.triangle.2.circlepath")
+                }
+                .tint(.green)
             }
-            .tint(.green)
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button(role: .destructive) {
@@ -445,10 +447,12 @@ struct SubscriptionList: View {
             } label: {
                 Label("查看详情", systemImage: "doc.text")
             }
-            Button {
-                renewingSub = item.subscription
-            } label: {
-                Label("续订", systemImage: "arrow.triangle.2.circlepath")
+            if item.subscription.canRenew {
+                Button {
+                    renewingSub = item.subscription
+                } label: {
+                    Label("续订", systemImage: "arrow.triangle.2.circlepath")
+                }
             }
             Button {
                 editingSubID = item.id
@@ -733,7 +737,7 @@ struct SubscriptionList: View {
     private func activeExtraSummary(count: Int) -> String {
         var parts: [String] = []
         if let cat = bootstrapStore.filter.category { parts.append("分类：\(cat)") }
-        if let mode = bootstrapStore.filter.mode { parts.append("模式：\(mode == "cycle" ? "循环" : "重置")") }
+        if let mode = bootstrapStore.filter.mode { parts.append("模式：\(SubscriptionMode.parse(mode).label)") }
         if bootstrapStore.filter.sortOrder == .nameAsc { parts.append("按名称") }
         if bootstrapStore.filter.sortOrder == .amountDesc { parts.append("按金额") }
         parts.append("共 \(count) 项")
@@ -742,8 +746,14 @@ struct SubscriptionList: View {
 
     private func subscriptionRow(_ item: SubscriptionListItem) -> some View {
         let sub = item.subscription
-        let color = Appearance.statusColor(isActive: sub.isActive, daysLeft: item.daysLeft)
-        let expiryText = sub.parsedExpiryDate.map { CalendarDay.formatYYYYMMDD($0, timezone: timezone) } ?? sub.expiryDate
+        let color: Color = sub.isLifetime ? .green : Appearance.statusColor(isActive: sub.isActive, daysLeft: item.daysLeft)
+        let expiryText: String = {
+            if sub.isLifetime {
+                if let s = sub.startDate, !s.isEmpty { return "购于 \(String(s.prefix(10)))" }
+                return "永久买断"
+            }
+            return sub.parsedExpiryDate.map { CalendarDay.formatYYYYMMDD($0, timezone: timezone) } ?? sub.expiryDate
+        }()
 
         return HStack(spacing: 10) {
             SubscriptionIconView(subscription: sub, serverID: stamp?.serverID)
@@ -758,7 +768,10 @@ struct SubscriptionList: View {
                         Text(sub.category)
                     }
                     Text(sub.periodLabel)
-                    if sub.useLunar {
+                    if sub.isOnce {
+                        Text("一次性")
+                    }
+                    if sub.useLunar && !sub.isLifetime && !sub.isOnce {
                         Text("农历")
                     }
                 }
@@ -788,7 +801,7 @@ struct SubscriptionList: View {
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                 }
-                Text(Appearance.statusLabel(isActive: sub.isActive, daysLeft: item.daysLeft))
+                Text(sub.isLifetime ? "永久有效" : Appearance.statusLabel(isActive: sub.isActive, daysLeft: item.daysLeft))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(color)
                     .monospacedDigit()

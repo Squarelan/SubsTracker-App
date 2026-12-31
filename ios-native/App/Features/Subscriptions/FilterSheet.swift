@@ -55,13 +55,15 @@ struct FilterSheet: View {
                 Text("排序")
             }
 
-            Section("周期模式") {
-                Picker("周期模式", selection: $draft.mode) {
+            Section("订阅模式") {
+                Picker("订阅模式", selection: $draft.mode) {
                     Text("全部模式").tag(String?.none)
                     Text("循环订阅").tag(String?.some("cycle"))
                     Text("到期重置").tag(String?.some("reset"))
+                    Text("一次性").tag(String?.some("once"))
+                    Text("永久买断").tag(String?.some("lifetime"))
                 }
-                .pickerStyle(.segmented)
+                .pickerStyle(.menu)
             }
 
             if !snapshot.categories.isEmpty {

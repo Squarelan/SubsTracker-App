@@ -244,7 +244,7 @@ struct DashboardView: View {
                                     Text(item.name)
                                         .font(.body)
                                         .foregroundStyle(.primary)
-                                    Text(display.subtitle)
+                                    Text(item.isOnce ? "\(display.subtitle) · 一次性" : display.subtitle)
                                         .font(.caption)
                                         .foregroundStyle((display.days ?? 99) <= 2 ? .orange : .secondary)
                                         .monospacedDigit()
@@ -271,7 +271,11 @@ struct DashboardView: View {
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(stats.recentPayments) { pay in
+                        let paidAt = CalendarDay.displayDate(pay.date, timezone: timezone, includeTime: true)
+                        let baseSubtitle = pay.note.isEmpty ? paidAt : "\(paidAt) · \(pay.note)"
+                        let subtitle = pay.subscriptionPurged ? "\(baseSubtitle) · 原订阅已清理" : baseSubtitle
                         Button {
+                            guard !pay.subscriptionPurged else { return }
                             openSubscription(subID: pay.subID, name: pay.name)
                         } label: {
                             HStack {
@@ -279,8 +283,7 @@ struct DashboardView: View {
                                     Text(pay.name)
                                         .font(.body)
                                         .foregroundStyle(.primary)
-                                    let paidAt = CalendarDay.displayDate(pay.date, timezone: timezone, includeTime: true)
-                                    Text(pay.note.isEmpty ? paidAt : "\(paidAt) · \(pay.note)")
+                                    Text(subtitle)
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                         .monospacedDigit()
@@ -294,6 +297,7 @@ struct DashboardView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .disabled(pay.subscriptionPurged)
                         .hoverEffect(.highlight)
                     }
                 }

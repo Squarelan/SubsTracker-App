@@ -80,18 +80,25 @@ struct RenewSheet: View {
 
     @ViewBuilder
     var body: some View {
-        let content = renewForm
-            .centeredAdaptiveMaxWidth(layoutMetrics.editorFormMaxWidth)
-            .background(Color(.systemGroupedBackground))
-        NavigationStack { content }
-            .sheet(item: $tool) { selection in
-                switch selection {
-                case .calculator:
-                    MathKeypadSheet(initialExpression: amountText, currency: currency) { amountText = $0 }
-                case .date:
-                    DualCalendarSheet(title: "选择付款日期", dateString: $paymentDateString, preferLunar: subscription.useLunar)
+        if !subscription.canRenew {
+            Text("该订阅模式不支持续订")
+                .foregroundStyle(.secondary)
+                .padding()
+                .accessibilityIdentifier("renew_unsupported_label")
+        } else {
+            let content = renewForm
+                .centeredAdaptiveMaxWidth(layoutMetrics.editorFormMaxWidth)
+                .background(Color(.systemGroupedBackground))
+            NavigationStack { content }
+                .sheet(item: $tool) { selection in
+                    switch selection {
+                    case .calculator:
+                        MathKeypadSheet(initialExpression: amountText, currency: currency) { amountText = $0 }
+                    case .date:
+                        DualCalendarSheet(title: "选择付款日期", dateString: $paymentDateString, preferLunar: subscription.useLunar)
+                    }
                 }
-            }
+        }
     }
 
     private var renewForm: some View {

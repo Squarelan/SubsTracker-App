@@ -26,6 +26,8 @@ struct SubscriptionEditor: View {
     @State private var validationErrors: [String: String] = [:]
     @State private var showingDiscardConfirm = false
     @State private var showingManualOverrideConfirm = false
+    @State private var showingOnceDeleteConfirm = false
+    @State private var showingLifetimeClearConfirm = false
     @State private var remoteDeleted = false
     @State private var savedSubPendingIcon: Subscription?
     @State private var iconSyncErrorMessage: String?
@@ -260,6 +262,7 @@ struct SubscriptionEditor: View {
 
             CalendarPeriodSection(
                 subscriptionMode: $draft.subscriptionMode,
+                expiryAction: $draft.expiryAction,
                 periodValueText: $draft.periodValueText,
                 periodUnit: $draft.periodUnit,
                 useLunar: $draft.useLunar,
@@ -269,44 +272,74 @@ struct SubscriptionEditor: View {
                 chooseStart: { tool = .startDate },
                 chooseExpiry: { tool = .expiryDate }
             )
+            .onChange(of: draft.subscriptionMode) { prev, next in
+                if next == "once" {
+                    draft.autoRenew = false
+                    draft.useLunar = false
+                    draft.endOfMonth = false
+                    if prev != "once" {
+                        draft.expiryAction = (mode == .edit && editingSubscription?.subscriptionMode != "once") ? "keep" : (draft.expiryAction ?? "delete")
+                        draft.deleteConfirmed = false
+                    }
+                    if draft.expiryDateString.isEmpty {
+                        draft.expiryDateString = CalendarDay.formatYYYYMMDD(Date().addingTimeInterval(30 * 86_400), timezone: timezone)
+                    }
+                } else if next == "lifetime" {
+                    draft.autoRenew = false
+                    draft.useLunar = false
+                    draft.endOfMonth = false
+                    draft.expiryAction = nil
+                    draft.deleteConfirmed = false
+                } else {
+                    draft.expiryAction = nil
+                    draft.deleteConfirmed = false
+                    if draft.expiryDateString.isEmpty {
+                        draft.expiryDateString = CalendarDay.formatYYYYMMDD(Date().addingTimeInterval(30 * 86_400), timezone: timezone)
+                    }
+                }
+            }
             if let pErr = validationErrors["period"] ?? validationErrors["expiry"] ?? validationErrors["start"] {
                 Section {
                     Text(pErr).font(.caption).foregroundStyle(.red)
                 }
             }
 
-            Section {
-                if draft.rules.isEmpty {
-                    Text("暂未设置自定义提醒规则")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(draft.rules) { rule in
-                        HStack {
-                            Text(rule.summaryText)
-                                .font(.subheadline)
-                            Spacer()
-                            Text(rule.isEnabled ? "已启用" : "已关闭")
-                                .font(.caption)
-                                .foregroundStyle(rule.isEnabled ? .green : .secondary)
+            if draft.subscriptionMode != "lifetime" {
+                Section {
+                    if draft.rules.isEmpty {
+                        Text("暂未设置自定义提醒规则")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(draft.rules) { rule in
+                            HStack {
+                                Text(rule.summaryText)
+                                    .font(.subheadline)
+                                Spacer()
+                                Text(rule.isEnabled ? "已启用" : "已关闭")
+                                    .font(.caption)
+                                    .foregroundStyle(rule.isEnabled ? .green : .secondary)
+                            }
                         }
                     }
+                    Button {
+                        tool = .rules
+                    } label: {
+                        Label("管理提醒规则", systemImage: "bell.badge")
+                    }
+                    .accessibilityIdentifier("editor_manage_rules_button")
+                } header: {
+                    Text(mode == .clone ? "已随克隆生成的提醒规则" : "提醒规则")
+                } footer: {
+                    Text(mode == .clone ? "克隆规则已生成新 ID 并清除确认状态，完整保留启停开关。此处仅修改草稿。" : "此处修改仅影响表单草稿，随订阅保存一同提交。")
                 }
-                Button {
-                    tool = .rules
-                } label: {
-                    Label("管理提醒规则", systemImage: "bell.badge")
-                }
-                .accessibilityIdentifier("editor_manage_rules_button")
-            } header: {
-                Text(mode == .clone ? "已随克隆生成的提醒规则" : "提醒规则")
-            } footer: {
-                Text(mode == .clone ? "克隆规则已生成新 ID 并清除确认状态，完整保留启停开关。此处仅修改草稿。" : "此处修改仅影响表单草稿，随订阅保存一同提交。")
             }
 
             Section("高级") {
-                Toggle("自动续订", isOn: $draft.autoRenew)
-                    .accessibilityIdentifier("editor_autorenew_toggle")
+                if draft.subscriptionMode != "once" && draft.subscriptionMode != "lifetime" {
+                    Toggle("自动续订", isOn: $draft.autoRenew)
+                        .accessibilityIdentifier("editor_autorenew_toggle")
+                }
                 Toggle("启用状态", isOn: $draft.isActive)
                     .accessibilityIdentifier("editor_active_toggle")
                 VStack(alignment: .leading, spacing: 4) {
@@ -354,6 +387,24 @@ struct SubscriptionEditor: View {
             Button("继续编辑", role: .cancel) {}
         } message: {
             Text("当前表单包含未保存的修改。若已新增分类，该分类已独立保存在服务端。")
+        }
+        .alert("到期后移入回收站？", isPresented: $showingOnceDeleteConfirm) {
+            Button("确认自动删除", role: .destructive) {
+                draft.deleteConfirmed = true
+                submitConfirmed()
+            }
+            .accessibilityIdentifier("editor_confirm_once_delete_button")
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("到期次日将按实例时区移入回收站，7 天内可恢复，历史实付始终保留。")
+        }
+        .alert("切换为永久买断？", isPresented: $showingLifetimeClearConfirm) {
+            Button("继续切换") {
+                submitConfirmed()
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("切换为永久模式将清空到期日与提醒规则，是否继续？")
         }
         .alert("确认重复风险并解锁重试？", isPresented: $showingManualOverrideConfirm) {
             Button("取消", role: .cancel) {}
@@ -555,6 +606,23 @@ struct SubscriptionEditor: View {
             return
         }
 
+        if draft.subscriptionMode == "once", (draft.expiryAction ?? "keep") == "delete", !draft.deleteConfirmed {
+            let needsConfirm = mode != .edit || editingSubscription?.subscriptionMode != "once" || editingSubscription?.expiryAction != "delete"
+            if needsConfirm {
+                showingOnceDeleteConfirm = true
+                return
+            }
+        }
+        if draft.subscriptionMode == "lifetime", mode == .edit,
+           let orig = editingSubscription, orig.subscriptionMode != "lifetime",
+           (!orig.reminderRules.isEmpty || !orig.expiryDate.isEmpty) {
+            showingLifetimeClearConfirm = true
+            return
+        }
+        submitConfirmed()
+    }
+
+    private func submitConfirmed() {
         guardState = .submitting
         let payload = draft.toPayload()
         Task {

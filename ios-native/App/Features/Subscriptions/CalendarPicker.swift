@@ -4,6 +4,7 @@ import SubsTrackerCore
 /// S07: Date (Gregorian / 1900–2100 Lunar), subscriptionMode, period preset & endOfMonth section.
 struct CalendarPeriodSection: View {
     @Binding var subscriptionMode: String
+    @Binding var expiryAction: String?
     @Binding var periodValueText: String
     @Binding var periodUnit: String
     @Binding var useLunar: Bool
@@ -13,6 +14,10 @@ struct CalendarPeriodSection: View {
 
     let chooseStart: () -> Void
     let chooseExpiry: () -> Void
+
+    private var isOnce: Bool { subscriptionMode == "once" }
+    private var isLifetime: Bool { subscriptionMode == "lifetime" }
+    private var isRecurring: Bool { !isOnce && !isLifetime }
 
     private var hasStartDate: Bool {
         startDateString != nil && !(startDateString?.isEmpty ?? true)
@@ -28,80 +33,105 @@ struct CalendarPeriodSection: View {
 
     var body: some View {
         Section {
-            Picker("周期模式", selection: $subscriptionMode) {
-                Text("循环订阅").tag("cycle")
-                Text("到期重置").tag("reset")
+            Picker("订阅模式", selection: $subscriptionMode) {
+                Text("循环").tag("cycle")
+                Text("重置").tag("reset")
+                Text("一次性").tag("once")
+                Text("永久").tag("lifetime")
             }
             .pickerStyle(.segmented)
+            .accessibilityIdentifier("editor_mode_picker")
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    presetChip(label: "每月", value: "1", unit: "month")
-                    presetChip(label: "每季", value: "3", unit: "month")
-                    presetChip(label: "每半年", value: "6", unit: "month")
-                    presetChip(label: "每年", value: "1", unit: "year")
-                }
-                .padding(.vertical, 2)
+            if isLifetime {
+                Label("永久有效 · 仅计入实际支出，不参与月度或年度周期折算；保存时将清空到期日与提醒规则。", systemImage: "infinity")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
 
-            HStack {
-                Text("自定义周期")
-                Spacer()
-                TextField("1", text: $periodValueText)
-                    .keyboardType(.numberPad)
-                    .multilineTextAlignment(.trailing)
-                    .frame(width: 68)
-                    .accessibilityIdentifier("editor_period_value_field")
-                Picker("单位", selection: $periodUnit) {
-                    Text("天").tag("day")
-                    Text("月").tag("month")
-                    Text("年").tag("year")
+            if isOnce {
+                Picker("过期处理", selection: Binding(
+                    get: { expiryAction ?? "keep" },
+                    set: { expiryAction = $0 }
+                )) {
+                    Text("自动删除（7 天内可恢复）").tag("delete")
+                    Text("自动归档（永久保留历史）").tag("archive")
+                    Text("保留记录（不自动移动）").tag("keep")
                 }
-                .labelsHidden()
-                .pickerStyle(.menu)
+                .accessibilityIdentifier("editor_once_expiry_action_picker")
             }
 
-            Toggle("使用农历周期", isOn: Binding(
-                get: { useLunar },
-                set: { next in
-                    useLunar = next
-                    if next {
-                        endOfMonth = false
+            if isRecurring {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        presetChip(label: "每月", value: "1", unit: "month")
+                        presetChip(label: "每季", value: "3", unit: "month")
+                        presetChip(label: "每半年", value: "6", unit: "month")
+                        presetChip(label: "每年", value: "1", unit: "year")
                     }
+                    .padding(.vertical, 2)
                 }
-            ))
-            .accessibilityIdentifier("editor_lunar_toggle")
 
-            Toggle("月末对齐", isOn: $endOfMonth)
-                .disabled(useLunar)
-
-            Button {
-                chooseExpiry()
-            } label: {
                 HStack {
-                    Text("到期日期")
-                        .foregroundStyle(.primary)
+                    Text("自定义周期")
                     Spacer()
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text(expiryDateString)
+                    TextField("1", text: $periodValueText)
+                        .keyboardType(.numberPad)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 68)
+                        .accessibilityIdentifier("editor_period_value_field")
+                    Picker("单位", selection: $periodUnit) {
+                        Text("天").tag("day")
+                        Text("月").tag("month")
+                        Text("年").tag("year")
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                }
+
+                Toggle("使用农历周期", isOn: Binding(
+                    get: { useLunar },
+                    set: { next in
+                        useLunar = next
+                        if next {
+                            endOfMonth = false
+                        }
+                    }
+                ))
+                .accessibilityIdentifier("editor_lunar_toggle")
+
+                Toggle("月末对齐", isOn: $endOfMonth)
+                    .disabled(useLunar)
+            }
+
+            if !isLifetime {
+                Button {
+                    chooseExpiry()
+                } label: {
+                    HStack {
+                        Text("到期日期")
                             .foregroundStyle(.primary)
-                            .monospacedDigit()
-                        if useLunar, let lunar = expiryLunarSummary {
-                            Text(lunar)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text(expiryDateString)
+                                .foregroundStyle(.primary)
+                                .monospacedDigit()
+                            if isRecurring && useLunar, let lunar = expiryLunarSummary {
+                                Text(lunar)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                     }
                 }
+                .accessibilityIdentifier("editor_expiry_date_button")
             }
-            .accessibilityIdentifier("editor_expiry_date_button")
 
             Toggle("设置开始日期", isOn: Binding(
                 get: { hasStartDate },
                 set: { enabled in
                     if enabled {
                         if startDateString == nil || startDateString?.isEmpty == true {
-                            startDateString = expiryDateString
+                            startDateString = isLifetime ? CalendarDay.formatYYYYMMDD(Date(), timezone: "Asia/Shanghai") : expiryDateString
                         }
                     } else {
                         startDateString = nil
@@ -114,7 +144,7 @@ struct CalendarPeriodSection: View {
                     chooseStart()
                 } label: {
                     HStack {
-                        Text("开始日期")
+                        Text(isLifetime ? "购买日期" : "开始日期")
                             .foregroundStyle(.primary)
                         Spacer()
                         Text(startDateString ?? "")
@@ -124,9 +154,11 @@ struct CalendarPeriodSection: View {
                 }
             }
         } header: {
-            Text("日期与周期")
+            Text(isLifetime ? "订阅模式" : (isOnce ? "一次性与日期" : "日期与周期"))
         } footer: {
-            if useLunar {
+            if isOnce {
+                Text("到期次日起按所选策略处理，历史实付始终保留。")
+            } else if isRecurring && useLunar {
                 Text("农历模式自动禁用月末对齐（保存为 false），支持 1900–2100 年与闰月。")
             }
         }
