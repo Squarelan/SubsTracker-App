@@ -72,15 +72,24 @@ typedef ShareFileCallback = Future<void> Function(String filePath, String name);
 class UpdateDownloadController extends Notifier<UpdateDownloadState> {
   CancelToken? _cancelToken;
   int _generation = 0;
+  bool _disposed = false;
 
   @override
   UpdateDownloadState build() {
+    _disposed = false;
     ref.onDispose(() {
+      _disposed = true;
       _generation++;
       _cancelToken?.cancel('controller_disposed');
       _cancelToken = null;
     });
     return const UpdateDownloadState();
+  }
+
+  /// 供弹窗 `dispose()` 在不读取 `WidgetRef` 的前提下安全取消未完成任务。
+  void cancelIfBusy() {
+    if (_disposed || !state.isBusy) return;
+    cancel();
   }
 
   void reset() {

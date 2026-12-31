@@ -51,17 +51,22 @@ class _AppUpdateSheet extends ConsumerStatefulWidget {
 }
 
 class _AppUpdateSheetState extends ConsumerState<_AppUpdateSheet> {
+  late final UpdateDownloadController _downloadCtrl;
+
   bool get _isAndroid =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
   bool get _isIOS => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
   @override
+  void initState() {
+    super.initState();
+    _downloadCtrl = ref.read(updateDownloadControllerProvider.notifier);
+  }
+
+  @override
   void dispose() {
     // 关闭弹窗即取消未完成的本地下载任务，阻止迟到完成回调或安装唤起。
-    final ctrl = ref.read(updateDownloadControllerProvider.notifier);
-    if (ref.read(updateDownloadControllerProvider).isBusy) {
-      ctrl.cancel();
-    }
+    _downloadCtrl.cancelIfBusy();
     super.dispose();
   }
 

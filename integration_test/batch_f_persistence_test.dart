@@ -251,11 +251,18 @@ void main() {
         await _pause(tester, 350);
         await tester.tap(find.text('确定'));
         await _pause(tester, 500);
+        FocusManager.instance.primaryFocus?.unfocus();
+        await _pause(tester, 900);
 
-        await tester.tap(find.byKey(const Key('dock_visible_dashboard')));
+        final dashSwitch = find.byKey(const Key('dock_visible_dashboard'));
+        await tester.ensureVisible(dashSwitch);
+        await _pause(tester, 300);
+        await tester.tap(dashSwitch);
         await _pause(tester, 500);
+        expect(tester.widget<Switch>(dashSwitch).value, isFalse);
 
-        await tester.tap(find.byKey(const Key('nav_settings_apply_button')));
+        final applyBtn = find.byKey(const Key('nav_settings_apply_button'));
+        await tester.tap(applyBtn);
         await _pause(tester, 900);
 
         await prefs.setBool('r2_v05_phase1_done', true);
