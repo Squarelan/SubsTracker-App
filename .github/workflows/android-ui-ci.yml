@@ -47,7 +47,7 @@ concurrency:
 jobs:
   smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 55
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -89,7 +89,7 @@ jobs:
           emulator-port: 5554
           emulator-boot-timeout: 420
           disable-animations: true
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -feature -Vulkan -memory 4096 -camera-back none
           script: bash tools/android-ui/run-suite.sh --suite "${{ inputs.suite || 'smoke' }}" --device emulator-5554 --theme "${{ inputs.theme || 'dark' }}" --seed "${{ inputs.seed || '20261231' }}"
       - name: Run negative media self-test
         if: ${{ inputs.suite == 'negative' }}

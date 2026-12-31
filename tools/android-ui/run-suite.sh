@@ -78,7 +78,7 @@ start_recording() {
 
 stop_and_pull_recording() {
   touch "$REC_STOP_FILE"
-  adb -s "$SERIAL" shell pkill -INT screenrecord >/dev/null 2>&1 || true
+  timeout 15 adb -s "$SERIAL" shell pkill -INT screenrecord >/dev/null 2>&1 || true
   sleep 2
   if [[ -n "$REC_PID" ]]; then
     kill "$REC_PID" >/dev/null 2>&1 || true
@@ -87,10 +87,10 @@ stop_and_pull_recording() {
   fi
   for i in 1 2 3 4; do
     local remote="/sdcard/r2_${SUITE}_seg${i}.mp4"
-    if adb -s "$SERIAL" shell "test -f $remote" >/dev/null 2>&1; then
+    if timeout 15 adb -s "$SERIAL" shell "test -f $remote" >/dev/null 2>&1; then
       local local_mp4="evidence/video/${SUITE}_${THEME}_seg${i}.mp4"
-      adb -s "$SERIAL" pull "$remote" "$local_mp4" >/dev/null 2>&1 || true
-      adb -s "$SERIAL" shell rm -f "$remote" >/dev/null 2>&1 || true
+      timeout 15 adb -s "$SERIAL" pull "$remote" "$local_mp4" >/dev/null 2>&1 || true
+      timeout 15 adb -s "$SERIAL" shell rm -f "$remote" >/dev/null 2>&1 || true
     fi
   done
 }
@@ -109,10 +109,10 @@ cleanup() {
   set +e
   stop_and_pull_recording
   rm -f "$REC_STOP_FILE"
-  adb -s "$SERIAL" exec-out screencap -p > evidence/screens/system-final.png 2>/dev/null || true
+  timeout 15 adb -s "$SERIAL" exec-out screencap -p > evidence/screens/system-final.png 2>/dev/null || true
   if [[ "$status" != 0 ]]; then
-    adb -s "$SERIAL" exec-out screencap -p > evidence/failure.png 2>/dev/null || true
-    adb -s "$SERIAL" logcat -d -t 250 AndroidRuntime:E ActivityManager:E '*:S' \
+    timeout 15 adb -s "$SERIAL" exec-out screencap -p > evidence/failure.png 2>/dev/null || true
+    timeout 15 adb -s "$SERIAL" logcat -d -t 250 AndroidRuntime:E ActivityManager:E '*:S' \
       | sed -E 's/(Bearer |token=|password=)[^ ]+/\1[REDACTED]/Ig' > evidence/crash.txt 2>/dev/null || true
   fi
   END_TS="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -198,7 +198,7 @@ case "$SUITE" in
     OUT_DIR="evidence/screens/${THEME}"
     mkdir -p "$OUT_DIR"
     start_flag=0
-    for part in 1 2 3 4 5 6 7 8; do
+    for part in 1 2 3 4 5 6 7 8 9; do
       build_and_install integration_test/r2_baseline_80_test.dart \
         --dart-define=R2_THEME="$THEME" \
         --dart-define=R2_SEED="$SEED" \
@@ -229,7 +229,7 @@ case "$SUITE" in
   baseline-repeat)
     EXPECTED_SHOTS="$BASELINE_SHOTS_JSON"
     mkdir -p build/r2-parts
-    for part in 1 2 3 4 5 6 7 8; do
+    for part in 1 2 3 4 5 6 7 8 9; do
       echo "=== Prebuilding shared APK for baseline-repeat part $part ==="
       flutter build apk --debug --target=integration_test/r2_baseline_80_test.dart \
         --dart-define=R2_THEME="$THEME" \
@@ -241,7 +241,7 @@ case "$SUITE" in
     for r in 1 2 3; do
       OUT_DIR="evidence/screens/${THEME}-r${r}"
       mkdir -p "$OUT_DIR"
-      for part in 1 2 3 4 5 6 7 8; do
+      for part in 1 2 3 4 5 6 7 8 9; do
         adb -s "$SERIAL" install -r -t "build/r2-parts/part-${part}.apk"
         if [[ "$r" == 1 && "$part" == 1 ]]; then
           start_recording

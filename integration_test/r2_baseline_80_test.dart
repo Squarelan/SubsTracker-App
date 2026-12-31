@@ -1115,7 +1115,7 @@ void main() {
   }
 
   if (_r2Part == 'all' || _r2Part == '7') {
-    testWidgets('baseline_part7_appearance_navigation', (tester) async {
+    testWidgets('baseline_part7_appearance_update', (tester) async {
       await binding.convertFlutterSurfaceToImage();
       SharedPreferences.setMockInitialValues({'subs_theme_glass': true});
       final prefs = await SharedPreferences.getInstance();
@@ -1134,7 +1134,7 @@ void main() {
       await tester.drag(navScroll, const Offset(0, -320), warnIfMissed: false);
       await _shot(binding, tester, 'T09-preset');
 
-      // T10 (Real update sheet + real failed verification state)
+      // T10 (Real update sheet)
       const updateInfo = AppUpdateInfo(
         currentVersion: '1.1.0',
         latestVersion: '1.2.0',
@@ -1148,7 +1148,27 @@ void main() {
         return const Scaffold(body: SizedBox.shrink());
       })));
       await _shot(binding, tester, 'T10-update');
+    });
+  }
 
+  if (_r2Part == 'all' || _r2Part == '8') {
+    testWidgets('baseline_part8_update_fail_navigation', (tester) async {
+      await binding.convertFlutterSurfaceToImage();
+      SharedPreferences.setMockInitialValues({'subs_theme_glass': true});
+      final prefs = await SharedPreferences.getInstance();
+      final subs = _seededSubs(_seedInt);
+      final c = await _buildContainer(prefs: prefs, subs: subs);
+      addTearDown(c.dispose);
+
+      // T10 (Real failed verification state)
+      const updateInfo = AppUpdateInfo(
+        currentVersion: '1.1.0',
+        latestVersion: '1.2.0',
+        hasUpdate: true,
+        releaseTitle: 'v1.2.0',
+        releaseNotes: 'R2 基线演示更新日志',
+        releaseUrl: 'https://example.invalid/releases/v1.2.0',
+      );
       final cUpdFail = await _buildContainer(prefs: prefs, subs: subs, failUpdateDownload: true);
       addTearDown(cUpdFail.dispose);
       await tester.pumpWidget(_appShell(cUpdFail, Consumer(builder: (ctx, ref, _) {
@@ -1205,8 +1225,8 @@ void main() {
     });
   }
 
-  if (_r2Part == 'all' || _r2Part == '8') {
-    testWidgets('baseline_part8_icons_and_adaptive', (tester) async {
+  if (_r2Part == 'all' || _r2Part == '9') {
+    testWidgets('baseline_part9_icons_and_adaptive', (tester) async {
       await binding.convertFlutterSurfaceToImage();
       SharedPreferences.setMockInitialValues({'subs_theme_glass': true});
       final prefs = await SharedPreferences.getInstance();
