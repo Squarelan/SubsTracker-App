@@ -82,7 +82,18 @@ final class SubscriptionIconSyncTests: XCTestCase {
         let captured = Captured()
 
         StubURLProtocol.setHandler { req in
-            let body = req.httpBody ?? Data()
+            var body = req.httpBody ?? Data()
+            if body.isEmpty, let stream = req.httpBodyStream {
+                stream.open()
+                defer { stream.close() }
+                let bufferSize = 4096
+                let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: bufferSize)
+                defer { buffer.deallocate() }
+                while stream.hasBytesAvailable {
+                    let read = stream.read(buffer, maxLength: bufferSize)
+                    if read > 0 { body.append(buffer, count: read) } else { break }
+                }
+            }
             if let obj = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
                let mid = obj["mutationId"] as? String {
                 captured.lock.lock()

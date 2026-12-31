@@ -65,7 +65,7 @@ final class SubscriptionWriteJourney: XCTestCase {
         let nameField = app.textFields["editor_name_field"]
         focusAndType(nameField, "P3-云笔记", in: app)
         app.buttons["subscription_icon_button"].tap()
-        let icon = app.buttons["icon_choice_play.fill"]
+        let icon = app.buttons["icon_choice_play"]
         XCTAssertTrue(icon.waitForExistence(timeout: 8))
         icon.tap()
         snap("icon-picker")

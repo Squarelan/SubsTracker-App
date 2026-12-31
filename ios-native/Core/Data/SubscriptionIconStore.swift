@@ -334,6 +334,9 @@ public final class SubscriptionIconStore: ObservableObject {
                 )
                 conflicts += 1
             } catch {
+                guard await coordinator.isCurrent(stamp: stamp) else {
+                    return IconFlushSummary(applied: applied, conflicts: conflicts, failed: failed, skipped: true)
+                }
                 failed += 1
             }
         }
