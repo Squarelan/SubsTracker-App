@@ -17,9 +17,10 @@ struct StartupView: View {
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 320)
                 Button("重试", action: onRetry)
-                    .buttonStyle(.borderedProminent)
+                    .nativeAction(prominent: true)
+                    .controlSize(.large)
                 Button("返回登录", action: onFallbackToLogin)
-                    .buttonStyle(.bordered)
+                    .nativeAction()
             } else {
                 ProgressView()
                 Text("正在安全读取实例凭证…")

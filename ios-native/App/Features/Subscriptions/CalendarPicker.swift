@@ -266,11 +266,12 @@ struct DualCalendarSheet: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("取消") { dismiss() }
+                Button("取消", systemImage: "xmark") { dismiss() }
                     .accessibilityIdentifier("calendar_cancel_button")
+                .labelStyle(.iconOnly)
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button("确定") {
+                Button("确定", systemImage: "checkmark") {
                     if isLunarMode {
                         if let solar = resolvedSolarFromLunar {
                             dateString = solar.yyyyMMdd
@@ -288,6 +289,8 @@ struct DualCalendarSheet: View {
                 }
                 .disabled(isLunarMode && resolvedSolarFromLunar == nil)
                 .font(.body.weight(.semibold))
+                .labelStyle(.iconOnly)
+                .nativeAction(prominent: true)
             }
         }
 

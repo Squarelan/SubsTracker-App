@@ -45,12 +45,11 @@ struct AmountInputSection: View {
                 Button {
                     openKeypad()
                 } label: {
-                    Image(systemName: "plus.forwardslash.minus")
-                        .font(.body.weight(.medium))
-                        .frame(width: 44, height: 44)
-                        .background(Color.accentColor.opacity(0.1), in: Circle())
+                    ActionGlyph(symbol: "plus.forwardslash.minus")
                 }
-                .buttonStyle(.borderless)
+                .nativeAction()
+                .buttonBorderShape(.circle)
+                .frame(minWidth: 44, minHeight: 44)
                 .accessibilityLabel("打开算式键盘")
                 .accessibilityIdentifier("editor_math_keypad_button")
             }
@@ -140,11 +139,12 @@ struct MathKeypadSheet: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("取消") { dismiss() }
+                Button("取消", systemImage: "xmark") { dismiss() }
                     .accessibilityIdentifier("math_keypad_cancel_button")
+                .labelStyle(.iconOnly)
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button("完成") {
+                Button("完成", systemImage: "checkmark") {
                     let trimmed = expression.trimmingCharacters(in: .whitespacesAndNewlines)
                     if trimmed.isEmpty {
                         onApply("")
@@ -156,6 +156,8 @@ struct MathKeypadSheet: View {
                 .disabled(!canApply)
                 .font(.body.weight(.semibold))
                 .accessibilityIdentifier("math_keypad_done_button")
+                .labelStyle(.iconOnly)
+                .nativeAction(prominent: true)
             }
         }
 
@@ -200,13 +202,20 @@ struct MathKeypadSheet: View {
                             Button {
                                 handleKey(key)
                             } label: {
-                                Text(key)
-                                    .font(.title3.weight(.semibold))
-                                    .frame(maxWidth: .infinity, minHeight: 52)
-                                    .background(buttonBackground(for: key), in: RoundedRectangle(cornerRadius: 12))
-                                    .foregroundStyle(buttonForeground(for: key))
+                                Group {
+                                    if key == "⌫" {
+                                        Image(systemName: "delete.backward")
+                                    } else {
+                                        Text(key).monospacedDigit()
+                                    }
+                                }
+                                .font(.title3.weight(.medium))
+                                .frame(maxWidth: .infinity, minHeight: 38)
+                                .foregroundStyle(buttonForeground(for: key))
                             }
-                            .buttonStyle(.plain)
+                            .nativeAction(prominent: key == "=")
+                            .buttonBorderShape(.capsule)
+                            .accessibilityLabel(key == "⌫" ? "退格" : key == "C" ? "清空" : key)
                             .accessibilityIdentifier("keypad_key_\(key)")
                         }
                     }
@@ -232,17 +241,8 @@ struct MathKeypadSheet: View {
         }
     }
 
-    private func buttonBackground(for key: String) -> Color {
-        if ["÷", "×", "-", "+", "="].contains(key) {
-            return .accentColor.opacity(0.16)
-        }
-        if ["C", "⌫"].contains(key) {
-            return Color(.tertiarySystemFill)
-        }
-        return Color(.secondarySystemGroupedBackground)
-    }
-
     private func buttonForeground(for key: String) -> Color {
+        if key == "=" { return .white }
         if ["÷", "×", "-", "+", "="].contains(key) {
             return .accentColor
         }

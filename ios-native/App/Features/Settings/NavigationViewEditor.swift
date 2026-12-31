@@ -21,9 +21,7 @@ struct NavigationViewEditor: View {
     }
 
     private var isDirty: Bool {
-        draft.themeMode != deps.navPrefs.themeMode ||
-            draft.palette != deps.navPrefs.palette ||
-            draft.tabs != deps.navPrefs.tabs
+        draft != deps.navPrefs
     }
 
     var body: some View {
@@ -173,7 +171,7 @@ struct NavigationViewEditor: View {
                                 draft.applyPreset(preset)
                                 feedback = "已套用预设「\(preset.name)」，点击「应用」生效"
                             }
-                            .buttonStyle(.bordered)
+                            .nativeAction()
                             .controlSize(.small)
                         }
                     }
@@ -214,10 +212,11 @@ struct NavigationViewEditor: View {
                 EditButton()
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button("应用") { applyChanges() }
-                    .buttonStyle(.borderedProminent)
+                Button("应用", systemImage: "checkmark") { applyChanges() }
+                    .nativeAction(prominent: true)
                     .disabled(hasInvalidTitle || draft == deps.navPrefs)
                     .accessibilityIdentifier("nav_apply_button")
+                .labelStyle(.iconOnly)
             }
             ToolbarItem(placement: .topBarLeading) {
                 if isDirty {
@@ -257,16 +256,19 @@ struct NavigationViewEditor: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("取消") { showSavePresetAlert = false }
+                Button("取消", systemImage: "xmark") { showSavePresetAlert = false }
+                .labelStyle(.iconOnly)
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button("保存") {
+                Button("保存", systemImage: "checkmark") {
                     draft.saveCurrentAsPreset(name: presetNameDraft)
                     deps.navPrefs.presets = draft.presets
                     feedback = "已保存预设组合"
                     showSavePresetAlert = false
                 }
                 .disabled(presetNameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .labelStyle(.iconOnly)
+                .nativeAction(prominent: true)
             }
         }
     }

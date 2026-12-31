@@ -129,7 +129,7 @@ struct ScheduleView: View {
                             slots = next
                         }
                     }
-                    .buttonStyle(.bordered)
+                    .nativeAction()
                     .accessibilityIdentifier("schedule_add_slot_button")
                 }
 
@@ -141,7 +141,7 @@ struct ScheduleView: View {
                                     slots = next
                                 }
                             }
-                            .buttonStyle(.bordered)
+                            .nativeAction()
                             .controlSize(.small)
                         }
                     }
@@ -282,7 +282,8 @@ private struct TimezonePickerSheet: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("关闭") { dismiss() }
+                Button("关闭", systemImage: "xmark") { dismiss() }
+                .labelStyle(.iconOnly)
             }
         }
     }

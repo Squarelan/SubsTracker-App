@@ -22,7 +22,7 @@ struct EmptyStateView: View {
                 .frame(maxWidth: 320)
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
-                    .buttonStyle(.borderedProminent)
+                    .nativeAction(prominent: true)
                     .padding(.top, 4)
             }
         }

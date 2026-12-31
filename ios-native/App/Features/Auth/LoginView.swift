@@ -51,7 +51,7 @@ struct LoginView: View {
                                             .padding(.horizontal, 12)
                                             .padding(.vertical, 6)
                                     }
-                                    .buttonStyle(.bordered)
+                                    .nativeAction()
                                     .disabled(model.isSubmitting)
                                     .accessibilityIdentifier("login_saved_\(profile.id)")
                                 }
@@ -116,6 +116,10 @@ struct LoginView: View {
                                 .frame(maxWidth: .infinity)
                         }
                     }
+                    .nativeAction(prominent: true)
+                    .controlSize(.large)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
                     .disabled(model.isSubmitting)
                     .accessibilityIdentifier("login_submit_button")
                 }

@@ -199,9 +199,10 @@ struct RuleEditor: View {
         .interactiveDismissDisabled(isBusy)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("取消") { dismiss() }
+                Button("取消", systemImage: "xmark") { dismiss() }
                     .disabled(isBusy)
                     .keyboardShortcut(.cancelAction)
+                .labelStyle(.iconOnly)
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button {
@@ -210,12 +211,14 @@ struct RuleEditor: View {
                     if isBusy {
                         ProgressView()
                     } else {
-                        Text(isLive ? "保存" : "完成").fontWeight(.semibold)
+                        Label(isLive ? "保存" : "完成", systemImage: "checkmark")
                     }
                 }
                 .disabled(isBusy || hasDuplicateIDs)
                 .accessibilityIdentifier("rule_editor_save_button")
                 .keyboardShortcut("s", modifiers: .command)
+                .labelStyle(.iconOnly)
+                .nativeAction(prominent: true)
             }
         }
         .sheet(item: $editingRule) { rule in
@@ -277,10 +280,11 @@ struct RuleEditor: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("取消") { showingSaveTemplate = false }
+                Button("取消", systemImage: "xmark") { showingSaveTemplate = false }
+                .labelStyle(.iconOnly)
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button("保存") {
+                Button("保存", systemImage: "checkmark") {
                     let trimmed = templateName.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !trimmed.isEmpty else { return }
                     showingSaveTemplate = false
@@ -294,6 +298,8 @@ struct RuleEditor: View {
                 }
                 .disabled(templateName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .accessibilityIdentifier("rule_editor_template_confirm_button")
+                .labelStyle(.iconOnly)
+                .nativeAction(prominent: true)
             }
         }
 
@@ -573,10 +579,11 @@ private struct RuleItemSheet: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("取消") { dismiss() }
+                Button("取消", systemImage: "xmark") { dismiss() }
+                .labelStyle(.iconOnly)
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button("确定") {
+                Button("确定", systemImage: "checkmark") {
                     let result = ReminderRule(
                         id: ruleID,
                         type: type,
@@ -595,6 +602,8 @@ private struct RuleItemSheet: View {
                 }
                 .font(.body.weight(.semibold))
                 .accessibilityIdentifier("rule_item_done_button")
+                .labelStyle(.iconOnly)
+                .nativeAction(prominent: true)
             }
         }
 

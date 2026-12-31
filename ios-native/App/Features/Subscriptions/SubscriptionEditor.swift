@@ -272,7 +272,7 @@ struct SubscriptionEditor: View {
         .interactiveDismissDisabled(isDirty || isSubmitting)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("取消") {
+                Button("取消", systemImage: "xmark") {
                     if isDirty && !isSubmitting {
                         showingDiscardConfirm = true
                     } else if !isSubmitting {
@@ -282,6 +282,7 @@ struct SubscriptionEditor: View {
                 .disabled(isSubmitting)
                 .accessibilityIdentifier("editor_cancel_button")
         .keyboardShortcut(.cancelAction)
+                .labelStyle(.iconOnly)
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button {
@@ -290,12 +291,14 @@ struct SubscriptionEditor: View {
                     if isSubmitting {
                         ProgressView()
                     } else {
-                        Text("保存").fontWeight(.semibold)
+                        Label("保存", systemImage: "checkmark")
                     }
                 }
                 .disabled(saveDisabled)
                 .accessibilityIdentifier("editor_save_button")
         .keyboardShortcut("s", modifiers: .command)
+                .labelStyle(.iconOnly)
+                .nativeAction(prominent: true)
             }
         }
         .alert(
@@ -371,15 +374,18 @@ struct SubscriptionEditor: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("取消") { tool = nil }
+                Button("取消", systemImage: "xmark") { tool = nil }
                     .disabled(categoryBusy)
+                .labelStyle(.iconOnly)
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button("创建") {
+                Button("创建", systemImage: "checkmark") {
                     createCategory()
                 }
                 .disabled(categoryBusy || newCategoryName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .accessibilityIdentifier("new_category_create_button")
+                .labelStyle(.iconOnly)
+                .nativeAction(prominent: true)
             }
         }
 

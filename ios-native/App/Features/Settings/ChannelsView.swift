@@ -62,10 +62,7 @@ struct ChannelsView: View {
                             )
                         } label: {
                             HStack(spacing: 12) {
-                                Image(systemName: channel.systemImage)
-                                    .font(.body)
-                                    .foregroundStyle(isEnabled ? Color.accentColor : .secondary)
-                                    .frame(width: 24)
+                                SettingsGlyph(symbol: channel.systemImage, color: isEnabled ? .accentColor : .gray)
 
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(channel.title)

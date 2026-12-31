@@ -262,7 +262,8 @@ struct BackupView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("取消") { showingPasteSheet = false }
+                Button("取消", systemImage: "xmark") { showingPasteSheet = false }
+                .labelStyle(.iconOnly)
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button("预检") {
@@ -279,6 +280,7 @@ struct BackupView: View {
                     showingPasteSheet = false
                 }
                 .accessibilityIdentifier("backup_paste_validate_button")
+                .nativeAction(prominent: true)
             }
         }
     }

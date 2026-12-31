@@ -38,3 +38,58 @@ struct BrandAppIconView: View {
             .accessibilityHidden(true)
     }
 }
+
+// Toolbar groups already own their glass surface. Only standalone actions
+// and the most important confirmation opt in to a button material.
+private struct NativeActionStyle: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    let prominent: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *), !reduceTransparency {
+            if prominent {
+                content.buttonStyle(.glassProminent)
+            } else {
+                content.buttonStyle(.glass)
+            }
+        } else if prominent {
+            content.buttonStyle(.borderedProminent)
+        } else {
+            content.buttonStyle(.bordered)
+        }
+    }
+}
+
+extension View {
+    func nativeAction(prominent: Bool = false) -> some View {
+        modifier(NativeActionStyle(prominent: prominent))
+    }
+}
+
+struct ActionGlyph: View {
+    let symbol: String
+    var body: some View {
+        Image(systemName: symbol)
+            .symbolRenderingMode(.monochrome)
+            .font(.body.weight(.medium))
+            .imageScale(.medium)
+            .frame(minWidth: 22, minHeight: 22, alignment: .center)
+    }
+}
+
+struct SettingsGlyph: View {
+    let symbol: String
+    let color: Color
+    @ScaledMetric(relativeTo: .body) private var side: CGFloat = 29
+    var body: some View {
+        let size = min(side, 38)
+        Image(systemName: symbol)
+            .symbolRenderingMode(.monochrome)
+            .font(.system(size: size * 0.52, weight: .medium))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(color.gradient, in: RoundedRectangle(cornerRadius: size * 0.27, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}

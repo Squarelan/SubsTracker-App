@@ -30,7 +30,8 @@ struct LockScreen: View {
                         .frame(minWidth: 120)
                 }
             }
-            .buttonStyle(.borderedProminent)
+            .nativeAction(prominent: true)
+            .controlSize(.large)
             .disabled(isAuthenticating || isLoggingOut)
             .accessibilityIdentifier("lock_unlock_button")
 

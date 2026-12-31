@@ -272,9 +272,7 @@ struct SubscriptionList: View {
                     Button {
                         showingFilterSheet = true
                     } label: {
-                        Image(systemName: bootstrapStore.filter.activeExtraCount > 0
-                              ? "line.3.horizontal.decrease.circle.fill"
-                              : "line.3.horizontal.decrease.circle")
+                        ActionGlyph(symbol: bootstrapStore.filter.activeExtraCount > 0 ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
                     }
                     .accessibilityLabel("筛选与排序")
                     .accessibilityIdentifier("sub_filter_button")
@@ -282,8 +280,10 @@ struct SubscriptionList: View {
                     Button {
                         showingCreateSheet = true
                     } label: {
-                        Image(systemName: "plus")
+                        ActionGlyph(symbol: "plus")
                     }
+                    .nativeAction(prominent: true)
+                    .buttonBorderShape(.circle)
                     .accessibilityLabel("新建订阅")
                     .accessibilityIdentifier("sub_add_button")
                     .keyboardShortcut("n", modifiers: .command)
@@ -306,7 +306,7 @@ struct SubscriptionList: View {
                             }
                         }
                     } label: {
-                        Image(systemName: "ellipsis.circle")
+                        ActionGlyph(symbol: "ellipsis")
                     }
                     .accessibilityLabel("更多操作")
                     .accessibilityIdentifier("sub_more_button")
@@ -458,7 +458,7 @@ struct SubscriptionList: View {
             }
             .font(.subheadline.weight(.medium))
             .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .padding(.vertical, 8)
             .foregroundStyle(isSelected ? .white : .primary)
             .background(
                 isSelected ? tint : Color(.secondarySystemGroupedBackground),
@@ -466,6 +466,9 @@ struct SubscriptionList: View {
             )
         }
         .buttonStyle(.plain)
+        .frame(minHeight: 44)
+        .contentShape(Capsule())
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("quick_tab_\(tab.rawValue)")
         .hoverEffect(.highlight)
     }

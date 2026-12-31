@@ -47,13 +47,13 @@ struct LogsView: View {
                     Button {
                         showingFilterSheet = true
                     } label: {
-                        Image(systemName: logsStore.filter.isEmpty ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+                        ActionGlyph(symbol: !logsStore.filter.isEmpty ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
                     }
                     .accessibilityLabel("筛选通知日志")
                     .accessibilityIdentifier("logs_filter_button")
                 }
                 Button(action: refreshActive) {
-                    Image(systemName: "arrow.clockwise")
+                    ActionGlyph(symbol: "arrow.clockwise")
                 }
                 .accessibilityLabel("刷新日志")
                 .accessibilityIdentifier("logs_refresh_button")
@@ -240,7 +240,7 @@ struct LogsView: View {
                         Label("复制脱敏摘要", systemImage: "doc.on.doc")
                             .font(.caption.weight(.semibold))
                     }
-                    .buttonStyle(.bordered)
+                    .nativeAction()
                     .accessibilityIdentifier("logs_copy_redacted_\(entry.key)")
                 }
                 .padding(.top, 4)
@@ -430,10 +430,11 @@ private struct NotifyLogFilterSheet: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("取消") { dismiss() }
+                Button("取消", systemImage: "xmark") { dismiss() }
+                .labelStyle(.iconOnly)
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button("应用") {
+                Button("应用", systemImage: "checkmark") {
                     onApply(NotifyLogFilter(
                         subID: subID.isEmpty ? nil : subID,
                         channel: channel.isEmpty ? nil : channel,
@@ -443,6 +444,8 @@ private struct NotifyLogFilterSheet: View {
                 }
                 .font(.body.weight(.semibold))
                 .accessibilityIdentifier("logs_filter_apply_button")
+                .labelStyle(.iconOnly)
+                .nativeAction(prominent: true)
             }
         }
 
@@ -486,15 +489,13 @@ struct LogsSplitContentColumn: View {
                     Button {
                         showingFilterSheet = true
                     } label: {
-                        Image(systemName: logsStore.filter.isEmpty
-                              ? "line.3.horizontal.decrease.circle"
-                              : "line.3.horizontal.decrease.circle.fill")
+                        ActionGlyph(symbol: !logsStore.filter.isEmpty ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
                     }
                     .accessibilityLabel("筛选通知日志")
                     .accessibilityIdentifier("logs_filter_button")
                 }
                 Button(action: refreshActive) {
-                    Image(systemName: "arrow.clockwise")
+                    ActionGlyph(symbol: "arrow.clockwise")
                 }
                 .accessibilityLabel("刷新日志")
                 .accessibilityIdentifier("logs_refresh_button")

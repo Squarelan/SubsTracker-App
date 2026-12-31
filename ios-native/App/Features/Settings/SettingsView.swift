@@ -295,11 +295,7 @@ struct SettingsView: View {
         Label {
             Text(title)
         } icon: {
-            Image(systemName: symbol)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(.white)
-                .frame(width: 29, height: 29)
-                .background(color.gradient, in: RoundedRectangle(cornerRadius: 8))
+            SettingsGlyph(symbol: symbol, color: color)
         }
     }
 
@@ -484,7 +480,7 @@ struct SettingsSplitContentColumn: View {
             }
         } label: {
             HStack {
-                Label(section.title, systemImage: section.systemImage)
+                Label { Text(section.title) } icon: { SettingsGlyph(symbol: section.systemImage, color: enabled ? .accentColor : .gray) }
                     .foregroundStyle(enabled ? .primary : .secondary)
                 Spacer()
                 if let badge {
@@ -540,9 +536,7 @@ struct SettingsSplitContentColumn: View {
                             }
                         } label: {
                             HStack(spacing: 10) {
-                                Image(systemName: channel.systemImage)
-                                    .foregroundStyle(isEnabled ? Color.accentColor : .secondary)
-                                    .frame(width: 22)
+                                SettingsGlyph(symbol: channel.systemImage, color: isEnabled ? .accentColor : .gray)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(channel.title)
                                         .font(.subheadline.weight(.medium))

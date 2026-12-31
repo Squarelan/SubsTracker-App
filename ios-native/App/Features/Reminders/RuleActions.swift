@@ -132,7 +132,7 @@ struct RuleActionsSection: View {
                     Label("确认已处理", systemImage: "checkmark.circle")
                         .font(.footnote.weight(.semibold))
                 }
-                .buttonStyle(.bordered)
+                .nativeAction()
                 .tint(.orange)
                 .disabled(isBusy)
                 .accessibilityIdentifier("rule_ack_\(rule.id)")

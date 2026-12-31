@@ -115,14 +115,14 @@ struct SubscriptionDetail: View {
                             Label("删除订阅", systemImage: "trash")
                         }
                     } label: {
-                        Image(systemName: "ellipsis.circle")
+                        ActionGlyph(symbol: "ellipsis")
                     }
                     .disabled(isMutating)
                     .accessibilityLabel("更多操作")
                     .accessibilityIdentifier("detail_more_button")
                 } else {
                     Button(action: reload) {
-                        Image(systemName: "arrow.clockwise")
+                        ActionGlyph(symbol: "arrow.clockwise")
                     }
                     .accessibilityLabel("刷新详情")
                     .accessibilityIdentifier("detail_refresh_button")
@@ -469,7 +469,7 @@ struct SubscriptionDetail: View {
                             .font(.body.weight(.semibold))
                             .frame(maxWidth: .infinity, minHeight: 30, alignment: .center)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .nativeAction(prominent: true)
                     .controlSize(.large)
                     .disabled(isMutating)
                     .accessibilityIdentifier("detail_renew_button")

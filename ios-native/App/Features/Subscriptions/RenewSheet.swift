@@ -205,9 +205,10 @@ struct RenewSheet: View {
         .interactiveDismissDisabled(isSubmitting)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("关闭") { dismiss() }
+                Button("关闭", systemImage: "xmark") { dismiss() }
                     .disabled(isSubmitting)
                     .keyboardShortcut(.cancelAction)
+                .labelStyle(.iconOnly)
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button {
@@ -222,6 +223,7 @@ struct RenewSheet: View {
                 .disabled(confirmDisabled)
                 .accessibilityIdentifier("renew_confirm_button")
                 .keyboardShortcut("s", modifiers: .command)
+                .nativeAction(prominent: true)
             }
         }
         .alert("确认未重复续订并解锁重试？", isPresented: $showingManualOverrideConfirm) {
