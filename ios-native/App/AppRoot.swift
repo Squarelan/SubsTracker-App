@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import SubsTrackerCore
 import SubsTrackerShared
 
@@ -83,8 +84,11 @@ struct AppRoot: View {
                         lockEnabled: deps.biometricLockEnabled,
                         now: Date()
                     )
-                    triggerAutomaticUnlockIfNeeded()
+                    triggerAutomaticUnlockIfNeeded(sceneIsActive: true)
                 }
+            }
+            .onChange(of: activeStamp) { _, _ in
+                triggerAutomaticUnlockIfNeeded(sceneIsActive: scenePhase == .active || lockController.isSceneActive(sceneID))
             }
             .onChange(of: layout.columnMode) { _, nextMode in
                 let prev = router.lastColumnMode
@@ -155,7 +159,7 @@ struct AppRoot: View {
                     now: Date()
                 )
                 if mapped == .active {
-                    triggerAutomaticUnlockIfNeeded()
+                    triggerAutomaticUnlockIfNeeded(sceneIsActive: true)
                     if deps.pendingMigrationRetry {
                         Task {
                             await deps.retryDeferredMigrationIfNeeded(lockController: deps.lockController)
@@ -280,15 +284,10 @@ struct AppRoot: View {
             loginNavigation(initialError: error)
         case .authenticated(let profile, let stamp):
             if lockController.requiresColdUnlock {
-                // Gate the content itself while the secondary privacy window is attaching.
-                LockScreen(
-                    message: lockController.lockMessage,
-                    isAuthenticating: lockController.isAuthenticating,
-                    isLoggingOut: lockController.isLoggingOut,
-                    isRetryRequired: lockController.isRetryRequired,
-                    onUnlock: triggerUnlock,
-                    onLogoutConfirmed: logoutWhileLocked
-                )
+                // Keep content hidden while PrivacyLockWindowBridge hosts the single authoritative LockScreen.
+                Color(.systemBackground)
+                    .ignoresSafeArea()
+                    .accessibilityHidden(true)
             } else if layout.usesSplitShell {
                 adaptiveSplitShell(profile: profile, stamp: stamp, layout: layout)
             } else {
@@ -736,13 +735,14 @@ struct AppRoot: View {
         }
     }
 
-    private func triggerAutomaticUnlockIfNeeded() {
-        guard scenePhase == .active, isAuthenticated, deps.biometricLockEnabled, lockController.isLocked else {
+    private func triggerAutomaticUnlockIfNeeded(sceneIsActive: Bool? = nil) {
+        let active = sceneIsActive ?? (lockController.isSceneActive(sceneID) || UIApplication.shared.applicationState == .active)
+        guard active, isAuthenticated, deps.biometricLockEnabled, lockController.isLocked else {
             return
         }
         Task {
             let ok = await deps.lockController.requestAutomaticUnlockIfNeeded(
-                isSceneActive: scenePhase == .active,
+                isSceneActive: active,
                 isAuthenticated: isAuthenticated,
                 lockEnabled: deps.biometricLockEnabled,
                 expectedStamp: activeStamp,

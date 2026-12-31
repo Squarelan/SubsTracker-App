@@ -39,6 +39,10 @@ public final class AppLockController: ObservableObject {
         inactiveOrBackgroundSceneIDs.contains(sceneID) || isLocked || isLoggingOut
     }
 
+    public func isSceneActive(_ sceneID: UUID) -> Bool {
+        visibleSceneIDs.contains(sceneID) && !inactiveOrBackgroundSceneIDs.contains(sceneID)
+    }
+
     public func onColdLaunch(lockEnabled: Bool) {
         if lockEnabled {
             backgroundedAt = nil

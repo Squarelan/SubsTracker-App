@@ -61,14 +61,17 @@ struct PrivacyLockWindowHost: UIViewRepresentable {
         private var overlayWindow: UIWindow?
         private var hostingController: UIHostingController<AnyView>?
         private var pendingRetry = false
+        private var desiredVisible = false
 
         func update(hostView: UIView, scene: UIWindowScene?, visible: Bool, rootView: AnyView) {
+            desiredVisible = visible
             UIView.performWithoutAnimation {
                 if !visible {
                     pendingRetry = false
-                    if let win = overlayWindow {
+                    if let win = overlayWindow, !win.isHidden {
                         win.isHidden = true
                         win.resignKey()
+                        hostView.window?.makeKey()
                     }
                     return
                 }
@@ -77,10 +80,10 @@ struct PrivacyLockWindowHost: UIViewRepresentable {
                     if !pendingRetry {
                         pendingRetry = true
                         DispatchQueue.main.async { [weak self, weak hostView] in
-                            guard let self, self.pendingRetry else { return }
+                            guard let self, self.pendingRetry, self.desiredVisible else { return }
                             self.pendingRetry = false
-                            if let resolvedScene = hostView?.window?.windowScene {
-                                self.update(hostView: hostView!, scene: resolvedScene, visible: true, rootView: rootView)
+                            if let hostView, let resolvedScene = hostView.window?.windowScene {
+                                self.update(hostView: hostView, scene: resolvedScene, visible: true, rootView: rootView)
                             }
                         }
                     }
