@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1199,10 +1200,32 @@ void main() {
         effectiveSearch: DockSearch.top,
         hiddenIds: {DockId.dashboard, DockId.logs},
       );
-      await tester.pumpWidget(_appShell(c, const ShellLayoutScope(
-        metrics: hiddenMetrics,
-        child: SubscriptionsScreen(),
-      )));
+      final miniRouter = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, _) => const ShellLayoutScope(
+              metrics: hiddenMetrics,
+              child: SubscriptionsScreen(),
+            ),
+          ),
+        ],
+      );
+      addTearDown(miniRouter.dispose);
+      final mode = _targetBrightness == Brightness.light ? ThemeMode.light : ThemeMode.dark;
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          key: UniqueKey(),
+          container: c,
+          child: MaterialApp.router(
+            debugShowCheckedModeBanner: false,
+            theme: AppTheme.build(preset: AppThemePreset.classicBlueBlack, brightness: Brightness.light),
+            darkTheme: AppTheme.build(preset: AppThemePreset.classicBlueBlack, brightness: Brightness.dark),
+            themeMode: mode,
+            routerConfig: miniRouter,
+          ),
+        ),
+      );
       await _settle(tester);
       await tester.tap(find.byTooltip('更多操作').first);
       await _settle(tester, 260);
