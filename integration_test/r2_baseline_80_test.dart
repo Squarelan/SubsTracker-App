@@ -194,8 +194,8 @@ class _SeedDashboard extends DashboardController {
           exchangeRatesMeta: ExchangeRatesMeta(source: 'live', provider: 'demo', date: '2026-12-31'),
           activeSubscriptions: ActiveSubscriptionsSummary(active: 22, total: 24, expiringSoon: 4),
           recentPayments: [
-            {'id': 'pay-0', 'subscriptionId': 'sub-0', 'subscriptionName': 'GitHub Pro #1', 'amount': 20, 'currency': 'USD', 'paymentDate': '2026-12-26T00:00:00Z'},
-            {'id': 'pay-1', 'subscriptionId': 'sub-1', 'subscriptionName': 'Netflix #2', 'amount': 45, 'currency': 'CNY', 'paymentDate': '2026-12-25T00:00:00Z'},
+            {'id': 'pay-0', 'subscriptionId': 'sub-0', 'name': 'GitHub Pro #1', 'subscriptionName': 'GitHub Pro #1', 'amount': 20, 'currency': 'USD', 'paymentDate': '2026-12-26T00:00:00Z'},
+            {'id': 'pay-1', 'subscriptionId': 'sub-1', 'name': 'Netflix #2', 'subscriptionName': 'Netflix #2', 'amount': 45, 'currency': 'CNY', 'paymentDate': '2026-12-25T00:00:00Z'},
           ],
           upcomingRenewals: [
             {'id': 'sub-0', 'name': 'GitHub Pro #1', 'nextRenewalDate': '2026-12-31T00:00:00Z', 'daysUntilRenewal': 0, 'amount': 20, 'currency': 'USD'},
@@ -1064,6 +1064,7 @@ void main() {
         equals({1}),
       );
       _assertInteractiveVisible(tester, find.text('过去 7 天已付'));
+      _assertInteractiveVisible(tester, find.text('GitHub Pro #1'));
       await _shot(binding, tester, 'D01-payments');
 
       // L01
