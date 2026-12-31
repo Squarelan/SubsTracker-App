@@ -53,7 +53,6 @@ import 'package:substracker_app/features/settings/widgets/server_picker.dart';
 import 'package:substracker_app/features/subscriptions/reminder_rule_actions.dart';
 import 'package:substracker_app/features/subscriptions/subscription_detail_screen.dart';
 import 'package:substracker_app/features/subscriptions/subscription_form_screen.dart';
-import 'package:substracker_app/features/subscriptions/subscription_list_model.dart';
 import 'package:substracker_app/features/subscriptions/subscriptions_screen.dart';
 import 'package:substracker_app/features/subscriptions/unknown_write_tracker.dart';
 import 'package:substracker_app/features/subscriptions/widgets/lunar_date_picker_sheet.dart';
@@ -62,7 +61,6 @@ import 'package:substracker_app/features/subscriptions/widgets/payment_editor_sh
 import 'package:substracker_app/features/subscriptions/widgets/reminder_rules_editor.dart';
 import 'package:substracker_app/features/subscriptions/widgets/renew_sheet.dart';
 import 'package:substracker_app/features/subscriptions/widgets/subscription_actions_sheet.dart';
-import 'package:substracker_app/features/subscriptions/widgets/subscription_filter_sheet.dart';
 import 'package:substracker_app/features/subscriptions/widgets/subscription_icon_picker_sheet.dart';
 import 'package:substracker_app/features/update/update_download_controller.dart';
 import 'package:substracker_app/features/update/update_service.dart';
@@ -657,15 +655,12 @@ void main() {
       }
       await _shot(binding, tester, 'S02-zero');
 
-      await tester.pumpWidget(_appShell(c, Consumer(builder: (ctx, ref, _) {
-        Future.microtask(() => showSubscriptionFilterSheet(
-          ctx,
-          current: const SubscriptionFilterState(),
-          categories: const ['开发工具', '流媒体', '云服务'],
-          canSortByAmount: false,
-        ));
-        return const Scaffold(body: SizedBox.shrink());
-      })));
+      await tester.pumpWidget(_appShell(c, const SubscriptionsScreen()));
+      await _settle(tester);
+      final filterBtn = find.byTooltip('筛选与排序');
+      expect(filterBtn, findsOneWidget);
+      await tester.tap(filterBtn);
+      await _settle(tester, 260);
       await _shot(binding, tester, 'S02-filter');
 
       // S03
@@ -700,7 +695,7 @@ void main() {
       await _settle(tester);
       await tester.tap(find.byIcon(Icons.arrow_back_rounded).first);
       await _settle(tester);
-      expect(find.text('放弃未保存的更改？'), findsOneWidget);
+      expect(find.text('还有未保存的更改'), findsOneWidget);
       await _shot(binding, tester, 'S04-discard');
       await tester.pumpWidget(_appShell(c, SubscriptionFormScreen(editingSubscription: subs.first)));
       await _shot(binding, tester, 'S05-edit');
