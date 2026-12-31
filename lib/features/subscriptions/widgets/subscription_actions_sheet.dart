@@ -10,6 +10,7 @@ import '../../../core/widgets/adaptive_sheet.dart';
 import '../../../data/models/subscription.dart';
 import '../../auth/auth_controller.dart';
 import 'renew_sheet.dart';
+import 'subscription_icon_picker_sheet.dart';
 
 /// X04 统一单项操作与危险确认面板（订阅列表与详情共用，确保所有滑动操作均有按钮/读屏替代）。
 Future<void> showSubscriptionActionsSheet(
@@ -246,6 +247,22 @@ class _SubscriptionActionsSheetState
                 '/subscriptions/${Uri.encodeComponent(sub.id)}/edit',
                 extra: sub,
               );
+            },
+          ),
+          ListTile(
+            enabled: !_busy,
+            leading: const Icon(Icons.palette_outlined),
+            title: const Text('更换图标'),
+            onTap: () {
+              final hostCtx = Navigator.of(context).context;
+              Navigator.of(context).pop();
+              showSubscriptionIconPickerSheet(
+                hostCtx,
+                ref,
+                subscription: sub,
+              ).then((saved) {
+                if (saved != null) widget.onMutated?.call();
+              });
             },
           ),
           ListTile(

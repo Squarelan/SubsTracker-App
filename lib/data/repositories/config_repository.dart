@@ -15,6 +15,28 @@ class ConfigUpdateResult {
   final AuthSession? rotatedSession;
 }
 
+class IconRestoreStats {
+  const IconRestoreStats({
+    this.applied = 0,
+    this.skipped = 0,
+    this.conflicts = 0,
+    this.failed = 0,
+  });
+
+  final int applied;
+  final int skipped;
+  final int conflicts;
+  final int failed;
+
+  factory IconRestoreStats.fromJson(Map<String, dynamic> json) =>
+      IconRestoreStats(
+        applied: (json['applied'] as num?)?.toInt() ?? 0,
+        skipped: (json['skipped'] as num?)?.toInt() ?? 0,
+        conflicts: (json['conflicts'] as num?)?.toInt() ?? 0,
+        failed: (json['failed'] as num?)?.toInt() ?? 0,
+      );
+}
+
 class RestoreResult {
   const RestoreResult({
     required this.message,
@@ -23,6 +45,7 @@ class RestoreResult {
     this.categories = 0,
     this.configRestored = false,
     this.secretsApplied = false,
+    this.icons,
   });
 
   final String message;
@@ -31,11 +54,16 @@ class RestoreResult {
   final int categories;
   final bool configRestored;
   final bool secretsApplied;
+  final IconRestoreStats? icons;
 
   factory RestoreResult.fromJson(Map<String, dynamic> json) {
     final stats = json['stats'] is Map
         ? Map<String, dynamic>.from(json['stats'] as Map)
         : const <String, dynamic>{};
+    final rawIcons = stats['icons'];
+    final icons = rawIcons is Map
+        ? IconRestoreStats.fromJson(Map<String, dynamic>.from(rawIcons))
+        : null;
     return RestoreResult(
       message: json['message'] as String? ?? '恢复完成',
       subscriptions: (stats['subscriptions'] as num?)?.toInt() ?? 0,
@@ -43,6 +71,7 @@ class RestoreResult {
       categories: (stats['categories'] as num?)?.toInt() ?? 0,
       configRestored: stats['configRestored'] == true,
       secretsApplied: stats['secretsApplied'] == true,
+      icons: icons,
     );
   }
 }

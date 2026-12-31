@@ -10,6 +10,7 @@ import '../../features/auth/app_lock_controller.dart';
 import '../../features/auth/auth_controller.dart';
 import '../../features/auth/session_effects.dart';
 import '../../features/notifications/local_notification_service.dart';
+import '../../features/subscriptions/icon_sync_store.dart';
 import '../../features/subscriptions/unknown_write_tracker.dart';
 import '../../features/widgets/widget_privacy.dart';
 import '../../features/widgets/widget_sync_service.dart';
@@ -62,6 +63,13 @@ SessionEffectsCallback buildSessionEffectsHandler(Ref ref) {
           ref
               .read(unknownWriteTrackerProvider)
               .clearForServer(event.previousServerId!);
+          if (event.kind == SessionEventKind.removed) {
+            unawaited(
+              ref
+                  .read(iconSyncStoreProvider)
+                  .clearForServer(event.previousServerId!),
+            );
+          }
         } else {
           ref.read(unknownWriteTrackerProvider).clearAll();
         }

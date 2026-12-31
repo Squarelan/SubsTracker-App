@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/domain/currency_format.dart';
@@ -6,10 +7,13 @@ import '../../../core/domain/lunar.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/surface_policy.dart';
 import '../../../core/widgets/glass_action.dart';
+import '../../auth/auth_controller.dart';
+import '../icon_sync_store.dart';
 import '../subscription_list_model.dart';
+import 'subscription_icon_badge.dart';
 
 /// Miuix 实色订阅行（最小高 68dp，无模糊，保留无障碍操作按钮替代滑动手势）。
-class SubscriptionRow extends StatelessWidget {
+class SubscriptionRow extends ConsumerWidget {
   const SubscriptionRow({
     super.key,
     required this.item,
@@ -27,25 +31,14 @@ class SubscriptionRow extends StatelessWidget {
   final VoidCallback onMoreActions;
   final bool selected;
 
-  IconData _pickIcon() {
-    final hint =
-        '${item.subscription.category} ${item.subscription.customType}'.toLowerCase();
-    if (hint.contains('ai') || hint.contains('gpt')) return Icons.auto_awesome_outlined;
-    if (hint.contains('云') || hint.contains('vps') || hint.contains('server')) {
-      return Icons.cloud_outlined;
-    }
-    if (hint.contains('流媒体') || hint.contains('音乐') || hint.contains('视频')) {
-      return Icons.play_circle_outline_rounded;
-    }
-    if (hint.contains('卡') || hint.contains('手机') || hint.contains('保号')) {
-      return Icons.sim_card_outlined;
-    }
-    if (hint.contains('域名') || hint.contains('domain')) return Icons.language_rounded;
-    return Icons.layers_outlined;
-  }
-
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(iconRevisionTickProvider);
+    final serverId = ref.watch(
+      authControllerProvider.select((s) => s.activeProfile?.id),
+    );
+    final resolvedIcon =
+        ref.read(iconSyncStoreProvider).resolveFor(serverId, item.subscription);
     final semantic = context.semantic;
     final theme = Theme.of(context);
     final sub = item.subscription;
@@ -118,17 +111,10 @@ class SubscriptionRow extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
               child: Row(
                 children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: badgeBg,
-                      borderRadius: BorderRadius.circular(
-                        SurfacePolicy.iconBadgeRadius,
-                      ),
-                    ),
-                    alignment: Alignment.center,
-                    child: Icon(_pickIcon(), size: 20, color: badgeColor),
+                  SubscriptionIconBadge(
+                    resolved: resolvedIcon,
+                    size: 40,
+                    dimmed: !sub.isActive,
                   ),
                   const SizedBox(width: 12),
                   Expanded(

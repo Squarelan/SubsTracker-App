@@ -1,6 +1,22 @@
+import '../../core/domain/subscription_icon.dart';
 import '../../core/network/api_client.dart';
 import '../models/reminder_rule.dart';
 import '../models/subscription.dart';
+
+class IconConflictException implements Exception {
+  const IconConflictException({
+    required this.message,
+    this.serverState,
+    this.code = 'revision_conflict',
+  });
+
+  final String message;
+  final SubscriptionIconState? serverState;
+  final String code;
+
+  @override
+  String toString() => message;
+}
 
 class SubscriptionRepository {
   SubscriptionRepository(this.client);
@@ -214,6 +230,68 @@ class SubscriptionRepository {
     );
     if (raw is Map && raw['success'] == false) {
       throw ApiException(message: raw['message'] as String? ?? '删除支付记录失败');
+    }
+  }
+
+  Future<SubscriptionIconState> getIcon(String subId) async {
+    final raw = await client.get(
+      '/api/subscriptions/${Uri.encodeComponent(subId)}/icon',
+    );
+    if (raw is! Map) {
+      throw const ApiException(message: '图标数据格式异常');
+    }
+    final state = SubscriptionIconState.tryParse(raw['iconState'] ?? raw);
+    if (state == null) {
+      throw const ApiException(message: '图标状态解析失败');
+    }
+    return state;
+  }
+
+  Future<SubscriptionIconState> putIcon(
+    String subId, {
+    required int expectedRevision,
+    required String mutationId,
+    required SubscriptionIconPreference icon,
+  }) async {
+    final check = validateSubscriptionIconPreference(icon.toJson());
+    if (!check.valid) {
+      throw ApiException(message: check.error ?? '图标参数无效');
+    }
+    try {
+      final raw = await client.put(
+        '/api/subscriptions/${Uri.encodeComponent(subId)}/icon',
+        data: {
+          'expectedRevision': expectedRevision,
+          'mutationId': mutationId,
+          'icon': check.preference!.toJson(),
+        },
+      );
+      if (raw is! Map || raw['success'] == false) {
+        throw ApiException(
+          message:
+              raw is Map ? (raw['message'] as String? ?? '保存图标失败') : '保存图标失败',
+        );
+      }
+      final state = SubscriptionIconState.tryParse(raw['iconState'] ?? raw);
+      if (state == null) {
+        throw const ApiException(message: '保存图标响应格式异常');
+      }
+      return state;
+    } on ApiException catch (e) {
+      if (e.statusCode == 409) {
+        final data = e.responseData is Map
+            ? Map<String, dynamic>.from(e.responseData as Map)
+            : const <String, dynamic>{};
+        final serverState = SubscriptionIconState.tryParse(
+          data['iconState'] ?? data['current'],
+        );
+        throw IconConflictException(
+          message: e.message.isNotEmpty ? e.message : '图标已被其他设备更新',
+          serverState: serverState,
+          code: data['code'] as String? ?? 'revision_conflict',
+        );
+      }
+      rethrow;
     }
   }
 }

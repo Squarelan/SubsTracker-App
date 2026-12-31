@@ -6,6 +6,7 @@ import '../../data/models/subscription.dart';
 import '../../features/widgets/widget_privacy.dart';
 import 'currency_format.dart';
 import 'date_utils.dart';
+import 'subscription_icon.dart';
 
 /// 桌面小组件单条即将到期订阅快照。
 class WidgetUpcomingItem {
@@ -18,6 +19,9 @@ class WidgetUpcomingItem {
     required this.currency,
     required this.isOverdue,
     required this.deepLink,
+    this.iconMode,
+    this.iconValue,
+    this.iconColor,
   });
 
   final String id;
@@ -28,6 +32,9 @@ class WidgetUpcomingItem {
   final String currency;
   final bool isOverdue;
   final String deepLink;
+  final String? iconMode;
+  final String? iconValue;
+  final String? iconColor;
 
   factory WidgetUpcomingItem.fromJson(Map<String, dynamic> json) {
     final id = json['id'] as String? ?? '';
@@ -41,6 +48,9 @@ class WidgetUpcomingItem {
       isOverdue: json['isOverdue'] == true,
       deepLink: json['deepLink'] as String? ??
           'substracker://sub/${Uri.encodeComponent(id)}',
+      iconMode: json['iconMode'] as String?,
+      iconValue: json['iconValue'] as String?,
+      iconColor: json['iconColor'] as String?,
     );
   }
 
@@ -53,6 +63,9 @@ class WidgetUpcomingItem {
         'currency': currency,
         'isOverdue': isOverdue,
         'deepLink': deepLink,
+        if (iconMode != null) 'iconMode': iconMode,
+        if (iconValue != null) 'iconValue': iconValue,
+        if (iconColor != null) 'iconColor': iconColor,
       };
 }
 
@@ -132,6 +145,17 @@ class WidgetSnapshot {
       final rawAmountText = sub.amount != null
           ? formatAmount(sub.amount, currency: sub.currency)
           : '';
+      // 锁屏/隐私开启时绝不泄露自定义字符或可反推订阅的图标。
+      final resolvedIcon = privacyPolicy.hideSensitiveDetails
+          ? const ResolvedSubscriptionIcon(
+              mode: 'symbol',
+              value: 'lock',
+              color: 'gray',
+            )
+          : resolveSubscriptionIcon(
+              fields: [sub.name, sub.customType, sub.category],
+              choice: sub.iconState?.icon,
+            );
       return WidgetUpcomingItem(
         id: sub.id,
         name: privacyPolicy.maskName(sub.name),
@@ -141,6 +165,9 @@ class WidgetSnapshot {
         currency: sub.currency,
         isOverdue: days < 0,
         deepLink: 'substracker://sub/${Uri.encodeComponent(sub.id)}$querySuffix',
+        iconMode: resolvedIcon.mode,
+        iconValue: resolvedIcon.value,
+        iconColor: resolvedIcon.color,
       );
     }).toList();
 

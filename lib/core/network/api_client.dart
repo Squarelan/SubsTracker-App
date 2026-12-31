@@ -10,11 +10,13 @@ class ApiException implements Exception {
     required this.message,
     this.statusCode,
     this.isNetworkError = false,
+    this.responseData,
   });
 
   final String message;
   final int? statusCode;
   final bool isNetworkError;
+  final dynamic responseData;
 
   bool get isUnauthorized => statusCode == 401;
 
@@ -306,6 +308,7 @@ class ApiClient {
         message: serverMsg,
         statusCode: status,
         isNetworkError: isNetwork,
+        responseData: body,
       );
     }
     if (isNetwork) {
@@ -315,17 +318,23 @@ class ApiClient {
       );
     }
     if (status == 401) {
-      return const ApiException(message: '登录已过期，请重新登录', statusCode: 401);
+      return ApiException(
+        message: '登录已过期，请重新登录',
+        statusCode: 401,
+        responseData: body,
+      );
     }
     if (status == 429) {
-      return const ApiException(
+      return ApiException(
         message: '请求过于频繁，请稍后再试',
         statusCode: 429,
+        responseData: body,
       );
     }
     return ApiException(
       message: status != null ? '请求失败 (HTTP $status)' : (err.message ?? '请求失败'),
       statusCode: status,
+      responseData: body,
     );
   }
 }

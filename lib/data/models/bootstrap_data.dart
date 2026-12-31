@@ -9,6 +9,7 @@ class BootstrapData {
     required this.config,
     required this.categories,
     required this.subscriptions,
+    this.capabilities = const {},
   });
 
   final String version;
@@ -17,6 +18,16 @@ class BootstrapData {
   final SafeConfig config;
   final List<String> categories;
   final List<Subscription> subscriptions;
+  final Map<String, dynamic> capabilities;
+
+  bool get supportsSubscriptionIcons {
+    final cap = capabilities['subscriptionIcons'];
+    if (cap is bool) return cap;
+    if (cap is Map) {
+      return cap['enabled'] != false;
+    }
+    return false;
+  }
 
   factory BootstrapData.fromJson(Map<String, dynamic> json) {
     final rawCats = json['categories'];
@@ -34,6 +45,10 @@ class BootstrapData {
     final config = rawConfig is Map
         ? SafeConfig.fromJson(Map<String, dynamic>.from(rawConfig))
         : const SafeConfig({});
+    final rawCaps = json['capabilities'];
+    final capabilities = rawCaps is Map
+        ? Map<String, dynamic>.from(rawCaps)
+        : const <String, dynamic>{};
     return BootstrapData(
       version: json['version'] as String? ?? '',
       serverTime: json['serverTime'] as String? ?? '',
@@ -41,6 +56,7 @@ class BootstrapData {
       config: config,
       categories: categories,
       subscriptions: subscriptions,
+      capabilities: capabilities,
     );
   }
 
@@ -51,5 +67,6 @@ class BootstrapData {
         'config': config.toJson(),
         'categories': categories,
         'subscriptions': subscriptions.map((s) => s.toJson()).toList(),
+        if (capabilities.isNotEmpty) 'capabilities': capabilities,
       };
 }

@@ -1,3 +1,4 @@
+import '../../core/domain/subscription_icon.dart';
 import 'payment_record.dart';
 import 'reminder_rule.dart';
 
@@ -25,6 +26,7 @@ class Subscription {
     this.reminderRulesSummary,
     this.reminderUnit,
     this.reminderValue,
+    this.iconState,
   });
 
   final String id;
@@ -49,6 +51,7 @@ class Subscription {
   final String? reminderRulesSummary;
   final String? reminderUnit;
   final int? reminderValue;
+  final SubscriptionIconState? iconState;
 
   DateTime? get parsedExpiryDate => DateTime.tryParse(expiryDate)?.toUtc();
 
@@ -104,6 +107,7 @@ class Subscription {
       reminderRulesSummary: json['reminderRulesSummary'] as String?,
       reminderUnit: json['reminderUnit'] as String?,
       reminderValue: (json['reminderValue'] as num?)?.toInt(),
+      iconState: SubscriptionIconState.tryParse(json['iconState']),
     );
   }
 

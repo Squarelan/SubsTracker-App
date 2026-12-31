@@ -21,12 +21,15 @@ import '../../data/models/subscription.dart';
 import '../auth/auth_controller.dart';
 import '../auth/session_scope.dart';
 import 'reminder_rule_actions.dart';
+import 'icon_sync_store.dart';
 import 'subscription_list_model.dart';
 import 'subscription_workspace.dart';
 import 'widgets/payment_editor_sheet.dart';
 import 'widgets/reminder_rules_editor.dart';
 import 'widgets/renew_sheet.dart';
 import 'widgets/subscription_actions_sheet.dart';
+import 'widgets/subscription_icon_badge.dart';
+import 'widgets/subscription_icon_picker_sheet.dart';
 
 /// P05 可嵌入订阅详情主体：手机独立页与平板主从详情共用同一份逻辑。
 ///
@@ -740,16 +743,53 @@ class _SubscriptionDetailBodyState
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            sub.amount != null
-                                ? '${formatAmount(sub.amount, currency: sub.currency)} / ${sub.periodLabel}'
-                                : '未定价 · ${sub.periodLabel}',
-                            style: theme.textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w800,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
+                          Row(
+                            children: [
+                              Consumer(
+                                builder: (ctx, cRef, _) {
+                                  cRef.watch(iconRevisionTickProvider);
+                                  final sid = cRef.watch(
+                                    authControllerProvider
+                                        .select((s) => s.activeProfile?.id),
+                                  );
+                                  final iconResolved = cRef
+                                      .read(iconSyncStoreProvider)
+                                      .resolveFor(sid, sub);
+                                  return InkWell(
+                                    key: const Key('detail_icon_button'),
+                                    borderRadius: BorderRadius.circular(12),
+                                    onTap: () => showSubscriptionIconPickerSheet(
+                                      context,
+                                      ref,
+                                      subscription: sub,
+                                    ).then((saved) {
+                                      if (saved != null && mounted) {
+                                        setState(() {});
+                                      }
+                                    }),
+                                    child: SubscriptionIconBadge(
+                                      resolved: iconResolved,
+                                      size: 36,
+                                      dimmed: !sub.isActive,
+                                    ),
+                                  );
+                                },
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  sub.amount != null
+                                      ? '${formatAmount(sub.amount, currency: sub.currency)} / ${sub.periodLabel}'
+                                      : '未定价 · ${sub.periodLabel}',
+                                  style: theme.textTheme.titleLarge?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                           const SizedBox(height: 6),
                           Text(
@@ -871,6 +911,21 @@ class _SubscriptionDetailBodyState
                     );
                     await _loadAll();
                   },
+                ),
+                GlassCapsuleButton(
+                  icon: Icons.palette_outlined,
+                  label: '更换图标',
+                  tone: GlassActionTone.neutral,
+                  size: GlassCapsuleSize.primary,
+                  onPressed: () => showSubscriptionIconPickerSheet(
+                    context,
+                    ref,
+                    subscription: sub,
+                  ).then((saved) {
+                    if (saved != null && mounted) {
+                      setState(() {});
+                    }
+                  }),
                 ),
                 GlassCapsuleButton(
                   icon: Icons.more_horiz_rounded,

@@ -9,6 +9,7 @@ import '../../core/domain/currency_format.dart';
 import '../../core/domain/date_utils.dart';
 import '../../core/domain/expr_parser.dart';
 import '../../core/domain/lunar.dart';
+import '../../core/domain/subscription_icon.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/request_ticket.dart';
 import '../../core/theme/app_theme.dart';
@@ -21,11 +22,14 @@ import '../../data/models/reminder_rule.dart';
 import '../../data/models/subscription.dart';
 import '../auth/auth_controller.dart';
 import '../auth/session_scope.dart';
+import 'icon_sync_store.dart';
 import 'subscription_draft.dart';
 import 'unknown_write_tracker.dart';
 import 'widgets/lunar_date_picker_sheet.dart';
 import 'widgets/math_amount_field.dart';
 import 'widgets/reminder_rules_editor.dart';
+import 'widgets/subscription_icon_badge.dart';
+import 'widgets/subscription_icon_picker_sheet.dart';
 
 /// P04 新建/克隆 与 P06 编辑表单：
 /// - 显式区分 create / clone / edit，编辑永不退回 POST；
@@ -74,6 +78,7 @@ class _SubscriptionFormScreenState
   bool _savedPendingSync = false;
   bool _allowPop = false;
   String? _error;
+  SubscriptionIconPreference? _pendingIconPref;
 
   bool get _isEditing => _formMode == SubscriptionFormMode.edit;
 
@@ -404,11 +409,12 @@ class _SubscriptionFormScreenState
     final preSubmitSubs =
         ref.read(bootstrapControllerProvider).data?.subscriptions ?? const [];
     final payload = _currentDraft().toPayload();
+    Subscription? createdSub;
     try {
       if (_isEditing) {
         await repo.update(widget.editingSubscription!.id, payload);
       } else {
-        await repo.create(payload);
+        createdSub = await repo.create(payload);
       }
     } on ApiException catch (e) {
       final isUnknown =
@@ -478,6 +484,43 @@ class _SubscriptionFormScreenState
       return;
     }
 
+    String? iconSyncNotice;
+    if (createdSub != null &&
+        _pendingIconPref != null &&
+        !_pendingIconPref!.isAutoDefault) {
+      final serverId = ref.read(authControllerProvider).activeProfile?.id;
+      final store = ref.read(iconSyncStoreProvider);
+      final supportsRemote =
+          ref.read(bootstrapControllerProvider).data?.supportsSubscriptionIcons ??
+              false;
+      final mutationId = IconSyncStore.newMutationId();
+      if (serverId != null && serverId.isNotEmpty) {
+        if (!supportsRemote) {
+          await store.saveLocalOnly(serverId, createdSub.id, _pendingIconPref!);
+        } else {
+          try {
+            final savedIcon = await repo.putIcon(
+              createdSub.id,
+              expectedRevision: 0,
+              mutationId: mutationId,
+              icon: _pendingIconPref!,
+            );
+            await store.saveConfirmed(serverId, createdSub.id, savedIcon);
+          } catch (_) {
+            await store.queuePending(
+              serverId,
+              subId: createdSub.id,
+              expectedRevision: 0,
+              icon: _pendingIconPref!,
+              mutationId: mutationId,
+            );
+            iconSyncNotice = '订阅已保存，图标待同步';
+          }
+        }
+        ref.read(iconRevisionTickProvider.notifier).bump();
+      }
+    }
+
     try {
       await Future.wait([
         ref.read(bootstrapControllerProvider.notifier).refresh(),
@@ -485,7 +528,11 @@ class _SubscriptionFormScreenState
       ]);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(_isEditing ? '已保存修改' : '已创建订阅')),
+        SnackBar(
+          content: Text(
+            iconSyncNotice ?? (_isEditing ? '已保存修改' : '已创建订阅'),
+          ),
+        ),
       );
       _allowPop = true;
       if (context.canPop()) {
@@ -518,13 +565,72 @@ class _SubscriptionFormScreenState
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TextField(
-              key: const Key('sub_form_name_field'),
-              controller: _nameCtrl,
-              decoration: const InputDecoration(
-                labelText: '订阅名称 *',
-                hintText: '例如：iCloud+ / Netflix',
-              ),
+            Row(
+              children: [
+                Builder(
+                  builder: (ctx) {
+                    ref.watch(iconRevisionTickProvider);
+                    final sid = ref.watch(
+                      authControllerProvider.select((s) => s.activeProfile?.id),
+                    );
+                    final previewSub = widget.editingSubscription ??
+                        Subscription(
+                          id: '',
+                          name: _nameCtrl.text,
+                          customType: _typeCtrl.text,
+                          category: _categoryCtrl.text,
+                          expiryDate: formatDateInTimezone(_expiryDate, 'UTC'),
+                        );
+                    final effectivePref = _isEditing
+                        ? ref
+                            .read(iconSyncStoreProvider)
+                            .effectiveStateFor(sid, previewSub)
+                            .icon
+                        : (_pendingIconPref ??
+                            const SubscriptionIconPreference.auto());
+                    final resolved = resolveSubscriptionIcon(
+                      fields: [_nameCtrl.text, _typeCtrl.text, _categoryCtrl.text],
+                      choice: effectivePref,
+                    );
+                    return Semantics(
+                      label: '更换图标',
+                      button: true,
+                      child: InkWell(
+                        key: const Key('sub_form_icon_button'),
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () async {
+                          final picked = await showSubscriptionIconPickerSheet(
+                            context,
+                            ref,
+                            subscription: previewSub,
+                            initialPreference: effectivePref,
+                            persistImmediately: _isEditing,
+                          );
+                          if (picked != null && mounted && !_isEditing) {
+                            setState(() => _pendingIconPref = picked);
+                          }
+                        },
+                        child: SubscriptionIconBadge(
+                          resolved: resolved,
+                          size: 48,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextField(
+                    key: const Key('sub_form_name_field'),
+                    controller: _nameCtrl,
+                    onChanged: (_) => setState(() {}),
+                    decoration: const InputDecoration(
+                      labelText: '订阅名称 *',
+                      hintText: '例如：iCloud+ / Netflix',
+                    ),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 12),
             if (MediaQuery.textScalerOf(context).scale(14) >= 18) ...[

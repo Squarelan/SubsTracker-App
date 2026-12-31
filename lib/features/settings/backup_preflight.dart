@@ -16,6 +16,7 @@ class BackupPreflightResult {
     this.subscriptionCount = 0,
     this.ruleCount = 0,
     this.categoryCount = 0,
+    this.iconCount = 0,
     this.hasConfig = false,
     this.hasSecrets = false,
     this.error,
@@ -30,6 +31,7 @@ class BackupPreflightResult {
     required int subscriptionCount,
     required int ruleCount,
     required int categoryCount,
+    int iconCount = 0,
     required bool hasConfig,
     required bool hasSecrets,
   }) : this._(
@@ -42,6 +44,7 @@ class BackupPreflightResult {
           subscriptionCount: subscriptionCount,
           ruleCount: ruleCount,
           categoryCount: categoryCount,
+          iconCount: iconCount,
           hasConfig: hasConfig,
           hasSecrets: hasSecrets,
         );
@@ -70,6 +73,7 @@ class BackupPreflightResult {
   final int subscriptionCount;
   final int ruleCount;
   final int categoryCount;
+  final int iconCount;
   final bool hasConfig;
   final bool hasSecrets;
   final String? error;
@@ -124,6 +128,10 @@ BackupPreflightResult preflightBackupBytes({
   final hasSecrets = rawConfig is Map &&
       (rawConfig['secretsIncluded'] == true ||
           validated.backup!['includeSecrets'] == true);
+  final rawIcons = validated.backup!['subscriptionIconsV1'];
+  final iconCount = rawIcons is Map
+      ? rawIcons.length
+      : (rawIcons is List ? rawIcons.length : 0);
   return BackupPreflightResult.valid(
     serverId: serverId,
     serverName: serverName,
@@ -133,6 +141,7 @@ BackupPreflightResult preflightBackupBytes({
     subscriptionCount: validated.subscriptionCount,
     ruleCount: validated.ruleCount,
     categoryCount: validated.categoryCount,
+    iconCount: iconCount,
     hasConfig: validated.hasConfig,
     hasSecrets: hasSecrets,
   );

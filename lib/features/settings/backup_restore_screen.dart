@@ -443,6 +443,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
                     preflight.ok
                         ? '校验通过：${preflight.fileName}\n'
                             '订阅 ${preflight.subscriptionCount} · 规则 ${preflight.ruleCount} · 分类 ${preflight.categoryCount}'
+                            '${preflight.iconCount > 0 ? ' · 图标 ${preflight.iconCount}' : ''}'
                             '${preflight.hasSecrets ? ' · 含敏感密钥标记' : ''}'
                         : '校验失败：${preflight.error}',
                     style: TextStyle(
@@ -480,7 +481,8 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
                     '规则：${_lastRestoreResult!.reminderRules} · '
                     '分类：${_lastRestoreResult!.categories}\n'
                     '配置已恢复：${_lastRestoreResult!.configRestored ? '是' : '否'} · '
-                    '密钥已应用：${_lastRestoreResult!.secretsApplied ? '是' : '否'}',
+                    '密钥已应用：${_lastRestoreResult!.secretsApplied ? '是' : '否'}'
+                    '${_lastRestoreResult!.icons != null ? '\n图标：应用 ${_lastRestoreResult!.icons!.applied} · 跳过 ${_lastRestoreResult!.icons!.skipped} · 冲突 ${_lastRestoreResult!.icons!.conflicts} · 失败 ${_lastRestoreResult!.icons!.failed}' : ''}',
                     style: TextStyle(fontSize: 12.5, color: semantic.online),
                   ),
                 ),
