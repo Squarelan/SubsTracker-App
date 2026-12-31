@@ -127,4 +127,102 @@ final class SubscriptionIconSyncTests: XCTestCase {
         XCTAssertNil(iconStore.confirmedState(serverID: "srv-a", subscriptionID: "late-sub"))
         XCTAssertNotNil(iconStore.pendingMutation(serverID: "srv-a", subscriptionID: "late-sub"))
     }
+
+    func testRemoveSubscriptionClearsConfirmedPendingAndConflictsAcrossReload() {
+        let store1 = SubscriptionIconStore(defaults: defaults, namespace: "del-clean")
+        store1.saveConfirmed(
+            serverID: "srv-a",
+            subscriptionID: "sub-del",
+            state: SubscriptionIconState(revision: 2, icon: .symbol("cloud", color: "blue"))
+        )
+        store1.queuePending(
+            serverID: "srv-a",
+            subscriptionID: "sub-del",
+            expectedRevision: 2,
+            icon: .character("云", color: "purple"),
+            mutationID: "mut-del"
+        )
+        store1.recordConflict(
+            serverID: "srv-a",
+            record: IconConflictRecord(
+                subscriptionID: "sub-del",
+                localIcon: .symbol("star", color: "red"),
+                localMutationID: "mut-c",
+                localExpectedRevision: 2,
+                serverState: SubscriptionIconState(revision: 3, icon: .symbol("music", color: "green")),
+                message: "冲突"
+            )
+        )
+        // Other server with same ID must remain intact
+        store1.queuePending(
+            serverID: "srv-b",
+            subscriptionID: "sub-del",
+            expectedRevision: 1,
+            icon: .symbol("tv", color: "orange"),
+            mutationID: "mut-b"
+        )
+
+        store1.removeSubscription(serverID: "srv-a", subscriptionID: "sub-del")
+
+        let store2 = SubscriptionIconStore(defaults: defaults, namespace: "del-clean")
+        XCTAssertNil(store2.confirmedState(serverID: "srv-a", subscriptionID: "sub-del"))
+        XCTAssertNil(store2.pendingMutation(serverID: "srv-a", subscriptionID: "sub-del"))
+        XCTAssertNil(store2.conflictRecord(serverID: "srv-a", subscriptionID: "sub-del"))
+        XCTAssertEqual(store2.pendingMutation(serverID: "srv-b", subscriptionID: "sub-del")?.mutationID, "mut-b")
+    }
+
+    func testDeleteHTTP400ThrowsAndGetByIDDistinguishes404And403() async throws {
+        let profileStore = ProfileStore(defaults: defaults, namespace: "del-prof")
+        let credStore = InMemoryCredentialStore(initial: [
+            "srv-a": AuthSession(token: "tok-a", expiresAt: Date().addingTimeInterval(86400), expiresInSeconds: 86400)
+        ])
+        profileStore.upsert(ServerProfile(id: "srv-a", name: "A", baseUrl: "https://a.example.invalid", username: "admin"))
+        profileStore.setActiveServerID("srv-a")
+        let coord = SessionCoordinator(
+            profileStore: profileStore,
+            credentialStore: credStore,
+            snapshotStore: SnapshotStore(defaults: defaults, namespace: "del-snap"),
+            authRepository: AuthRepository(session: StubURLProtocol.makeSession()),
+            urlSession: StubURLProtocol.makeSession()
+        )
+        await coord.restoreSession()
+        guard let client = await coord.currentClient() else {
+            return XCTFail("expected client")
+        }
+        let repo = SubscriptionRepository(client: client)
+
+        StubURLProtocol.setHandler { req in
+            if req.httpMethod == "DELETE" {
+                let body = #"{"success":false,"message":"订阅不存在"}"#
+                return (HTTPURLResponse(url: req.url!, statusCode: 400, httpVersion: nil, headerFields: nil)!, Data(body.utf8))
+            }
+            if req.url?.path.contains("sub-404") == true {
+                let body = #"{"success":false,"message":"订阅不存在"}"#
+                return (HTTPURLResponse(url: req.url!, statusCode: 404, httpVersion: nil, headerFields: nil)!, Data(body.utf8))
+            }
+            let body = #"{"success":false,"message":"未授权"}"#
+            return (HTTPURLResponse(url: req.url!, statusCode: 403, httpVersion: nil, headerFields: nil)!, Data(body.utf8))
+        }
+
+        do {
+            try await repo.delete(id: "sub-400")
+            XCTFail("HTTP 400 delete must throw instead of silently succeeding")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("订阅不存在"))
+        }
+
+        do {
+            _ = try await repo.getByID("sub-404")
+            XCTFail("expected 404")
+        } catch let e as APIError {
+            XCTAssertEqual(e.statusCode, 404)
+        }
+
+        do {
+            _ = try await repo.getByID("sub-403")
+            XCTFail("expected 403")
+        } catch let e as APIError {
+            XCTAssertEqual(e.statusCode, 403)
+        }
+    }
 }

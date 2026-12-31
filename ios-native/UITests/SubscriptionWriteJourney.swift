@@ -219,11 +219,24 @@ final class SubscriptionWriteJourney: XCTestCase {
         let deleteBtn = app.buttons["删除订阅"].firstMatch
         XCTAssertTrue(deleteBtn.waitForExistence(timeout: 6))
         deleteBtn.tap()
-        let deleteAlert = app.alerts["删除订阅"]
+        let deleteAlert = app.alerts["确定删除此订阅？"]
         XCTAssertTrue(deleteAlert.waitForExistence(timeout: 8))
-        let confirmDel = deleteAlert.buttons.matching(NSPredicate(format: "label BEGINSWITH '删除「'")).firstMatch
-        XCTAssertTrue(confirmDel.waitForExistence(timeout: 4))
+        let cancelDel = deleteAlert.buttons["取消"]
+        XCTAssertTrue(cancelDel.waitForExistence(timeout: 4))
         snap("p3-09-delete-confirm")
+        cancelDel.tap()
+        XCTAssertTrue(deleteAlert.waitForNonExistence(timeout: 6))
+        XCTAssertTrue(detailName.exists, "Canceling delete must keep subscription detail intact")
+
+        // Re-open delete and confirm once
+        app.buttons["detail_more_button"].tap()
+        sleep(1)
+        let deleteBtn2 = app.buttons["删除订阅"].firstMatch
+        XCTAssertTrue(deleteBtn2.waitForExistence(timeout: 6))
+        deleteBtn2.tap()
+        XCTAssertTrue(deleteAlert.waitForExistence(timeout: 8))
+        let confirmDel = deleteAlert.buttons["确定删除"]
+        XCTAssertTrue(confirmDel.waitForExistence(timeout: 4))
         confirmDel.tap()
 
         XCTAssertTrue(app.navigationBars["订阅"].waitForExistence(timeout: 8))

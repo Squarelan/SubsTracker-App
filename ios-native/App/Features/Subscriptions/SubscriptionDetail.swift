@@ -1,8 +1,207 @@
 import SwiftUI
 import SubsTrackerCore
 
+private struct AppLockedEnvironmentKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+
+extension EnvironmentValues {
+    var isAppLocked: Bool {
+        get { self[AppLockedEnvironmentKey.self] }
+        set { self[AppLockedEnvironmentKey.self] = newValue }
+    }
+}
+
+struct DeleteTargetSnapshot: Identifiable, Equatable, Sendable {
+    var id: String { guardKey }
+    let stamp: SessionStamp
+    let serverName: String
+    let subscriptionID: String
+    let subscriptionName: String
+    let expiryDisplay: String
+    let hasDuplicateName: Bool
+
+    var serverID: String { stamp.serverID }
+    var guardKey: String { "\(stamp.serverID)::\(subscriptionID)" }
+    var shortID: String { String(subscriptionID.prefix(6)) }
+
+    var message: String {
+        let base = "将从『\(serverName)』删除『\(subscriptionName)』及其关联付款记录，并清理提醒规则。此操作无法撤销。"
+        if hasDuplicateName {
+            return "\(base)\n到期日：\(expiryDisplay) · ID：\(shortID)"
+        }
+        return base
+    }
+
+    static func capture(
+        subscription: Subscription,
+        allSubscriptions: [Subscription],
+        stamp: SessionStamp,
+        serverName: String,
+        timezone: String
+    ) -> DeleteTargetSnapshot {
+        let trimmedName = subscription.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let dupCount = allSubscriptions.filter {
+            $0.name.trimmingCharacters(in: .whitespacesAndNewlines) == trimmedName
+        }.count
+        let expiryDisplay = subscription.parsedExpiryDate.map {
+            CalendarDay.formatYYYYMMDD($0, timezone: timezone)
+        } ?? (subscription.expiryDate.isEmpty ? "无日期" : subscription.expiryDate)
+        return DeleteTargetSnapshot(
+            stamp: stamp,
+            serverName: serverName.isEmpty ? "当前实例" : serverName,
+            subscriptionID: subscription.id,
+            subscriptionName: subscription.name,
+            expiryDisplay: expiryDisplay,
+            hasDuplicateName: dupCount > 1
+        )
+    }
+}
+
+enum SubscriptionDeleteOutcome: Equatable, Sendable {
+    case deleted(message: String, refreshFailed: Bool)
+    case ambiguous(message: String)
+    case rejected(message: String)
+    case ignoredStaleOrInFlight
+}
+
+enum DeleteVerifyOutcome: Equatable, Sendable {
+    case confirmedAbsent(message: String)
+    case stillExists(message: String)
+    case unauthorized(message: String)
+    case networkFailed(message: String)
+    case ignoredStale
+}
+
+@MainActor
+enum SubscriptionDeleteCoordinator {
+    private static var inFlight: Set<String> = []
+
+    static func execute(
+        target: DeleteTargetSnapshot,
+        coordinator: SessionCoordinator,
+        iconStore: SubscriptionIconStore,
+        bootstrapStore: BootstrapStore,
+        snapshotStore: SnapshotStore,
+        nowProvider: @escaping @Sendable () -> Date,
+        isLocked: Bool,
+        onDeleted: ((String) -> Void)?,
+        onSyncDeviceReminders: (() async -> ReconcileSummary?)?
+    ) async -> SubscriptionDeleteOutcome {
+        guard !isLocked, !inFlight.contains(target.guardKey) else {
+            return .ignoredStaleOrInFlight
+        }
+        guard await coordinator.isCurrent(stamp: target.stamp),
+              let client = await coordinator.currentClient() else {
+            return .ignoredStaleOrInFlight
+        }
+        inFlight.insert(target.guardKey)
+        defer { inFlight.remove(target.guardKey) }
+
+        do {
+            try await SubscriptionRepository(client: client).delete(id: target.subscriptionID)
+            SubscriptionIcon().save(target.serverID, target.subscriptionID)
+            iconStore.removeSubscription(serverID: target.serverID, subscriptionID: target.subscriptionID)
+
+            guard await coordinator.isCurrent(stamp: target.stamp) else {
+                return .ignoredStaleOrInFlight
+            }
+
+            onDeleted?(target.subscriptionID)
+            await bootstrapStore.invalidateAndRefresh(
+                coordinator: coordinator,
+                snapshotStore: snapshotStore,
+                nowProvider: nowProvider
+            )
+            let refreshFailed = bootstrapStore.offlineError != nil
+            if let onSyncDeviceReminders {
+                _ = await onSyncDeviceReminders()
+            }
+            let message = refreshFailed
+                ? "已删除『\(target.subscriptionName)』，但刷新列表失败，请稍后重试"
+                : "已删除『\(target.subscriptionName)』"
+            return .deleted(message: message, refreshFailed: refreshFailed)
+        } catch let apiError as APIError {
+            guard await coordinator.isCurrent(stamp: target.stamp) else {
+                return .ignoredStaleOrInFlight
+            }
+            if apiError.isNetworkOrTimeout {
+                return .ambiguous(message: "删除结果待确认，请刷新核对")
+            }
+            // Do not blindly treat HTTP 400 "订阅不存在" as silent success.
+            return .rejected(message: "删除失败：\(apiError.localizedDescription)")
+        } catch {
+            guard await coordinator.isCurrent(stamp: target.stamp) else {
+                return .ignoredStaleOrInFlight
+            }
+            if isLikelyNetworkError(error) {
+                return .ambiguous(message: "删除结果待确认，请刷新核对")
+            }
+            return .rejected(message: "删除失败：\(error.localizedDescription)")
+        }
+    }
+
+    static func verifyOutcome(
+        target: DeleteTargetSnapshot,
+        coordinator: SessionCoordinator,
+        iconStore: SubscriptionIconStore,
+        bootstrapStore: BootstrapStore,
+        snapshotStore: SnapshotStore,
+        nowProvider: @escaping @Sendable () -> Date,
+        onConfirmedAbsent: ((String) -> Void)?
+    ) async -> DeleteVerifyOutcome {
+        guard await coordinator.isCurrent(stamp: target.stamp),
+              let client = await coordinator.currentClient() else {
+            return .ignoredStale
+        }
+        do {
+            _ = try await SubscriptionRepository(client: client).getByID(target.subscriptionID)
+            guard await coordinator.isCurrent(stamp: target.stamp) else { return .ignoredStale }
+            return .stillExists(message: "核对结果：『\(target.subscriptionName)』仍存在于服务端")
+        } catch let apiError as APIError {
+            guard await coordinator.isCurrent(stamp: target.stamp) else { return .ignoredStale }
+            if apiError.statusCode == 404 {
+                SubscriptionIcon().save(target.serverID, target.subscriptionID)
+                iconStore.removeSubscription(serverID: target.serverID, subscriptionID: target.subscriptionID)
+                onConfirmedAbsent?(target.subscriptionID)
+                await bootstrapStore.invalidateAndRefresh(
+                    coordinator: coordinator,
+                    snapshotStore: snapshotStore,
+                    nowProvider: nowProvider
+                )
+                return .confirmedAbsent(message: "核对结果：服务端已无『\(target.subscriptionName)』")
+            }
+            if apiError.statusCode == 401 || apiError.statusCode == 403 {
+                return .unauthorized(message: "无权限核对删除状态，请重新登录")
+            }
+            if apiError.isNetworkOrTimeout {
+                return .networkFailed(message: "仍无法连接服务器，请稍后刷新核对")
+            }
+            return .networkFailed(message: "核对失败：\(apiError.localizedDescription)")
+        } catch {
+            guard await coordinator.isCurrent(stamp: target.stamp) else { return .ignoredStale }
+            return .networkFailed(message: "仍无法连接服务器，请稍后刷新核对")
+        }
+    }
+
+    private static func isLikelyNetworkError(_ error: Error) -> Bool {
+        if error is URLError { return true }
+        let ns = error as NSError
+        return ns.domain == NSURLErrorDomain
+    }
+}
+
+private extension APIError {
+    var isNetworkOrTimeout: Bool {
+        if statusCode == nil { return true }
+        if let code = statusCode, code == 0 || code == 408 || code == 504 { return true }
+        return false
+    }
+}
+
 struct SubscriptionDetail: View {
     @EnvironmentObject private var iconStore: SubscriptionIconStore
+    @Environment(\.isAppLocked) private var isAppLocked
     let subscriptionID: String
     let fallback: Subscription?
     let timezone: String
@@ -26,7 +225,8 @@ struct SubscriptionDetail: View {
     @State private var showingRuleEditor = false
     @State private var showingIconPicker = false
     @State private var editingPayment: PaymentRecord?
-    @State private var confirmDelete = false
+    @State private var pendingDelete: DeleteTargetSnapshot?
+    @State private var pendingVerifyDelete: DeleteTargetSnapshot?
     @State private var isMutating = false
     @State private var feedbackMessage: String?
     @State private var feedbackIsError = false
@@ -110,8 +310,19 @@ struct SubscriptionDetail: View {
                         }
                         Divider()
                         Button(role: .destructive) {
+                            let target = stamp.map {
+                                DeleteTargetSnapshot.capture(
+                                    subscription: sub,
+                                    allSubscriptions: bootstrapStore.data?.subscriptions ?? [],
+                                    stamp: $0,
+                                    serverName: "当前实例",
+                                    timezone: timezone
+                                )
+                            }
                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                                confirmDelete = true
+                                if !isAppLocked, let target {
+                                    pendingDelete = target
+                                }
                             }
                         } label: {
                             Label("删除订阅", systemImage: "trash")
@@ -245,17 +456,33 @@ struct SubscriptionDetail: View {
             )
         }
         .alert(
-            "删除订阅",
-            isPresented: $confirmDelete
-        ) {
-            if let sub = activeSub {
-                Button("删除「\(sub.name)」", role: .destructive) {
-                    deleteSubscription(sub)
-                }
+            "确定删除此订阅？",
+            isPresented: Binding(
+                get: { pendingDelete != nil && !isAppLocked },
+                set: { if !$0 { pendingDelete = nil } }
+            ),
+            presenting: pendingDelete
+        ) { target in
+            Button("确定删除", role: .destructive) {
+                pendingDelete = nil
+                deleteTarget(target)
             }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("删除后将从服务端移除此订阅及其付款记录，无法撤销。")
+            Button("取消", role: .cancel) {
+                pendingDelete = nil
+            }
+        } message: { target in
+            Text(target.message)
+        }
+        .onChange(of: stamp) { _, next in
+            if let pending = pendingDelete, pending.stamp != next {
+                pendingDelete = nil
+            }
+            pendingVerifyDelete = nil
+        }
+        .onChange(of: isAppLocked) { _, locked in
+            if locked {
+                pendingDelete = nil
+            }
         }
     }
 
@@ -428,35 +655,39 @@ struct SubscriptionDetail: View {
         }
     }
 
-    private func deleteSubscription(_ sub: Subscription) {
+    private func deleteTarget(_ target: DeleteTargetSnapshot) {
         guard !isMutating else { return }
         isMutating = true
+        pendingVerifyDelete = nil
         Task {
-            guard let stamp,
-                  await coordinator.isCurrent(stamp: stamp),
-                  let client = await coordinator.currentClient() else {
-                isMutating = false
-                return
-            }
-            do {
-                try await SubscriptionRepository(client: client).delete(id: sub.id)
-                SubscriptionIcon().save(stamp.serverID, sub.id)
-                guard await coordinator.isCurrent(stamp: stamp) else { return }
-                await bootstrapStore.invalidateAndRefresh(
-                    coordinator: coordinator,
-                    snapshotStore: snapshotStore,
-                    nowProvider: nowProvider
-                )
-                isMutating = false
-                if let onDeleted {
-                    onDeleted()
-                } else {
-                    onReturnToList?()
-                }
-            } catch {
-                guard await coordinator.isCurrent(stamp: stamp) else { return }
-                showFeedback(error.localizedDescription, isError: true)
-                isMutating = false
+            let outcome = await SubscriptionDeleteCoordinator.execute(
+                target: target,
+                coordinator: coordinator,
+                iconStore: iconStore,
+                bootstrapStore: bootstrapStore,
+                snapshotStore: snapshotStore,
+                nowProvider: nowProvider,
+                isLocked: isAppLocked,
+                onDeleted: { _ in
+                    if let onDeleted {
+                        onDeleted()
+                    } else {
+                        onReturnToList?()
+                    }
+                },
+                onSyncDeviceReminders: onSyncDeviceReminders
+            )
+            isMutating = false
+            switch outcome {
+            case .deleted(let msg, let refreshFailed):
+                showFeedback(msg, isError: refreshFailed)
+            case .ambiguous(let msg):
+                pendingVerifyDelete = target
+                showFeedback(msg, isError: true)
+            case .rejected(let msg):
+                showFeedback(msg, isError: true)
+            case .ignoredStaleOrInFlight:
+                break
             }
         }
     }

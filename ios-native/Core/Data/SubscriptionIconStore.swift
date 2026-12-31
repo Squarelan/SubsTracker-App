@@ -261,6 +261,16 @@ public final class SubscriptionIconStore: ObservableObject {
         revisionTick += 1
     }
 
+    public func removeSubscription(serverID: String, subscriptionID: String) {
+        var bucket = loadBucket(for: serverID)
+        let r1 = bucket.confirmed.removeValue(forKey: subscriptionID) != nil
+        let r2 = bucket.pending.removeValue(forKey: subscriptionID) != nil
+        let r3 = bucket.conflicts.removeValue(forKey: subscriptionID) != nil
+        if r1 || r2 || r3 {
+            persist(bucket, for: serverID)
+        }
+    }
+
     /// Single-flight idempotent replay preserving original `mutationID` and `expectedRevision`.
     /// Aborts immediately if `SessionStamp` changes mid-flight. Moves 409 conflicts out of
     /// automatic retry queue into persisted `conflicts` for explicit user choice.

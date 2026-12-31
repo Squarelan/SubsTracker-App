@@ -41,7 +41,12 @@ struct SubscriptionWorkspace: View {
                 },
                 onOpenServerPicker: { router.isShowingServerPicker = true },
                 hiddenTabs: hiddenTabs,
-                onOpenHiddenTab: { tab in router.selectedTab = tab }
+                onOpenHiddenTab: { tab in router.selectedTab = tab },
+                onDeletedSubscription: { deletedID in
+                    if router.selectedSubscriptionID == deletedID {
+                        router.selectedSubscriptionID = nil
+                    }
+                }
             )
             .navigationDestination(for: AppRoute.self) { route in
                 switch route {

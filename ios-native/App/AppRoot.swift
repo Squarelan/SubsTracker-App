@@ -71,6 +71,7 @@ struct AppRoot: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             .background(Color(.systemGroupedBackground))
             .environment(\.workspaceLayoutMetrics, layout)
+            .environment(\.isAppLocked, deps.lockController.isLocked)
             .environmentObject(deps.iconStore)
             .onAppear {
                 if router.lastColumnMode != layout.columnMode {
@@ -429,7 +430,13 @@ struct AppRoot: View {
                 isEmbeddedInSplit: true,
                 hiddenTabs: [],
                 onOpenHiddenTab: { tab in router.selectedTab = tab },
-                onDataMutated: { deps.notifyDataMutated() }
+                onDataMutated: { deps.notifyDataMutated() },
+                onDeletedSubscription: { deletedID in
+                    if router.selectedSubscriptionID == deletedID {
+                        router.selectedSubscriptionID = nil
+                    }
+                    deps.notifyDataMutated()
+                }
             )
         case .settings:
             SettingsSplitContentColumn(
