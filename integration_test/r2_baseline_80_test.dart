@@ -1172,12 +1172,22 @@ void main() {
       final cUpdFail = await _buildContainer(prefs: prefs, subs: subs, failUpdateDownload: true);
       addTearDown(cUpdFail.dispose);
       await tester.pumpWidget(_appShell(cUpdFail, Consumer(builder: (ctx, ref, _) {
-        Future.microtask(() => showAppUpdateSheet(ctx, ref, updateInfo));
-        return const Scaffold(body: SizedBox.shrink());
+        return Scaffold(
+          body: Center(
+            child: FilledButton(
+              onPressed: () => showAppUpdateSheet(ctx, ref, updateInfo),
+              child: const Text('打开更新弹窗'),
+            ),
+          ),
+        );
       })));
+      await _settle(tester);
+      await tester.tap(find.text('打开更新弹窗'));
+      await _settle(tester, 260);
+      expect(find.text('发现新版本'), findsOneWidget);
       await _shot(binding, tester, 'T10-update-failed');
 
-      // N01 (Real hidden-tab overflow menu on DashboardScreen)
+      // N01 (Real hidden-tab overflow menu on SubscriptionsScreen)
       await tester.pumpWidget(_appShell(c, const SubscriptionsScreen()));
       await _shot(binding, tester, 'N01-shell');
 
@@ -1191,14 +1201,12 @@ void main() {
       );
       await tester.pumpWidget(_appShell(c, const ShellLayoutScope(
         metrics: hiddenMetrics,
-        child: DashboardScreen(),
+        child: SubscriptionsScreen(),
       )));
       await _settle(tester);
-      final moreBtn = find.byTooltip('更多操作');
-      if (moreBtn.evaluate().isNotEmpty) {
-        await tester.tap(moreBtn.first);
-        await _settle(tester);
-      }
+      await tester.tap(find.byTooltip('更多操作').first);
+      await _settle(tester, 260);
+      expect(find.text('仪表盘'), findsOneWidget);
       await _shot(binding, tester, 'N01-hidden-menu');
 
       // N02 (Real deep link resolution via parseSubstrackerDeepLinkDetails)
@@ -1236,9 +1244,19 @@ void main() {
 
       // I01 (Real icon picker sheet: default, custom character, auto match)
       await tester.pumpWidget(_appShell(c, Consumer(builder: (ctx, ref, _) {
-        Future.microtask(() => showSubscriptionIconPickerSheet(ctx, ref, subscription: subs.first));
-        return const Scaffold(body: SizedBox.shrink());
+        return Scaffold(
+          body: Center(
+            child: FilledButton(
+              onPressed: () => showSubscriptionIconPickerSheet(ctx, ref, subscription: subs.first),
+              child: const Text('打开图标选择'),
+            ),
+          ),
+        );
       })));
+      await _settle(tester);
+      await tester.tap(find.text('打开图标选择'));
+      await _settle(tester, 260);
+      expect(find.byKey(const Key('icon_picker_save_button')), findsOneWidget);
       await _shot(binding, tester, 'I01-icon-picker');
 
       await tester.pumpWidget(_appShell(c, Consumer(builder: (ctx, ref, _) {

@@ -151,75 +151,80 @@ class SubscriptionRow extends ConsumerWidget {
             constraints: const BoxConstraints(
               minHeight: SurfacePolicy.minSubscriptionRowHeight,
             ),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
-              child: Row(
-                children: [
-                  SubscriptionIconBadge(
-                    resolved: resolvedIcon,
-                    size: 40,
-                    dimmed: !sub.isActive,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          sub.name,
-                          maxLines: largeText ? 2 : 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 15.5,
-                            fontWeight: FontWeight.w700,
-                          ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final compactLayout = largeText || constraints.maxWidth < 300;
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
+                  child: Row(
+                    children: [
+                      SubscriptionIconBadge(
+                        resolved: resolvedIcon,
+                        size: 40,
+                        dimmed: !sub.isActive,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              sub.name,
+                              maxLines: compactLayout ? 2 : 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              [
+                                if (subMeta.isNotEmpty) subMeta,
+                                expText,
+                                ?lunarText,
+                              ].join(' · '),
+                              maxLines: compactLayout ? 2 : 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: semantic.secondaryText,
+                              ),
+                            ),
+                            if (compactLayout) ...[
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: amountAndStatus,
+                              ),
+                            ],
+                          ],
                         ),
-                        const SizedBox(height: 3),
-                        Text(
-                          [
-                            if (subMeta.isNotEmpty) subMeta,
-                            expText,
-                            ?lunarText,
-                          ].join(' · '),
-                          maxLines: largeText ? 2 : 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: semantic.secondaryText,
-                          ),
+                      ),
+                      if (!compactLayout) ...[
+                        const SizedBox(width: 8),
+                        Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            amountAndStatus[0],
+                            const SizedBox(height: 4),
+                            amountAndStatus[1],
+                          ],
                         ),
-                        if (largeText) ...[
-                          const SizedBox(height: 6),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 4,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: amountAndStatus,
-                          ),
-                        ],
                       ],
-                    ),
+                      const SizedBox(width: 8),
+                      GlassIconButton.subtleRow(
+                        tooltip: '${sub.name} 更多操作',
+                        onPressed: onMoreActions,
+                      ),
+                    ],
                   ),
-                  if (!largeText) ...[
-                    const SizedBox(width: 8),
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        amountAndStatus[0],
-                        const SizedBox(height: 4),
-                        amountAndStatus[1],
-                      ],
-                    ),
-                  ],
-                  const SizedBox(width: 8),
-                  GlassIconButton.subtleRow(
-                    tooltip: '${sub.name} 更多操作',
-                    onPressed: onMoreActions,
-                  ),
-                ],
-              ),
+                );
+              },
             ),
           ),
         ),
