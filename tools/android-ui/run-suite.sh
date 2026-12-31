@@ -177,7 +177,7 @@ case "$SUITE" in
     # Recording starts ONLY AFTER build + install completes!
     start_recording
     R2_ALLOW_OVERWRITE=1 R2_SCREEN_DIR="evidence/screens" timeout --signal=TERM --kill-after=45s 18m \
-      flutter drive --no-pub -d "$SERIAL" \
+      flutter drive --no-pub --no-enable-impeller -d "$SERIAL" \
       --use-application-binary=build/app/outputs/flutter-apk/app-debug.apk \
       --keep-app-running \
       --driver=test_driver/screenshot_driver.dart \
@@ -211,7 +211,7 @@ case "$SUITE" in
       adb -s "$SERIAL" forward --remove-all >/dev/null 2>&1 || true
       sleep 1
       R2_ALLOW_OVERWRITE=1 R2_SCREEN_DIR="$OUT_DIR" timeout --signal=TERM --kill-after=45s 15m \
-        flutter drive --no-pub -d "$SERIAL" \
+        flutter drive --no-pub --no-enable-impeller -d "$SERIAL" \
         --use-application-binary=build/app/outputs/flutter-apk/app-debug.apk \
         --driver=test_driver/screenshot_driver.dart \
         --target=integration_test/r2_baseline_80_test.dart 2>&1 | tee -a evidence/drive.log
@@ -250,7 +250,7 @@ case "$SUITE" in
         adb -s "$SERIAL" forward --remove-all >/dev/null 2>&1 || true
         sleep 1
         R2_ALLOW_OVERWRITE=1 R2_SCREEN_DIR="$OUT_DIR" timeout --signal=TERM --kill-after=45s 15m \
-          flutter drive --no-pub -d "$SERIAL" \
+          flutter drive --no-pub --no-enable-impeller -d "$SERIAL" \
           --use-application-binary="build/r2-parts/part-${part}.apk" \
           --driver=test_driver/screenshot_driver.dart \
           --target=integration_test/r2_baseline_80_test.dart 2>&1 | tee -a evidence/drive.log
@@ -278,7 +278,7 @@ case "$SUITE" in
     # Recording starts AFTER build + install completes!
     start_recording
     echo "=== C04 Phase 1 ===" | tee -a evidence/drive.log
-    timeout --signal=TERM --kill-after=45s 12m flutter drive --no-pub -d "$SERIAL" \
+    timeout --signal=TERM --kill-after=45s 12m flutter drive --no-pub --no-enable-impeller -d "$SERIAL" \
       --use-application-binary=build/app/outputs/flutter-apk/app-debug.apk \
       --keep-app-running \
       --driver=test_driver/screenshot_driver.dart \
@@ -301,7 +301,7 @@ case "$SUITE" in
     adb -s "$SERIAL" shell "run-as $APP_ID grep -q r2_v05_phase1_done shared_prefs/FlutterSharedPreferences.xml"
 
     echo "=== C04 Phase 2 (SAME APK binary, NO reinstall) ===" | tee -a evidence/drive.log
-    timeout --signal=TERM --kill-after=45s 12m flutter drive --no-pub -d "$SERIAL" \
+    timeout --signal=TERM --kill-after=45s 12m flutter drive --no-pub --no-enable-impeller -d "$SERIAL" \
       --use-application-binary=build/app/outputs/flutter-apk/app-debug.apk \
       --keep-app-running \
       --driver=test_driver/screenshot_driver.dart \
