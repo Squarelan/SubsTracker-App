@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -9,6 +10,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:substracker_app/core/domain/app_update.dart';
 import 'package:substracker_app/core/domain/date_utils.dart';
+import 'package:substracker_app/core/routing/app_router.dart';
+import 'package:substracker_app/core/routing/deep_link_controller.dart';
 import 'package:substracker_app/core/routing/deep_link_parser.dart';
 import 'package:substracker_app/core/domain/subscription_icon.dart';
 import 'package:substracker_app/core/network/api_client.dart';
@@ -33,7 +36,6 @@ import 'package:substracker_app/features/auth/auth_controller.dart';
 import 'package:substracker_app/features/auth/login_screen.dart';
 import 'package:substracker_app/features/auth/session_effects.dart';
 import 'package:substracker_app/features/auth/session_scope.dart';
-import 'package:substracker_app/features/auth/startup_screen.dart';
 import 'package:substracker_app/features/dashboard/dashboard_screen.dart';
 import 'package:substracker_app/features/logs/logs_controller.dart';
 import 'package:substracker_app/features/logs/logs_screen.dart';
@@ -61,7 +63,6 @@ import 'package:substracker_app/features/subscriptions/widgets/reminder_rules_ed
 import 'package:substracker_app/features/subscriptions/widgets/renew_sheet.dart';
 import 'package:substracker_app/features/subscriptions/widgets/subscription_actions_sheet.dart';
 import 'package:substracker_app/features/subscriptions/widgets/subscription_filter_sheet.dart';
-import 'package:substracker_app/features/subscriptions/widgets/subscription_icon_badge.dart';
 import 'package:substracker_app/features/subscriptions/widgets/subscription_icon_picker_sheet.dart';
 import 'package:substracker_app/features/update/update_download_controller.dart';
 import 'package:substracker_app/features/update/update_service.dart';
@@ -254,8 +255,10 @@ class _SeedLogs extends LogsController {
 }
 
 class _MockSubRepo extends SubscriptionRepository {
-  _MockSubRepo(this.items) : super(_FakeApiClient());
+  _MockSubRepo(this.items, {this.throwIconConflict = false})
+      : super(_FakeApiClient());
   final List<Subscription> items;
+  final bool throwIconConflict;
 
   @override
   Future<Subscription> getById(String id) async =>
@@ -273,6 +276,25 @@ class _MockSubRepo extends SubscriptionRepository {
   ) async {
     final rules = await getReminders(subId);
     return rules.firstWhere((r) => r.id == ruleId, orElse: () => rules.first);
+  }
+
+  @override
+  Future<SubscriptionIconState> putIcon(
+    String id, {
+    required int expectedRevision,
+    required String mutationId,
+    required SubscriptionIconPreference icon,
+  }) async {
+    if (throwIconConflict) {
+      throw const IconConflictException(
+        message: '图标已被其他设备更新',
+        serverState: SubscriptionIconState(
+          revision: 5,
+          icon: SubscriptionIconPreference.symbol('music', color: 'green'),
+        ),
+      );
+    }
+    return SubscriptionIconState(revision: expectedRevision + 1, icon: icon);
   }
 }
 
@@ -376,6 +398,31 @@ class _CancelledBiometricAdapter implements BiometricAuthAdapter {
       );
 }
 
+class _PendingColdLockBiometricAdapter implements BiometricAuthAdapter {
+  final Completer<AppLockAuthResult> completer = Completer<AppLockAuthResult>();
+  bool called = false;
+
+  @override
+  Future<bool> isAvailable() async => true;
+
+  @override
+  Future<AppLockAuthResult> authenticate(String reason) {
+    called = true;
+    return completer.future;
+  }
+
+  void completeCancelledIfPending() {
+    if (!completer.isCompleted) {
+      completer.complete(
+        const AppLockAuthResult(
+          AppLockAuthStatus.cancelled,
+          message: '测试结束',
+        ),
+      );
+    }
+  }
+}
+
 Future<void> _settle(WidgetTester tester, [int ms = 220]) async {
   try {
     await tester.pumpAndSettle(
@@ -409,6 +456,7 @@ Future<ProviderContainer> _buildContainer({
   bool failRuleSync = false,
   bool denyNotifications = false,
   bool failUpdateDownload = false,
+  bool throwIconConflict = false,
   BiometricAuthAdapter? biometricAdapter,
   Future<BackupPickedFile?> Function()? backupPicker,
 }) async {
@@ -432,7 +480,9 @@ Future<ProviderContainer> _buildContainer({
       bootstrapControllerProvider.overrideWith(() => _SeedBootstrap(data, offlineError: bootstrapError)),
       dashboardControllerProvider.overrideWith(_SeedDashboard.new),
       logsControllerProvider.overrideWith(_SeedLogs.new),
-      subscriptionRepositoryProvider.overrideWithValue(_MockSubRepo(subs)),
+      subscriptionRepositoryProvider.overrideWithValue(
+        _MockSubRepo(subs, throwIconConflict: throwIconConflict),
+      ),
       configRepositoryProvider.overrideWithValue(_MockConfigRepo(testChannelError: testChannelError)),
       updateControllerProvider.overrideWith(_MockUpdateCtrl.new),
       sessionEffectsHandlerProvider.overrideWith(buildSessionEffectsHandler),
@@ -452,11 +502,16 @@ Future<ProviderContainer> _buildContainer({
   return container;
 }
 
-Widget _appShell(ProviderContainer container, Widget home) {
+Widget _appShell(
+  ProviderContainer container,
+  Widget home, {
+  GlobalKey<NavigatorState>? navigatorKey,
+}) {
   final mode = _targetBrightness == Brightness.light ? ThemeMode.light : ThemeMode.dark;
   return UncontrolledProviderScope(
     container: container,
     child: MaterialApp(
+      navigatorKey: navigatorKey,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.build(preset: AppThemePreset.classicBlueBlack, brightness: Brightness.light),
       darkTheme: AppTheme.build(preset: AppThemePreset.classicBlueBlack, brightness: Brightness.dark),
@@ -483,9 +538,34 @@ void main() {
       final c = await _buildContainer(prefs: prefs, subs: subs);
       addTearDown(c.dispose);
 
-      // A01 (A01-cover is native FLAG_SECURE overlay -> physical device inspection)
-      await tester.pumpWidget(_appShell(c, const StartupScreen()));
-      await _shot(binding, tester, 'A01-cold-lock');
+      // A01-cold-lock: real AppLockGate cold-launch automatic biometric flow
+      // (A01-cover is native FLAG_SECURE overlay -> physical device inspection)
+      SharedPreferences.setMockInitialValues({
+        'subs_theme_glass': true,
+        'subs_biometric_lock_enabled': true,
+      });
+      final coldPrefs = await SharedPreferences.getInstance();
+      final coldAdapter = _PendingColdLockBiometricAdapter();
+      final cColdLock = await _buildContainer(
+        prefs: coldPrefs,
+        subs: subs,
+        biometricAdapter: coldAdapter,
+      );
+      addTearDown(() {
+        coldAdapter.completeCancelledIfPending();
+        cColdLock.dispose();
+      });
+      await tester.pumpWidget(
+        _appShell(cColdLock, const AppLockGate(child: SubscriptionsScreen())),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(coldAdapter.called, isTrue);
+      expect(find.text('正在验证身份…'), findsOneWidget);
+      await binding.takeScreenshot('A01-cold-lock');
+      coldAdapter.completeCancelledIfPending();
+      await tester.pump();
+      await prefs.setBool('subs_biometric_lock_enabled', false);
 
       // A02
       await tester.pumpWidget(_appShell(c, const LoginScreen()));
@@ -588,7 +668,11 @@ void main() {
         return const Scaffold(body: SizedBox.shrink());
       })));
       await _shot(binding, tester, 'S03-more');
-      await tester.pumpWidget(_appShell(c, Builder(builder: (ctx) => AlertDialog(title: const Text('删除订阅'), content: Text('确定删除「${subs.first.name}」吗？'), actions: const [TextButton(onPressed: null, child: Text('取消')), TextButton(onPressed: null, child: Text('删除订阅'))]))));
+      // S03-delete-confirm: triggered via real delete tile inside showSubscriptionActionsSheet
+      await tester.tap(find.text('删除订阅').last);
+      await _settle(tester);
+      expect(find.text('删除订阅'), findsWidgets);
+      expect(find.text('取消'), findsOneWidget);
       await _shot(binding, tester, 'S03-delete-confirm');
 
       // S04 - S05
@@ -596,7 +680,19 @@ void main() {
       await _shot(binding, tester, 'S04-create');
       await tester.pumpWidget(_appShell(c, SubscriptionFormScreen(cloneFrom: subs.first)));
       await _shot(binding, tester, 'S04-clone');
-      await tester.pumpWidget(_appShell(c, const AlertDialog(title: Text('放弃未保存的更改？'), content: Text('当前表单包含未保存的修改。'), actions: [TextButton(onPressed: null, child: Text('继续编辑')), TextButton(onPressed: null, child: Text('放弃修改'))])));
+      // S04-discard: triggered via real dirty form PopScope back action
+      await tester.pumpWidget(_appShell(c, Builder(builder: (ctx) {
+        Future.microtask(() => Navigator.of(ctx).push(
+          MaterialPageRoute<void>(builder: (_) => const SubscriptionFormScreen()),
+        ));
+        return const Scaffold(body: SizedBox.shrink());
+      })));
+      await _settle(tester);
+      await tester.enterText(find.byType(TextField).first, '未保存草稿测试');
+      await _settle(tester);
+      await tester.tap(find.byIcon(Icons.arrow_back_rounded).first);
+      await _settle(tester);
+      expect(find.text('放弃未保存的更改？'), findsOneWidget);
       await _shot(binding, tester, 'S04-discard');
       await tester.pumpWidget(_appShell(c, SubscriptionFormScreen(editingSubscription: subs.first)));
       await _shot(binding, tester, 'S05-edit');
@@ -704,7 +800,19 @@ void main() {
         return const Scaffold(body: SizedBox.shrink());
       })));
       await _shot(binding, tester, 'S09-payment');
-      await tester.pumpWidget(_appShell(c, const AlertDialog(title: Text('删除支付记录'), content: Text('删除后服务端将重新计算到期日。'), actions: [TextButton(onPressed: null, child: Text('取消')), TextButton(onPressed: null, child: Text('删除记录'))])));
+      // S09-payment-delete: triggered via real delete icon on SubscriptionDetailScreen payment row
+      await tester.pumpWidget(_appShell(c, SubscriptionDetailScreen(subscriptionId: subs.first.id)));
+      await _settle(tester);
+      final delPayBtn = find.byTooltip('删除此条支付记录');
+      for (var step = 0; step < 5 && delPayBtn.evaluate().isEmpty; step++) {
+        await tester.drag(find.byType(Scrollable).first, const Offset(0, -420), warnIfMissed: false);
+        await _settle(tester);
+      }
+      await tester.ensureVisible(delPayBtn.first);
+      await _settle(tester);
+      await tester.tap(delPayBtn.first);
+      await _settle(tester);
+      expect(find.text('删除支付记录'), findsOneWidget);
       await _shot(binding, tester, 'S09-payment-delete');
     });
   }
@@ -948,7 +1056,17 @@ void main() {
       // T06
       await tester.pumpWidget(_appShell(c, const McpApiSettingsScreen()));
       await _shot(binding, tester, 'T06-integration');
-      await tester.pumpWidget(_appShell(c, const AlertDialog(title: Text('确认复制明文令牌？'), content: Text('剪贴板将包含敏感令牌，请确认操作。'), actions: [TextButton(onPressed: null, child: Text('取消')), TextButton(onPressed: null, child: Text('复制'))])));
+      // T06-copy-confirm: triggered via real MCP token field + copy-with-token button
+      final mcpField = find.byKey(const Key('mcp_token_field'));
+      await tester.ensureVisible(mcpField);
+      await tester.enterText(mcpField, 'demo-mcp-token-2026');
+      await _settle(tester);
+      final copyTokenBtn = find.byKey(const Key('copy_mcp_with_token_button'));
+      await tester.ensureVisible(copyTokenBtn);
+      await _settle(tester);
+      await tester.tap(copyTokenBtn);
+      await _settle(tester);
+      expect(find.text('复制含明文令牌的配置'), findsOneWidget);
       await _shot(binding, tester, 'T06-copy-confirm');
 
       // T07 (Real preflight review & real restore result card)
@@ -1070,7 +1188,16 @@ void main() {
       await tester.pumpWidget(_appShell(c, SubscriptionDetailScreen(subscriptionId: targetSubId)));
       await _shot(binding, tester, 'N02-deep-link');
 
-      await tester.pumpWidget(_appShell(c, const AlertDialog(title: Text('切换实例并打开链接？'), content: Text('此链接属于「备用实例 B」，是否切换实例？'), actions: [TextButton(onPressed: null, child: Text('取消')), TextButton(onPressed: null, child: Text('切换并打开'))])));
+      // N02-cross-server: triggered via real DeepLinkController server mismatch dialog
+      await tester.pumpWidget(
+        _appShell(c, const SubscriptionsScreen(), navigatorKey: rootNavigatorKey),
+      );
+      await _settle(tester);
+      c.read(deepLinkControllerProvider.notifier).handleUri(
+        Uri.parse('substracker://sub/sub-0?serverId=srv-b'),
+      );
+      await _settle(tester, 260);
+      expect(find.text('切换服务器实例'), findsOneWidget);
       await _shot(binding, tester, 'N02-cross-server');
     });
   }
@@ -1113,8 +1240,27 @@ void main() {
       })));
       await _shot(binding, tester, 'I01-icon-auto');
 
-      // I02 (I02-icon-migration is N/A on Android; only iOS has Flutter legacy icon migration)
-      await tester.pumpWidget(_appShell(c, Builder(builder: (ctx) => const AlertDialog(title: Text('图标已被其他设备更新'), content: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [SubscriptionIconBadge(resolved: ResolvedSubscriptionIcon(mode: 'symbol', value: 'music', color: 'green'), size: 48), Icon(Icons.compare_arrows_rounded), SubscriptionIconBadge(resolved: ResolvedSubscriptionIcon(mode: 'character', value: '云', color: 'purple'), size: 48)]), actions: [TextButton(onPressed: null, child: Text('采用服务器版本')), TextButton(onPressed: null, child: Text('保留本机覆盖'))]))));
+      // I02-icon-conflict: triggered via real IconConflictException inside showSubscriptionIconPickerSheet
+      // (I02-icon-migration is N/A on Android; only iOS has Flutter legacy icon migration)
+      final cIconConflict = await _buildContainer(
+        prefs: prefs,
+        subs: subs,
+        throwIconConflict: true,
+      );
+      addTearDown(cIconConflict.dispose);
+      await tester.pumpWidget(_appShell(cIconConflict, Consumer(builder: (ctx, ref, _) {
+        Future.microtask(() => showSubscriptionIconPickerSheet(
+          ctx,
+          ref,
+          subscription: subs.first,
+          initialPreference: const SubscriptionIconPreference.character('云', color: 'purple'),
+        ));
+        return const Scaffold(body: SizedBox.shrink());
+      })));
+      await _settle(tester, 260);
+      await tester.tap(find.byKey(const Key('icon_picker_save_button')));
+      await _settle(tester, 260);
+      expect(find.text('图标已被其他设备更新'), findsOneWidget);
       await _shot(binding, tester, 'I02-icon-conflict');
 
       // W01 (W01-fold / W02-widget-* are physical hardware / launcher items -> BLOCKED)
