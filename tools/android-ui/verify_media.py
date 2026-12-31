@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import struct
@@ -117,13 +118,52 @@ def check_anr(log_path: Path) -> None:
             raise ValueError(f"Detected ANR in {log_path}: {needle}")
 
 
-def mean_abs_diff(a: Path, b: Path) -> float:
-    _, _, ba = decode_rgb_stats(a, scale="120:-1")
-    _, _, bb = decode_rgb_stats(b, scale="120:-1")
+def mean_abs_diff(a: Path, b: Path, scale: str = "120:-1") -> float:
+    _, _, ba = decode_rgb_stats(a, scale=scale)
+    _, _, bb = decode_rgb_stats(b, scale=scale)
     n = min(len(ba), len(bb))
     if n == 0:
         return 255.0
     return sum(abs(ba[i] - bb[i]) for i in range(n)) / n
+
+
+def check_distinct_screenshots(
+    screens_dir: Path,
+    names: list[str],
+    min_pixel_diff: float = 0.05,
+) -> dict:
+    """Reject exact or near-identical screenshots across distinct checkpoint names."""
+    by_sha: dict[str, list[str]] = {}
+    decoded: dict[str, bytes] = {}
+    for name in sorted(names):
+        p = screens_dir / f"{name}.png"
+        digest = hashlib.sha256(p.read_bytes()).hexdigest()
+        by_sha.setdefault(digest, []).append(name)
+        _, _, decoded[name] = decode_rgb_stats(p, scale="64:-1")
+
+    exact_dups = {k: v for k, v in by_sha.items() if len(v) > 1}
+    if exact_dups:
+        groups = [v for v in exact_dups.values()]
+        raise ValueError(f"Duplicate identical screenshots detected in {screens_dir}: {groups}")
+
+    near_dups: list[dict] = []
+    sorted_names = sorted(names)
+    for i in range(len(sorted_names)):
+        for j in range(i + 1, len(sorted_names)):
+            na, nb = sorted_names[i], sorted_names[j]
+            ba, bb = decoded[na], decoded[nb]
+            n = min(len(ba), len(bb))
+            if n == 0 or len(ba) != len(bb):
+                continue
+            diff = sum(abs(ba[k] - bb[k]) for k in range(n)) / n
+            if diff < min_pixel_diff:
+                near_dups.append({"pair": [na, nb], "meanAbsDiff": round(diff, 4)})
+    if near_dups:
+        raise ValueError(
+            f"Near-identical screenshots detected across distinct checkpoints in {screens_dir} "
+            f"(minPixelDiff={min_pixel_diff}): {near_dups}"
+        )
+    return {"checkedCount": len(sorted_names), "minPixelDiff": min_pixel_diff, "passed": True}
 
 
 def compare_rounds(
@@ -149,10 +189,12 @@ def compare_rounds(
         if extra:
             raise ValueError(f"Unexpected extra screenshots in rounds ({len(extra)}): {extra}")
 
-    # Validate every screenshot across all rounds (reject black/white/blank)
+    # Validate every screenshot across all rounds (reject black/white/blank and duplicate states)
+    distinct_checks = []
     for d in dirs:
         for name in sorted(base):
             validate_screenshot(d / f"{name}.png")
+        distinct_checks.append(check_distinct_screenshots(d, sorted(base)))
 
     diffs: dict[str, float] = {}
     violations: dict[str, float] = {}
@@ -179,6 +221,7 @@ def compare_rounds(
         "maxAllowedDiff": max_diff,
         "maxMeanAbsDiff": round(max_seen, 2),
         "passed": len(violations) == 0,
+        "distinctChecks": distinct_checks,
         "violations": violations,
         "diffs": diffs,
     }
@@ -217,6 +260,11 @@ def run_selftest() -> int:
             rd.mkdir()
             (rd / "shot1.png").write_bytes(pattern_a.read_bytes())
 
+        r_dup = d / "dup_distinct"
+        r_dup.mkdir()
+        (r_dup / "state_a.png").write_bytes(pattern_a.read_bytes())
+        (r_dup / "state_b.png").write_bytes(pattern_a.read_bytes())
+
         cases = [
             ("black_png", lambda: validate_screenshot(black)),
             ("white_png", lambda: validate_screenshot(white)),
@@ -224,6 +272,7 @@ def run_selftest() -> int:
             ("corrupt_mp4", lambda: validate_video(corrupt_mp4)),
             ("round_diff_exceeds_threshold", lambda: compare_rounds(r_diff, expected=["shot1"], max_diff=5.0)),
             ("round_missing_expected", lambda: compare_rounds(r_miss, expected=["shot1", "shot2"], max_diff=5.0)),
+            ("duplicate_distinct_shots", lambda: check_distinct_screenshots(r_dup, ["state_a", "state_b"])),
         ]
         results = {}
         for name, fn in cases:
@@ -267,11 +316,10 @@ def main() -> int:
             check_anr(args.log)
 
         if args.screens_dir:
-            for name in args.expected:
+            shot_names = list(args.expected) if args.expected else sorted(p.stem for p in args.screens_dir.glob("*.png"))
+            for name in shot_names:
                 summary["screens"].append(validate_screenshot(args.screens_dir / f"{name}.png"))
-            if not args.expected:
-                for p in sorted(args.screens_dir.glob("*.png")):
-                    summary["screens"].append(validate_screenshot(p))
+            summary["distinctCheck"] = check_distinct_screenshots(args.screens_dir, shot_names)
 
         if args.video_dir and args.video_dir.exists():
             mp4s = sorted(args.video_dir.glob("*.mp4"))

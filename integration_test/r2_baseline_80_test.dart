@@ -51,6 +51,7 @@ import 'package:substracker_app/features/settings/navigation_settings_screen.dar
 import 'package:substracker_app/features/settings/schedule_settings_screen.dart';
 import 'package:substracker_app/features/settings/settings_screen.dart';
 import 'package:substracker_app/features/settings/widgets/server_picker.dart';
+import 'package:substracker_app/features/shell/floating_liquid_bottom_bar.dart';
 import 'package:substracker_app/features/subscriptions/reminder_rule_actions.dart';
 import 'package:substracker_app/features/subscriptions/subscription_detail_screen.dart';
 import 'package:substracker_app/features/subscriptions/subscription_form_screen.dart';
@@ -422,18 +423,46 @@ class _PendingColdLockBiometricAdapter implements BiometricAuthAdapter {
   }
 }
 
-Future<void> _settle(WidgetTester tester, [int ms = 220]) async {
-  try {
-    await tester.pumpAndSettle(
-      const Duration(milliseconds: 60),
-      EnginePhase.sendSemanticsUpdate,
-      const Duration(milliseconds: 900),
-    );
-  } catch (_) {
-    await tester.pump();
-  }
-  await Future<void>.delayed(Duration(milliseconds: ms));
+Future<void> _settleStrict(WidgetTester tester) async {
+  await tester.pumpAndSettle(
+    const Duration(milliseconds: 50),
+    EnginePhase.sendSemanticsUpdate,
+    const Duration(seconds: 6),
+  );
   await tester.pump();
+}
+
+void _assertInteractiveVisible(WidgetTester tester, Finder finder) {
+  expect(finder, findsOneWidget);
+  final rect = tester.getRect(finder);
+  expect(rect.width, greaterThan(0));
+  expect(rect.height, greaterThan(0));
+  expect(finder.hitTestable(), findsOneWidget);
+}
+
+Future<void> _openModalViaButton(
+  WidgetTester tester,
+  ProviderContainer container, {
+  required void Function(BuildContext ctx, WidgetRef ref) onOpen,
+  required Future<void> Function(WidgetTester tester) verify,
+}) async {
+  await tester.pumpWidget(_appShell(container, Consumer(builder: (ctx, ref, _) {
+    return Scaffold(
+      body: Center(
+        child: FilledButton(
+          key: const Key('r2_modal_trigger'),
+          onPressed: () => onOpen(ctx, ref),
+          child: const Text('打开弹窗'),
+        ),
+      ),
+    );
+  })));
+  await _settleStrict(tester);
+  final trigger = find.byKey(const Key('r2_modal_trigger'));
+  _assertInteractiveVisible(tester, trigger);
+  await tester.tap(trigger);
+  await _settleStrict(tester);
+  await verify(tester);
 }
 
 Future<void> _shot(
@@ -441,7 +470,7 @@ Future<void> _shot(
   WidgetTester tester,
   String id,
 ) async {
-  await _settle(tester, 180);
+  await _settleStrict(tester);
   await binding.takeScreenshot(id);
 }
 
@@ -575,40 +604,56 @@ void main() {
       await tester.pumpWidget(_appShell(cErr, const LoginScreen()));
       await _shot(binding, tester, 'A02-login-error');
 
-      // A03 (Real server picker sheet & edit server dialog)
-      await tester.pumpWidget(_appShell(c, Builder(builder: (ctx) {
-        Future.microtask(() => showServerPickerSheet(
-          context: ctx,
-          profiles: _demoProfiles,
-          activeProfile: _demoProfiles.first,
-          onSelect: (_) {},
-          onRemove: (_) async {},
-          onEdit: ({
-            required original,
-            required alias,
-            required baseUrl,
-            required username,
-            required password,
-          }) async => null,
-        ));
-        return const Scaffold(body: SizedBox.shrink());
-      })));
+      // A03 (Real server picker sheet & edit server dialog opened via real button)
+      await _openModalViaButton(
+        tester,
+        c,
+        onOpen: (ctx, _) {
+          showServerPickerSheet(
+            context: ctx,
+            profiles: _demoProfiles,
+            activeProfile: _demoProfiles.first,
+            onSelect: (_) {},
+            onRemove: (_) async {},
+            onEdit: ({
+              required original,
+              required alias,
+              required baseUrl,
+              required username,
+              required password,
+            }) async => null,
+          );
+        },
+        verify: (t) async {
+          _assertInteractiveVisible(t, find.text('切换服务器实例'));
+          _assertInteractiveVisible(t, find.text('主实例 A'));
+          _assertInteractiveVisible(t, find.text('备用实例 B'));
+        },
+      );
       await _shot(binding, tester, 'A03-servers');
 
-      await tester.pumpWidget(_appShell(c, Builder(builder: (ctx) {
-        Future.microtask(() => showEditServerDialog(
-          context: ctx,
-          profile: _demoProfiles.first,
-          onSave: ({
-            required original,
-            required alias,
-            required baseUrl,
-            required username,
-            required password,
-          }) async => null,
-        ));
-        return const Scaffold(body: SizedBox.shrink());
-      })));
+      await _openModalViaButton(
+        tester,
+        c,
+        onOpen: (ctx, _) {
+          showEditServerDialog(
+            context: ctx,
+            profile: _demoProfiles.first,
+            onSave: ({
+              required original,
+              required alias,
+              required baseUrl,
+              required username,
+              required password,
+            }) async => null,
+          );
+        },
+        verify: (t) async {
+          _assertInteractiveVisible(t, find.text('编辑服务器实例'));
+          _assertInteractiveVisible(t, find.byKey(const Key('edit_server_alias')));
+          _assertInteractiveVisible(t, find.byKey(const Key('edit_server_save_button')));
+        },
+      );
       await _shot(binding, tester, 'A03-server-edit');
 
       // S01
@@ -639,44 +684,51 @@ void main() {
 
       // S02 (real search & real zero-match query state)
       await tester.pumpWidget(_appShell(c, const SubscriptionsScreen()));
-      await _settle(tester);
+      await _settleStrict(tester);
       final searchEntry = find.text('搜索名称、分类或备注');
       if (searchEntry.evaluate().isNotEmpty) {
         await tester.tap(searchEntry.first);
-        await _settle(tester);
+        await _settleStrict(tester);
       } else if (find.byTooltip('搜索订阅').evaluate().isNotEmpty) {
         await tester.tap(find.byTooltip('搜索订阅').first);
-        await _settle(tester);
+        await _settleStrict(tester);
       }
       await _shot(binding, tester, 'S02-search');
       if (find.byType(TextField).evaluate().isNotEmpty) {
         await tester.enterText(find.byType(TextField).first, '无匹配测试关键词XYZ');
         await tester.testTextInput.receiveAction(TextInputAction.search);
-        await _settle(tester);
+        await _settleStrict(tester);
       }
       await _shot(binding, tester, 'S02-zero');
 
       await tester.pumpWidget(_appShell(c, const SubscriptionsScreen()));
-      await _settle(tester);
+      await _settleStrict(tester);
       final filterBtn = find.byTooltip('筛选与排序');
       expect(filterBtn, findsOneWidget);
       await tester.tap(filterBtn);
-      await _settle(tester, 260);
+      await _settleStrict(tester);
       await _shot(binding, tester, 'S02-filter');
 
       // S03
       await tester.pumpWidget(_appShell(c, SubscriptionDetailScreen(subscriptionId: subs.first.id)));
       await _shot(binding, tester, 'S03-detail');
-      await tester.pumpWidget(_appShell(c, Consumer(builder: (ctx, ref, _) {
-        Future.microtask(() => showSubscriptionActionsSheet(ctx, ref, subscription: subs.first, timezone: 'Asia/Shanghai'));
-        return const Scaffold(body: SizedBox.shrink());
-      })));
+      await _openModalViaButton(
+        tester,
+        c,
+        onOpen: (ctx, ref) {
+          showSubscriptionActionsSheet(ctx, ref, subscription: subs.first, timezone: 'Asia/Shanghai');
+        },
+        verify: (t) async {
+          _assertInteractiveVisible(t, find.text('删除订阅').last);
+        },
+      );
       await _shot(binding, tester, 'S03-more');
       // S03-delete-confirm: triggered via real delete tile inside showSubscriptionActionsSheet
       await tester.tap(find.text('删除订阅').last);
-      await _settle(tester);
-      expect(find.byType(AlertDialog), findsOneWidget);
-      expect(find.descendant(of: find.byType(AlertDialog), matching: find.text('取消')), findsOneWidget);
+      await _settleStrict(tester);
+      _assertInteractiveVisible(tester, find.text('确定删除此订阅？'));
+      _assertInteractiveVisible(tester, find.text('确定删除'));
+      _assertInteractiveVisible(tester, find.text('取消'));
       await _shot(binding, tester, 'S03-delete-confirm');
 
       // S04 - S05
@@ -685,18 +737,24 @@ void main() {
       await tester.pumpWidget(_appShell(c, SubscriptionFormScreen(cloneFrom: subs.first)));
       await _shot(binding, tester, 'S04-clone');
       // S04-discard: triggered via real dirty form PopScope back action
-      await tester.pumpWidget(_appShell(c, Builder(builder: (ctx) {
-        Future.microtask(() => Navigator.of(ctx).push(
-          MaterialPageRoute<void>(builder: (_) => const SubscriptionFormScreen()),
-        ));
-        return const Scaffold(body: SizedBox.shrink());
-      })));
-      await _settle(tester);
+      await _openModalViaButton(
+        tester,
+        c,
+        onOpen: (ctx, _) {
+          Navigator.of(ctx).push(
+            MaterialPageRoute<void>(builder: (_) => const SubscriptionFormScreen()),
+          );
+        },
+        verify: (t) async {
+          _assertInteractiveVisible(t, find.byType(SubscriptionFormScreen));
+        },
+      );
       await tester.enterText(find.byType(TextField).first, '未保存草稿测试');
-      await _settle(tester);
+      await _settleStrict(tester);
       await tester.tap(find.byIcon(Icons.arrow_back_rounded).first);
-      await _settle(tester);
-      expect(find.text('还有未保存的更改'), findsOneWidget);
+      await _settleStrict(tester);
+      _assertInteractiveVisible(tester, find.text('还有未保存的更改'));
+      _assertInteractiveVisible(tester, find.text('放弃'));
       await _shot(binding, tester, 'S04-discard');
       await tester.pumpWidget(_appShell(c, SubscriptionFormScreen(editingSubscription: subs.first)));
       await _shot(binding, tester, 'S05-edit');
@@ -731,14 +789,14 @@ void main() {
 
       // S06-calculator: real MathAmountField expression preview
       await tester.pumpWidget(_appShell(c, const SubscriptionFormScreen()));
-      await _settle(tester);
+      await _settleStrict(tester);
       final mathField = find.descendant(
         of: find.byType(MathAmountField),
         matching: find.byType(TextField),
       );
       if (mathField.evaluate().isNotEmpty) {
         await tester.enterText(mathField.first, '12+8');
-        await _settle(tester);
+        await _settleStrict(tester);
       }
       await _shot(binding, tester, 'S06-calculator');
 
@@ -746,38 +804,60 @@ void main() {
       final expandBtn = find.text('展开');
       if (expandBtn.evaluate().isNotEmpty) {
         await tester.tap(expandBtn.first);
-        await _settle(tester);
+        await _settleStrict(tester);
       }
       final catLabel = find.text('分类');
       if (catLabel.evaluate().isNotEmpty) {
         await tester.ensureVisible(catLabel.first);
-        await _settle(tester);
+        await _settleStrict(tester);
       } else {
         await tester.drag(find.byType(Scrollable).first, const Offset(0, -520), warnIfMissed: false);
-        await _settle(tester);
+        await _settleStrict(tester);
       }
       await _shot(binding, tester, 'S06-category');
 
-      // S07
-      await tester.pumpWidget(_appShell(c, Builder(builder: (ctx) {
-        Future.microtask(() => showLunarDatePickerSheet(ctx, initialDate: DateTime.utc(2026, 12, 31), initialLunarMode: false, title: '选择到期日期'));
-        return const Scaffold(body: SizedBox.shrink());
-      })));
+      // S07 (Real solar & lunar date picker sheets opened via button)
+      await _openModalViaButton(
+        tester,
+        c,
+        onOpen: (ctx, _) {
+          showLunarDatePickerSheet(ctx, initialDate: DateTime.utc(2026, 12, 31), initialLunarMode: false, title: '选择到期日期');
+        },
+        verify: (t) async {
+          _assertInteractiveVisible(t, find.text('选择到期日期'));
+          _assertInteractiveVisible(t, find.text('今天'));
+          _assertInteractiveVisible(t, find.text('公历'));
+        },
+      );
       await _shot(binding, tester, 'S07-date');
-      await tester.pumpWidget(_appShell(c, Builder(builder: (ctx) {
-        Future.microtask(() => showLunarDatePickerSheet(ctx, initialDate: DateTime.utc(2026, 12, 31), initialLunarMode: true, title: '农历日期选择'));
-        return const Scaffold(body: SizedBox.shrink());
-      })));
+      await _openModalViaButton(
+        tester,
+        c,
+        onOpen: (ctx, _) {
+          showLunarDatePickerSheet(ctx, initialDate: DateTime.utc(2026, 12, 31), initialLunarMode: true, title: '农历日期选择');
+        },
+        verify: (t) async {
+          _assertInteractiveVisible(t, find.text('农历日期选择'));
+          _assertInteractiveVisible(t, find.text('农历'));
+          _assertInteractiveVisible(t, find.text('今天'));
+        },
+      );
       await _shot(binding, tester, 'S07-lunar');
 
-      // S08
-      await tester.pumpWidget(_appShell(c, Consumer(builder: (ctx, ref, _) {
-        Future.microtask(() => showRenewSheet(ctx, ref, subs.first, 'Asia/Shanghai'));
-        return const Scaffold(body: SizedBox.shrink());
-      })));
+      // S08 (Real renew sheet & unknown-write reconcile banner)
+      await _openModalViaButton(
+        tester,
+        c,
+        onOpen: (ctx, ref) {
+          showRenewSheet(ctx, ref, subs.first, 'Asia/Shanghai');
+        },
+        verify: (t) async {
+          _assertInteractiveVisible(t, find.text('续订：${subs.first.name}'));
+          _assertInteractiveVisible(t, find.byKey(const Key('renew_confirm_button')));
+        },
+      );
       await _shot(binding, tester, 'S08-renew');
 
-      // Real renew unknown-write reconcile banner inside showRenewSheet
       final cVerify = await _buildContainer(prefs: prefs, subs: subs);
       addTearDown(cVerify.dispose);
       final stamp = cVerify.read(activeSessionStampProvider)!;
@@ -792,31 +872,44 @@ void main() {
           recordedAt: DateTime.utc(2026, 12, 31, 4, 0),
         ),
       );
-      await tester.pumpWidget(_appShell(cVerify, Consumer(builder: (ctx, ref, _) {
-        Future.microtask(() => showRenewSheet(ctx, ref, subs.first, 'Asia/Shanghai'));
-        return const Scaffold(body: SizedBox.shrink());
-      })));
+      await _openModalViaButton(
+        tester,
+        cVerify,
+        onOpen: (ctx, ref) {
+          showRenewSheet(ctx, ref, subs.first, 'Asia/Shanghai');
+        },
+        verify: (t) async {
+          _assertInteractiveVisible(t, find.byKey(const Key('renew_reconcile_button')));
+          _assertInteractiveVisible(t, find.byKey(const Key('renew_allow_retry_button')));
+        },
+      );
       await _shot(binding, tester, 'S08-verify');
 
-      // S09
-      await tester.pumpWidget(_appShell(c, Builder(builder: (ctx) {
-        Future.microtask(() => showPaymentEditorSheet(ctx, payment: subs.first.paymentHistory.first, timezone: 'Asia/Shanghai'));
-        return const Scaffold(body: SizedBox.shrink());
-      })));
+      // S09 (Real payment editor sheet & delete confirmation)
+      await _openModalViaButton(
+        tester,
+        c,
+        onOpen: (ctx, _) {
+          showPaymentEditorSheet(ctx, payment: subs.first.paymentHistory.first, timezone: 'Asia/Shanghai');
+        },
+        verify: (t) async {
+          _assertInteractiveVisible(t, find.text('编辑支付记录'));
+          _assertInteractiveVisible(t, find.text('支付日期'));
+        },
+      );
       await _shot(binding, tester, 'S09-payment');
-      // S09-payment-delete: triggered via real delete icon on SubscriptionDetailScreen payment row
       await tester.pumpWidget(_appShell(c, SubscriptionDetailScreen(subscriptionId: subs.first.id)));
-      await _settle(tester);
+      await _settleStrict(tester);
       final delPayBtn = find.byTooltip('删除此条支付记录');
       for (var step = 0; step < 5 && delPayBtn.evaluate().isEmpty; step++) {
         await tester.drag(find.byType(Scrollable).first, const Offset(0, -420), warnIfMissed: false);
-        await _settle(tester);
+        await _settleStrict(tester);
       }
       await tester.ensureVisible(delPayBtn.first);
-      await _settle(tester);
+      await _settleStrict(tester);
       await tester.tap(delPayBtn.first);
-      await _settle(tester);
-      expect(find.text('删除支付记录'), findsOneWidget);
+      await _settleStrict(tester);
+      _assertInteractiveVisible(tester, find.text('删除支付记录'));
       await _shot(binding, tester, 'S09-payment-delete');
     });
   }
@@ -856,7 +949,7 @@ void main() {
       final addRuleChip = find.text('添加规则');
       if (addRuleChip.evaluate().isNotEmpty) {
         await tester.tap(addRuleChip.first);
-        await _settle(tester);
+        await _settleStrict(tester);
       }
       await _shot(binding, tester, 'R01-rule-item');
 
@@ -873,24 +966,24 @@ void main() {
           ),
         ),
       )));
-      await _settle(tester);
+      await _settleStrict(tester);
       final tplChip = find.textContaining('模版');
       if (tplChip.evaluate().isNotEmpty) {
         await tester.tap(tplChip.first);
-        await _settle(tester);
+        await _settleStrict(tester);
       }
       await _shot(binding, tester, 'R01-template');
 
       // R02-ack: real SubscriptionDetailScreen for overdue acknowledged sub-4
       await tester.pumpWidget(_appShell(c, const SubscriptionDetailScreen(subscriptionId: 'sub-4')));
-      await _settle(tester);
+      await _settleStrict(tester);
       final ackFinder = find.text('已确认逾期提醒');
       if (ackFinder.evaluate().isNotEmpty) {
         await tester.ensureVisible(ackFinder.first);
-        await _settle(tester);
+        await _settleStrict(tester);
       } else {
         await tester.drag(find.byType(Scrollable).first, const Offset(0, -600), warnIfMissed: false);
-        await _settle(tester);
+        await _settleStrict(tester);
       }
       await _shot(binding, tester, 'R02-ack');
 
@@ -898,26 +991,80 @@ void main() {
       final cSyncFail = await _buildContainer(prefs: prefs, subs: subs, failRuleSync: true);
       addTearDown(cSyncFail.dispose);
       await tester.pumpWidget(_appShell(cSyncFail, SubscriptionDetailScreen(subscriptionId: subs.first.id)));
-      await _settle(tester);
+      await _settleStrict(tester);
       final ruleSwitch = find.byType(Switch);
       if (ruleSwitch.evaluate().isNotEmpty) {
         await tester.ensureVisible(ruleSwitch.first);
-        await _settle(tester);
+        await _settleStrict(tester);
         await tester.tap(ruleSwitch.first);
-        await _settle(tester);
+        await _settleStrict(tester);
       }
       await _shot(binding, tester, 'R02-reconcile-error');
 
-      // D01
+      // D01: top summary -> interactive category breakdown -> due7 -> tapped paid7
       await tester.pumpWidget(_appShell(c, const DashboardScreen()));
+      await _settleStrict(tester);
+      expect(find.text('仪表盘'), findsWidgets);
+      _assertInteractiveVisible(tester, find.text('本月实付（现金流）'));
       await _shot(binding, tester, 'D01-dashboard');
-      final dashScroll = find.byType(Scrollable).first;
-      await tester.drag(dashScroll, const Offset(0, -450), warnIfMissed: false);
-      await _shot(binding, tester, 'D01-due7');
-      await tester.drag(dashScroll, const Offset(0, -450), warnIfMissed: false);
-      await _shot(binding, tester, 'D01-payments');
-      await tester.drag(dashScroll, const Offset(0, -450), warnIfMissed: false);
+
+      final dashScrollable = find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.byType(Scrollable),
+      ).first;
+
+      await tester.scrollUntilVisible(
+        find.text('按类型支出分布'),
+        180,
+        scrollable: dashScrollable,
+      );
+      await _settleStrict(tester);
+      final aiLegend = find.byKey(const Key('pie_legend_1'));
+      await tester.ensureVisible(aiLegend);
+      await _settleStrict(tester);
+      await tester.tap(aiLegend);
+      await _settleStrict(tester);
+      _assertInteractiveVisible(tester, find.text('年度分类支出占比'));
+      _assertInteractiveVisible(tester, find.text('按类型支出分布'));
+      _assertInteractiveVisible(tester, find.text('AI工具'));
       await _shot(binding, tester, 'D01-breakdown');
+
+      // Restore default pie selection before scrolling to timeline segments
+      await tester.tap(aiLegend);
+      await _settleStrict(tester);
+
+      final paid7Btn = find.textContaining('过去 7 天已付');
+      await tester.scrollUntilVisible(
+        paid7Btn,
+        180,
+        scrollable: dashScrollable,
+      );
+      await _settleStrict(tester);
+      final due7Heading = find.text('7 天内到期（含今天）');
+      await tester.scrollUntilVisible(
+        due7Heading,
+        180,
+        scrollable: dashScrollable,
+      );
+      await tester.ensureVisible(due7Heading);
+      await _settleStrict(tester);
+      expect(
+        tester.widget<SegmentedButton<int>>(find.byType(SegmentedButton<int>)).selected,
+        equals({0}),
+      );
+      _assertInteractiveVisible(tester, due7Heading);
+      await _shot(binding, tester, 'D01-due7');
+
+      await tester.ensureVisible(paid7Btn.first);
+      await _settleStrict(tester);
+      await tester.tap(paid7Btn.first);
+      await _settleStrict(tester);
+      expect(
+        tester.widget<SegmentedButton<int>>(find.byType(SegmentedButton<int>)).selected,
+        equals({1}),
+      );
+      _assertInteractiveVisible(tester, find.text('过去 7 天已付'));
+      await _shot(binding, tester, 'D01-payments');
 
       // L01
       await tester.pumpWidget(_appShell(c, const LogsScreen()));
@@ -925,15 +1072,15 @@ void main() {
       final failedLog = find.textContaining('Netflix 推送失败');
       if (failedLog.evaluate().isNotEmpty) {
         await tester.tap(failedLog.first);
-        await _settle(tester);
+        await _settleStrict(tester);
       }
       await _shot(binding, tester, 'L01-log-detail');
       await tester.pumpWidget(_appShell(c, const LogsScreen()));
-      await _settle(tester);
+      await _settleStrict(tester);
       final schedTab = find.text('调度日志');
       if (schedTab.evaluate().isNotEmpty) {
         await tester.tap(schedTab.first);
-        await _settle(tester);
+        await _settleStrict(tester);
       }
       await _shot(binding, tester, 'L01-scheduler');
     });
@@ -969,7 +1116,7 @@ void main() {
       );
       addTearDown(cLock.dispose);
       await tester.pumpWidget(_appShell(cLock, const AppLockGate(child: SubscriptionsScreen())));
-      await _settle(tester, 300);
+      await _settleStrict(tester);
       await _shot(binding, tester, 'T02-lock');
 
       // T03 (Real timezone picker sheet)
@@ -978,7 +1125,7 @@ void main() {
       final tzTile = find.byKey(const Key('timezone_picker_tile'));
       if (tzTile.evaluate().isNotEmpty) {
         await tester.tap(tzTile.first);
-        await _settle(tester);
+        await _settleStrict(tester);
       }
       await _shot(binding, tester, 'T03-timezone');
 
@@ -991,11 +1138,11 @@ void main() {
       final testBtn = find.byKey(const Key('channel_test_button'));
       if (testBtn.evaluate().isNotEmpty) {
         await tester.tap(testBtn.first);
-        await _settle(tester);
+        await _settleStrict(tester);
         final confirmSend = find.text('发送测试');
         if (confirmSend.evaluate().isNotEmpty) {
           await tester.tap(confirmSend.last);
-          await _settle(tester);
+          await _settleStrict(tester);
         }
       }
       await _shot(binding, tester, 'T05-bark-success');
@@ -1007,14 +1154,14 @@ void main() {
       );
       addTearDown(cBarkFail.dispose);
       await tester.pumpWidget(_appShell(cBarkFail, const ChannelDetailScreen(channelId: 'bark')));
-      await _settle(tester);
+      await _settleStrict(tester);
       if (find.byKey(const Key('channel_test_button')).evaluate().isNotEmpty) {
         await tester.tap(find.byKey(const Key('channel_test_button')).first);
-        await _settle(tester);
+        await _settleStrict(tester);
         final confirmSend = find.text('发送测试');
         if (confirmSend.evaluate().isNotEmpty) {
           await tester.tap(confirmSend.last);
-          await _settle(tester);
+          await _settleStrict(tester);
         }
       }
       await _shot(binding, tester, 'T05-bark-failure');
@@ -1064,12 +1211,12 @@ void main() {
       final mcpField = find.byKey(const Key('mcp_token_field'));
       await tester.ensureVisible(mcpField);
       await tester.enterText(mcpField, 'demo-mcp-token-2026');
-      await _settle(tester);
+      await _settleStrict(tester);
       final copyTokenBtn = find.byKey(const Key('copy_mcp_with_token_button'));
       await tester.ensureVisible(copyTokenBtn);
-      await _settle(tester);
+      await _settleStrict(tester);
       await tester.tap(copyTokenBtn);
-      await _settle(tester);
+      await _settleStrict(tester);
       expect(find.text('复制含明文令牌的配置'), findsOneWidget);
       await _shot(binding, tester, 'T06-copy-confirm');
 
@@ -1080,26 +1227,26 @@ void main() {
       final pickBtn = find.byKey(const Key('pick_backup_button'));
       if (pickBtn.evaluate().isNotEmpty) {
         await tester.tap(pickBtn.first);
-        await _settle(tester, 300);
+        await _settleStrict(tester);
       }
       final preflightTitle = find.textContaining('校验通过');
       if (preflightTitle.evaluate().isNotEmpty) {
         await tester.ensureVisible(preflightTitle.first);
-        await _settle(tester);
+        await _settleStrict(tester);
       }
       await _shot(binding, tester, 'T07-restore-review');
 
       final restoreBtn = find.byKey(const Key('restore_submit_button'));
       if (restoreBtn.evaluate().isNotEmpty) {
         await tester.ensureVisible(restoreBtn.first);
-        await _settle(tester);
+        await _settleStrict(tester);
         await tester.tap(restoreBtn.first);
-        await _settle(tester, 300);
+        await _settleStrict(tester);
       }
       final resultCard = find.byKey(const Key('restore_result_card'));
       if (resultCard.evaluate().isNotEmpty) {
         await tester.ensureVisible(resultCard.first);
-        await _settle(tester);
+        await _settleStrict(tester);
       }
       await _shot(binding, tester, 'T07-restore-result');
 
@@ -1110,7 +1257,7 @@ void main() {
       final cDenied = await _buildContainer(prefs: prefs, subs: subs, denyNotifications: true);
       addTearDown(cDenied.dispose);
       await tester.pumpWidget(_appShell(cDenied, const LocalNotifySettingsScreen()));
-      await _settle(tester, 260);
+      await _settleStrict(tester);
       await _shot(binding, tester, 'T08-notify-denied');
     });
   }
@@ -1124,18 +1271,46 @@ void main() {
       final c = await _buildContainer(prefs: prefs, subs: subs);
       addTearDown(c.dispose);
 
-      // T09
+      // T09 (Real tab switches & preset expansion)
       await tester.pumpWidget(_appShell(c, const NavigationSettingsScreen()));
+      await _settleStrict(tester);
+      _assertInteractiveVisible(tester, find.text('快捷方案与形态'));
       await _shot(binding, tester, 'T09-theme');
-      final navScroll = find.byType(Scrollable).first;
-      await tester.drag(navScroll, const Offset(0, -320), warnIfMissed: false);
+
+      final itemsTab = find.text('项目管理');
+      _assertInteractiveVisible(tester, itemsTab);
+      await tester.tap(itemsTab);
+      await _settleStrict(tester);
+      _assertInteractiveVisible(tester, find.byKey(const ValueKey('dock_item_logs')));
       await _shot(binding, tester, 'T09-dock');
-      await tester.drag(navScroll, const Offset(0, -320), warnIfMissed: false);
+
+      final glassTab = find.text('玻璃与按钮');
+      _assertInteractiveVisible(tester, glassTab);
+      await tester.tap(glassTab);
+      await _settleStrict(tester);
+      _assertInteractiveVisible(tester, find.text('材质预设与按钮'));
       await _shot(binding, tester, 'T09-glass');
-      await tester.drag(navScroll, const Offset(0, -320), warnIfMissed: false);
+
+      final frostedChip = find.text('磨砂');
+      _assertInteractiveVisible(tester, frostedChip);
+      await tester.tap(frostedChip);
+      await _settleStrict(tester);
+      final expandAdvanced = find.text('展开');
+      _assertInteractiveVisible(tester, expandAdvanced);
+      await tester.tap(expandAdvanced);
+      await _settleStrict(tester);
+      final navScrollable = find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.byType(Scrollable),
+      ).first;
+      final blurLabel = find.text('背景模糊');
+      await tester.scrollUntilVisible(blurLabel, 180, scrollable: navScrollable);
+      await tester.ensureVisible(blurLabel);
+      await _settleStrict(tester);
+      _assertInteractiveVisible(tester, blurLabel);
       await _shot(binding, tester, 'T09-preset');
 
-      // T10 (Real update sheet)
+      // T10 (Real update sheet opened via button)
       const updateInfo = AppUpdateInfo(
         currentVersion: '1.1.0',
         latestVersion: '1.2.0',
@@ -1144,10 +1319,17 @@ void main() {
         releaseNotes: 'R2 基线演示更新日志',
         releaseUrl: 'https://example.invalid/releases/v1.2.0',
       );
-      await tester.pumpWidget(_appShell(c, Consumer(builder: (ctx, ref, _) {
-        Future.microtask(() => showAppUpdateSheet(ctx, ref, updateInfo));
-        return const Scaffold(body: SizedBox.shrink());
-      })));
+      await _openModalViaButton(
+        tester,
+        c,
+        onOpen: (ctx, ref) {
+          showAppUpdateSheet(ctx, ref, updateInfo);
+        },
+        verify: (t) async {
+          _assertInteractiveVisible(t, find.text('发现新版本'));
+          _assertInteractiveVisible(t, find.text('忽略此版本'));
+        },
+      );
       await _shot(binding, tester, 'T10-update');
     });
   }
@@ -1172,24 +1354,58 @@ void main() {
       );
       final cUpdFail = await _buildContainer(prefs: prefs, subs: subs, failUpdateDownload: true);
       addTearDown(cUpdFail.dispose);
-      await tester.pumpWidget(_appShell(cUpdFail, Consumer(builder: (ctx, ref, _) {
+      await _openModalViaButton(
+        tester,
+        cUpdFail,
+        onOpen: (ctx, ref) {
+          showAppUpdateSheet(ctx, ref, updateInfo);
+        },
+        verify: (t) async {
+          _assertInteractiveVisible(t, find.text('发现新版本'));
+          _assertInteractiveVisible(t, find.text('SHA-256 校验失败，已阻断安装'));
+        },
+      );
+      await _shot(binding, tester, 'T10-update-failed');
+
+      // N01-shell: SubscriptionsScreen mounted inside a real FloatingLiquidBottomBar shell
+      const shellMetrics = ShellLayoutMetrics(
+        useSideRail: false,
+        showBottomBar: true,
+        bottomBarOccupiedHeight: 72,
+        contentBottomPadding: 96,
+        effectiveSearch: DockSearch.top,
+      );
+      await tester.pumpWidget(_appShell(c, Consumer(builder: (ctx, ref, _) {
+        final navPrefs = ref.watch(navigationPreferencesProvider);
+        final barItems = buildConfiguredNavigationItems(prefs: navPrefs, hasUpdate: true);
         return Scaffold(
-          body: Center(
-            child: FilledButton(
-              onPressed: () => showAppUpdateSheet(ctx, ref, updateInfo),
-              child: const Text('打开更新弹窗'),
+          extendBody: true,
+          body: const ShellLayoutScope(
+            metrics: shellMetrics,
+            child: SubscriptionsScreen(),
+          ),
+          bottomNavigationBar: SafeArea(
+            top: false,
+            left: navPrefs.floating,
+            right: navPrefs.floating,
+            bottom: true,
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              heightFactor: 1.0,
+              child: Padding(
+                padding: EdgeInsets.only(bottom: navPrefs.bottomGap.toDouble()),
+                child: FloatingLiquidBottomBar(
+                  items: barItems,
+                  selectedId: DockId.subscriptions,
+                  onSelectedId: (_) {},
+                ),
+              ),
             ),
           ),
         );
       })));
-      await _settle(tester);
-      await tester.tap(find.text('打开更新弹窗'));
-      await _settle(tester, 260);
-      expect(find.text('发现新版本'), findsOneWidget);
-      await _shot(binding, tester, 'T10-update-failed');
-
-      // N01 (Real hidden-tab overflow menu on SubscriptionsScreen)
-      await tester.pumpWidget(_appShell(c, const SubscriptionsScreen()));
+      await _settleStrict(tester);
+      _assertInteractiveVisible(tester, find.byType(FloatingLiquidBottomBar));
       await _shot(binding, tester, 'N01-shell');
 
       const hiddenMetrics = ShellLayoutMetrics(
@@ -1226,32 +1442,34 @@ void main() {
           ),
         ),
       );
-      await _settle(tester);
+      await _settleStrict(tester);
       await tester.tap(find.byTooltip('更多操作').first);
-      await _settle(tester, 260);
-      expect(find.text('仪表盘'), findsOneWidget);
+      await _settleStrict(tester);
+      _assertInteractiveVisible(tester, find.text('仪表盘'));
       await _shot(binding, tester, 'N01-hidden-menu');
 
-      // N02 (Real deep link resolution via parseSubstrackerDeepLinkDetails)
+      // N02 (Real deep link resolution targeting sub-2 so it is distinct from S03-detail)
       final parsedLink = parseSubstrackerDeepLinkDetails(
-        Uri.parse('substracker://sub/sub-0?serverId=srv-a'),
+        Uri.parse('substracker://sub/sub-2?serverId=srv-a'),
       );
       final targetSubId = parsedLink?.route.startsWith('/subscriptions/') == true
           ? parsedLink!.route.replaceFirst('/subscriptions/', '')
-          : subs.first.id;
+          : subs[2].id;
       await tester.pumpWidget(_appShell(c, SubscriptionDetailScreen(subscriptionId: targetSubId)));
+      await _settleStrict(tester);
+      expect(find.text('iCloud+ #3'), findsWidgets);
       await _shot(binding, tester, 'N02-deep-link');
 
       // N02-cross-server: triggered via real DeepLinkController server mismatch dialog
       await tester.pumpWidget(
         _appShell(c, const SubscriptionsScreen(), navigatorKey: rootNavigatorKey),
       );
-      await _settle(tester);
+      await _settleStrict(tester);
       c.read(deepLinkControllerProvider.notifier).handleUri(
         Uri.parse('substracker://sub/sub-0?serverId=srv-b'),
       );
-      await _settle(tester, 260);
-      expect(find.text('切换服务器实例'), findsOneWidget);
+      await _settleStrict(tester);
+      _assertInteractiveVisible(tester, find.text('切换服务器实例'));
       await _shot(binding, tester, 'N02-cross-server');
     });
   }
@@ -1266,42 +1484,55 @@ void main() {
       addTearDown(c.dispose);
 
       // I01 (Real icon picker sheet: default, custom character, auto match)
-      await tester.pumpWidget(_appShell(c, Consumer(builder: (ctx, ref, _) {
-        return Scaffold(
-          body: Center(
-            child: FilledButton(
-              onPressed: () => showSubscriptionIconPickerSheet(ctx, ref, subscription: subs.first),
-              child: const Text('打开图标选择'),
-            ),
-          ),
-        );
-      })));
-      await _settle(tester);
-      await tester.tap(find.text('打开图标选择'));
-      await _settle(tester, 260);
-      expect(find.byKey(const Key('icon_picker_save_button')), findsOneWidget);
+      await _openModalViaButton(
+        tester,
+        c,
+        onOpen: (ctx, ref) {
+          showSubscriptionIconPickerSheet(ctx, ref, subscription: subs.first);
+        },
+        verify: (t) async {
+          _assertInteractiveVisible(t, find.text('自定义图标'));
+          _assertInteractiveVisible(t, find.byKey(const Key('icon_picker_save_button')));
+        },
+      );
       await _shot(binding, tester, 'I01-icon-picker');
 
-      await tester.pumpWidget(_appShell(c, Consumer(builder: (ctx, ref, _) {
-        Future.microtask(() => showSubscriptionIconPickerSheet(
-          ctx,
-          ref,
-          subscription: subs.first,
-          initialPreference: const SubscriptionIconPreference.character('云', color: 'purple'),
-        ));
-        return const Scaffold(body: SizedBox.shrink());
-      })));
+      await _openModalViaButton(
+        tester,
+        c,
+        onOpen: (ctx, ref) {
+          showSubscriptionIconPickerSheet(
+            ctx,
+            ref,
+            subscription: subs.first,
+            initialPreference: const SubscriptionIconPreference.character('云', color: 'purple'),
+          );
+        },
+        verify: (t) async {
+          _assertInteractiveVisible(t, find.text('自定义图标'));
+          _assertInteractiveVisible(t, find.text('来源：自定义字符'));
+          _assertInteractiveVisible(t, find.byKey(const Key('icon_picker_save_button')));
+        },
+      );
       await _shot(binding, tester, 'I01-icon-custom');
 
-      await tester.pumpWidget(_appShell(c, Consumer(builder: (ctx, ref, _) {
-        Future.microtask(() => showSubscriptionIconPickerSheet(
-          ctx,
-          ref,
-          subscription: subs[2],
-          initialPreference: const SubscriptionIconPreference.auto(),
-        ));
-        return const Scaffold(body: SizedBox.shrink());
-      })));
+      await _openModalViaButton(
+        tester,
+        c,
+        onOpen: (ctx, ref) {
+          showSubscriptionIconPickerSheet(
+            ctx,
+            ref,
+            subscription: subs[2],
+            initialPreference: const SubscriptionIconPreference.auto(),
+          );
+        },
+        verify: (t) async {
+          _assertInteractiveVisible(t, find.text('自定义图标'));
+          _assertInteractiveVisible(t, find.text('来源：自动匹配'));
+          _assertInteractiveVisible(t, find.byKey(const Key('icon_picker_save_button')));
+        },
+      );
       await _shot(binding, tester, 'I01-icon-auto');
 
       // I02-icon-conflict: triggered via real IconConflictException inside showSubscriptionIconPickerSheet
@@ -1312,19 +1543,26 @@ void main() {
         throwIconConflict: true,
       );
       addTearDown(cIconConflict.dispose);
-      await tester.pumpWidget(_appShell(cIconConflict, Consumer(builder: (ctx, ref, _) {
-        Future.microtask(() => showSubscriptionIconPickerSheet(
-          ctx,
-          ref,
-          subscription: subs.first,
-          initialPreference: const SubscriptionIconPreference.character('云', color: 'purple'),
-        ));
-        return const Scaffold(body: SizedBox.shrink());
-      })));
-      await _settle(tester, 260);
+      await _openModalViaButton(
+        tester,
+        cIconConflict,
+        onOpen: (ctx, ref) {
+          showSubscriptionIconPickerSheet(
+            ctx,
+            ref,
+            subscription: subs.first,
+            initialPreference: const SubscriptionIconPreference.character('云', color: 'purple'),
+          );
+        },
+        verify: (t) async {
+          _assertInteractiveVisible(t, find.byKey(const Key('icon_picker_save_button')));
+        },
+      );
       await tester.tap(find.byKey(const Key('icon_picker_save_button')));
-      await _settle(tester, 260);
-      expect(find.text('图标已被其他设备更新'), findsOneWidget);
+      await _settleStrict(tester);
+      _assertInteractiveVisible(tester, find.text('图标已被其他设备更新'));
+      _assertInteractiveVisible(tester, find.text('采用服务器版本'));
+      _assertInteractiveVisible(tester, find.text('保留本机覆盖'));
       await _shot(binding, tester, 'I02-icon-conflict');
 
       // W01 (W01-fold / W02-widget-* are physical hardware / launcher items -> BLOCKED)

@@ -5,6 +5,7 @@ SUITE="smoke"
 SERIAL=""
 THEME="dark"
 SEED="20261231"
+PARTS=""
 APP_ID="dev.sqdevs.substracker"
 
 while [[ $# -gt 0 ]]; do
@@ -13,12 +14,13 @@ while [[ $# -gt 0 ]]; do
     --device) SERIAL="${2:?missing device serial}"; shift 2 ;;
     --theme) THEME="${2:?missing theme}"; shift 2 ;;
     --seed) SEED="${2:?missing seed}"; shift 2 ;;
+    --parts) PARTS="${2:-}"; shift 2 ;;
     *) echo "Unknown argument: $1" >&2; exit 2 ;;
   esac
 done
 
 if [[ -z "$SERIAL" ]]; then
-  echo "Usage: $0 --suite <smoke|baseline|baseline-repeat|persistence|negative> --device <serial> [--theme light|dark] [--seed <seed>]" >&2
+  echo "Usage: $0 --suite <smoke|baseline|baseline-repeat|persistence|negative> --device <serial> [--theme light|dark] [--seed <seed>] [--parts 1,3,4]" >&2
   exit 2
 fi
 
@@ -170,6 +172,41 @@ BASELINE_SHOTS=(
 )
 BASELINE_SHOTS_JSON='["A01-cold-lock","A02-login","A02-login-error","A03-servers","A03-server-edit","S01-list","S01-scrolled","S01-last-row","S01-empty","S02-search","S02-zero","S02-filter","S03-detail","S03-more","S03-delete-confirm","S04-create","S04-clone","S04-discard","S05-edit","S05-edit-conflict","S06-calculator","S06-category","S07-date","S07-lunar","S08-renew","S08-verify","S09-payment","S09-payment-delete","R01-rules","R01-rule-item","R01-template","R02-ack","R02-reconcile-error","D01-dashboard","D01-due7","D01-payments","D01-breakdown","L01-logs","L01-log-detail","L01-scheduler","T01-settings","T01-settings-error","T02-account","T02-lock","T03-schedule","T03-timezone","T04-channels","T05-channel","T05-bark-success","T05-bark-failure","T05-webhook","T06-integration","T06-copy-confirm","T07-backup","T07-restore-review","T07-restore-result","T08-notify","T08-notify-denied","T09-theme","T09-dock","T09-glass","T09-preset","T10-update","T10-update-failed","N01-shell","N01-hidden-menu","N02-deep-link","N02-cross-server","I01-icon-picker","I01-icon-custom","I01-icon-auto","I02-icon-conflict","W01-tablet","W01-resize"]'
 
+PART_1_SHOTS=(A01-cold-lock A02-login A02-login-error A03-servers A03-server-edit S01-list S01-scrolled S01-last-row S01-empty)
+PART_2_SHOTS=(S02-search S02-zero S02-filter S03-detail S03-more S03-delete-confirm S04-create S04-clone S04-discard S05-edit S05-edit-conflict)
+PART_3_SHOTS=(S06-calculator S06-category S07-date S07-lunar S08-renew S08-verify S09-payment S09-payment-delete)
+PART_4_SHOTS=(R01-rules R01-rule-item R01-template R02-ack R02-reconcile-error D01-dashboard D01-due7 D01-payments D01-breakdown L01-logs L01-log-detail L01-scheduler)
+PART_5_SHOTS=(T01-settings T01-settings-error T02-account T02-lock T03-schedule T03-timezone T04-channels T05-channel T05-bark-success T05-bark-failure T05-webhook)
+PART_6_SHOTS=(T06-integration T06-copy-confirm T07-backup T07-restore-review T07-restore-result T08-notify T08-notify-denied)
+PART_7_SHOTS=(T09-theme T09-dock T09-glass T09-preset T10-update)
+PART_8_SHOTS=(T10-update-failed N01-shell N01-hidden-menu N02-deep-link N02-cross-server)
+PART_9_SHOTS=(I01-icon-picker I01-icon-custom I01-icon-auto I02-icon-conflict W01-tablet W01-resize)
+
+ACTIVE_PARTS=()
+ACTIVE_SHOTS=()
+if [[ -z "$PARTS" || "$PARTS" == "all" ]]; then
+  ACTIVE_PARTS=(1 2 3 4 5 6 7 8 9)
+  ACTIVE_SHOTS=("${BASELINE_SHOTS[@]}")
+else
+  IFS=',' read -r -a RAW_PARTS <<< "$PARTS"
+  for raw_p in "${RAW_PARTS[@]}"; do
+    p="$(echo "$raw_p" | tr -d '[:space:]')"
+    case "$p" in
+      1) ACTIVE_PARTS+=(1); ACTIVE_SHOTS+=("${PART_1_SHOTS[@]}") ;;
+      2) ACTIVE_PARTS+=(2); ACTIVE_SHOTS+=("${PART_2_SHOTS[@]}") ;;
+      3) ACTIVE_PARTS+=(3); ACTIVE_SHOTS+=("${PART_3_SHOTS[@]}") ;;
+      4) ACTIVE_PARTS+=(4); ACTIVE_SHOTS+=("${PART_4_SHOTS[@]}") ;;
+      5) ACTIVE_PARTS+=(5); ACTIVE_SHOTS+=("${PART_5_SHOTS[@]}") ;;
+      6) ACTIVE_PARTS+=(6); ACTIVE_SHOTS+=("${PART_6_SHOTS[@]}") ;;
+      7) ACTIVE_PARTS+=(7); ACTIVE_SHOTS+=("${PART_7_SHOTS[@]}") ;;
+      8) ACTIVE_PARTS+=(8); ACTIVE_SHOTS+=("${PART_8_SHOTS[@]}") ;;
+      9) ACTIVE_PARTS+=(9); ACTIVE_SHOTS+=("${PART_9_SHOTS[@]}") ;;
+      *) echo "ERROR: Invalid part '$p' in --parts '$PARTS'" >&2; exit 2 ;;
+    esac
+  done
+fi
+ACTIVE_SHOTS_JSON="$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1:]))' "${ACTIVE_SHOTS[@]}")"
+
 case "$SUITE" in
   smoke)
     EXPECTED_SHOTS='["S01-scrolled","S02-search"]'
@@ -194,11 +231,11 @@ case "$SUITE" in
     ;;
 
   baseline)
-    EXPECTED_SHOTS="$BASELINE_SHOTS_JSON"
+    EXPECTED_SHOTS="$ACTIVE_SHOTS_JSON"
     OUT_DIR="evidence/screens/${THEME}"
     mkdir -p "$OUT_DIR"
     start_flag=0
-    for part in 1 2 3 4 5 6 7 8 9; do
+    for part in "${ACTIVE_PARTS[@]}"; do
       build_and_install integration_test/r2_baseline_80_test.dart \
         --dart-define=R2_THEME="$THEME" \
         --dart-define=R2_SEED="$SEED" \
@@ -221,15 +258,15 @@ case "$SUITE" in
     stop_and_pull_recording
     python3 tools/android-ui/verify_media.py \
       --screens-dir "$OUT_DIR" \
-      --expected "${BASELINE_SHOTS[@]}" \
+      --expected "${ACTIVE_SHOTS[@]}" \
       --video-dir evidence/video \
       --out-json evidence/media-verify.json
     ;;
 
   baseline-repeat)
-    EXPECTED_SHOTS="$BASELINE_SHOTS_JSON"
+    EXPECTED_SHOTS="$ACTIVE_SHOTS_JSON"
     mkdir -p build/r2-parts
-    for part in 1 2 3 4 5 6 7 8 9; do
+    for part in "${ACTIVE_PARTS[@]}"; do
       echo "=== Prebuilding shared APK for baseline-repeat part $part ==="
       flutter build apk --debug --target=integration_test/r2_baseline_80_test.dart \
         --dart-define=R2_THEME="$THEME" \
@@ -241,9 +278,9 @@ case "$SUITE" in
     for r in 1 2 3; do
       OUT_DIR="evidence/screens/${THEME}-r${r}"
       mkdir -p "$OUT_DIR"
-      for part in 1 2 3 4 5 6 7 8 9; do
+      for part in "${ACTIVE_PARTS[@]}"; do
         adb -s "$SERIAL" install -r -t "build/r2-parts/part-${part}.apk"
-        if [[ "$r" == 1 && "$part" == 1 ]]; then
+        if [[ "$r" == 1 && "$part" == "${ACTIVE_PARTS[0]}" ]]; then
           start_recording
         fi
         adb -s "$SERIAL" shell am force-stop "$APP_ID" >/dev/null 2>&1 || true
@@ -261,7 +298,7 @@ case "$SUITE" in
     stop_and_pull_recording
     python3 tools/android-ui/verify_media.py \
       --compare-rounds "evidence/screens/${THEME}-r1" "evidence/screens/${THEME}-r2" "evidence/screens/${THEME}-r3" \
-      --expected "${BASELINE_SHOTS[@]}" \
+      --expected "${ACTIVE_SHOTS[@]}" \
       --max-diff 5.0 \
       --out-json evidence/repeatability.json
     python3 tools/android-ui/verify_media.py \
