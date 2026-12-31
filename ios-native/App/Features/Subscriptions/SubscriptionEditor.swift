@@ -24,8 +24,11 @@ struct SubscriptionEditor: View {
     @State private var showingManualOverrideConfirm = false
     @State private var remoteDeleted = false
 
-    @State private var showingAddCategory = false
-    @State private var showingRuleEditor = false
+    private enum Tool: String, Identifiable {
+        case category, rules, calculator, startDate, expiryDate
+        var id: String { rawValue }
+    }
+    @State private var tool: Tool?
     @State private var newCategoryName = ""
     @State private var categoryBusy = false
     @State private var categoryError: String?
@@ -178,7 +181,7 @@ struct SubscriptionEditor: View {
                 Button {
                     newCategoryName = ""
                     categoryError = nil
-                    showingAddCategory = true
+                    tool = .category
                 } label: {
                     Label("新增分类", systemImage: "folder.badge.plus")
                 }
@@ -194,7 +197,8 @@ struct SubscriptionEditor: View {
 
             AmountInputSection(
                 amountText: $draft.amountText,
-                currency: $draft.currency
+                currency: $draft.currency,
+                openKeypad: { tool = .calculator }
             )
             if let amtErr = validationErrors["amount"] {
                 Section {
@@ -209,7 +213,9 @@ struct SubscriptionEditor: View {
                 useLunar: $draft.useLunar,
                 endOfMonth: $draft.endOfMonth,
                 startDateString: $draft.startDateString,
-                expiryDateString: $draft.expiryDateString
+                expiryDateString: $draft.expiryDateString,
+                chooseStart: { tool = .startDate },
+                chooseExpiry: { tool = .expiryDate }
             )
             if let pErr = validationErrors["period"] ?? validationErrors["expiry"] ?? validationErrors["start"] {
                 Section {
@@ -235,7 +241,7 @@ struct SubscriptionEditor: View {
                     }
                 }
                 Button {
-                    showingRuleEditor = true
+                    tool = .rules
                 } label: {
                     Label("管理提醒规则", systemImage: "bell.badge")
                 }
@@ -303,12 +309,6 @@ struct SubscriptionEditor: View {
         } message: {
             Text("当前表单包含未保存的修改。若已新增分类，该分类已独立保存在服务端。")
         }
-        .sheet(isPresented: $showingAddCategory) {
-            addCategorySheet
-        }
-        .sheet(isPresented: $showingRuleEditor) {
-            RuleEditor(draftRules: $draft.rules)
-        }
         .alert("确认重复风险并解锁重试？", isPresented: $showingManualOverrideConfirm) {
             Button("取消", role: .cancel) {}
             Button("我已核实，解锁重试", role: .destructive) {
@@ -324,6 +324,29 @@ struct SubscriptionEditor: View {
             .background(Color(.systemGroupedBackground))
 
         NavigationStack { adaptiveForm }
+            .sheet(item: $tool) { selection in
+                switch selection {
+                case .category:
+                    addCategorySheet
+                case .rules:
+                    RuleEditor(draftRules: $draft.rules)
+                case .calculator:
+                    MathKeypadSheet(initialExpression: draft.amountText, currency: draft.currency) {
+                        draft.amountText = $0
+                    }
+                case .expiryDate:
+                    DualCalendarSheet(title: "选择到期日期", dateString: $draft.expiryDateString, preferLunar: draft.useLunar)
+                case .startDate:
+                    DualCalendarSheet(
+                        title: "选择开始日期",
+                        dateString: Binding(
+                            get: { draft.startDateString ?? draft.expiryDateString },
+                            set: { draft.startDateString = $0 }
+                        ),
+                        preferLunar: draft.useLunar
+                    )
+                }
+            }
     }
 
     @ViewBuilder
@@ -347,7 +370,7 @@ struct SubscriptionEditor: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("取消") { showingAddCategory = false }
+                Button("取消") { tool = nil }
                     .disabled(categoryBusy)
             }
             ToolbarItem(placement: .confirmationAction) {
@@ -381,7 +404,7 @@ struct SubscriptionEditor: View {
                 bootstrapStore.appendCategoryIfMissing(trimmed)
                 draft.category = trimmed
                 categoryBusy = false
-                showingAddCategory = false
+                tool = nil
             } catch {
                 guard await coordinator.isCurrent(stamp: stamp) else { return }
                 categoryBusy = false

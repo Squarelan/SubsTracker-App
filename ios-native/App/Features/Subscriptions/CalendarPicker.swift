@@ -11,8 +11,8 @@ struct CalendarPeriodSection: View {
     @Binding var startDateString: String?
     @Binding var expiryDateString: String
 
-    @State private var showingStartPicker = false
-    @State private var showingExpiryPicker = false
+    let chooseStart: () -> Void
+    let chooseExpiry: () -> Void
 
     private var hasStartDate: Bool {
         startDateString != nil && !(startDateString?.isEmpty ?? true)
@@ -76,7 +76,7 @@ struct CalendarPeriodSection: View {
                 .disabled(useLunar)
 
             Button {
-                showingExpiryPicker = true
+                chooseExpiry()
             } label: {
                 HStack {
                     Text("到期日期")
@@ -111,7 +111,7 @@ struct CalendarPeriodSection: View {
 
             if hasStartDate {
                 Button {
-                    showingStartPicker = true
+                    chooseStart()
                 } label: {
                     HStack {
                         Text("开始日期")
@@ -129,23 +129,6 @@ struct CalendarPeriodSection: View {
             if useLunar {
                 Text("农历模式自动禁用月末对齐（保存为 false），支持 1900–2100 年与闰月。")
             }
-        }
-        .sheet(isPresented: $showingExpiryPicker) {
-            DualCalendarSheet(
-                title: "选择到期日期",
-                dateString: $expiryDateString,
-                preferLunar: useLunar
-            )
-        }
-        .sheet(isPresented: $showingStartPicker) {
-            DualCalendarSheet(
-                title: "选择开始日期",
-                dateString: Binding(
-                    get: { startDateString ?? expiryDateString },
-                    set: { startDateString = $0 }
-                ),
-                preferLunar: useLunar
-            )
         }
     }
 
@@ -284,6 +267,7 @@ struct DualCalendarSheet: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("取消") { dismiss() }
+                    .accessibilityIdentifier("calendar_cancel_button")
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button("确定") {

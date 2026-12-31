@@ -69,6 +69,42 @@ final class SubscriptionWriteJourney: XCTestCase {
         scrollToElement(amountField, in: app, maxSwipes: 3)
         focusAndType(amountField, "12+8", in: app)
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS '20.00'")).firstMatch.waitForExistence(timeout: 6))
+        // Exercise the actual nested presenters with the amount field focused.
+        let calculator = app.buttons["editor_math_keypad_button"]
+        XCTAssertTrue(calculator.waitForExistence(timeout: 8))
+        calculator.tap()
+        let done = app.buttons["math_keypad_done_button"]
+        XCTAssertTrue(done.waitForExistence(timeout: 8))
+        let display = app.staticTexts["math_keypad_display"]
+        XCTAssertTrue(display.waitForExistence(timeout: 6))
+        XCTAssertEqual(display.label, "12+8")
+        snap("p3-01a-calculator")
+        for key in ["+", "5", "="] {
+            let button = app.buttons["keypad_key_" + key]
+            XCTAssertTrue(button.waitForExistence(timeout: 5))
+            button.tap()
+        }
+        XCTAssertEqual(display.label, "25.00")
+        app.buttons["math_keypad_cancel_button"].tap()
+        XCTAssertTrue(done.waitForNonExistence(timeout: 6))
+        XCTAssertEqual(amountField.value as? String, "12+8", "Cancel must not mutate the draft")
+        calculator.tap()
+        XCTAssertTrue(done.waitForExistence(timeout: 8))
+        app.buttons["keypad_key_="].tap()
+        XCTAssertEqual(display.label, "20.00")
+        done.tap()
+        XCTAssertTrue(done.waitForNonExistence(timeout: 6))
+        XCTAssertEqual(amountField.value as? String, "20.00")
+
+        let expiry = app.buttons["editor_expiry_date_button"]
+        XCTAssertTrue(expiry.waitForExistence(timeout: 8))
+        expiry.tap()
+        let cancelDate = app.buttons["calendar_cancel_button"]
+        XCTAssertTrue(cancelDate.waitForExistence(timeout: 8))
+        snap("p3-01b-calendar")
+        cancelDate.tap()
+        XCTAssertTrue(cancelDate.waitForNonExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["editor_save_button"].waitForExistence(timeout: 6))
         snap("p3-01-create-form")
 
         tapToolbarAndWaitDismiss(app.buttons["editor_save_button"], in: app)

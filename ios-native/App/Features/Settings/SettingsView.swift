@@ -93,7 +93,7 @@ struct SettingsView: View {
                     Button {
                         router.isShowingServerPicker = true
                     } label: {
-                        Label("切换或管理实例", systemImage: "server.rack")
+                        settingsLabel("切换或管理实例", "server.rack", .indigo)
                     }
                     .accessibilityIdentifier("settings_server_picker_button")
 
@@ -107,7 +107,7 @@ struct SettingsView: View {
                                 onRequireRelogin: onLogoutConfirmed
                             )
                         } label: {
-                            Label("账号与应用锁", systemImage: "person.badge.key")
+                            settingsLabel("账号与应用锁", "person.badge.key", .blue)
                         }
                         .accessibilityIdentifier("settings_account_link")
                     } else {
@@ -128,7 +128,7 @@ struct SettingsView: View {
                                 onSyncDeviceReminders: onSyncDeviceReminders
                             )
                         } label: {
-                            Label("时区与通知时段", systemImage: "clock.badge.checkmark")
+                            settingsLabel("时区与通知时段", "clock.badge.checkmark", .orange)
                         }
                         .accessibilityIdentifier("settings_schedule_link")
 
@@ -141,7 +141,7 @@ struct SettingsView: View {
                             )
                         } label: {
                             HStack {
-                                Label("通知渠道", systemImage: "paperplane")
+                                settingsLabel("通知渠道", "paperplane", .blue)
                                 Spacer()
                                 Text("\(cfg.enabledNotifiers.count) 已启用")
                                     .font(.footnote)
@@ -162,17 +162,17 @@ struct SettingsView: View {
                             stamp: activeStamp
                         )
                     } label: {
-                        Label("本地通知与小组件", systemImage: "bell.badge")
+                        settingsLabel("本地通知与小组件", "bell.badge", .red)
                     }
                     .accessibilityIdentifier("settings_local_notify_link")
                 }
 
-                Section("外观与导航") {
+                Section {
                     NavigationLink {
                         NavigationViewEditor(deps: deps)
                     } label: {
                         HStack {
-                            Label("外观与导航", systemImage: "paintbrush")
+                            settingsLabel("外观与导航", "paintbrush", .purple)
                             Spacer()
                             Text("\(deps.navPrefs.themeMode.title) · \(deps.navPrefs.palette.title)")
                                 .font(.footnote)
@@ -193,7 +193,7 @@ struct SettingsView: View {
                                 onConfigUpdated: { next in state.loadedConfig = next }
                             )
                         } label: {
-                            Label("MCP 与第三方 API", systemImage: "cpu")
+                            settingsLabel("MCP 与第三方 API", "cpu", .indigo)
                         }
                         .accessibilityIdentifier("settings_integration_link")
                     } else {
@@ -210,12 +210,12 @@ struct SettingsView: View {
                             nowProvider: deps.nowProvider
                         )
                     } label: {
-                        Label("备份与恢复", systemImage: "externaldrive.badge.timemachine")
+                        settingsLabel("备份与恢复", "externaldrive.badge.timemachine", .teal)
                     }
                     .accessibilityIdentifier("settings_backup_link")
                 }
 
-                Section("版本") {
+                Section {
                     NavigationLink {
                         AboutView(
                             deps: deps,
@@ -223,7 +223,7 @@ struct SettingsView: View {
                         )
                     } label: {
                         HStack {
-                            Label("版本与更新", systemImage: "info.circle")
+                            settingsLabel("版本与更新", "info.circle", .gray)
                             Spacer()
                             Text("v\(AppIdentity.current.marketingVersion)")
                                 .font(.footnote)
@@ -240,6 +240,7 @@ struct SettingsView: View {
                     .accessibilityIdentifier("settings_logout_button")
                 }
             }
+            .listSectionSpacing(18)
             .navigationTitle("设置")
             .navigationBarTitleDisplayMode(.large)
             .refreshable {
@@ -288,6 +289,18 @@ struct SettingsView: View {
             .padding(.vertical, 2)
         }
         .accessibilityIdentifier("settings_default_password_banner")
+    }
+
+    private func settingsLabel(_ title: String, _ symbol: String, _ color: Color) -> some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(.white)
+                .frame(width: 29, height: 29)
+                .background(color.gradient, in: RoundedRectangle(cornerRadius: 8))
+        }
     }
 
     private func configErrorSection(_ error: String) -> some View {

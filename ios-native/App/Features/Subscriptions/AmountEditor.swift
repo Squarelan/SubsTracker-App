@@ -7,7 +7,7 @@ struct AmountInputSection: View {
     @Binding var currency: String
     var title: String = "金额与币种"
     var allowEmpty: Bool = true
-    @State private var showingKeypad = false
+    let openKeypad: () -> Void
 
     private static let supportedCurrencies = ["CNY", "USD", "HKD", "TWD", "JPY", "EUR", "GBP", "KRW", "TRY"]
 
@@ -43,10 +43,12 @@ struct AmountInputSection: View {
                     .autocorrectionDisabled()
                     .accessibilityIdentifier("editor_amount_field")
                 Button {
-                    showingKeypad = true
+                    openKeypad()
                 } label: {
                     Image(systemName: "plus.forwardslash.minus")
-                        .font(.body)
+                        .font(.body.weight(.medium))
+                        .frame(width: 44, height: 44)
+                        .background(Color.accentColor.opacity(0.1), in: Circle())
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel("打开算式键盘")
@@ -84,15 +86,16 @@ struct AmountInputSection: View {
             Text(title)
         } footer: {
             if allowEmpty {
-                Text("留空保持未定价（不会自动变为 0）。点击右侧按钮可使用算式键盘。")
-            }
-        }
-        .sheet(isPresented: $showingKeypad) {
-            MathKeypadSheet(initialExpression: amountText, currency: currency) { result in
-                amountText = result
+                Text("留空表示未定价。可用右侧计算器输入算式。")
             }
         }
     }
+}
+
+// The stable editor owns presentation, even when Form recycles an input row.
+enum PaymentTool: String, Identifiable {
+    case calculator, date
+    var id: String { rawValue }
 }
 
 struct MathKeypadSheet: View {
@@ -129,7 +132,38 @@ struct MathKeypadSheet: View {
     ]
 
     var body: some View {
-        let content = VStack(spacing: 16) {
+        let content = ScrollView {
+            keypad
+        }
+        .background(Color(.systemGroupedBackground))
+        .navigationTitle("算式键盘")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("取消") { dismiss() }
+                    .accessibilityIdentifier("math_keypad_cancel_button")
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("完成") {
+                    let trimmed = expression.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if trimmed.isEmpty {
+                        onApply("")
+                    } else if let eval = evaluation, eval.ok, let formatted = eval.formatted {
+                        onApply(formatted)
+                    }
+                    dismiss()
+                }
+                .disabled(!canApply)
+                .font(.body.weight(.semibold))
+                .accessibilityIdentifier("math_keypad_done_button")
+            }
+        }
+
+        NavigationStack { content }
+    }
+
+    private var keypad: some View {
+        VStack(spacing: 16) {
             VStack(alignment: .trailing, spacing: 6) {
                 Text(expression.isEmpty ? "0" : expression)
                     .font(.system(size: 32, weight: .semibold, design: .rounded))
@@ -179,33 +213,8 @@ struct MathKeypadSheet: View {
                 }
             }
 
-            Spacer(minLength: 0)
         }
         .padding()
-        .background(Color(.systemGroupedBackground))
-        .navigationTitle("算式键盘")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("取消") { dismiss() }
-            }
-            ToolbarItem(placement: .confirmationAction) {
-                Button("完成") {
-                    let trimmed = expression.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if trimmed.isEmpty {
-                        onApply("")
-                    } else if let eval = evaluation, eval.ok, let formatted = eval.formatted {
-                        onApply(formatted)
-                    }
-                    dismiss()
-                }
-                .disabled(!canApply)
-                .font(.body.weight(.semibold))
-                .accessibilityIdentifier("math_keypad_done_button")
-            }
-        }
-
-        NavigationStack { content }
     }
 
     private func handleKey(_ key: String) {

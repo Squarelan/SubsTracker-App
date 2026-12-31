@@ -22,7 +22,7 @@ struct RenewSheet: View {
     @State private var note: String = ""
     @State private var guardState: WriteOutcomeState = .idle
     @State private var guardHolder: RenewSubmissionGuard
-    @State private var showingDatePicker = false
+    @State private var tool: PaymentTool?
     @State private var showingManualOverrideConfirm = false
 
     init(
@@ -84,6 +84,14 @@ struct RenewSheet: View {
             .centeredAdaptiveMaxWidth(layoutMetrics.editorFormMaxWidth)
             .background(Color(.systemGroupedBackground))
         NavigationStack { content }
+            .sheet(item: $tool) { selection in
+                switch selection {
+                case .calculator:
+                    MathKeypadSheet(initialExpression: amountText, currency: currency) { amountText = $0 }
+                case .date:
+                    DualCalendarSheet(title: "选择付款日期", dateString: $paymentDateString, preferLunar: subscription.useLunar)
+                }
+            }
     }
 
     private var renewForm: some View {
@@ -146,7 +154,7 @@ struct RenewSheet: View {
                 }
 
                 Button {
-                    showingDatePicker = true
+                    tool = .date
                 } label: {
                     HStack {
                         Text("付款日期")
@@ -181,7 +189,7 @@ struct RenewSheet: View {
                 }
             }
 
-            AmountInputSection(amountText: $amountText, currency: $currency, title: "本次付款金额")
+            AmountInputSection(amountText: $amountText, currency: $currency, title: "本次付款金额", openKeypad: { tool = .calculator })
 
             Section {
                 TextField("付款备注（可选）", text: $note)
@@ -215,9 +223,6 @@ struct RenewSheet: View {
                 .accessibilityIdentifier("renew_confirm_button")
                 .keyboardShortcut("s", modifiers: .command)
             }
-        }
-        .sheet(isPresented: $showingDatePicker) {
-            DualCalendarSheet(title: "选择付款日期", dateString: $paymentDateString, preferLunar: subscription.useLunar)
         }
         .alert("确认未重复续订并解锁重试？", isPresented: $showingManualOverrideConfirm) {
             Button("取消", role: .cancel) {}

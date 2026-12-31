@@ -20,7 +20,7 @@ struct PaymentEditor: View {
     @State private var note: String
     @State private var isBusy = false
     @State private var errorMessage: String?
-    @State private var showingDatePicker = false
+    @State private var tool: PaymentTool?
     @State private var confirmDelete = false
 
     init(
@@ -65,7 +65,7 @@ struct PaymentEditor: View {
                     }
                 }
                 Button {
-                    showingDatePicker = true
+                    tool = .date
                 } label: {
                     HStack {
                         Text("付款日期")
@@ -82,7 +82,8 @@ struct PaymentEditor: View {
                 amountText: $amountText,
                 currency: $currency,
                 title: "金额",
-                allowEmpty: false
+                allowEmpty: false,
+                openKeypad: { tool = .calculator }
             )
 
             Section("备注") {
@@ -119,9 +120,6 @@ struct PaymentEditor: View {
                 .keyboardShortcut("s", modifiers: .command)
             }
         }
-        .sheet(isPresented: $showingDatePicker) {
-            DualCalendarSheet(title: "选择付款日期", dateString: $dateString, preferLunar: false)
-        }
         .alert(
             "删除付款记录？",
             isPresented: $confirmDelete
@@ -143,6 +141,14 @@ struct PaymentEditor: View {
             .background(Color(.systemGroupedBackground))
 
         NavigationStack { adaptiveForm }
+            .sheet(item: $tool) { selection in
+                switch selection {
+                case .calculator:
+                    MathKeypadSheet(initialExpression: amountText, currency: currency) { amountText = $0 }
+                case .date:
+                    DualCalendarSheet(title: "选择付款日期", dateString: $dateString, preferLunar: false)
+                }
+            }
     }
 
     private func save() {

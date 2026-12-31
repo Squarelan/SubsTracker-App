@@ -64,7 +64,6 @@ struct AppRoot: View {
                         maxWidth: deps.debugWindowWidthOverride != nil ? effectiveWidth : .infinity,
                         maxHeight: .infinity
                     )
-                    .clipped()
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             .background(Color(.systemGroupedBackground))

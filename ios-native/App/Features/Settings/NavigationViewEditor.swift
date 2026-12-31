@@ -4,6 +4,7 @@ import SubsTrackerCore
 struct NavigationViewEditor: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.workspaceLayoutMetrics) private var layoutMetrics
+    @Environment(\.colorScheme) private var systemScheme
     @ObservedObject var deps: AppDependencies
 
     @State private var draft: NavigationPreferences
@@ -97,7 +98,8 @@ struct NavigationViewEditor: View {
                 }
                 .padding(.vertical, 10)
                 .padding(.horizontal, 8)
-                .background(previewBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(.regularMaterial, in: Capsule())
+                .environment(\.colorScheme, draft.themeMode.colorScheme ?? systemScheme)
             }
 
             Section {
@@ -124,7 +126,7 @@ struct NavigationViewEditor: View {
                         Spacer()
 
                         if tab.isLockedVisible {
-                            Text("固定")
+                            Image(systemName: "lock.fill").accessibilityLabel("始终显示")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         } else {
@@ -145,21 +147,17 @@ struct NavigationViewEditor: View {
                     draft.tabs.move(fromOffsets: from, toOffset: to)
                 }
             } header: {
-                Text("底部导航栏（可拖动排序）")
+                Text("导航项目")
             } footer: {
-                Text("「订阅」与「设置」为必需入口不可隐藏；隐藏后的页面可从订阅页右上角更多菜单访问。标签名限 1–4 个字符。")
+                Text("点编辑调整顺序。隐藏的页面可从订阅页的更多菜单打开。")
             }
 
-            Section("预设组合") {
-                Button("保存当前为预设组合") {
+            Section("预设") {
+                Button("存为预设", systemImage: "plus.circle") {
                     presetNameDraft = ""
                     showSavePresetAlert = true
                 }
-                if draft.presets.isEmpty {
-                    Text("暂无自定义预设")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                } else {
+                if !draft.presets.isEmpty {
                     ForEach(draft.presets) { preset in
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
@@ -186,19 +184,6 @@ struct NavigationViewEditor: View {
             }
 
             Section {
-                Button {
-                    applyChanges()
-                } label: {
-                    HStack {
-                        Spacer()
-                        Text("应用外观与导航")
-                            .fontWeight(.semibold)
-                        Spacer()
-                    }
-                }
-                .disabled(hasInvalidTitle)
-                .accessibilityIdentifier("nav_apply_button")
-
                 Button("撤销上一步") {
                     if let prev = undoStack.popLast() {
                         draft = prev
@@ -218,6 +203,7 @@ struct NavigationViewEditor: View {
                 .accessibilityIdentifier("nav_reset_button")
             }
         }
+        .listSectionSpacing(18)
         .centeredAdaptiveMaxWidth(layoutMetrics.editorFormMaxWidth)
         .background(Color(.systemGroupedBackground))
         .navigationTitle("外观与导航")
@@ -226,6 +212,12 @@ struct NavigationViewEditor: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 EditButton()
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("应用") { applyChanges() }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(hasInvalidTitle || draft == deps.navPrefs)
+                    .accessibilityIdentifier("nav_apply_button")
             }
             ToolbarItem(placement: .topBarLeading) {
                 if isDirty {
@@ -281,14 +273,6 @@ struct NavigationViewEditor: View {
 
     private var hasInvalidTitle: Bool {
         draft.tabs.contains { NavigationPreferences.validateTabTitle($0.title) != nil }
-    }
-
-    private var previewBackground: Color {
-        switch draft.themeMode {
-        case .light: return Color.white
-        case .dark: return Color(white: 0.14)
-        case .system: return Color(.secondarySystemGroupedBackground)
-        }
     }
 
     private func pushUndo() {

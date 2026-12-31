@@ -129,7 +129,9 @@ final class WorkspaceLayoutTests: XCTestCase {
 
     func testDashboardColumnsAndFormMaxWidths() {
         let phone = WorkspaceLayout.resolve(windowWidth: 390, windowHeight: 844)
-        XCTAssertEqual(phone.dashboardMetricColumns, 1)
+        XCTAssertEqual(phone.dashboardMetricColumns, 2)
+        XCTAssertEqual(WorkspaceLayout.resolve(windowWidth: 350, windowHeight: 700).dashboardMetricColumns, 1)
+        XCTAssertEqual(WorkspaceLayout.resolve(windowWidth: 390, windowHeight: 844, isAccessibilityCategory: true).dashboardMetricColumns, 1)
         XCTAssertFalse(phone.chartsSideBySide)
         XCTAssertEqual(phone.editorFormMaxWidth, 390)
         XCTAssertEqual(phone.loginFormMaxWidth, 390)

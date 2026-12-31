@@ -168,7 +168,7 @@ struct DashboardView: View {
 
             Section("费用概览") {
                 kpiGrid(stats)
-                    .listRowInsets(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12))
+                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
                     .listRowBackground(Color.clear)
             }
 
@@ -196,14 +196,20 @@ struct DashboardView: View {
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     } else {
-                        breakdownChart(slices)
                         ForEach(slices) { slice in
-                            breakdownSliceRow(slice)
+                            VStack(spacing: 9) {
+                                breakdownSliceRow(slice)
+                                ProgressView(value: min(1, max(0, Double(slice.percentage) / 100)))
+                                    .tint(.accentColor)
+                                    .accessibilityHidden(true)
+                            }
+                            .padding(.vertical, 6)
+                            .accessibilityElement(children: .combine)
                         }
                     }
                 }
             } header: {
-                Text("周期折算分布（服务端折算）")
+                Text("支出分布")
             }
 
             Section("未来 7 天即将到期") {
@@ -323,19 +329,19 @@ struct DashboardView: View {
         let cols = Array(repeating: GridItem(.flexible(), spacing: 10), count: count)
         return LazyVGrid(columns: cols, spacing: 10) {
             kpiCard(
-                title: "本月实付",
+                title: "本月实付", icon: "calendar",
                 value: CurrencyFormat.format(stats.monthlyExpense.amount, currency: "CNY"),
                 subtitle: trendText(stats.monthlyExpense),
                 tint: .blue
             )
             kpiCard(
-                title: "年度实付",
+                title: "年度实付", icon: "chart.bar.fill",
                 value: CurrencyFormat.format(stats.yearlyExpense.amount, currency: "CNY"),
                 subtitle: "月均 \(CurrencyFormat.format(stats.yearlyExpense.monthlyAverage, currency: "CNY"))",
                 tint: .indigo
             )
             kpiCard(
-                title: "周期折算 / 月",
+                title: "折合每月", icon: "repeat",
                 value: stats.recurringExpense.pricedCount > 0
                     ? CurrencyFormat.format(stats.recurringExpense.monthly, currency: "CNY")
                     : "暂无已定价",
@@ -348,9 +354,9 @@ struct DashboardView: View {
                 path.append(.due7)
             } label: {
                 kpiCard(
-                    title: "活跃 / 7 天临期",
+                    title: "活跃 / 临期", icon: "clock.fill",
                     value: "\(stats.activeSubscriptions.active) / \(stats.activeSubscriptions.expiringSoon)",
-                    subtitle: "查看临期明细 ›",
+                    subtitle: "7 天内到期 ›",
                     tint: stats.activeSubscriptions.expiringSoon > 0 ? .orange : .green
                 )
             }
@@ -396,26 +402,30 @@ struct DashboardView: View {
         }
     }
 
-    private func kpiCard(title: String, value: String, subtitle: String, tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+    private func kpiCard(title: String, icon: String, value: String, subtitle: String, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .foregroundStyle(tint)
+                    .accessibilityHidden(true)
+                Text(title).foregroundStyle(.secondary)
+            }
+            .font(.subheadline.weight(.medium))
             Text(value)
-                .font(.title3.weight(.bold))
-                .foregroundStyle(tint)
+                .font(.system(.title2, design: .rounded, weight: .semibold))
                 .monospacedDigit()
                 .lineLimit(1)
-                .minimumScaleFactor(0.75)
+                .minimumScaleFactor(0.65)
+                .foregroundStyle(.primary)
             Text(subtitle)
-                .font(.caption2)
+                .font(.footnote)
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
+        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder
@@ -427,9 +437,10 @@ struct DashboardView: View {
                 y: .value("项", slice.label)
             )
             .cornerRadius(4)
-            .foregroundStyle(.blue.gradient)
+            .foregroundStyle(Color.accentColor.gradient)
         }
-        .frame(height: max(120, CGFloat(slices.count * 34)))
+        .chartYAxis { AxisMarks(position: .leading) { AxisValueLabel() } }
+        .frame(height: max(144, CGFloat(slices.count * 44)))
         .padding(.vertical, 6)
         .accessibilityIdentifier("dashboard_swift_chart")
         #else

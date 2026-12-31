@@ -74,7 +74,7 @@ public struct WorkspaceLayoutMetrics: Equatable, Sendable {
             return contentWidth >= 780 ? 2 : 1
         }
         if contentWidth >= 860 { return 3 }
-        if contentWidth >= 520 { return 2 }
+        if contentWidth >= 360 { return 2 }
         return 1
     }
 

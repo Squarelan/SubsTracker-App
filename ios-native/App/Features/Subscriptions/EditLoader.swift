@@ -37,7 +37,7 @@ struct EditLoader: View {
             }
         }
         .task {
-            await loadLatest()
+            if loadedSubscription == nil { await loadLatest() }
         }
     }
 
