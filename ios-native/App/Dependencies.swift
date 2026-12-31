@@ -489,11 +489,14 @@ final class AppDependencies: ObservableObject {
         config.protocolClasses = [FixtureURLProtocol.self]
         let session = URLSession(configuration: config)
 
-        let bioAdapter: BiometricAuthAdapter = coldLockAutoSuccess
-            ? FakeBiometricAdapter(available: true, result: .success)
-            : (isLockTest
-                ? ScriptedBiometricAdapter(results: [.cancelled("身份验证已取消，请重试"), .success])
-                : FakeBiometricAdapter(available: true, result: .success))
+        let bioAdapter: BiometricAuthAdapter
+        if coldLockAutoSuccess {
+            bioAdapter = FakeBiometricAdapter(available: true, result: .success)
+        } else if isLockTest {
+            bioAdapter = ScriptedBiometricAdapter(results: [.cancelled("身份验证已取消，请重试"), .success])
+        } else {
+            bioAdapter = FakeBiometricAdapter(available: true, result: .success)
+        }
 
         let reconciler = LocalNotificationReconciler(
             client: FixtureUserNotificationClient(),
