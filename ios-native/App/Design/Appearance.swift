@@ -23,14 +23,12 @@ struct BrandAppIconView: View {
     var size: CGFloat = 64
 
     var body: some View {
-        Image(systemName: "rectangle.stack.fill")
-            .font(.system(size: size * 0.48, weight: .semibold))
-            .foregroundStyle(.white)
+        Image("BrandMark")
+            .renderingMode(.original)
+            .resizable()
+            .scaledToFit()
             .frame(width: size, height: size)
-            .background(
-                Color.accentColor,
-                in: RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
-            )
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.235, style: .continuous))
             .accessibilityHidden(true)
     }
 }

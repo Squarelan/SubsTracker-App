@@ -37,6 +37,7 @@ struct PrivacyLockWindowHost: UIViewRepresentable {
             hostView: uiView,
             scene: scene,
             visible: isCurtainVisible,
+            forcedDarkMode: forcedDarkMode,
             rootView: AnyView(content)
         )
     }
@@ -63,7 +64,13 @@ struct PrivacyLockWindowHost: UIViewRepresentable {
         private var pendingRetry = false
         private var desiredVisible = false
 
-        func update(hostView: UIView, scene: UIWindowScene?, visible: Bool, rootView: AnyView) {
+        func update(
+            hostView: UIView,
+            scene: UIWindowScene?,
+            visible: Bool,
+            forcedDarkMode: Bool,
+            rootView: AnyView
+        ) {
             desiredVisible = visible
             UIView.performWithoutAnimation {
                 if !visible {
@@ -83,7 +90,7 @@ struct PrivacyLockWindowHost: UIViewRepresentable {
                             guard let self, self.pendingRetry, self.desiredVisible else { return }
                             self.pendingRetry = false
                             if let hostView, let resolvedScene = hostView.window?.windowScene {
-                                self.update(hostView: hostView, scene: resolvedScene, visible: true, rootView: rootView)
+                                self.update(hostView: hostView, scene: resolvedScene, visible: true, forcedDarkMode: forcedDarkMode, rootView: rootView)
                             }
                         }
                     }
@@ -91,16 +98,27 @@ struct PrivacyLockWindowHost: UIViewRepresentable {
                 }
 
                 pendingRetry = false
+                let targetStyle: UIUserInterfaceStyle = forcedDarkMode
+                    ? .dark
+                    : (hostView.window?.overrideUserInterfaceStyle ?? .unspecified)
                 if overlayWindow == nil || overlayWindow?.windowScene !== scene {
                     let win = UIWindow(windowScene: scene)
                     win.windowLevel = .alert + 1
+                    win.isOpaque = true
+                    win.overrideUserInterfaceStyle = targetStyle
                     win.backgroundColor = .systemBackground
                     let host = UIHostingController(rootView: rootView)
+                    host.view.isOpaque = true
                     host.view.backgroundColor = .systemBackground
                     win.rootViewController = host
                     overlayWindow = win
                     hostingController = host
                 } else {
+                    overlayWindow?.overrideUserInterfaceStyle = targetStyle
+                    overlayWindow?.isOpaque = true
+                    overlayWindow?.backgroundColor = .systemBackground
+                    hostingController?.view.isOpaque = true
+                    hostingController?.view.backgroundColor = .systemBackground
                     hostingController?.rootView = rootView
                 }
 
