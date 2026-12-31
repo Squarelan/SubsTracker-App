@@ -17,10 +17,21 @@ public enum WidgetSnapshotBuilder {
             ? bootstrap.timezone
             : (dashboard?.timezone ?? "Asia/Shanghai")
 
-        let activeSubs = bootstrap.subscriptions.filter { $0.isActive && $0.parsedExpiryDate != nil }
+        let activeSubs = bootstrap.subscriptions.filter {
+            $0.isActive &&
+            $0.parsedExpiryDate != nil &&
+            $0.canScheduleExpiry &&
+            !$0.isLifetime &&
+            !$0.isUnknownMode &&
+            $0.lifecycleState == "normal"
+        }
+        let allActiveCount = bootstrap.subscriptions.filter {
+            $0.isActive && $0.lifecycleState == "normal"
+        }.count
         let withDays: [(Subscription, Int)] = activeSubs.compactMap { sub in
             guard let expiry = sub.parsedExpiryDate else { return nil }
             let days = CalendarDay.daysBetween(from: now, to: expiry, timezone: tz)
+            if sub.isOnce && days < 0 { return nil }
             return (sub, days)
         }.sorted { lhs, rhs in
             if lhs.1 != rhs.1 { return lhs.1 < rhs.1 }
@@ -41,7 +52,7 @@ public enum WidgetSnapshotBuilder {
                 currencySymbol: "¥",
                 monthlyRecurring: 0,
                 monthlyPaid: 0,
-                activeCount: dashboard?.activeSubscriptions.active ?? activeSubs.count,
+                activeCount: dashboard?.activeSubscriptions.active ?? allActiveCount,
                 expiringSoonCount: expiringSoonCount,
                 isPrivate: true,
                 upcomingItems: [
@@ -94,7 +105,7 @@ public enum WidgetSnapshotBuilder {
             currencySymbol: "¥",
             monthlyRecurring: monthlyRecurring,
             monthlyPaid: monthlyPaid,
-            activeCount: dashboard?.activeSubscriptions.active ?? activeSubs.count,
+            activeCount: dashboard?.activeSubscriptions.active ?? allActiveCount,
             expiringSoonCount: expiringSoonCount,
             isPrivate: false,
             upcomingItems: topItems

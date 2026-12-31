@@ -88,6 +88,7 @@ public final class APIClient: @unchecked Sendable {
         var request = URLRequest(url: url, timeoutInterval: timeout)
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("1", forHTTPHeaderField: SubscriptionModesContract.headerName)
         if body != nil && headers["Content-Type"] == nil {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }

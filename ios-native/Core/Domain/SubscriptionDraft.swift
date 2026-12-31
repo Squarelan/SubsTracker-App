@@ -12,9 +12,9 @@ public struct SubscriptionWritePayload: Encodable, Equatable, Sendable {
     public let customType: String
     public let category: String
     public let startDate: String?
-    public let expiryDate: String
-    public let periodValue: Int
-    public let periodUnit: String
+    public let expiryDate: String?
+    public let periodValue: Int?
+    public let periodUnit: String?
     public let endOfMonth: Bool
     public let notes: String
     public let amount: Double?
@@ -22,16 +22,24 @@ public struct SubscriptionWritePayload: Encodable, Equatable, Sendable {
     public let isActive: Bool
     public let autoRenew: Bool
     public let useLunar: Bool
+    public let expiryAction: String?
+    public let retentionDays: Int?
+    public let deleteConfirmed: Bool?
+    public let expectedRevision: Int?
     public let reminderRules: [ReminderRule]
 
     enum CodingKeys: String, CodingKey {
         case name, subscriptionMode, customType, category, startDate, expiryDate
         case periodValue, periodUnit, endOfMonth, notes, amount, currency
-        case isActive, autoRenew, useLunar, reminderRules
+        case isActive, autoRenew, useLunar, expiryAction, retentionDays
+        case deleteConfirmed, expectedRevision, reminderRules
     }
 
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
+        let isOnce = subscriptionMode == "once"
+        let isLifetime = subscriptionMode == "lifetime"
+        let isRecurring = !isOnce && !isLifetime
         try c.encode(name, forKey: .name)
         try c.encode(subscriptionMode, forKey: .subscriptionMode)
         try c.encode(customType, forKey: .customType)
@@ -39,13 +47,20 @@ public struct SubscriptionWritePayload: Encodable, Equatable, Sendable {
         if let startDate, !startDate.isEmpty {
             try c.encode(startDate, forKey: .startDate)
         }
-        try c.encode(expiryDate, forKey: .expiryDate)
-        try c.encode(periodValue, forKey: .periodValue)
-        try c.encode(periodUnit, forKey: .periodUnit)
-        try c.encode(useLunar ? false : endOfMonth, forKey: .endOfMonth)
+        if isLifetime || expiryDate == nil || expiryDate?.isEmpty == true {
+            try c.encodeNil(forKey: .expiryDate)
+        } else {
+            try c.encode(expiryDate, forKey: .expiryDate)
+        }
+        if isRecurring, let periodValue, let periodUnit {
+            try c.encode(periodValue, forKey: .periodValue)
+            try c.encode(periodUnit, forKey: .periodUnit)
+        } else {
+            try c.encodeNil(forKey: .periodValue)
+            try c.encodeNil(forKey: .periodUnit)
+        }
+        try c.encode((isRecurring && !useLunar) ? endOfMonth : false, forKey: .endOfMonth)
         try c.encode(notes, forKey: .notes)
-        // Encode explicit null when unpriced so PUT can clear a previously set amount,
-        // while keeping empty distinct from 0.
         if let amount {
             try c.encode(amount, forKey: .amount)
         } else {
@@ -53,9 +68,26 @@ public struct SubscriptionWritePayload: Encodable, Equatable, Sendable {
         }
         try c.encode(currency, forKey: .currency)
         try c.encode(isActive, forKey: .isActive)
-        try c.encode(autoRenew, forKey: .autoRenew)
-        try c.encode(useLunar, forKey: .useLunar)
-        try c.encode(reminderRules, forKey: .reminderRules)
+        try c.encode(isRecurring ? autoRenew : false, forKey: .autoRenew)
+        try c.encode(isRecurring ? useLunar : false, forKey: .useLunar)
+        if isOnce {
+            try c.encode(expiryAction ?? "keep", forKey: .expiryAction)
+            if (expiryAction ?? "keep") == "delete" {
+                try c.encode(retentionDays ?? 7, forKey: .retentionDays)
+            } else {
+                try c.encodeNil(forKey: .retentionDays)
+            }
+            if deleteConfirmed == true {
+                try c.encode(true, forKey: .deleteConfirmed)
+            }
+        } else {
+            try c.encodeNil(forKey: .expiryAction)
+            try c.encodeNil(forKey: .retentionDays)
+        }
+        if let expectedRevision {
+            try c.encode(expectedRevision, forKey: .expectedRevision)
+        }
+        try c.encode(isLifetime ? [] : reminderRules, forKey: .reminderRules)
     }
 }
 
@@ -83,6 +115,9 @@ public struct SubscriptionDraft: Equatable, Sendable {
     public var amountText: String
     public var currency: String
     public var subscriptionMode: String
+    public var expiryAction: String?
+    public var deleteConfirmed: Bool
+    public var expectedRevision: Int?
     public var periodValueText: String
     public var periodUnit: String
     public var useLunar: Bool
@@ -144,16 +179,22 @@ public struct SubscriptionDraft: Equatable, Sendable {
 
         if let parsedExp = src?.parsedExpiryDate {
             self.expiryDateString = CalendarDay.formatYYYYMMDD(parsedExp, timezone: timezone)
+        } else if (src?.subscriptionMode ?? "cycle") == "lifetime" {
+            self.expiryDateString = ""
         } else {
             let plus30 = Calendar(identifier: .gregorian).date(byAdding: .day, value: 30, to: now) ?? now
             self.expiryDateString = CalendarDay.formatYYYYMMDD(plus30, timezone: timezone)
         }
 
-        let lunar = src?.useLunar ?? false
+        let isLifetimeSrc = (src?.subscriptionMode ?? "cycle") == "lifetime"
+        let isOnceSrc = (src?.subscriptionMode ?? "cycle") == "once"
+        let lunar = (isLifetimeSrc || isOnceSrc) ? false : (src?.useLunar ?? false)
         self.useLunar = lunar
-        self.endOfMonth = lunar ? false : (src?.endOfMonth ?? false)
+        self.endOfMonth = (lunar || isLifetimeSrc || isOnceSrc) ? false : (src?.endOfMonth ?? false)
 
-        if isClone, let cloneFrom {
+        if isLifetimeSrc {
+            self.rules = []
+        } else if isClone, let cloneFrom {
             self.rules = cloneFrom.reminderRules.isEmpty
                 ? []
                 : Self.cloneReminderRulesFresh(cloneFrom.reminderRules, now: now)
@@ -169,9 +210,12 @@ public struct SubscriptionDraft: Equatable, Sendable {
             self.category = src.category
             self.amountText = src.amount.map { String(format: "%.2f", $0) } ?? ""
             self.subscriptionMode = src.subscriptionMode
+            self.expiryAction = isOnceSrc ? (src.expiryAction ?? (isEdit ? "keep" : "delete")) : nil
+            self.deleteConfirmed = false
+            self.expectedRevision = isEdit ? src.revision : nil
             self.periodValueText = "\(src.periodValue)"
             self.periodUnit = src.periodUnit
-            self.autoRenew = src.autoRenew
+            self.autoRenew = (isOnceSrc || isLifetimeSrc) ? false : src.autoRenew
             self.isActive = src.isActive
             self.notes = src.notes
         } else {
@@ -180,6 +224,9 @@ public struct SubscriptionDraft: Equatable, Sendable {
             self.category = ""
             self.amountText = ""
             self.subscriptionMode = "cycle"
+            self.expiryAction = nil
+            self.deleteConfirmed = false
+            self.expectedRevision = nil
             self.periodValueText = "1"
             self.periodUnit = "month"
             self.autoRenew = true
@@ -204,21 +251,29 @@ public struct SubscriptionDraft: Equatable, Sendable {
             }
         }
 
-        let trimmedPeriod = periodValueText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let pv = Int(trimmedPeriod) {
-            if pv < 1 || pv > 1000 {
+        let isOnce = subscriptionMode == "once"
+        let isLifetime = subscriptionMode == "lifetime"
+        let isRecurring = !isOnce && !isLifetime
+
+        if isRecurring {
+            let trimmedPeriod = periodValueText.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let pv = Int(trimmedPeriod) {
+                if pv < 1 || pv > 1000 {
+                    errors["period"] = "周期数值必须为 1–1000 的整数"
+                }
+            } else {
                 errors["period"] = "周期数值必须为 1–1000 的整数"
             }
-        } else {
-            errors["period"] = "周期数值必须为 1–1000 的整数"
         }
 
-        guard let expSolar = SolarDate.parse(expiryDateString) else {
-            errors["expiry"] = "到期日期格式无效（YYYY-MM-DD）"
-            return errors
-        }
-        if useLunar && !(LunarCalendar.minYear...LunarCalendar.maxYear).contains(expSolar.year) {
-            errors["expiry"] = "农历仅支持 1900–2100 年"
+        if !isLifetime {
+            guard let expSolar = SolarDate.parse(expiryDateString) else {
+                errors["expiry"] = "到期日期格式无效（YYYY-MM-DD）"
+                return errors
+            }
+            if isRecurring && useLunar && !(LunarCalendar.minYear...LunarCalendar.maxYear).contains(expSolar.year) {
+                errors["expiry"] = "农历仅支持 1900–2100 年"
+            }
         }
         if let start = startDateString, !start.isEmpty, SolarDate.parse(start) == nil {
             errors["start"] = "开始日期格式无效（YYYY-MM-DD）"
@@ -227,6 +282,9 @@ public struct SubscriptionDraft: Equatable, Sendable {
     }
 
     public func toPayload() -> SubscriptionWritePayload {
+        let isOnce = subscriptionMode == "once"
+        let isLifetime = subscriptionMode == "lifetime"
+        let isRecurring = !isOnce && !isLifetime
         let rawAmount = amountText.trimmingCharacters(in: .whitespacesAndNewlines)
         let amount: Double?
         if rawAmount.isEmpty {
@@ -237,6 +295,7 @@ public struct SubscriptionDraft: Equatable, Sendable {
         }
         let periodValue = max(1, min(1000, Int(periodValueText.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 1))
         let trimmedStart = startDateString?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedAction = isOnce ? (expiryAction ?? "keep") : nil
 
         return SubscriptionWritePayload(
             name: name.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -244,17 +303,21 @@ public struct SubscriptionDraft: Equatable, Sendable {
             customType: customType.trimmingCharacters(in: .whitespacesAndNewlines),
             category: category.trimmingCharacters(in: .whitespacesAndNewlines),
             startDate: (trimmedStart?.isEmpty == false) ? trimmedStart : nil,
-            expiryDate: expiryDateString.trimmingCharacters(in: .whitespacesAndNewlines),
-            periodValue: periodValue,
-            periodUnit: periodUnit,
-            endOfMonth: useLunar ? false : endOfMonth,
+            expiryDate: isLifetime ? nil : expiryDateString.trimmingCharacters(in: .whitespacesAndNewlines),
+            periodValue: isRecurring ? periodValue : nil,
+            periodUnit: isRecurring ? periodUnit : nil,
+            endOfMonth: (isRecurring && !useLunar) ? endOfMonth : false,
             notes: notes.trimmingCharacters(in: .whitespacesAndNewlines),
             amount: amount,
             currency: currency.uppercased(),
             isActive: isActive,
-            autoRenew: autoRenew,
-            useLunar: useLunar,
-            reminderRules: rules
+            autoRenew: isRecurring ? autoRenew : false,
+            useLunar: isRecurring ? useLunar : false,
+            expiryAction: resolvedAction,
+            retentionDays: (isOnce && resolvedAction == "delete") ? 7 : nil,
+            deleteConfirmed: (isOnce && deleteConfirmed) ? true : nil,
+            expectedRevision: expectedRevision,
+            reminderRules: isLifetime ? [] : rules
         )
     }
 
@@ -269,6 +332,7 @@ public struct SubscriptionDraft: Equatable, Sendable {
             amountText.trimmingCharacters(in: .whitespacesAndNewlines),
             currency.uppercased(),
             subscriptionMode,
+            expiryAction ?? "",
             periodValueText.trimmingCharacters(in: .whitespacesAndNewlines),
             periodUnit,
             "\(useLunar)",

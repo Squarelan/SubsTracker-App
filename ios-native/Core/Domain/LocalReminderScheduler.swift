@@ -256,8 +256,17 @@ public enum LocalReminderScheduler {
         }
 
         for sub in subscriptions {
-            guard sub.isActive, !sub.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
-            guard let expiryUTC = sub.parsedExpiryDate else { continue }
+            guard sub.isActive,
+                  !sub.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  sub.canScheduleExpiry,
+                  !sub.isLifetime,
+                  !sub.isUnknownMode,
+                  sub.lifecycleState == "normal",
+                  let expiryUTC = sub.parsedExpiryDate else { continue }
+            if sub.isOnce {
+                let expDay = CalendarDayStamp.from(expiryUTC, calendar: localCal)
+                if expDay < nowDay { continue }
+            }
 
             let effectiveRules: [ReminderRule]
             if !sub.reminderRules.isEmpty {

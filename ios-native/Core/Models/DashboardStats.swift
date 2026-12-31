@@ -199,8 +199,9 @@ public struct DashboardPaymentItem: Codable, Identifiable, Equatable, Sendable {
     public let amount: Double
     public let currency: String
     public let note: String
+    public let subscriptionPurged: Bool
 
-    public init(id: String, paymentID: String? = nil, subID: String? = nil, name: String, date: String, amount: Double, currency: String = "CNY", note: String = "") {
+    public init(id: String, paymentID: String? = nil, subID: String? = nil, name: String, date: String, amount: Double, currency: String = "CNY", note: String = "", subscriptionPurged: Bool = false) {
         self.id = id
         self.paymentID = paymentID
         self.subID = subID
@@ -209,10 +210,11 @@ public struct DashboardPaymentItem: Codable, Identifiable, Equatable, Sendable {
         self.amount = amount
         self.currency = currency.uppercased()
         self.note = note
+        self.subscriptionPurged = subscriptionPurged
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, paymentId, subId, subID, subscriptionId, name, subscriptionName, paymentDate, date, amount, currency, note
+        case id, paymentId, subId, subID, subscriptionId, name, subscriptionName, paymentDate, date, amount, currency, note, subscriptionPurged
     }
 
     public init(from decoder: Decoder) throws {
@@ -234,6 +236,7 @@ public struct DashboardPaymentItem: Codable, Identifiable, Equatable, Sendable {
         amount = DashboardJSONValueHelper.optionalAmount(in: c, forKey: .amount) ?? 0
         currency = (DashboardJSONValueHelper.nonEmptyString(in: c, forKey: .currency) ?? "CNY").uppercased()
         note = (try? c.decodeIfPresent(String.self, forKey: .note)) ?? ""
+        subscriptionPurged = (try? c.decodeIfPresent(Bool.self, forKey: .subscriptionPurged)) ?? false
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -248,6 +251,9 @@ public struct DashboardPaymentItem: Codable, Identifiable, Equatable, Sendable {
         try c.encode(amount, forKey: .amount)
         try c.encode(currency, forKey: .currency)
         try c.encode(note, forKey: .note)
+        if subscriptionPurged {
+            try c.encode(subscriptionPurged, forKey: .subscriptionPurged)
+        }
     }
 }
 
@@ -261,8 +267,12 @@ public struct DashboardUpcomingItem: Codable, Identifiable, Equatable, Sendable 
     public let priceState: DashboardPriceState?
     public let currency: String
     public let category: String
+    public let subscriptionMode: String
+    public let canRenew: Bool?
 
-    public init(id: String, subID: String? = nil, name: String, expiryDate: String, daysRemaining: Int?, amount: Double? = nil, priceState: DashboardPriceState? = nil, currency: String = "CNY", category: String = "") {
+    public var isOnce: Bool { subscriptionMode == "once" }
+
+    public init(id: String, subID: String? = nil, name: String, expiryDate: String, daysRemaining: Int?, amount: Double? = nil, priceState: DashboardPriceState? = nil, currency: String = "CNY", category: String = "", subscriptionMode: String = "cycle", canRenew: Bool? = nil) {
         self.id = id
         self.subID = subID
         self.name = name
@@ -272,10 +282,12 @@ public struct DashboardUpcomingItem: Codable, Identifiable, Equatable, Sendable 
         self.priceState = priceState
         self.currency = currency.uppercased()
         self.category = category
+        self.subscriptionMode = subscriptionMode
+        self.canRenew = canRenew
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, subId, subID, subscriptionId, name, renewalDate, expiryDate, daysUntilRenewal, daysRemaining, amount, priceState, currency, category
+        case id, subId, subID, subscriptionId, name, renewalDate, expiryDate, daysUntilRenewal, daysRemaining, amount, priceState, currency, category, subscriptionMode, canRenew
     }
 
     public init(from decoder: Decoder) throws {
@@ -301,6 +313,8 @@ public struct DashboardUpcomingItem: Codable, Identifiable, Equatable, Sendable 
         }
         currency = (DashboardJSONValueHelper.nonEmptyString(in: c, forKey: .currency) ?? "CNY").uppercased()
         category = (try? c.decodeIfPresent(String.self, forKey: .category)) ?? ""
+        subscriptionMode = DashboardJSONValueHelper.nonEmptyString(in: c, forKey: .subscriptionMode) ?? "cycle"
+        canRenew = try? c.decodeIfPresent(Bool.self, forKey: .canRenew)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -317,6 +331,8 @@ public struct DashboardUpcomingItem: Codable, Identifiable, Equatable, Sendable 
         try c.encodeIfPresent(priceState, forKey: .priceState)
         try c.encode(currency, forKey: .currency)
         try c.encode(category, forKey: .category)
+        try c.encode(subscriptionMode, forKey: .subscriptionMode)
+        try c.encodeIfPresent(canRenew, forKey: .canRenew)
     }
 }
 

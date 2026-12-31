@@ -51,6 +51,49 @@ public struct SubscriptionRepository: Sendable {
         try checkOptionalSuccess(data, fallbackMessage: "删除失败")
     }
 
+    public func listHistory(
+        state: String = "trashed",
+        cursor: String? = nil,
+        query: String? = nil,
+        limit: Int = 50
+    ) async throws -> SubscriptionHistoryPage {
+        var items: [URLQueryItem] = [
+            URLQueryItem(name: "state", value: state),
+            URLQueryItem(name: "limit", value: "\(limit)")
+        ]
+        if let cursor, !cursor.isEmpty {
+            items.append(URLQueryItem(name: "cursor", value: cursor))
+        }
+        if let query, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            items.append(URLQueryItem(name: "query", value: query.trimmingCharacters(in: .whitespacesAndNewlines)))
+        }
+        let (data, _) = try await client.sendData(
+            method: "GET",
+            path: "/api/subscription-history",
+            queryItems: items
+        )
+        return try JSONDecoder().decode(SubscriptionHistoryPage.self, from: data)
+    }
+
+    public func restore(
+        id: String,
+        expectedRevision: Int,
+        mutationID: String = UUID().uuidString
+    ) async throws -> Subscription {
+        let encoded = Endpoint.encodeSegment(id)
+        struct Body: Encodable {
+            let expectedRevision: Int
+            let mutationId: String
+        }
+        let body = try JSONEncoder().encode(Body(expectedRevision: expectedRevision, mutationId: mutationID))
+        let (data, _) = try await client.sendData(
+            method: "POST",
+            path: "/api/subscriptions/\(encoded)/restore",
+            body: body
+        )
+        return try decodeSubscriptionEnvelope(data, fallbackMessage: "恢复失败")
+    }
+
     public func renew(
         id: String,
         paymentDate: String? = nil,

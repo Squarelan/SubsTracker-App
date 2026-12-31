@@ -2,13 +2,16 @@ import Foundation
 
 public struct BootstrapCapabilities: Codable, Equatable, Sendable {
     public let subscriptionIcons: Bool?
+    public let subscriptionModes: SubscriptionModesCapability?
 
-    public init(subscriptionIcons: Bool? = nil) {
+    public init(subscriptionIcons: Bool? = nil, subscriptionModes: SubscriptionModesCapability? = nil) {
         self.subscriptionIcons = subscriptionIcons
+        self.subscriptionModes = subscriptionModes
     }
 
     enum CodingKeys: String, CodingKey {
         case subscriptionIcons
+        case subscriptionModes
     }
 
     public init(from decoder: Decoder) throws {
@@ -20,6 +23,7 @@ public struct BootstrapCapabilities: Codable, Equatable, Sendable {
         } else {
             subscriptionIcons = nil
         }
+        subscriptionModes = try? c.decodeIfPresent(SubscriptionModesCapability.self, forKey: .subscriptionModes)
     }
 }
 
@@ -34,6 +38,10 @@ public struct BootstrapData: Codable, Equatable, Sendable {
 
     public var supportsSubscriptionIcons: Bool {
         capabilities?.subscriptionIcons == true
+    }
+
+    public var supportsSubscriptionModes: Bool {
+        (capabilities?.subscriptionModes?.version ?? 0) >= 1
     }
 
     public init(
