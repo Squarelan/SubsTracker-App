@@ -376,6 +376,17 @@ class IconSyncStore {
     await _persist(serverId);
   }
 
+  /// 删除订阅后清理该实例该 ID 的已确认图标、待同步队列与冲突记录。
+  Future<void> removeForSubscription(String serverId, String subId) async {
+    _ensureLoaded(serverId);
+    final c1 = _memConfirmed[serverId]!.remove(subId) != null;
+    final c2 = _memPending[serverId]!.remove(subId) != null;
+    final c3 = _memConflicts[serverId]!.remove(subId) != null;
+    if (c1 || c2 || c3) {
+      await _persist(serverId);
+    }
+  }
+
   /// 用户显式选择「采用服务器版本」解决冲突。
   Future<void> resolveConflictAcceptServer(
     String serverId,

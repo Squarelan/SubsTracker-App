@@ -420,7 +420,7 @@ class _SubscriptionWorkspaceState extends ConsumerState<SubscriptionWorkspace> {
             return SubscriptionDetailScreen(
               key: ValueKey('phone_detail_${stamp?.serverId}_$selectedId'),
               subscriptionId: selectedId,
-              onDeleted: _navigateToList,
+              onDeleted: (_) => _navigateToList(),
               onNotFoundBack: _navigateToList,
             );
           }
@@ -429,7 +429,7 @@ class _SubscriptionWorkspaceState extends ConsumerState<SubscriptionWorkspace> {
             selectedId: ws.lastSelectedId,
             embeddedInWorkspace: false,
             onSelect: _navigateToDetail,
-            onDeleted: _navigateToList,
+            onDeleted: (_) => _navigateToList(),
           );
         }
 
@@ -449,8 +449,9 @@ class _SubscriptionWorkspaceState extends ConsumerState<SubscriptionWorkspace> {
           selectedId: selectedId,
           embeddedInWorkspace: true,
           onSelect: _navigateToDetail,
-          onDeleted: () {
-            if (selectedId != null) {
+          onDeleted: (deletedId) {
+            // 平板分栏：仅当删除的是当前打开的详情项时清空右侧选中项。
+            if (selectedId != null && selectedId == deletedId) {
               _navigateToList();
             }
           },
@@ -492,7 +493,7 @@ class _SubscriptionWorkspaceState extends ConsumerState<SubscriptionWorkspace> {
                           onClearFilter: outOfFilterHint
                               ? _clearFilterAndQuery
                               : null,
-                          onDeleted: _navigateToList,
+                          onDeleted: (_) => _navigateToList(),
                           onNotFoundBack: _navigateToList,
                         ),
                 ),

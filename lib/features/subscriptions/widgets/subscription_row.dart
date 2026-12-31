@@ -137,6 +137,7 @@ class SubscriptionRow extends ConsumerWidget {
         color: Colors.transparent,
         child: InkWell(
           onTap: onTap,
+          onLongPress: onMoreActions,
           child: ConstrainedBox(
             constraints: const BoxConstraints(
               minHeight: SurfacePolicy.minSubscriptionRowHeight,

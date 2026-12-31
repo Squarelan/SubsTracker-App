@@ -41,7 +41,7 @@ class SubscriptionsScreen extends ConsumerStatefulWidget {
   final ValueChanged<String>? onSelect;
   final String? initialQuick;
   final bool embeddedInWorkspace;
-  final VoidCallback? onDeleted;
+  final void Function(String deletedId)? onDeleted;
 
   @override
   ConsumerState<SubscriptionsScreen> createState() =>

@@ -372,7 +372,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('删除订阅'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, '删除订阅'));
+    await tester.tap(find.widgetWithText(FilledButton, '确定删除'));
     await tester.pumpAndSettle();
     expect(router.routerDelegate.currentConfiguration.uri.path, '/subscriptions');
     expect(find.text('选择一条订阅查看详情'), findsOneWidget);

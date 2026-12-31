@@ -13,7 +13,7 @@ class SubscriptionDetailScreen extends ConsumerStatefulWidget {
   });
 
   final String subscriptionId;
-  final VoidCallback? onDeleted;
+  final void Function(String deletedId)? onDeleted;
   final VoidCallback? onNotFoundBack;
 
   @override

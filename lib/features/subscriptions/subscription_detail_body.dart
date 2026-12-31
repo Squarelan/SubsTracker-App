@@ -53,7 +53,7 @@ class SubscriptionDetailBody extends ConsumerStatefulWidget {
   final bool embedded;
   final bool showHeader;
   final VoidCallback? onBack;
-  final VoidCallback? onDeleted;
+  final void Function(String deletedId)? onDeleted;
   final VoidCallback? onNotFoundBack;
   final ValueChanged<String>? onTitleChanged;
   final bool outOfFilterHint;
