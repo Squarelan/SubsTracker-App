@@ -122,7 +122,7 @@ final class SubscriptionIconSyncTests: XCTestCase {
         XCTAssertEqual(iconStore.conflictRecord(serverID: "srv-a", subscriptionID: "c-sub")?.serverState?.revision, 5)
 
         // Switching servers mid-flush must abort cleanly
-        iconStore.queuePending(serverID: "srv-a", subscriptionID: "late-sub", expectedRevision: 0, icon: .symbol("star", color: "red"), mutationID: "mut-late")
+        iconStore.queuePending(serverID: "srv-a", subscriptionID: "late-sub", expectedRevision: 0, icon: .symbol("heart", color: "red"), mutationID: "mut-late")
         StubURLProtocol.setHandler { req in
             let sem = DispatchSemaphore(value: 0)
             Task {
@@ -157,7 +157,7 @@ final class SubscriptionIconSyncTests: XCTestCase {
             serverID: "srv-a",
             record: IconConflictRecord(
                 subscriptionID: "sub-del",
-                localIcon: .symbol("star", color: "red"),
+                localIcon: .symbol("heart", color: "red"),
                 localMutationID: "mut-c",
                 localExpectedRevision: 2,
                 serverState: SubscriptionIconState(revision: 3, icon: .symbol("music", color: "green")),
