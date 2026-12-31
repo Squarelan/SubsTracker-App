@@ -1,0 +1,13 @@
+﻿阶段,交付任务,前置,建议责任,交付物,验收编号,建议提交,状态,负责人,SHA,证据
+D0,七天到期与付款日期,立即可做,iOS 与 Web 数据负责人、Android 对照,真实字段、旧别名、时间和金额样本；同名与计数处理,D01–D04,fix(dashboard): align upcoming and payment wire fields,自动化通过（待真机/三端联调）,Agent,Web:69b07b7; iOS:ce49d46; Android:3a94423,Web npm run verify(474/474+16/16); Android 243/243; iOS p5 52952767116 & unit 52947262085/52955016830
+A0,Android 云端冒烟,独立开始,CI 负责人,可复现 AVD，真实应用交互，2 个检查点和失败产物,C01–C02,ci(android): run emulator journeys and collect evidence,通过（待补 C02 故意故障注入）,Agent,d5cc6bc,Android UI smoke API35 52949615149 (S01-scrolled.png 332KB / S02-search.png 181KB 目视通过; 失败产物亦已由 52948083757 验证)
+A1,全页面基线,A0,QA 与设计,现有页三轮对照，新增页标 planned，基线不掩盖已知问题,C03–C04,test(android): capture baseline and restart paths,未开始,,,
+A2,会话与写入,D0、A1,Android 业务负责人,K0 先行，自动认证与后台预览强制遮挡。实例编辑、锁、票号、核对状态、排程,K01–K13,fix(android): isolate sessions and verify uncertain writes,进行中（K0 自动化完成，待真机与 K04–K09）,Agent,iOS:9739108; Android:88a6fd5,iOS auth 52955016830 (macos-26 全绿); Android app_lock_gate_test 5/5 & MainActivity API33+ 编译通过
+A3,设计与业务页面,A1，写交互合入前依赖 A2,Android UI 负责人,完成 01 逐页改造、交互与无障碍证据,U01–U08,feat(android): unify page controls and adaptive interactions,未开始,,,
+W1,图标协议冻结,独立开始,Web 契约负责人,共享目录、字段、schema、向量及生成物摘要,I01、I12,feat(icons): freeze versioned semantic catalog,通过（Web 契约冻结）,Agent,cf7d67f,SHA256=BC8979202B78703328C6734A8B595A546DE3360665B76BD1BB2403D5F479ECE6; Vitest subscription-icon 24 vectors 44/44 files
+W2,图标存储与 API,W1,Web 后端负责人,SQLite DO、批读、独立 PUT、墓碑、备份和能力声明,I04–I07、I10–I14,feat(api): persist versioned icon choices,未开始,,,
+W3,网页选择器,W1 可先做，联调依赖 W2,Web UI 负责人,管理表单、表格、仪表盘、备份与冲突 UI,I02–I06、I09,feat(web): edit subscription icons and handle conflicts,未开始,,,
+A4,Flutter 图标,W1、A2，联调依赖 W2,Android 图标负责人,本地图标、跨端状态、冲突、Widget,I01–I07、I09–I13,feat(android): sync subscription icon choices,未开始,,,
+S4,Swift 图标,W1、D0，联调依赖 W2,iOS 负责人,旧偏好迁移、端点、设备状态、Widget,I01–I13,feat(ios): migrate and sync icon preferences,未开始,,,
+A5,大屏性能与真机,A3、A4,Android 平板及性能负责人,分屏和折叠、性能、可访问性、系统权限,P01–P05,test(android): verify large windows and physical devices,未开始,,,
+A6,集成验收,上述阶段,集成人,冻结三份 SHA、同一目录摘要、证据与回退演练,G01 及全部适用项,docs: record cross-client acceptance and limitations,未开始,,,
