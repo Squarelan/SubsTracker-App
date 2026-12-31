@@ -424,7 +424,8 @@ final class AppDependencies: ObservableObject {
         let isRestoreFailed = arguments.contains("--ui-test-restore-failed")
         let isOfflineSnapshot = arguments.contains("--ui-test-offline-snapshot")
         let coldLock = arguments.contains("--ui-test-cold-lock")
-        let isLockTest = coldLock || arguments.contains("--ui-test-lock")
+        let coldLockAutoSuccess = arguments.contains("--ui-test-cold-lock-auto-success")
+        let isLockTest = coldLock || coldLockAutoSuccess || arguments.contains("--ui-test-lock")
         let isBUnauth = arguments.contains("--ui-test-b-unauth")
         let isSlowSwitch = arguments.contains("--ui-test-slow-switch")
         let showWidthControls = arguments.contains("--ui-test-window-width-controls")
@@ -435,7 +436,7 @@ final class AppDependencies: ObservableObject {
         let suiteName = "dev.sqdevs.substracker.native.uitest.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName) ?? .standard
         defaults.removePersistentDomain(forName: suiteName)
-        if coldLock {
+        if coldLock || coldLockAutoSuccess {
             defaults.set(true, forKey: LegacyMigrationCoordinator.targetBiometricLockKey)
         }
         let profileStore = ProfileStore(defaults: defaults, namespace: "uitest")
@@ -488,9 +489,11 @@ final class AppDependencies: ObservableObject {
         config.protocolClasses = [FixtureURLProtocol.self]
         let session = URLSession(configuration: config)
 
-        let bioAdapter: BiometricAuthAdapter = isLockTest
-            ? ScriptedBiometricAdapter(results: [.cancelled("身份验证已取消，请重试"), .success])
-            : FakeBiometricAdapter(available: true, result: .success)
+        let bioAdapter: BiometricAuthAdapter = coldLockAutoSuccess
+            ? FakeBiometricAdapter(available: true, result: .success)
+            : (isLockTest
+                ? ScriptedBiometricAdapter(results: [.cancelled("身份验证已取消，请重试"), .success])
+                : FakeBiometricAdapter(available: true, result: .success))
 
         let reconciler = LocalNotificationReconciler(
             client: FixtureUserNotificationClient(),
@@ -510,9 +513,9 @@ final class AppDependencies: ObservableObject {
             nowProvider: { fixedNow },
             isUITestFixture: true,
             forcedDarkMode: forcedDarkMode,
-            initialBiometricLockEnabled: coldLock ? nil : isLockTest,
+            initialBiometricLockEnabled: (coldLock || coldLockAutoSuccess) ? nil : isLockTest,
             initialNavPrefs: .default,
-            startUnlockedForLockTest: isLockTest && !coldLock,
+            startUnlockedForLockTest: isLockTest && !coldLock && !coldLockAutoSuccess,
             showWidthControlsForUITest: showWidthControls,
             initialDebugWindowWidth: initialWidth
         )

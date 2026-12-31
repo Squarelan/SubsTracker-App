@@ -214,6 +214,36 @@ final class SceneRoutingTests: XCTestCase {
         let guardServerBSub1 = RenewSubmissionGuard(subscription: sub1, stamp: stampB, tracker: tracker)
         XCTAssertTrue(guardServerBSub1.canSubmit, "Same subscription ID on different server must remain unblocked")
     }
+
+    @MainActor
+    func testMultiSceneGraceTimerStartsOnlyWhenLastVisibleSceneLeaves() {
+        let controller = AppLockController(backgroundGraceSeconds: 5.0)
+        let winA = UUID()
+        let winB = UUID()
+        let t0 = Date(timeIntervalSince1970: 3_000)
+
+        controller.handleScenePhase(.active, sceneID: winA, isAuthenticated: true, lockEnabled: true, now: t0)
+        controller.handleScenePhase(.active, sceneID: winB, isAuthenticated: true, lockEnabled: true, now: t0)
+
+        // Window A backgrounds while Window B stays active -> A masked, app NOT locked, timer NOT started
+        controller.handleScenePhase(.background, sceneID: winA, isAuthenticated: true, lockEnabled: true, now: t0)
+        XCTAssertTrue(controller.isCurtainVisible(for: winA))
+        XCTAssertFalse(controller.isCurtainVisible(for: winB))
+
+        // Window A returns after 10s while Window B stayed active -> still unlocked
+        controller.handleScenePhase(.active, sceneID: winA, isAuthenticated: true, lockEnabled: true, now: t0.addingTimeInterval(10))
+        XCTAssertFalse(controller.isLocked)
+
+        // Both leave -> timer starts on last visible scene leaving
+        controller.handleScenePhase(.background, sceneID: winA, isAuthenticated: true, lockEnabled: true, now: t0.addingTimeInterval(12))
+        controller.handleScenePhase(.background, sceneID: winB, isAuthenticated: true, lockEnabled: true, now: t0.addingTimeInterval(14))
+        controller.handleScenePhase(.active, sceneID: winA, isAuthenticated: true, lockEnabled: true, now: t0.addingTimeInterval(18))
+        XCTAssertFalse(controller.isLocked, "Only 4s since last visible scene left")
+
+        controller.handleScenePhase(.background, sceneID: winA, isAuthenticated: true, lockEnabled: true, now: t0.addingTimeInterval(20))
+        controller.handleScenePhase(.active, sceneID: winA, isAuthenticated: true, lockEnabled: true, now: t0.addingTimeInterval(26))
+        XCTAssertTrue(controller.isLocked, "6s since last visible scene left must lock")
+    }
 }
 
 private final class TestDummyNotifClient: UserNotificationClient, @unchecked Sendable {

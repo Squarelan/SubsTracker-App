@@ -9,6 +9,7 @@ struct PrivacyLockWindowHost: UIViewRepresentable {
     let message: String?
     let isAuthenticating: Bool
     let isLoggingOut: Bool
+    let isRetryRequired: Bool
     let forcedDarkMode: Bool
     let onUnlock: () -> Void
     let onLogoutConfirmed: () -> Void
@@ -33,6 +34,7 @@ struct PrivacyLockWindowHost: UIViewRepresentable {
             .preferredColorScheme(forcedDarkMode ? .dark : nil)
 
         context.coordinator.update(
+            hostView: uiView,
             scene: scene,
             visible: isCurtainVisible,
             rootView: AnyView(content)
@@ -46,6 +48,7 @@ struct PrivacyLockWindowHost: UIViewRepresentable {
                 message: message,
                 isAuthenticating: isAuthenticating,
                 isLoggingOut: isLoggingOut,
+                isRetryRequired: isRetryRequired,
                 onUnlock: onUnlock,
                 onLogoutConfirmed: onLogoutConfirmed
             )
@@ -57,35 +60,58 @@ struct PrivacyLockWindowHost: UIViewRepresentable {
     final class Coordinator {
         private var overlayWindow: UIWindow?
         private var hostingController: UIHostingController<AnyView>?
+        private var pendingRetry = false
 
-        func update(scene: UIWindowScene?, visible: Bool, rootView: AnyView) {
-            if !visible {
+        func update(hostView: UIView, scene: UIWindowScene?, visible: Bool, rootView: AnyView) {
+            UIView.performWithoutAnimation {
+                if !visible {
+                    pendingRetry = false
+                    if let win = overlayWindow {
+                        win.isHidden = true
+                        win.resignKey()
+                    }
+                    return
+                }
+
+                guard let scene else {
+                    if !pendingRetry {
+                        pendingRetry = true
+                        DispatchQueue.main.async { [weak self, weak hostView] in
+                            guard let self, self.pendingRetry else { return }
+                            self.pendingRetry = false
+                            if let resolvedScene = hostView?.window?.windowScene {
+                                self.update(hostView: hostView!, scene: resolvedScene, visible: true, rootView: rootView)
+                            }
+                        }
+                    }
+                    return
+                }
+
+                pendingRetry = false
+                if overlayWindow == nil || overlayWindow?.windowScene !== scene {
+                    let win = UIWindow(windowScene: scene)
+                    win.windowLevel = .alert + 1
+                    win.backgroundColor = .systemBackground
+                    let host = UIHostingController(rootView: rootView)
+                    host.view.backgroundColor = .systemBackground
+                    win.rootViewController = host
+                    overlayWindow = win
+                    hostingController = host
+                } else {
+                    hostingController?.rootView = rootView
+                }
+
                 if let win = overlayWindow {
-                    win.isHidden = true
-                    win.resignKey()
+                    if win.isHidden {
+                        win.isHidden = false
+                    }
+                    // Keep scene-bound curtain visible without stealing key focus from another active scene.
+                    if scene.activationState == .foregroundActive {
+                        win.makeKeyAndVisible()
+                    } else {
+                        win.isHidden = false
+                    }
                 }
-                return
-            }
-
-            guard let scene else { return }
-            if overlayWindow == nil || overlayWindow?.windowScene !== scene {
-                let win = UIWindow(windowScene: scene)
-                win.windowLevel = .alert + 1
-                win.backgroundColor = .systemBackground
-                let host = UIHostingController(rootView: rootView)
-                host.view.backgroundColor = .systemBackground
-                win.rootViewController = host
-                overlayWindow = win
-                hostingController = host
-            } else {
-                hostingController?.rootView = rootView
-            }
-
-            if let win = overlayWindow {
-                if win.isHidden {
-                    win.isHidden = false
-                }
-                win.makeKeyAndVisible()
             }
         }
     }

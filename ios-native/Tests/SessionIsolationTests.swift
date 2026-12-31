@@ -504,4 +504,139 @@ final class SessionIsolationTests: XCTestCase {
         XCTAssertFalse(controller.isLocked)
         XCTAssertFalse(controller.isPrivacyCurtainVisible)
     }
+
+    @MainActor
+    func testAutoUnlockFiresOncePerEpisodeAndCancelEntersRetryWithoutLoop() async {
+        let controller = AppLockController(backgroundGraceSeconds: 5.0)
+        let stamp = SessionStamp(serverID: "srv-a", epoch: 1)
+        let cancelBio = FakeBiometricAdapter(available: true, result: .cancelled("身份验证已取消，请重试"))
+
+        // Order 1: session ready before scene becomes active
+        controller.onColdLaunch(lockEnabled: true)
+        let beforeActive = await controller.requestAutomaticUnlockIfNeeded(
+            isSceneActive: false,
+            isAuthenticated: true,
+            lockEnabled: true,
+            expectedStamp: stamp,
+            currentStamp: { stamp },
+            adapter: cancelBio
+        )
+        XCTAssertFalse(beforeActive)
+        XCTAssertEqual(controller.authCallCount, 0)
+
+        let autoResult = await controller.requestAutomaticUnlockIfNeeded(
+            isSceneActive: true,
+            isAuthenticated: true,
+            lockEnabled: true,
+            expectedStamp: stamp,
+            currentStamp: { stamp },
+            adapter: cancelBio
+        )
+        XCTAssertFalse(autoResult)
+        XCTAssertEqual(controller.authCallCount, 1)
+        XCTAssertTrue(controller.isLocked)
+        XCTAssertTrue(controller.isRetryRequired)
+        XCTAssertEqual(controller.lockMessage, "身份验证已取消，请重试")
+
+        // Repeated scene/session callbacks must NOT auto-retrigger the same episode
+        let secondAuto = await controller.requestAutomaticUnlockIfNeeded(
+            isSceneActive: true,
+            isAuthenticated: true,
+            lockEnabled: true,
+            expectedStamp: stamp,
+            currentStamp: { stamp },
+            adapter: cancelBio
+        )
+        XCTAssertFalse(secondAuto)
+        XCTAssertEqual(controller.authCallCount, 1)
+
+        // Manual retry succeeds
+        let ok = await controller.unlock(
+            expectedStamp: stamp,
+            currentStamp: { stamp },
+            adapter: FakeBiometricAdapter(available: true, result: .success)
+        )
+        XCTAssertTrue(ok)
+        XCTAssertEqual(controller.authCallCount, 2)
+        XCTAssertFalse(controller.isLocked)
+        XCTAssertFalse(controller.isRetryRequired)
+    }
+
+    @MainActor
+    func testPrivacyCurtainAlwaysActiveAndStrictFiveSecondBoundary() {
+        let controller = AppLockController(backgroundGraceSeconds: 5.0)
+        let sceneA = UUID()
+        let t0 = Date(timeIntervalSince1970: 2_000)
+
+        // Even when lock is disabled and user is unauthenticated, inactive/background masks preview
+        controller.handleScenePhase(.inactive, sceneID: sceneA, isAuthenticated: false, lockEnabled: false, now: t0)
+        XCTAssertTrue(controller.isCurtainVisible(for: sceneA))
+        XCTAssertFalse(controller.isLocked)
+        controller.handleScenePhase(.active, sceneID: sceneA, isAuthenticated: false, lockEnabled: false, now: t0.addingTimeInterval(10))
+        XCTAssertFalse(controller.isCurtainVisible(for: sceneA))
+        XCTAssertFalse(controller.isLocked)
+
+        // Strictly > 5.000s rule: exactly 5.000s stays unlocked, 5.001s re-locks with new episode
+        controller.handleScenePhase(.active, sceneID: sceneA, isAuthenticated: true, lockEnabled: true, now: t0)
+        let epBefore = controller.lockEpisode
+        controller.handleScenePhase(.inactive, sceneID: sceneA, isAuthenticated: true, lockEnabled: true, now: t0)
+        // .inactive must NOT start the 5s timer
+        controller.handleScenePhase(.active, sceneID: sceneA, isAuthenticated: true, lockEnabled: true, now: t0.addingTimeInterval(30))
+        XCTAssertFalse(controller.isLocked)
+
+        controller.handleScenePhase(.background, sceneID: sceneA, isAuthenticated: true, lockEnabled: true, now: t0)
+        controller.handleScenePhase(.active, sceneID: sceneA, isAuthenticated: true, lockEnabled: true, now: t0.addingTimeInterval(5.0))
+        XCTAssertFalse(controller.isLocked, "Exactly 5.000s in background must stay unlocked")
+
+        controller.handleScenePhase(.background, sceneID: sceneA, isAuthenticated: true, lockEnabled: true, now: t0)
+        controller.handleScenePhase(.active, sceneID: sceneA, isAuthenticated: true, lockEnabled: true, now: t0.addingTimeInterval(5.001))
+        XCTAssertTrue(controller.isLocked, "5.001s in background must lock")
+        XCTAssertEqual(controller.lockEpisode, epBefore + 1)
+    }
+
+    @MainActor
+    func testBackgroundDuringInFlightAuthInvalidatesStaleSuccess() async {
+        final class DelayedBio: BiometricAuthAdapter, @unchecked Sendable {
+            let lock = NSLock()
+            var cont: CheckedContinuation<BiometricResult, Never>?
+            func isAvailable() -> Bool { true }
+            func authenticate(reason: String) async -> BiometricResult {
+                await withCheckedContinuation { c in
+                    lock.lock(); cont = c; lock.unlock()
+                }
+            }
+            func finish(_ r: BiometricResult) {
+                lock.lock(); let c = cont; cont = nil; lock.unlock()
+                c?.resume(returning: r)
+            }
+        }
+
+        let controller = AppLockController()
+        let scene = UUID()
+        let stamp = SessionStamp(serverID: "srv-a", epoch: 1)
+        let bio = DelayedBio()
+        let now = Date(timeIntervalSince1970: 5_000)
+
+        controller.onColdLaunch(lockEnabled: true)
+        controller.handleScenePhase(.active, sceneID: scene, isAuthenticated: true, lockEnabled: true, now: now)
+
+        let task = Task {
+            await controller.requestAutomaticUnlockIfNeeded(
+                isSceneActive: true,
+                isAuthenticated: true,
+                lockEnabled: true,
+                expectedStamp: stamp,
+                currentStamp: { stamp },
+                adapter: bio
+            )
+        }
+        try? await Task.sleep(nanoseconds: 25_000_000)
+        // Truly entering background invalidates the pending auth attempt
+        controller.handleScenePhase(.background, sceneID: scene, isAuthenticated: true, lockEnabled: true, now: now.addingTimeInterval(1))
+        bio.finish(.success)
+        let result = await task.value
+        XCTAssertFalse(result, "Stale auth success after entering background must NOT unlock")
+        XCTAssertTrue(controller.isLocked)
+        XCTAssertNil(controller.autoAttemptedEpisode)
+    }
 }

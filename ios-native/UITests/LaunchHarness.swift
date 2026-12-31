@@ -100,18 +100,29 @@ final class LaunchHarness: XCTestCase {
         app.launchArguments = ["--ui-test-fixture", "--ui-test-cold-lock"]
         for attempt in 1...2 {
             app.launch()
+            // Zero-click auto-auth fires once; scripted first attempt cancels -> shows retry button
+            let msg = app.staticTexts["lock_message_text"]
+            XCTAssertTrue(msg.waitForExistence(timeout: 12))
+            XCTAssertTrue(msg.wait(for: \.label, toEqual: "身份验证已取消，请重试", timeout: 8))
+            XCTAssertFalse(app.buttons["sub_row_sub-shared-1"].exists)
             let unlock = app.buttons["lock_unlock_button"]
-            XCTAssertTrue(unlock.waitForExistence(timeout: 12))
-            XCTAssertFalse(app.buttons["sub_row_sub-shared-1"].exists)
-            snap("cold-lock-\(attempt)")
-            unlock.tap()
-            XCTAssertTrue(app.staticTexts["lock_message_text"].wait(for: \.label, toEqual: "身份验证已取消，请重试", timeout: 6))
-            XCTAssertFalse(app.buttons["sub_row_sub-shared-1"].exists)
             XCTAssertTrue(unlock.waitForExistence(timeout: 6))
+            snap("cold-lock-\(attempt)")
             unlock.tap()
             XCTAssertTrue(app.buttons["sub_row_sub-shared-1"].waitForExistence(timeout: 12))
             app.terminate()
         }
+    }
+
+    func testColdLaunchAutoUnlocksWithoutTapWhenBiometricSucceeds() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-fixture", "--ui-test-cold-lock-auto-success"]
+        app.launch()
+        // Zero taps: automatic biometric success unlocks directly into subscriptions list
+        XCTAssertTrue(app.navigationBars["订阅"].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.buttons["sub_row_sub-shared-1"].waitForExistence(timeout: 8))
+        snap("cold-lock-auto-success")
     }
 
     func testLockScreenCoversPresentedSheetAfterBackgroundSixSeconds() throws {
@@ -130,19 +141,16 @@ final class LaunchHarness: XCTestCase {
         sleep(6)
         app.activate()
 
-        // LockScreen MUST appear in top UIWindow ABOVE the presented FilterSheet
+        // LockScreen MUST appear in top UIWindow ABOVE the presented FilterSheet,
+        // auto-trigger auth once (scripted first result cancels), and show retry button with zero clicks.
         let lockScreen = app.descendants(matching: .any)["lock_screen"]
         XCTAssertTrue(lockScreen.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS '取消'")).firstMatch.waitForExistence(timeout: 6))
         let unlockBtn = app.buttons["lock_unlock_button"]
         XCTAssertTrue(unlockBtn.waitForExistence(timeout: 5))
         snap("p2-lock-over-sheet")
 
-        // First unlock returns .cancelled -> must stay locked
-        unlockBtn.tap()
-        XCTAssertTrue(lockScreen.waitForExistence(timeout: 4))
-        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS '取消'")).firstMatch.waitForExistence(timeout: 4))
-
-        // Second unlock succeeds -> FilterSheet resumes cleanly
+        // Single manual retry succeeds -> FilterSheet resumes cleanly
         unlockBtn.tap()
         XCTAssertFalse(lockScreen.waitForExistence(timeout: 3))
         XCTAssertTrue(app.navigationBars["筛选与排序"].waitForExistence(timeout: 6))

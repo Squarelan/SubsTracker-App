@@ -19,6 +19,7 @@ struct AppRoot: View {
     @State private var pendingSwitchServerID: String?
     @State private var previousAuthenticatedServerID: String?
     @State private var wantsPrimarySidebar = true
+    @State private var sceneID = UUID()
 
     private var activeProfile: ServerProfile? {
         if case .authenticated(let profile, _) = sessionStatus { return profile }
@@ -74,6 +75,16 @@ struct AppRoot: View {
                     router.lastColumnMode = layout.columnMode
                     wantsPrimarySidebar = layout.showsPrimarySidebarByDefault
                 }
+                if scenePhase == .active {
+                    deps.lockController.handleScenePhase(
+                        .active,
+                        sceneID: sceneID,
+                        isAuthenticated: isAuthenticated,
+                        lockEnabled: deps.biometricLockEnabled,
+                        now: Date()
+                    )
+                    triggerAutomaticUnlockIfNeeded()
+                }
             }
             .onChange(of: layout.columnMode) { _, nextMode in
                 let prev = router.lastColumnMode
@@ -83,7 +94,7 @@ struct AppRoot: View {
             .background(
                 PrivacyLockWindowBridge(
                     lockController: deps.lockController,
-                    isAuthenticated: isAuthenticated && !lockController.requiresColdUnlock,
+                    sceneID: sceneID,
                     forcedDarkMode: deps.forcedDarkMode,
                     onUnlock: triggerUnlock,
                     onLogoutConfirmed: logoutWhileLocked
@@ -138,11 +149,13 @@ struct AppRoot: View {
                 }
                 deps.lockController.handleScenePhase(
                     mapped,
+                    sceneID: sceneID,
                     isAuthenticated: isAuthenticated,
                     lockEnabled: deps.biometricLockEnabled,
                     now: Date()
                 )
                 if mapped == .active {
+                    triggerAutomaticUnlockIfNeeded()
                     if deps.pendingMigrationRetry {
                         Task {
                             await deps.retryDeferredMigrationIfNeeded(lockController: deps.lockController)
@@ -272,6 +285,7 @@ struct AppRoot: View {
                     message: lockController.lockMessage,
                     isAuthenticating: lockController.isAuthenticating,
                     isLoggingOut: lockController.isLoggingOut,
+                    isRetryRequired: lockController.isRetryRequired,
                     onUnlock: triggerUnlock,
                     onLogoutConfirmed: logoutWhileLocked
                 )
@@ -684,6 +698,7 @@ struct AppRoot: View {
                 pendingSwitchServerID = nil
             }
             await deps.scheduleBackgroundRefreshIfEligible()
+            triggerAutomaticUnlockIfNeeded()
             consumePendingDeepLinkIfReady(columnMode: router.lastColumnMode)
         } else {
             deps.cancelBackgroundRefresh()
@@ -721,6 +736,25 @@ struct AppRoot: View {
         }
     }
 
+    private func triggerAutomaticUnlockIfNeeded() {
+        guard scenePhase == .active, isAuthenticated, deps.biometricLockEnabled, lockController.isLocked else {
+            return
+        }
+        Task {
+            let ok = await deps.lockController.requestAutomaticUnlockIfNeeded(
+                isSceneActive: scenePhase == .active,
+                isAuthenticated: isAuthenticated,
+                lockEnabled: deps.biometricLockEnabled,
+                expectedStamp: activeStamp,
+                currentStamp: { self.activeStamp },
+                adapter: deps.biometricAdapter
+            )
+            if ok {
+                consumePendingDeepLinkIfReady(columnMode: router.lastColumnMode)
+            }
+        }
+    }
+
     private func triggerUnlock() {
         Task {
             let ok = await deps.lockController.unlock(
@@ -747,18 +781,19 @@ struct AppRoot: View {
 
 private struct PrivacyLockWindowBridge: View {
     @ObservedObject var lockController: AppLockController
-    let isAuthenticated: Bool
+    let sceneID: UUID
     let forcedDarkMode: Bool
     let onUnlock: () -> Void
     let onLogoutConfirmed: () -> Void
 
     var body: some View {
         PrivacyLockWindowHost(
-            isCurtainVisible: lockController.isPrivacyCurtainVisible && (isAuthenticated || lockController.isLoggingOut),
+            isCurtainVisible: lockController.isCurtainVisible(for: sceneID),
             isLockedOrLoggingOut: lockController.isLocked || lockController.isLoggingOut,
             message: lockController.lockMessage,
             isAuthenticating: lockController.isAuthenticating,
             isLoggingOut: lockController.isLoggingOut,
+            isRetryRequired: lockController.isRetryRequired,
             forcedDarkMode: forcedDarkMode,
             onUnlock: onUnlock,
             onLogoutConfirmed: onLogoutConfirmed
