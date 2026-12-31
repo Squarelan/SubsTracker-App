@@ -1328,9 +1328,45 @@ void main() {
       await _shot(binding, tester, 'I02-icon-conflict');
 
       // W01 (W01-fold / W02-widget-* are physical hardware / launcher items -> BLOCKED)
-      await tester.pumpWidget(_appShell(c, MediaQuery(data: const MediaQueryData(size: Size(1280, 800)), child: Row(children: [const Expanded(child: SubscriptionsScreen(embeddedInWorkspace: true)), const VerticalDivider(width: 1), Expanded(child: SubscriptionDetailScreen(subscriptionId: subs.first.id))]))));
+      await tester.pumpWidget(_appShell(c, Builder(builder: (ctx) => ColoredBox(
+        color: Theme.of(ctx).scaffoldBackgroundColor,
+        child: Center(
+          child: FittedBox(
+            fit: BoxFit.contain,
+            child: SizedBox(
+              width: 1280,
+              height: 800,
+              child: MediaQuery(
+                data: const MediaQueryData(size: Size(1280, 800)),
+                child: Row(
+                  children: [
+                    const Expanded(child: SubscriptionsScreen(embeddedInWorkspace: true)),
+                    const VerticalDivider(width: 1),
+                    Expanded(child: SubscriptionDetailScreen(subscriptionId: subs.first.id)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ))));
       await _shot(binding, tester, 'W01-tablet');
-      await tester.pumpWidget(_appShell(c, MediaQuery(data: const MediaQueryData(size: Size(840, 800)), child: const SubscriptionsScreen())));
+      await tester.pumpWidget(_appShell(c, Builder(builder: (ctx) => ColoredBox(
+        color: Theme.of(ctx).scaffoldBackgroundColor,
+        child: Center(
+          child: FittedBox(
+            fit: BoxFit.contain,
+            child: SizedBox(
+              width: 840,
+              height: 800,
+              child: MediaQuery(
+                data: const MediaQueryData(size: Size(840, 800)),
+                child: const SubscriptionsScreen(),
+              ),
+            ),
+          ),
+        ),
+      ))));
       await _shot(binding, tester, 'W01-resize');
     });
   }
