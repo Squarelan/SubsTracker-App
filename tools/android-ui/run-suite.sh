@@ -188,6 +188,9 @@ case "$SUITE" in
         start_recording
         start_flag=1
       fi
+      adb -s "$SERIAL" shell am force-stop "$APP_ID" >/dev/null 2>&1 || true
+      adb -s "$SERIAL" forward --remove-all >/dev/null 2>&1 || true
+      sleep 1
       R2_ALLOW_OVERWRITE=1 R2_SCREEN_DIR="$OUT_DIR" timeout --signal=TERM --kill-after=45s 15m \
         flutter drive --no-pub -d "$SERIAL" \
         --use-application-binary=build/app/outputs/flutter-apk/app-debug.apk \
@@ -224,6 +227,9 @@ case "$SUITE" in
         if [[ "$r" == 1 && "$part" == 1 ]]; then
           start_recording
         fi
+        adb -s "$SERIAL" shell am force-stop "$APP_ID" >/dev/null 2>&1 || true
+        adb -s "$SERIAL" forward --remove-all >/dev/null 2>&1 || true
+        sleep 1
         R2_ALLOW_OVERWRITE=1 R2_SCREEN_DIR="$OUT_DIR" timeout --signal=TERM --kill-after=45s 15m \
           flutter drive --no-pub -d "$SERIAL" \
           --use-application-binary="build/r2-parts/part-${part}.apk" \
