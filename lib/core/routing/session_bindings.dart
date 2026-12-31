@@ -5,10 +5,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/network/request_ticket.dart';
 import '../../features/auth/app_lock_controller.dart';
 import '../../features/auth/auth_controller.dart';
 import '../../features/auth/session_effects.dart';
 import '../../features/notifications/local_notification_service.dart';
+import '../../features/subscriptions/unknown_write_tracker.dart';
 import '../../features/widgets/widget_privacy.dart';
 import '../../features/widgets/widget_sync_service.dart';
 import '../domain/widget_snapshot.dart';
@@ -33,7 +35,7 @@ SessionEffectsCallback buildSessionEffectsHandler(Ref ref) {
           reconciler.setActiveSession(stamp.serverId, stamp.epoch);
         }
       case SessionEventKind.switched:
-        deepLinks.clearPending();
+        deepLinks.clearPending(preserveConfirmedSwitch: true);
         final router = ref.read(appRouterProvider);
         if (router.routerDelegate.currentConfiguration.uri.path
             .startsWith('/subscriptions/')) {
@@ -41,6 +43,8 @@ SessionEffectsCallback buildSessionEffectsHandler(Ref ref) {
         }
         final prev = event.previousServerId;
         if (prev != null && prev.isNotEmpty) {
+          ref.read(requestTicketAllocatorProvider).clearForServer(prev);
+          ref.read(unknownWriteTrackerProvider).clearForServer(prev);
           unawaited(reconciler.clearForServer(prev));
         }
         final stamp = event.stamp;
@@ -52,6 +56,15 @@ SessionEffectsCallback buildSessionEffectsHandler(Ref ref) {
       case SessionEventKind.removed:
       case SessionEventKind.unauthorized:
         deepLinks.clearPending();
+        ref.read(requestTicketAllocatorProvider).clear();
+        if (event.previousServerId != null &&
+            event.previousServerId!.isNotEmpty) {
+          ref
+              .read(unknownWriteTrackerProvider)
+              .clearForServer(event.previousServerId!);
+        } else {
+          ref.read(unknownWriteTrackerProvider).clearAll();
+        }
         final logoutRouter = ref.read(appRouterProvider);
         if (logoutRouter.routerDelegate.currentConfiguration.uri.path
             .startsWith('/subscriptions/')) {

@@ -106,6 +106,13 @@ class _ServerBackend extends Fake
   CachedSnapshot<BootstrapData>? loadCached() => null;
 
   @override
+  Future<BootstrapData> fetch({CancelToken? cancelToken}) =>
+      fetchAndCache(cancelToken: cancelToken);
+
+  @override
+  Future<void> saveCached(BootstrapData data) async {}
+
+  @override
   Future<BootstrapData> fetchAndCache({CancelToken? cancelToken}) {
     bootstrapCalls++;
     return onBootstrap(subs);

@@ -1024,6 +1024,13 @@ class _LiveBootstrapRepo extends Fake implements BootstrapRepository {
   CachedSnapshot<BootstrapData>? loadCached() => null;
 
   @override
+  Future<BootstrapData> fetch({CancelToken? cancelToken}) async =>
+      fetchAndCache(cancelToken: cancelToken);
+
+  @override
+  Future<void> saveCached(BootstrapData data) async {}
+
+  @override
   Future<BootstrapData> fetchAndCache({CancelToken? cancelToken}) async =>
       BootstrapData(
         version: '3.1.0',

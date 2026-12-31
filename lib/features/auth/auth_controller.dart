@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
+import '../../core/network/request_ticket.dart';
 import '../../core/storage/server_storage.dart';
 import '../../core/storage/snapshot_cache.dart';
 import '../../data/models/bootstrap_data.dart';
@@ -388,6 +389,128 @@ class AuthController extends Notifier<AuthState> {
     );
   }
 
+  /// K04：编辑已保存实例。
+  /// - 仅改别名：零网络请求，保留 ID、会话、缓存与当前活动状态；
+  /// - 改地址或用户名：必须提供新密码并先独立验证登录，验证通过才分配新 ID、写入新会话并清理旧身份隔离数据；
+  /// - 编辑非活动实例绝不抢占当前活动会话。
+  Future<String?> editProfile(
+    ServerProfile original, {
+    required String alias,
+    required String baseUrl,
+    required String username,
+    required String password,
+  }) async {
+    final normalizedUrl = ServerProfile.normalizeBaseUrl(baseUrl);
+    final uri = Uri.tryParse(normalizedUrl);
+    final trimmedUser = username.trim();
+    if (normalizedUrl.isEmpty ||
+        uri == null ||
+        (uri.scheme != 'http' && uri.scheme != 'https') ||
+        !uri.hasAuthority ||
+        uri.host.trim().isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasQuery ||
+        uri.hasFragment) {
+      return '请输入合法的服务器地址（不含账号密码、查询参数或锚点）';
+    }
+    if (trimmedUser.isEmpty) {
+      return '请填写用户名';
+    }
+
+    final storage = ref.read(serverStorageProvider);
+    final existingProfiles = storage.loadProfiles();
+    final duplicate = existingProfiles.any(
+      (p) =>
+          p.id != original.id &&
+          p.baseUrl == normalizedUrl &&
+          p.username == trimmedUser,
+    );
+    if (duplicate) {
+      return '已存在相同地址与用户名的实例';
+    }
+
+    final nextName = alias.trim().isNotEmpty ? alias.trim() : uri.host;
+    final identityChanged =
+        normalizedUrl != original.baseUrl || trimmedUser != original.username;
+
+    if (!identityChanged) {
+      final updated = original.copyWith(name: nextName);
+      await storage.upsertProfile(updated);
+      final isActive = state.activeProfile?.id == original.id;
+      state = state.copyWith(
+        profiles: storage.loadProfiles(),
+        activeProfile: isActive ? updated : state.activeProfile,
+        clearError: true,
+      );
+      return null;
+    }
+
+    if (password.isEmpty) {
+      return '修改服务器地址或用户名时，请输入新密码以验证身份';
+    }
+
+    final repo = ref.read(authRepositoryProvider);
+    AuthSession newSession;
+    try {
+      newSession = await repo.login(
+        baseUrl: normalizedUrl,
+        username: trimmedUser,
+        password: password,
+      );
+    } catch (e) {
+      return '身份验证失败，未保存修改：$e';
+    }
+
+    final newProfile = ServerProfile(
+      id: _newId(),
+      name: nextName,
+      baseUrl: normalizedUrl,
+      username: trimmedUser,
+    );
+    final wasActive = state.activeProfile?.id == original.id;
+    final cache = ref.read(snapshotCacheProvider);
+
+    try {
+      // 先写新凭据，成功后再提交新资料并删除旧身份记录。
+      await storage.saveSession(newProfile.id, newSession);
+      await storage.upsertProfile(newProfile);
+    } catch (e) {
+      await storage.clearSession(newProfile.id);
+      return '保存新凭据失败，已保留原实例：$e';
+    }
+
+    if (wasActive) {
+      ref.read(activeApiClientHolderProvider).current?.invalidateSession();
+      ref.read(activeSessionStampProvider.notifier).clear();
+      await storage.setActiveServerId(newProfile.id);
+    }
+    await storage.deleteProfile(original.id);
+    await cache.clearForServer(original.id);
+
+    if (wasActive) {
+      final stamp =
+          ref.read(activeSessionStampProvider.notifier).activate(newProfile.id);
+      state = AuthState(
+        status: AuthStatus.authenticated,
+        profiles: storage.loadProfiles(),
+        activeProfile: newProfile,
+      );
+      _emit(
+        SessionEffectEvent(
+          kind: SessionEventKind.switched,
+          previousServerId: original.id,
+          stamp: stamp,
+        ),
+      );
+    } else {
+      state = state.copyWith(
+        profiles: storage.loadProfiles(),
+        clearError: true,
+      );
+    }
+    return null;
+  }
+
   Future<void> updateActiveProfileUsername(String newUsername) async {
     final active = state.activeProfile;
     final trimmed = newUsername.trim();
@@ -590,15 +713,21 @@ class BootstrapController extends Notifier<BootstrapViewState> {
     final cancel = CancelToken();
     _activeCancel = cancel;
     final seq = ++_requestSeq;
+    final tickets = ref.read(requestTicketAllocatorProvider);
+    final ticket = tickets.issue(stamp, 'bootstrap');
 
     bool isCurrent() =>
         ref.mounted &&
         seq == _requestSeq &&
-        ref.read(activeSessionStampProvider) == stamp;
+        ref.read(activeSessionStampProvider) == stamp &&
+        tickets.isCurrent(stamp, 'bootstrap', ticket);
 
     state = state.copyWith(isRefreshing: true);
     try {
-      final fresh = await repo.fetchAndCache(cancelToken: cancel);
+      // K05：先获取网络数据，核对代次与票号通过后再写缓存和更新 UI。
+      final fresh = await repo.fetch(cancelToken: cancel);
+      if (!isCurrent()) return BootstrapSyncStatus.superseded;
+      await repo.saveCached(fresh);
       if (!isCurrent()) return BootstrapSyncStatus.superseded;
       state = BootstrapViewState(
         data: fresh,
@@ -718,15 +847,21 @@ class DashboardController extends Notifier<DashboardViewState> {
     final cancel = CancelToken();
     _activeCancel = cancel;
     final seq = ++_requestSeq;
+    final tickets = ref.read(requestTicketAllocatorProvider);
+    final ticket = tickets.issue(stamp, 'dashboard');
+
+    bool isCurrent() =>
+        ref.mounted &&
+        seq == _requestSeq &&
+        ref.read(activeSessionStampProvider) == stamp &&
+        tickets.isCurrent(stamp, 'dashboard', ticket);
 
     state = state.copyWith(isRefreshing: true);
     try {
-      final stats = await repo.fetchAndCache(cancelToken: cancel);
-      if (!ref.mounted ||
-          seq != _requestSeq ||
-          ref.read(activeSessionStampProvider) != stamp) {
-        return;
-      }
+      final stats = await repo.fetch(cancelToken: cancel);
+      if (!isCurrent()) return;
+      await repo.saveCached(stats);
+      if (!isCurrent()) return;
       state = DashboardViewState(
         stats: stats,
         lastSyncedAt: DateTime.now(),
@@ -741,21 +876,13 @@ class DashboardController extends Notifier<DashboardViewState> {
       );
     } on DioException catch (e) {
       if (e.type == DioExceptionType.cancel) return;
-      if (!ref.mounted ||
-          seq != _requestSeq ||
-          ref.read(activeSessionStampProvider) != stamp) {
-        return;
-      }
+      if (!isCurrent()) return;
       state = state.copyWith(
         isRefreshing: false,
         error: e.toString(),
       );
     } catch (e) {
-      if (!ref.mounted ||
-          seq != _requestSeq ||
-          ref.read(activeSessionStampProvider) != stamp) {
-        return;
-      }
+      if (!isCurrent()) return;
       state = state.copyWith(
         isRefreshing: false,
         error: e.toString(),

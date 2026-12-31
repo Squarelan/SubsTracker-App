@@ -16,7 +16,8 @@ class DashboardRepository {
   CachedSnapshot<DashboardStats>? loadCached() =>
       cache.loadDashboard(client.serverId);
 
-  Future<DashboardStats> fetchAndCache({CancelToken? cancelToken}) async {
+  /// 仅拉取网络数据，不写缓存（供控制器核对会话代次与请求票号后再落盘）。
+  Future<DashboardStats> fetch({CancelToken? cancelToken}) async {
     final raw = await client.get(
       '/api/dashboard/stats',
       cancelToken: cancelToken,
@@ -24,9 +25,17 @@ class DashboardRepository {
     if (raw is! Map || raw['success'] != true || raw['data'] is! Map) {
       throw const ApiException(message: '仪表盘数据格式异常');
     }
-    final stats =
-        DashboardStats.fromJson(Map<String, dynamic>.from(raw['data'] as Map));
-    await cache.saveDashboard(client.serverId, stats);
+    return DashboardStats.fromJson(
+      Map<String, dynamic>.from(raw['data'] as Map),
+    );
+  }
+
+  Future<void> saveCached(DashboardStats stats) =>
+      cache.saveDashboard(client.serverId, stats);
+
+  Future<DashboardStats> fetchAndCache({CancelToken? cancelToken}) async {
+    final stats = await fetch(cancelToken: cancelToken);
+    await saveCached(stats);
     return stats;
   }
 }

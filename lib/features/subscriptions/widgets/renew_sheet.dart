@@ -5,12 +5,14 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/domain/date_utils.dart';
 import '../../../core/domain/expr_parser.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/network/request_ticket.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/adaptive_sheet.dart';
 import '../../../core/widgets/glass_action.dart';
 import '../../../data/models/subscription.dart';
 import '../../auth/auth_controller.dart';
 import '../../auth/session_scope.dart';
+import '../unknown_write_tracker.dart';
 import 'lunar_date_picker_sheet.dart';
 import 'math_amount_field.dart';
 
@@ -111,6 +113,49 @@ class _RenewSheetState extends ConsumerState<_RenewSheet> {
     }
   }
 
+  String get _trackerKey => 'renew:${widget.subscription.id}';
+
+  Future<void> _reconcileUnknown() async {
+    final stamp = ref.read(activeSessionStampProvider);
+    if (stamp == null || _submitting) return;
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    try {
+      await ref.read(bootstrapControllerProvider.notifier).refresh();
+      final subs =
+          ref.read(bootstrapControllerProvider).data?.subscriptions ?? const [];
+      final res = ref.read(unknownWriteTrackerProvider).reconcileAfterRefresh(
+            stamp,
+            _trackerKey,
+            subs,
+            timezone: widget.timezone,
+          );
+      if (!mounted) return;
+      if (res.status == UnknownWriteStatus.verifiedApplied) {
+        await ref.read(dashboardControllerProvider.notifier).refresh();
+        if (!mounted) return;
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text(res.message)),
+        );
+        Navigator.of(context).pop(res.matched ?? widget.subscription);
+        return;
+      }
+      setState(() {
+        _submitting = false;
+        _error = res.message;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _submitting = false;
+          _error = '核对失败，请检查网络后重试';
+        });
+      }
+    }
+  }
+
   Future<void> _submit() async {
     if (_submitting) return;
     if (_savedPendingSync) {
@@ -122,11 +167,24 @@ class _RenewSheetState extends ConsumerState<_RenewSheet> {
     final stamp = ref.read(activeSessionStampProvider);
     if (repo == null) return;
 
+    final tracker = ref.read(unknownWriteTrackerProvider);
+    if (stamp != null) {
+      final pending = tracker.getRecord(stamp, _trackerKey);
+      if (pending != null && !pending.manualRetryAllowed) {
+        setState(() => _error = '上次续订结果待核对，请先点击「再次核对」或显式确认重试');
+        return;
+      }
+      if (!tracker.beginInFlight(stamp, _trackerKey)) {
+        return;
+      }
+    }
+
     double? amount;
     final rawAmt = _amountCtrl.text.trim();
     if (rawAmt.isNotEmpty) {
       final evaluated = ExprParser.evaluate(rawAmt);
       if (!evaluated.ok) {
+        if (stamp != null) tracker.endInFlight(stamp, _trackerKey);
         setState(() => _error = evaluated.error);
         return;
       }
@@ -138,31 +196,67 @@ class _RenewSheetState extends ConsumerState<_RenewSheet> {
       _error = null;
     });
 
+    final paymentDateStr = formatDateInTimezone(_paymentDate, 'UTC');
+    final noteText = _noteCtrl.text.trim();
     Subscription updated;
     try {
       updated = await repo.renew(
         widget.subscription.id,
-        paymentDate: formatDateInTimezone(_paymentDate, 'UTC'),
+        paymentDate: paymentDateStr,
         amount: amount,
         periodMultiplier: _multiplier,
-        note: _noteCtrl.text.trim(),
+        note: noteText,
       );
     } on ApiException catch (e) {
+      if (stamp != null) {
+        tracker.endInFlight(stamp, _trackerKey);
+        if (e.isNetworkError || (e.statusCode != null && e.statusCode! >= 500)) {
+          tracker.recordUnknown(
+            stamp,
+            _trackerKey,
+            UnknownWriteRecord(
+              kind: UnknownWriteKind.renew,
+              subscriptionId: widget.subscription.id,
+              baselineExpiry: widget.subscription.expiryDate,
+              baselineAmount: widget.subscription.amount,
+              baselinePaymentIds: widget.subscription.paymentHistory
+                  .map((p) => p.id)
+                  .toSet(),
+              expectedAmount: amount ?? widget.subscription.amount,
+              expectedCurrency: widget.subscription.currency,
+              expectedPaymentDate: paymentDateStr,
+              expectedPaymentNote: noteText,
+              recordedAt: DateTime.now().toUtc(),
+              message: '提交状态未知，请先核对，避免重复续订',
+            ),
+          );
+        }
+      }
       if (!mounted) return;
       setState(() {
         _submitting = false;
-        _error = e.isNetworkError
-            ? '未能确认结果，请先刷新核对（切勿盲目重复续订）'
+        _error = (e.isNetworkError ||
+                (e.statusCode != null && e.statusCode! >= 500))
+            ? '提交状态未知，请先核对，避免重复续订'
             : e.message;
       });
       return;
     } catch (e) {
+      if (stamp != null) tracker.endInFlight(stamp, _trackerKey);
       if (!mounted) return;
       setState(() {
         _submitting = false;
         _error = e.toString();
       });
       return;
+    }
+
+    if (stamp != null) {
+      tracker.endInFlight(stamp, _trackerKey);
+      tracker.clear(stamp, _trackerKey);
+      final tickets = ref.read(requestTicketAllocatorProvider);
+      tickets.invalidateResource(stamp, 'bootstrap');
+      tickets.invalidateResource(stamp, 'dashboard');
     }
 
     if (!mounted) return;
@@ -205,6 +299,10 @@ class _RenewSheetState extends ConsumerState<_RenewSheet> {
   Widget build(BuildContext context) {
     final semantic = context.semantic;
     final sub = widget.subscription;
+    final stamp = ref.watch(activeSessionStampProvider);
+    final unknownRecord = stamp != null
+        ? ref.read(unknownWriteTrackerProvider).getRecord(stamp, _trackerKey)
+        : null;
     final isReset = sub.subscriptionMode == 'reset';
     final curExp = sub.parsedExpiryDate;
     final curExpStr =
@@ -292,7 +390,59 @@ class _RenewSheetState extends ConsumerState<_RenewSheet> {
               hintText: '手动续订',
             ),
           ),
-          if (_error != null) ...[
+          if (unknownRecord != null) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: semantic.amber.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: semantic.amber.withValues(alpha: 0.45),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    unknownRecord.message,
+                    style: TextStyle(
+                      color: semantic.amber,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          key: const Key('renew_reconcile_button'),
+                          onPressed: _submitting ? null : _reconcileUnknown,
+                          child: const Text('再次核对'),
+                        ),
+                      ),
+                      if (!unknownRecord.manualRetryAllowed) ...[
+                        const SizedBox(width: 8),
+                        TextButton(
+                          key: const Key('renew_allow_retry_button'),
+                          onPressed: _submitting || stamp == null
+                              ? null
+                              : () {
+                                  ref
+                                      .read(unknownWriteTrackerProvider)
+                                      .allowManualRetryOnce(stamp, _trackerKey);
+                                  setState(() {});
+                                },
+                          child: const Text('确认重试'),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ] else if (_error != null) ...[
             const SizedBox(height: 12),
             Text(
               _error!,

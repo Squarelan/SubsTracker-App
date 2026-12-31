@@ -19,6 +19,8 @@ class DeepLinkController extends Notifier<String?> {
   bool _initialized = false;
   String? _lastInitialUri;
   ParsedDeepLink? _pending;
+  ParsedDeepLink? _confirmedSwitchTarget;
+  String? _confirmedSwitchServerId;
 
   bool get _isMobilePlatform =>
       !kIsWeb &&
@@ -51,10 +53,31 @@ class DeepLinkController extends Notifier<String?> {
   }
 
   /// 切服或退出时清空挂起的深链，避免旧实例通知跳进新实例。
-  void clearPending() {
+  void clearPending({bool preserveConfirmedSwitch = false}) {
     _pending = null;
+    if (!preserveConfirmedSwitch) {
+      _confirmedSwitchTarget = null;
+      _confirmedSwitchServerId = null;
+    }
     state = null;
   }
+
+  /// 取消跨服切换后显式丢弃待跳转目标。
+  void cancelConfirmedSwitch() {
+    _confirmedSwitchTarget = null;
+    _confirmedSwitchServerId = null;
+    state = null;
+  }
+
+  /// 供测试或切服确认流保留待跳转目标直到目标实例完成认证。
+  @visibleForTesting
+  void stageConfirmedSwitch(ParsedDeepLink target, String expectedServerId) {
+    _confirmedSwitchTarget = target;
+    _confirmedSwitchServerId = expectedServerId;
+  }
+
+  @visibleForTesting
+  ParsedDeepLink? get debugConfirmedSwitchTarget => _confirmedSwitchTarget;
 
   Future<void> initialize() async {
     if (_initialized || !_isMobilePlatform) return;
@@ -101,18 +124,33 @@ class DeepLinkController extends Notifier<String?> {
   }
 
   void _tryConsumePending() {
-    final pending = _pending;
-    if (pending == null) return;
     final auth = ref.read(authControllerProvider);
     final locked = ref.read(appLockLockedProvider);
     if (auth.status != AuthStatus.authenticated || locked) {
       return;
     }
+    final activeServerId = auth.activeProfile?.id;
+
+    // 优先消费用户已确认切服且目标实例已完成认证的深链（严格只消费一次）。
+    final confirmed = _confirmedSwitchTarget;
+    final expectedServerId = _confirmedSwitchServerId;
+    if (confirmed != null && expectedServerId != null) {
+      _confirmedSwitchTarget = null;
+      _confirmedSwitchServerId = null;
+      if (activeServerId == expectedServerId) {
+        state = null;
+        Future.microtask(() => ref.read(appRouterProvider).go(confirmed.route));
+        return;
+      }
+      // 认证到的实例与确认目标不一致时丢弃，防止误跳同名 ID。
+    }
+
+    final pending = _pending;
+    if (pending == null) return;
     _pending = null;
     state = null;
 
     final targetServerId = pending.serverId;
-    final activeServerId = auth.activeProfile?.id;
     if (targetServerId != null &&
         activeServerId != null &&
         targetServerId != activeServerId) {
@@ -164,8 +202,10 @@ class DeepLinkController extends Notifier<String?> {
       ),
     );
     if (switchConfirmed == true) {
+      _confirmedSwitchTarget = pending;
+      _confirmedSwitchServerId = targetProfile.id;
       await ref.read(authControllerProvider.notifier).switchServer(targetProfile);
-      ref.read(appRouterProvider).go(pending.route);
+      _tryConsumePending();
     }
   }
 }

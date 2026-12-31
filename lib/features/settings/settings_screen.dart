@@ -139,6 +139,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     onRemove: (p) => ref
                         .read(authControllerProvider.notifier)
                         .removeServer(p.id),
+                    onEdit: ({
+                      required original,
+                      required alias,
+                      required baseUrl,
+                      required username,
+                      required password,
+                    }) =>
+                        ref.read(authControllerProvider.notifier).editProfile(
+                              original,
+                              alias: alias,
+                              baseUrl: baseUrl,
+                              username: username,
+                              password: password,
+                            ),
                     busy: auth.isSubmitting ||
                         auth.isSwitching ||
                         auth.isLoggingOut,
@@ -148,28 +162,65 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 )
               : (active == null
                   ? null
-                  : IconButton(
-                      tooltip: '移除实例',
-                      constraints: const BoxConstraints(
-                        minWidth: 48,
-                        minHeight: 48,
-                      ),
-                      icon: Icon(
-                        Icons.delete_outline_rounded,
-                        size: 20,
-                        color: semantic.tertiaryText,
-                      ),
-                      onPressed: () async {
-                        final ok = await confirmRemoveServerDialog(
-                          context,
-                          active,
-                        );
-                        if (ok) {
-                          await ref
-                              .read(authControllerProvider.notifier)
-                              .removeServer(active.id);
-                        }
-                      },
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: '编辑实例',
+                          constraints: const BoxConstraints(
+                            minWidth: 44,
+                            minHeight: 44,
+                          ),
+                          icon: Icon(
+                            Icons.edit_outlined,
+                            size: 19,
+                            color: semantic.secondaryText,
+                          ),
+                          onPressed: () => showEditServerDialog(
+                            context: context,
+                            profile: active,
+                            onSave: ({
+                              required original,
+                              required alias,
+                              required baseUrl,
+                              required username,
+                              required password,
+                            }) =>
+                                ref
+                                    .read(authControllerProvider.notifier)
+                                    .editProfile(
+                                      original,
+                                      alias: alias,
+                                      baseUrl: baseUrl,
+                                      username: username,
+                                      password: password,
+                                    ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: '移除实例',
+                          constraints: const BoxConstraints(
+                            minWidth: 44,
+                            minHeight: 44,
+                          ),
+                          icon: Icon(
+                            Icons.delete_outline_rounded,
+                            size: 20,
+                            color: semantic.tertiaryText,
+                          ),
+                          onPressed: () async {
+                            final ok = await confirmRemoveServerDialog(
+                              context,
+                              active,
+                            );
+                            if (ok) {
+                              await ref
+                                  .read(authControllerProvider.notifier)
+                                  .removeServer(active.id);
+                            }
+                          },
+                        ),
+                      ],
                     )),
         ),
         PreferenceNavigationRow(

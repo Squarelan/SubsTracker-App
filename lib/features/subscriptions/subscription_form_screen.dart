@@ -10,6 +10,7 @@ import '../../core/domain/date_utils.dart';
 import '../../core/domain/expr_parser.dart';
 import '../../core/domain/lunar.dart';
 import '../../core/network/api_client.dart';
+import '../../core/network/request_ticket.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/collapsing_header.dart';
 import '../../core/widgets/glass_action.dart';
@@ -21,6 +22,7 @@ import '../../data/models/subscription.dart';
 import '../auth/auth_controller.dart';
 import '../auth/session_scope.dart';
 import 'subscription_draft.dart';
+import 'unknown_write_tracker.dart';
 import 'widgets/lunar_date_picker_sheet.dart';
 import 'widgets/math_amount_field.dart';
 import 'widgets/reminder_rules_editor.dart';
@@ -298,6 +300,56 @@ class _SubscriptionFormScreenState
     }
   }
 
+  String _trackerKeyFor(SubscriptionDraft draft) => _isEditing
+      ? 'edit:${widget.editingSubscription!.id}'
+      : 'create:${draft.name.trim()}|${formatDateInTimezone(draft.expiryDate, 'UTC')}|${draft.currency}';
+
+  Future<void> _reconcileUnknown() async {
+    final stamp = ref.read(activeSessionStampProvider);
+    if (stamp == null || _saving) return;
+    final key = _trackerKeyFor(_currentDraft());
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await ref.read(bootstrapControllerProvider.notifier).refresh();
+      final bootstrap = ref.read(bootstrapControllerProvider).data;
+      final res = ref.read(unknownWriteTrackerProvider).reconcileAfterRefresh(
+            stamp,
+            key,
+            bootstrap?.subscriptions ?? const [],
+            timezone: bootstrap?.timezone ?? 'Asia/Shanghai',
+          );
+      if (!mounted) return;
+      if (res.status == UnknownWriteStatus.verifiedApplied) {
+        await ref.read(dashboardControllerProvider.notifier).refresh();
+        if (!mounted) return;
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text(res.message)),
+        );
+        _allowPop = true;
+        if (context.canPop()) {
+          context.pop();
+        } else {
+          context.go('/subscriptions');
+        }
+        return;
+      }
+      setState(() {
+        _saving = false;
+        _error = res.message;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = '核对失败，请检查网络后重试';
+        });
+      }
+    }
+  }
+
   Future<void> _submit() async {
     if (_saving) return;
     if (_savedPendingSync) {
@@ -319,6 +371,23 @@ class _SubscriptionFormScreenState
       return;
     }
 
+    final repo = ref.read(subscriptionRepositoryProvider);
+    final stamp = ref.read(activeSessionStampProvider);
+    if (repo == null) return;
+
+    final tracker = ref.read(unknownWriteTrackerProvider);
+    final trackerKey = _trackerKeyFor(draft);
+    if (stamp != null) {
+      final pending = tracker.getRecord(stamp, trackerKey);
+      if (pending != null && !pending.manualRetryAllowed) {
+        setState(() => _error = '提交状态未知，请先点击「再次核对」或显式确认重试');
+        return;
+      }
+      if (!tracker.beginInFlight(stamp, trackerKey)) {
+        return;
+      }
+    }
+
     final rawAmt = _amountCtrl.text.trim();
     if (rawAmt.isNotEmpty) {
       final evaluated = ExprParser.evaluate(rawAmt);
@@ -327,15 +396,13 @@ class _SubscriptionFormScreenState
       }
     }
 
-    final repo = ref.read(subscriptionRepositoryProvider);
-    final stamp = ref.read(activeSessionStampProvider);
-    if (repo == null) return;
-
     setState(() {
       _saving = true;
       _error = null;
     });
 
+    final preSubmitSubs =
+        ref.read(bootstrapControllerProvider).data?.subscriptions ?? const [];
     final payload = _currentDraft().toPayload();
     try {
       if (_isEditing) {
@@ -344,16 +411,48 @@ class _SubscriptionFormScreenState
         await repo.create(payload);
       }
     } on ApiException catch (e) {
+      final isUnknown =
+          e.isNetworkError || (e.statusCode != null && e.statusCode! >= 500);
+      if (stamp != null) {
+        tracker.endInFlight(stamp, trackerKey);
+        if (isUnknown) {
+          tracker.recordUnknown(
+            stamp,
+            trackerKey,
+            UnknownWriteRecord(
+              kind:
+                  _isEditing ? UnknownWriteKind.edit : UnknownWriteKind.create,
+              subscriptionId: widget.editingSubscription?.id,
+              draftFingerprint: draft.fingerprint(),
+              baselineSubIds: preSubmitSubs.map((s) => s.id).toSet(),
+              expectedName: payload['name'] as String?,
+              expectedExpiryDate: payload['expiryDate'] as String?,
+              expectedAmount: (payload['amount'] as num?)?.toDouble(),
+              expectedCurrency: payload['currency'] as String?,
+              expectedNotes: payload['notes'] as String?,
+              expectedIsActive: payload['isActive'] as bool?,
+              expectedRuleCount: _rules.length,
+              recordedAt: DateTime.now().toUtc(),
+              message: _isEditing
+                  ? '提交状态未知，请先核对，避免覆盖或重复修改'
+                  : '提交状态未知，请先核对，避免重复创建',
+            ),
+          );
+        }
+      }
       if (mounted) {
         setState(() {
           _saving = false;
-          _error = e.isNetworkError
-              ? '未能确认结果，请先刷新列表核对（切勿重复创建）'
+          _error = isUnknown
+              ? (_isEditing
+                  ? '提交状态未知，请先核对，避免覆盖或重复修改'
+                  : '提交状态未知，请先核对，避免重复创建')
               : e.message;
         });
       }
       return;
     } catch (e) {
+      if (stamp != null) tracker.endInFlight(stamp, trackerKey);
       if (mounted) {
         setState(() {
           _saving = false;
@@ -361,6 +460,14 @@ class _SubscriptionFormScreenState
         });
       }
       return;
+    }
+
+    if (stamp != null) {
+      tracker.endInFlight(stamp, trackerKey);
+      tracker.clear(stamp, trackerKey);
+      final tickets = ref.read(requestTicketAllocatorProvider);
+      tickets.invalidateResource(stamp, 'bootstrap');
+      tickets.invalidateResource(stamp, 'dashboard');
     }
 
     if (!mounted) return;
@@ -749,19 +856,95 @@ class _SubscriptionFormScreenState
                   padding: EdgeInsets.fromLTRB(hPad, 4, hPad, bottomPad),
                   sliver: SliverList.list(
                     children: [
-                      if (_error != null) ...[
-                        PageStatusBanner(
-                          icon: Icons.error_outline_rounded,
-                          message: _error!,
-                          color: _savedPendingSync
-                              ? semantic.amber
-                              : semantic.danger,
-                          backgroundColor: _savedPendingSync
-                              ? semantic.amberSoft
-                              : semantic.dangerSoft,
-                          margin: const EdgeInsets.only(bottom: 14),
-                        ),
-                      ],
+                      Builder(
+                        builder: (ctx) {
+                          final stamp = ref.watch(activeSessionStampProvider);
+                          final key = _trackerKeyFor(_currentDraft());
+                          final unknownRecord = stamp != null
+                              ? ref
+                                  .read(unknownWriteTrackerProvider)
+                                  .getRecord(stamp, key)
+                              : null;
+                          if (unknownRecord != null) {
+                            return Container(
+                              margin: const EdgeInsets.only(bottom: 14),
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: semantic.amberSoft,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: semantic.amber.withValues(alpha: 0.45),
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Text(
+                                    unknownRecord.message,
+                                    style: TextStyle(
+                                      color: semantic.amber,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: OutlinedButton(
+                                          key: const Key(
+                                            'sub_form_reconcile_button',
+                                          ),
+                                          onPressed: _saving
+                                              ? null
+                                              : _reconcileUnknown,
+                                          child: const Text('再次核对'),
+                                        ),
+                                      ),
+                                      if (!unknownRecord.manualRetryAllowed) ...[
+                                        const SizedBox(width: 8),
+                                        TextButton(
+                                          key: const Key(
+                                            'sub_form_allow_retry_button',
+                                          ),
+                                          onPressed: _saving || stamp == null
+                                              ? null
+                                              : () {
+                                                  ref
+                                                      .read(
+                                                        unknownWriteTrackerProvider,
+                                                      )
+                                                      .allowManualRetryOnce(
+                                                        stamp,
+                                                        key,
+                                                      );
+                                                  setState(() {});
+                                                },
+                                          child: const Text('确认重试'),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            );
+                          }
+                          if (_error != null) {
+                            return PageStatusBanner(
+                              icon: Icons.error_outline_rounded,
+                              message: _error!,
+                              color: _savedPendingSync
+                                  ? semantic.amber
+                                  : semantic.danger,
+                              backgroundColor: _savedPendingSync
+                                  ? semantic.amberSoft
+                                  : semantic.dangerSoft,
+                              margin: const EdgeInsets.only(bottom: 14),
+                            );
+                          }
+                          return const SizedBox.shrink();
+                        },
+                      ),
                       if (isWide)
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
