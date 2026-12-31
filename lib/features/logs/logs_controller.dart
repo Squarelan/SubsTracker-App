@@ -230,11 +230,16 @@ class LogsController extends Notifier<LogsState> {
         if (seen.add(dedupe)) merged.add(incoming);
       }
 
+      final repeatedCursor =
+          !reset && cursorToSend != null && page.cursor == cursorToSend;
+      final nextCursor = repeatedCursor ? null : page.cursor;
+      final nextHasMore = repeatedCursor ? false : (page.hasMore && nextCursor != null);
+
       state = state.copyWith(
         notifyLogs: merged,
-        cursor: page.cursor,
-        clearCursor: page.cursor == null,
-        hasMore: page.hasMore,
+        cursor: nextCursor,
+        clearCursor: nextCursor == null,
+        hasMore: nextHasMore,
         truncated: page.truncated,
         loadingNotify: false,
         loadingMore: false,
