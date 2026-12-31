@@ -213,13 +213,9 @@ struct NavigationViewEditor: View {
                 EditButton()
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button { applyChanges() } label: {
-                    ActionGlyph(symbol: "checkmark", prominent: true)
-                }
-                .accessibilityLabel("应用")
-                .nativeAction(prominent: true)
-                .disabled(hasInvalidTitle || draft == deps.navPrefs)
-                .accessibilityIdentifier("nav_apply_button")
+                SystemToolbarAction(.confirm, "应用") { applyChanges() }
+                    .disabled(hasInvalidTitle || draft == deps.navPrefs)
+                    .accessibilityIdentifier("nav_apply_button")
             }
             ToolbarItem(placement: .topBarLeading) {
                 if isDirty {
@@ -259,23 +255,16 @@ struct NavigationViewEditor: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button { showSavePresetAlert = false } label: {
-                    ActionGlyph(symbol: "xmark")
-                }
-                .accessibilityLabel("取消")
+                SystemToolbarAction(.cancel, "取消") { showSavePresetAlert = false }
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button {
+                SystemToolbarAction(.confirm, "保存") {
                     draft.saveCurrentAsPreset(name: presetNameDraft)
                     deps.navPrefs.presets = draft.presets
                     feedback = "已保存预设组合"
                     showSavePresetAlert = false
-                } label: {
-                    ActionGlyph(symbol: "checkmark", prominent: true)
                 }
-                .accessibilityLabel("保存")
-                .disabled(presetNameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .nativeAction(prominent: true)
+                    .disabled(presetNameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
     }

@@ -272,7 +272,8 @@ struct SubscriptionList: View {
                     Button {
                         showingFilterSheet = true
                     } label: {
-                        ActionGlyph(symbol: "line.3.horizontal.decrease", highlighted: bootstrapStore.filter.activeExtraCount > 0)
+                        Label("筛选与排序", systemImage: bootstrapStore.filter.activeExtraCount > 0 ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
+                            .labelStyle(.iconOnly)
                     }
                     .accessibilityLabel("筛选与排序")
                     .accessibilityIdentifier("sub_filter_button")
@@ -280,7 +281,7 @@ struct SubscriptionList: View {
                     Button {
                         showingCreateSheet = true
                     } label: {
-                        ActionGlyph(symbol: "plus", prominent: true)
+                        Label("新建订阅", systemImage: "plus").labelStyle(.iconOnly)
                     }
                     .nativeAction(prominent: true)
                     .buttonBorderShape(.circle)
@@ -306,7 +307,7 @@ struct SubscriptionList: View {
                             }
                         }
                     } label: {
-                        ActionGlyph(symbol: "ellipsis")
+                        Label("更多操作", systemImage: "ellipsis").labelStyle(.iconOnly)
                     }
                     .accessibilityLabel("更多操作")
                     .accessibilityIdentifier("sub_more_button")

@@ -272,35 +272,24 @@ struct SubscriptionEditor: View {
         .interactiveDismissDisabled(isDirty || isSubmitting)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button {
+                SystemToolbarAction(.cancel, "取消") {
                     if isDirty && !isSubmitting {
                         showingDiscardConfirm = true
                     } else if !isSubmitting {
                         dismiss()
                     }
-                } label: {
-                    ActionGlyph(symbol: "xmark")
                 }
-                .accessibilityLabel("取消")
-                .disabled(isSubmitting)
-                .accessibilityIdentifier("editor_cancel_button")
-                .keyboardShortcut(.cancelAction)
+                    .disabled(isSubmitting)
+                    .accessibilityIdentifier("editor_cancel_button")
+                    .keyboardShortcut(.cancelAction)
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button {
+                SystemToolbarAction(.confirm, "保存", busy: isSubmitting) {
                     submit()
-                } label: {
-                    if isSubmitting {
-                        ProgressView()
-                    } else {
-                        ActionGlyph(symbol: "checkmark", prominent: true)
-                            .accessibilityLabel("保存")
-                    }
                 }
-                .disabled(saveDisabled)
-                .accessibilityIdentifier("editor_save_button")
-                .keyboardShortcut("s", modifiers: .command)
-                .nativeAction(prominent: true)
+                    .disabled(saveDisabled)
+                    .accessibilityIdentifier("editor_save_button")
+                    .keyboardShortcut("s", modifiers: .command)
             }
         }
         .alert(
@@ -376,22 +365,15 @@ struct SubscriptionEditor: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button { tool = nil } label: {
-                    ActionGlyph(symbol: "xmark")
-                }
-                .accessibilityLabel("取消")
+                SystemToolbarAction(.cancel, "取消") { tool = nil }
                     .disabled(categoryBusy)
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button {
+                SystemToolbarAction(.confirm, "创建") {
                     createCategory()
-                } label: {
-                    ActionGlyph(symbol: "checkmark", prominent: true)
                 }
-                .accessibilityLabel("创建")
-                .disabled(categoryBusy || newCategoryName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .accessibilityIdentifier("new_category_create_button")
-                .nativeAction(prominent: true)
+                    .disabled(categoryBusy || newCategoryName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityIdentifier("new_category_create_button")
             }
         }
 

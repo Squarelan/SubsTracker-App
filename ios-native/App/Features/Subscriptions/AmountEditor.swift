@@ -45,7 +45,7 @@ struct AmountInputSection: View {
                 Button {
                     openKeypad()
                 } label: {
-                    ActionGlyph(symbol: "plus.forwardslash.minus")
+                    Label("打开算式键盘", systemImage: "plus.forwardslash.minus").labelStyle(.iconOnly)
                 }
                 .nativeAction()
                 .buttonBorderShape(.circle)
@@ -139,14 +139,11 @@ struct MathKeypadSheet: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button { dismiss() } label: {
-                    ActionGlyph(symbol: "xmark")
-                }
-                .accessibilityLabel("取消")
+                SystemToolbarAction(.cancel, "取消") { dismiss() }
                     .accessibilityIdentifier("math_keypad_cancel_button")
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button {
+                SystemToolbarAction(.confirm, "完成") {
                     let trimmed = expression.trimmingCharacters(in: .whitespacesAndNewlines)
                     if trimmed.isEmpty {
                         onApply("")
@@ -154,14 +151,9 @@ struct MathKeypadSheet: View {
                         onApply(formatted)
                     }
                     dismiss()
-                } label: {
-                    ActionGlyph(symbol: "checkmark", prominent: true)
                 }
-                .accessibilityLabel("完成")
-                .disabled(!canApply)
-                .font(.body.weight(.semibold))
-                .accessibilityIdentifier("math_keypad_done_button")
-                .nativeAction(prominent: true)
+                    .disabled(!canApply)
+                    .accessibilityIdentifier("math_keypad_done_button")
             }
         }
 
@@ -208,7 +200,7 @@ struct MathKeypadSheet: View {
                             } label: {
                                 Group {
                                     if key == "⌫" {
-                                        Image(systemName: "delete.backward").fontWeight(.bold)
+                                        Image(systemName: "delete.backward")
                                     } else {
                                         Text(key).monospacedDigit()
                                     }

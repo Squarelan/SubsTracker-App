@@ -80,8 +80,7 @@ struct SubscriptionDetail: View {
                     Button {
                         showingEditSheet = true
                     } label: {
-                        ActionGlyph(symbol: "pencil")
-                            .accessibilityLabel("编辑")
+                        Label("编辑", systemImage: "pencil").labelStyle(.iconOnly)
                     }
                     .disabled(isMutating)
                     .accessibilityIdentifier("detail_edit_button")
@@ -115,14 +114,14 @@ struct SubscriptionDetail: View {
                             Label("删除订阅", systemImage: "trash")
                         }
                     } label: {
-                        ActionGlyph(symbol: "ellipsis")
+                        Label("更多操作", systemImage: "ellipsis").labelStyle(.iconOnly)
                     }
                     .disabled(isMutating)
                     .accessibilityLabel("更多操作")
                     .accessibilityIdentifier("detail_more_button")
                 } else {
                     Button(action: reload) {
-                        ActionGlyph(symbol: "arrow.clockwise")
+                        Label("刷新", systemImage: "arrow.clockwise").labelStyle(.iconOnly)
                     }
                     .accessibilityLabel("刷新详情")
                     .accessibilityIdentifier("detail_refresh_button")

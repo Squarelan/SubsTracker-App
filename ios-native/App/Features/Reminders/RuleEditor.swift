@@ -199,28 +199,17 @@ struct RuleEditor: View {
         .interactiveDismissDisabled(isBusy)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button { dismiss() } label: {
-                    ActionGlyph(symbol: "xmark")
-                }
-                .accessibilityLabel("取消")
+                SystemToolbarAction(.cancel, "取消") { dismiss() }
                     .disabled(isBusy)
                     .keyboardShortcut(.cancelAction)
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button {
+                SystemToolbarAction(.confirm, isLive ? "保存" : "完成", busy: isBusy) {
                     saveRules()
-                } label: {
-                    if isBusy {
-                        ProgressView()
-                    } else {
-                        ActionGlyph(symbol: "checkmark", prominent: true)
-                            .accessibilityLabel(isLive ? "保存" : "完成")
-                    }
                 }
-                .disabled(isBusy || hasDuplicateIDs)
-                .accessibilityIdentifier("rule_editor_save_button")
-                .keyboardShortcut("s", modifiers: .command)
-                .nativeAction(prominent: true)
+                    .disabled(isBusy || hasDuplicateIDs)
+                    .accessibilityIdentifier("rule_editor_save_button")
+                    .keyboardShortcut("s", modifiers: .command)
             }
         }
         .sheet(item: $editingRule) { rule in
@@ -282,13 +271,10 @@ struct RuleEditor: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button { showingSaveTemplate = false } label: {
-                    ActionGlyph(symbol: "xmark")
-                }
-                .accessibilityLabel("取消")
+                SystemToolbarAction(.cancel, "取消") { showingSaveTemplate = false }
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button {
+                SystemToolbarAction(.confirm, "保存") {
                     let trimmed = templateName.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !trimmed.isEmpty else { return }
                     showingSaveTemplate = false
@@ -299,13 +285,9 @@ struct RuleEditor: View {
                     } else {
                         commitTemplateSave(name: trimmed, allowOverwrite: false)
                     }
-                } label: {
-                    ActionGlyph(symbol: "checkmark", prominent: true)
                 }
-                .accessibilityLabel("保存")
-                .disabled(templateName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .accessibilityIdentifier("rule_editor_template_confirm_button")
-                .nativeAction(prominent: true)
+                    .disabled(templateName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityIdentifier("rule_editor_template_confirm_button")
             }
         }
 
@@ -585,13 +567,10 @@ private struct RuleItemSheet: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button { dismiss() } label: {
-                    ActionGlyph(symbol: "xmark")
-                }
-                .accessibilityLabel("取消")
+                SystemToolbarAction(.cancel, "取消") { dismiss() }
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button {
+                SystemToolbarAction(.confirm, "确定") {
                     let result = ReminderRule(
                         id: ruleID,
                         type: type,
@@ -607,13 +586,8 @@ private struct RuleItemSheet: View {
                     )
                     onSave(result)
                     dismiss()
-                } label: {
-                    ActionGlyph(symbol: "checkmark", prominent: true)
                 }
-                .accessibilityLabel("确定")
-                .font(.body.weight(.semibold))
-                .accessibilityIdentifier("rule_item_done_button")
-                .nativeAction(prominent: true)
+                    .accessibilityIdentifier("rule_item_done_button")
             }
         }
 

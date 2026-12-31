@@ -93,10 +93,7 @@ struct ServerPicker: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button { dismiss() } label: {
-                    ActionGlyph(symbol: "xmark")
-                }
-                .accessibilityLabel("关闭")
+                SystemToolbarAction(.close, "关闭") { dismiss() }
             }
         }
         .task {

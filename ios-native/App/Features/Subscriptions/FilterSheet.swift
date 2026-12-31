@@ -92,10 +92,7 @@ struct FilterSheet: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button { dismiss() } label: {
-                    ActionGlyph(symbol: "xmark")
-                }
-                .accessibilityLabel("取消")
+                SystemToolbarAction(.cancel, "取消") { dismiss() }
                     .accessibilityIdentifier("filter_cancel_button")
             }
             ToolbarItem(placement: .confirmationAction) {

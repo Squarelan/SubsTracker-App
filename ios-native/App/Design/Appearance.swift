@@ -63,19 +63,37 @@ extension View {
     }
 }
 
-// Give toolbar symbols visual weight without affecting the system glass, titles or hit areas.
-struct ActionGlyph: View {
-    let symbol: String
-    var highlighted = false
-    var prominent = false
+/// Let the OS supply its localized toolbar glyph and material for each role.
+/// The explicit title is used on older systems and by VoiceOver.
+struct SystemToolbarAction: View {
+    enum Kind { case confirm, cancel, close }
+    let kind: Kind
+    let title: String
+    var busy: Bool
+    let action: () -> Void
 
-    var body: some View {
-        Image(systemName: symbol)
-            .symbolRenderingMode(.monochrome)
-            .font(.system(.title3, design: .rounded, weight: .bold))
-            .imageScale(.medium)
-            .foregroundStyle(prominent ? Color.white : (highlighted ? Color.accentColor : Color.primary))
-            .frame(minWidth: 22, minHeight: 22, alignment: .center)
+    init(_ kind: Kind, _ title: String, busy: Bool = false, action: @escaping () -> Void) {
+        self.kind = kind
+        self.title = title
+        self.busy = busy
+        self.action = action
+    }
+
+    @ViewBuilder var body: some View {
+        if busy {
+            ProgressView().accessibilityLabel("正在保存")
+        } else if #available(iOS 26.0, *) {
+            switch kind {
+            case .confirm:
+                Button(role: .confirm, action: action).accessibilityLabel(title)
+            case .cancel:
+                Button(role: .cancel, action: action).accessibilityLabel(title)
+            case .close:
+                Button(role: .close, action: action).accessibilityLabel(title)
+            }
+        } else {
+            Button(title, action: action)
+        }
     }
 }
 

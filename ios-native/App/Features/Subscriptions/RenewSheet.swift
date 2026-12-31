@@ -205,10 +205,7 @@ struct RenewSheet: View {
         .interactiveDismissDisabled(isSubmitting)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button { dismiss() } label: {
-                    ActionGlyph(symbol: "xmark")
-                }
-                .accessibilityLabel("关闭")
+                SystemToolbarAction(.close, "关闭") { dismiss() }
                     .disabled(isSubmitting)
                     .keyboardShortcut(.cancelAction)
             }

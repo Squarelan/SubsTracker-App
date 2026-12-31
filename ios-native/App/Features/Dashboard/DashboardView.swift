@@ -127,7 +127,7 @@ struct DashboardView: View {
                     if dashboardStore.isRefreshing {
                         ProgressView()
                     } else {
-                        ActionGlyph(symbol: "arrow.clockwise")
+                        Label("刷新", systemImage: "arrow.clockwise").labelStyle(.iconOnly)
                     }
                 }
                 .accessibilityLabel("刷新仪表盘")
