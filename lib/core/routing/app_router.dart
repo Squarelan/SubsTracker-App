@@ -20,6 +20,7 @@ import '../../features/settings/settings_screen.dart';
 import '../../features/shell/main_shell.dart';
 import '../../features/subscriptions/subscription_edit_loader.dart';
 import '../../features/subscriptions/subscription_form_screen.dart';
+import '../../features/subscriptions/subscription_history_screen.dart';
 import '../../features/subscriptions/subscription_workspace.dart';
 
 class _RouterRefreshNotifier extends ChangeNotifier {
@@ -85,6 +86,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                       cloneFrom: state.extra is Subscription
                           ? state.extra as Subscription
                           : null,
+                    ),
+                  ),
+                  GoRoute(
+                    parentNavigatorKey: rootNavigatorKey,
+                    path: 'history/archived',
+                    builder: (_, _) => const SubscriptionHistoryScreen(
+                      initialState: 'archived',
+                    ),
+                  ),
+                  GoRoute(
+                    parentNavigatorKey: rootNavigatorKey,
+                    path: 'history/trashed',
+                    builder: (_, _) => const SubscriptionHistoryScreen(
+                      initialState: 'trashed',
                     ),
                   ),
                   GoRoute(

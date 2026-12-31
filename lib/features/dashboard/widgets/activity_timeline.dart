@@ -378,6 +378,7 @@ class ActivityTimelineList extends StatelessWidget {
         final double? amountCNY;
         final DashboardPriceState? priceState;
         final String? subscriptionId;
+        final bool isPurgedReadOnly;
 
         if (isUpcoming) {
           final parsed = DashboardUpcomingEntry.fromJson(item);
@@ -392,21 +393,28 @@ class ActivityTimelineList extends StatelessWidget {
             onServerDaysMismatch?.call();
           }
           name = parsed.name;
-          subtitle = resolved.subtitle;
+          subtitle = parsed.isOnce
+              ? '${resolved.subtitle} · 一次性'
+              : resolved.subtitle;
           currency = parsed.currency;
           amount = parsed.amount;
           amountCNY = parsed.amountCNY;
           priceState = parsed.priceState;
           subscriptionId = parsed.subscriptionId;
+          isPurgedReadOnly = false;
         } else {
           final parsed = DashboardPaymentEntry.fromJson(item);
           name = parsed.name;
-          subtitle = formatPaymentSubtitle(parsed, timezone: timezone);
+          final baseSubtitle = formatPaymentSubtitle(parsed, timezone: timezone);
+          subtitle = parsed.subscriptionPurged
+              ? '$baseSubtitle · 原订阅已清理'
+              : baseSubtitle;
           currency = parsed.currency;
           amount = parsed.amount;
           amountCNY = parsed.amountCNY;
           priceState = parsed.priceState;
           subscriptionId = parsed.subscriptionId;
+          isPurgedReadOnly = parsed.subscriptionPurged;
         }
 
         final match = subscriptions.isEmpty
@@ -438,7 +446,7 @@ class ActivityTimelineList extends StatelessWidget {
                 ? 'dashboard_upcoming_row_$idx'
                 : 'dashboard_payment_row_$idx',
           ),
-          onTap: () => onOpenItem(item),
+          onTap: isPurgedReadOnly ? null : () => onOpenItem(item),
           title: Text(
             name,
             style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),

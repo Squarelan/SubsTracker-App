@@ -48,6 +48,10 @@ class SubscriptionDraft {
     required this.amountText,
     required this.currency,
     required this.subscriptionMode,
+    this.expiryAction,
+    this.retentionDays,
+    this.deleteConfirmed = false,
+    this.expectedRevision,
     required this.periodValueText,
     required this.periodUnit,
     required this.useLunar,
@@ -55,7 +59,7 @@ class SubscriptionDraft {
     required this.autoRenew,
     required this.isActive,
     this.startDate,
-    required this.expiryDate,
+    this.expiryDate,
     required this.notes,
     required this.rules,
   });
@@ -68,6 +72,10 @@ class SubscriptionDraft {
   final String amountText;
   final String currency;
   final String subscriptionMode;
+  final String? expiryAction;
+  final int? retentionDays;
+  final bool deleteConfirmed;
+  final int? expectedRevision;
   final String periodValueText;
   final String periodUnit;
   final bool useLunar;
@@ -75,9 +83,13 @@ class SubscriptionDraft {
   final bool autoRenew;
   final bool isActive;
   final DateTime? startDate;
-  final DateTime expiryDate;
+  final DateTime? expiryDate;
   final String notes;
   final List<ReminderRule> rules;
+
+  bool get isOnce => subscriptionMode == 'once';
+  bool get isLifetime => subscriptionMode == 'lifetime';
+  bool get isRecurring => !isOnce && !isLifetime;
 
   factory SubscriptionDraft.initial({
     Subscription? editingSubscription,
@@ -96,6 +108,10 @@ class SubscriptionDraft {
     var currency = (src?.currency ?? 'CNY').toUpperCase();
     if (!currencySymbols.containsKey(currency)) currency = 'CNY';
 
+    final subMode = src?.subscriptionMode ?? 'cycle';
+    final isLifetime = subMode == 'lifetime';
+    final isOnce = subMode == 'once';
+
     DateTime? startDate;
     final startParsed = src?.startDate != null
         ? DateTime.tryParse(src!.startDate!)?.toUtc()
@@ -106,19 +122,23 @@ class SubscriptionDraft {
     }
 
     final expParsed = src?.parsedExpiryDate;
-    final expiryDate = expParsed != null
-        ? (() {
-            final el = dateInTimezone(expParsed, timezone);
-            return DateTime.utc(el.year, el.month, el.day);
-          })()
-        : today.add(const Duration(days: 30));
+    final DateTime? expiryDate = isLifetime
+        ? null
+        : (expParsed != null
+            ? (() {
+                final el = dateInTimezone(expParsed, timezone);
+                return DateTime.utc(el.year, el.month, el.day);
+              })()
+            : today.add(const Duration(days: 30)));
 
-    final useLunar = src?.useLunar ?? false;
-    final endOfMonth = useLunar ? false : (src?.endOfMonth ?? false);
+    final useLunar = (isOnce || isLifetime) ? false : (src?.useLunar ?? false);
+    final endOfMonth = (useLunar || isOnce || isLifetime) ? false : (src?.endOfMonth ?? false);
 
     // 克隆严格保留来源规则的启用/禁用状态（包括全部禁用的静音来源），但生成全新 ID 且清除确认时间。
     final List<ReminderRule> rules;
-    if (isClone) {
+    if (isLifetime) {
+      rules = const [];
+    } else if (isClone) {
       rules = src!.reminderRules.isNotEmpty
           ? cloneReminderRulesFresh(src.reminderRules)
           : const [];
@@ -138,12 +158,15 @@ class SubscriptionDraft {
       category: src?.category ?? '',
       amountText: src?.amount != null ? src!.amount!.toStringAsFixed(2) : '',
       currency: currency,
-      subscriptionMode: src?.subscriptionMode ?? 'cycle',
+      subscriptionMode: subMode,
+      expiryAction: isOnce ? (src?.expiryAction ?? (isEdit ? 'keep' : 'delete')) : null,
+      retentionDays: isOnce && (src?.expiryAction == 'delete' || (!isEdit && src?.expiryAction == null)) ? 7 : null,
+      expectedRevision: isEdit ? editingSubscription.revision : null,
       periodValueText: (src?.periodValue ?? 1).toString(),
       periodUnit: src?.periodUnit ?? 'month',
       useLunar: useLunar,
       endOfMonth: endOfMonth,
-      autoRenew: src?.autoRenew ?? true,
+      autoRenew: (isOnce || isLifetime) ? false : (src?.autoRenew ?? true),
       isActive: src?.isActive ?? true,
       startDate: startDate,
       expiryDate: expiryDate,
@@ -167,9 +190,14 @@ class SubscriptionDraft {
         errors['amount'] = '金额不能为负数';
       }
     }
-    final period = int.tryParse(periodValueText.trim());
-    if (period == null || period < 1 || period > 1000) {
-      errors['period'] = '周期数值必须为 1–1000 的整数';
+    if (isRecurring) {
+      final period = int.tryParse(periodValueText.trim());
+      if (period == null || period < 1 || period > 1000) {
+        errors['period'] = '周期数值必须为 1–1000 的整数';
+      }
+    }
+    if (!isLifetime && expiryDate == null) {
+      errors['expiryDate'] = '请选择到期日期';
     }
     return errors;
   }
@@ -185,6 +213,7 @@ class SubscriptionDraft {
       }
     }
     final periodValue = int.tryParse(periodValueText.trim()) ?? 1;
+    final resolvedAction = isOnce ? (expiryAction ?? 'keep') : null;
 
     return <String, dynamic>{
       'name': name.trim(),
@@ -193,27 +222,37 @@ class SubscriptionDraft {
       'category': category.trim(),
       if (startDate != null)
         'startDate': formatDateInTimezone(startDate!, 'UTC'),
-      'expiryDate': formatDateInTimezone(expiryDate, 'UTC'),
-      'periodValue': periodValue,
-      'periodUnit': periodUnit,
-      'endOfMonth': useLunar ? false : endOfMonth,
+      'expiryDate': isLifetime || expiryDate == null
+          ? null
+          : formatDateInTimezone(expiryDate!, 'UTC'),
+      'periodValue': isRecurring ? periodValue : null,
+      'periodUnit': isRecurring ? periodUnit : null,
+      'endOfMonth': isRecurring && !useLunar ? endOfMonth : false,
       'notes': notes.trim(),
       'amount': amount,
       'currency': currency,
       'isActive': isActive,
-      'autoRenew': autoRenew,
-      'useLunar': useLunar,
-      'reminderRules': rules.map((r) => r.toJson()).toList(),
+      'autoRenew': isRecurring ? autoRenew : false,
+      'useLunar': isRecurring ? useLunar : false,
+      'expiryAction': resolvedAction,
+      'retentionDays': (isOnce && resolvedAction == 'delete') ? 7 : null,
+      if (isOnce && deleteConfirmed) 'deleteConfirmed': true,
+      if (expectedRevision != null) 'expectedRevision': expectedRevision,
+      'reminderRules': isLifetime
+          ? const <Map<String, dynamic>>[]
+          : rules.map((r) => r.toJson()).toList(),
     };
   }
 
   String fingerprint() {
-    final ruleSig = rules
-        .map(
-          (r) =>
-              '${r.type}|${r.value}|${r.unit}|${r.matchMode}|${r.repeatInWindow}|${r.repeatInterval}|${r.repeatUntil}|${r.isEnabled}',
-        )
-        .join(';');
+    final ruleSig = isLifetime
+        ? ''
+        : rules
+            .map(
+              (r) =>
+                  '${r.type}|${r.value}|${r.unit}|${r.matchMode}|${r.repeatInWindow}|${r.repeatInterval}|${r.repeatUntil}|${r.isEnabled}',
+            )
+            .join(';');
     return [
       name.trim(),
       customType.trim(),
@@ -221,14 +260,17 @@ class SubscriptionDraft {
       amountText.trim(),
       currency,
       subscriptionMode,
-      periodValueText.trim(),
-      periodUnit,
-      useLunar,
-      useLunar ? false : endOfMonth,
-      autoRenew,
+      expiryAction ?? '',
+      isRecurring ? periodValueText.trim() : '',
+      isRecurring ? periodUnit : '',
+      isRecurring ? useLunar : false,
+      (isRecurring && !useLunar) ? endOfMonth : false,
+      isRecurring ? autoRenew : false,
       isActive,
       startDate?.toIso8601String() ?? '',
-      formatDateInTimezone(expiryDate, 'UTC'),
+      (isLifetime || expiryDate == null)
+          ? ''
+          : formatDateInTimezone(expiryDate!, 'UTC'),
       notes.trim(),
       ruleSig,
     ].join('||');

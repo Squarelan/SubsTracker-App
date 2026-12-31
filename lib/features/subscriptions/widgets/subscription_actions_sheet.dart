@@ -510,15 +510,16 @@ class _SubscriptionActionsSheetState
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Divider(height: 1, color: semantic.border),
-          ListTile(
-            enabled: !_busy,
-            leading: const Icon(Icons.autorenew_rounded),
-            title: const Text('续订'),
-            onTap: () {
-              Navigator.of(context).pop();
-              showRenewSheet(context, ref, sub, widget.timezone);
-            },
-          ),
+          if (sub.canRenew)
+            ListTile(
+              enabled: !_busy,
+              leading: const Icon(Icons.autorenew_rounded),
+              title: const Text('续订'),
+              onTap: () {
+                Navigator.of(context).pop();
+                showRenewSheet(context, ref, sub, widget.timezone);
+              },
+            ),
           ListTile(
             enabled: !_busy,
             leading: const Icon(Icons.edit_outlined),

@@ -319,6 +319,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           onTap: () => context.push('/settings/mcp'),
         ),
         PreferenceNavigationRow(
+          key: const Key('settings_history_entry'),
+          leading: const SectionLeadingBadge(icon: Icons.inventory_2_outlined),
+          title: const Text('已归档与回收站'),
+          subtitle: const Text('查看或恢复一次性过期订阅'),
+          onTap: () => context.push('/subscriptions/history/archived'),
+        ),
+        PreferenceNavigationRow(
           leading: const SectionLeadingBadge(icon: Icons.backup_outlined),
           title: const Text('备份与恢复'),
           subtitle: const Text('导出 / 导入 JSON 备份（合并或覆盖）'),

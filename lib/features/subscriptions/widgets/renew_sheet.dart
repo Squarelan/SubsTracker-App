@@ -24,6 +24,12 @@ Future<Subscription?> showRenewSheet(
   String timezone, {
   bool showSuccessSnackBar = true,
 }) {
+  if (!subscription.canRenew) {
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      const SnackBar(content: Text('该订阅模式不支持续订')),
+    );
+    return Future<Subscription?>.value(null);
+  }
   return showModalBottomSheet<Subscription>(
     context: context,
     isScrollControlled: true,

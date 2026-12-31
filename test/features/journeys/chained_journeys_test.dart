@@ -903,6 +903,8 @@ void main() {
       150,
       scrollable: find.byType(Scrollable).first,
     );
+    await tester.ensureVisible(ruleTile);
+    await tester.pumpAndSettle();
     await tester.tap(ruleTile);
     await tester.pumpAndSettle();
     await tester.tap(find.text('每个允许时段'));

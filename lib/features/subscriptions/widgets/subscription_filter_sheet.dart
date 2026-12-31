@@ -182,6 +182,20 @@ class _SubscriptionFilterSheetState extends State<_SubscriptionFilterSheet> {
                   () => _draft = _draft.copyWith(mode: 'reset'),
                 ),
               ),
+              ChoiceChip(
+                label: const Text('一次性'),
+                selected: _draft.mode == 'once',
+                onSelected: (_) => setState(
+                  () => _draft = _draft.copyWith(mode: 'once'),
+                ),
+              ),
+              ChoiceChip(
+                label: const Text('永久买断'),
+                selected: _draft.mode == 'lifetime',
+                onSelected: (_) => setState(
+                  () => _draft = _draft.copyWith(mode: 'lifetime'),
+                ),
+              ),
             ],
           ),
           if (widget.categories.isNotEmpty) ...[

@@ -64,13 +64,15 @@ class _SubscriptionFormScreenState
   late final String _initialFingerprint;
   late String _currency;
   late String _mode;
+  String? _expiryAction;
+  bool _deleteConfirmed = false;
   late String _periodUnit;
   late bool _useLunar;
   late bool _endOfMonth;
   late bool _autoRenew;
   late bool _isActive;
   DateTime? _startDate;
-  late DateTime _expiryDate;
+  DateTime? _expiryDate;
   late List<ReminderRule> _rules;
 
   bool _advancedExpanded = false;
@@ -104,6 +106,7 @@ class _SubscriptionFormScreenState
 
     _currency = initial.currency;
     _mode = initial.subscriptionMode;
+    _expiryAction = initial.expiryAction;
     _periodUnit = initial.periodUnit;
     _useLunar = initial.useLunar;
     _endOfMonth = initial.endOfMonth;
@@ -132,6 +135,10 @@ class _SubscriptionFormScreenState
         amountText: _amountCtrl.text,
         currency: _currency,
         subscriptionMode: _mode,
+        expiryAction: _mode == 'once' ? (_expiryAction ?? 'keep') : null,
+        retentionDays: (_mode == 'once' && _expiryAction == 'delete') ? 7 : null,
+        deleteConfirmed: _deleteConfirmed,
+        expectedRevision: _isEditing ? widget.editingSubscription?.revision : null,
         periodValueText: _periodCtrl.text,
         periodUnit: _periodUnit,
         useLunar: _useLunar,
@@ -307,7 +314,7 @@ class _SubscriptionFormScreenState
 
   String _trackerKeyFor(SubscriptionDraft draft) => _isEditing
       ? 'edit:${widget.editingSubscription!.id}'
-      : 'create:${draft.name.trim()}|${formatDateInTimezone(draft.expiryDate, 'UTC')}|${draft.currency}';
+      : 'create:${draft.name.trim()}|${draft.expiryDate != null ? formatDateInTimezone(draft.expiryDate!, 'UTC') : 'lifetime'}|${draft.currency}';
 
   Future<void> _reconcileUnknown() async {
     final stamp = ref.read(activeSessionStampProvider);
@@ -376,6 +383,74 @@ class _SubscriptionFormScreenState
       return;
     }
 
+    // 一次性自动删除风险确认
+    var deleteConfirmedForSubmit = _deleteConfirmed;
+    if (draft.isOnce && (draft.expiryAction ?? 'keep') == 'delete') {
+      final orig = widget.editingSubscription;
+      final needsConfirm = !_isEditing ||
+          orig == null ||
+          orig.subscriptionMode != 'once' ||
+          orig.expiryAction != 'delete';
+      if (needsConfirm) {
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('到期后移入回收站？'),
+            content: const Text(
+              '到期次日将按实例时区移入回收站，7 天内可恢复，历史实付始终保留。',
+            ),
+            actions: [
+              TextButton(
+                autofocus: true,
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: const Text('取消'),
+              ),
+              FilledButton(
+                key: const Key('confirm_once_delete_button'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: context.semantic.danger,
+                ),
+                onPressed: () => Navigator.of(ctx).pop(true),
+                child: const Text('确认自动删除'),
+              ),
+            ],
+          ),
+        );
+        if (ok != true || !mounted) return;
+        deleteConfirmedForSubmit = true;
+        _deleteConfirmed = true;
+      }
+    }
+
+    // 切换为永久模式清空到期日与提醒规则确认
+    if (draft.isLifetime && _isEditing) {
+      final orig = widget.editingSubscription;
+      final hadRemindersOrExpiry = orig != null &&
+          orig.subscriptionMode != 'lifetime' &&
+          (orig.reminderRules.isNotEmpty || orig.expiryDate.isNotEmpty);
+      if (hadRemindersOrExpiry) {
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('切换为永久买断？'),
+            content: const Text('切换为永久模式将清空到期日与提醒规则，是否继续？'),
+            actions: [
+              TextButton(
+                autofocus: true,
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: const Text('取消'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(ctx).pop(true),
+                child: const Text('继续切换'),
+              ),
+            ],
+          ),
+        );
+        if (ok != true || !mounted) return;
+      }
+    }
+
     final repo = ref.read(subscriptionRepositoryProvider);
     final stamp = ref.read(activeSessionStampProvider);
     if (repo == null) return;
@@ -409,6 +484,9 @@ class _SubscriptionFormScreenState
     final preSubmitSubs =
         ref.read(bootstrapControllerProvider).data?.subscriptions ?? const [];
     final payload = _currentDraft().toPayload();
+    if (draft.isOnce && deleteConfirmedForSubmit) {
+      payload['deleteConfirmed'] = true;
+    }
     Subscription? createdSub;
     try {
       if (_isEditing) {
@@ -579,7 +657,9 @@ class _SubscriptionFormScreenState
                           name: _nameCtrl.text,
                           customType: _typeCtrl.text,
                           category: _categoryCtrl.text,
-                          expiryDate: formatDateInTimezone(_expiryDate, 'UTC'),
+                          expiryDate: _expiryDate != null
+                              ? formatDateInTimezone(_expiryDate!, 'UTC')
+                              : '',
                         );
                     final effectivePref = _isEditing
                         ? ref
@@ -682,88 +762,175 @@ class _SubscriptionFormScreenState
       ],
     );
 
+    final isOnce = _mode == 'once';
+    final isLifetime = _mode == 'lifetime';
+    final isRecurring = !isOnce && !isLifetime;
+    final effectiveExpiry = _expiryDate ?? DateTime.now().toUtc();
+
     final cycleGroup = SectionGroup(
-      title: '周期与日期',
+      title: isLifetime ? '订阅模式' : (isOnce ? '一次性与日期' : '周期与日期'),
       padding: const EdgeInsets.all(16),
       children: [
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _DatePickRow(
-              label: '到期日期 *',
-              value: _formatDateWithLunar(_expiryDate),
-              onTap: () async {
-                final picked = await showLunarDatePickerSheet(
-                  context,
-                  initialDate: _expiryDate,
-                  initialLunarMode: _useLunar,
-                  title: '选择到期日期',
-                );
-                if (picked != null && mounted) {
-                  setState(() => _expiryDate = picked);
-                }
-              },
-            ),
-            const SizedBox(height: 12),
-            SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'cycle', label: Text('循环订阅')),
-                ButtonSegment(value: 'reset', label: Text('到期重置')),
-              ],
-              selected: {_mode},
-              onSelectionChanged: (s) => setState(() => _mode = s.first),
-            ),
-            const SizedBox(height: 10),
+            if (!isLifetime) ...[
+              _DatePickRow(
+                label: '到期日期 *',
+                value: _formatDateWithLunar(effectiveExpiry),
+                onTap: () async {
+                  final picked = await showLunarDatePickerSheet(
+                    context,
+                    initialDate: effectiveExpiry,
+                    initialLunarMode: isRecurring && _useLunar,
+                    title: '选择到期日期',
+                  );
+                  if (picked != null && mounted) {
+                    setState(() => _expiryDate = picked);
+                  }
+                },
+              ),
+              const SizedBox(height: 12),
+            ],
             Wrap(
               spacing: 8,
-              runSpacing: 6,
+              runSpacing: 8,
               children: [
-                ActionChip(
-                  label: const Text('月付'),
-                  onPressed: () => _applyQuickPeriod(1, 'month'),
-                ),
-                ActionChip(
-                  label: const Text('季付'),
-                  onPressed: () => _applyQuickPeriod(3, 'month'),
-                ),
-                ActionChip(
-                  label: const Text('半年'),
-                  onPressed: () => _applyQuickPeriod(6, 'month'),
-                ),
-                ActionChip(
-                  label: const Text('年付'),
-                  onPressed: () => _applyQuickPeriod(1, 'year'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _periodCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: '周期数值（1–1000）'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: DropdownButtonFormField<String>(
-                    isExpanded: true,
-                    initialValue: _periodUnit,
-                    decoration: const InputDecoration(labelText: '单位'),
-                    items: const [
-                      DropdownMenuItem(value: 'day', child: Text('天')),
-                      DropdownMenuItem(value: 'month', child: Text('月')),
-                      DropdownMenuItem(value: 'year', child: Text('年')),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) setState(() => _periodUnit = v);
+                for (final entry in const [
+                  ('cycle', '循环订阅'),
+                  ('reset', '到期重置'),
+                  ('once', '一次性'),
+                  ('lifetime', '永久买断'),
+                ])
+                  ChoiceChip(
+                    key: Key('mode_chip_${entry.$1}'),
+                    label: Text(entry.$2),
+                    selected: _mode == entry.$1,
+                    onSelected: (_) {
+                      HapticFeedback.selectionClick();
+                      setState(() {
+                        final prevMode = _mode;
+                        _mode = entry.$1;
+                        if (_mode == 'once') {
+                          _autoRenew = false;
+                          _useLunar = false;
+                          _endOfMonth = false;
+                          if (prevMode != 'once') {
+                            _expiryAction =
+                                (!_isEditing || widget.editingSubscription?.subscriptionMode == 'once')
+                                    ? (_expiryAction ?? 'delete')
+                                    : 'keep';
+                            _deleteConfirmed = false;
+                          }
+                          _expiryDate ??= DateTime.now().toUtc().add(const Duration(days: 30));
+                        } else if (_mode == 'lifetime') {
+                          _autoRenew = false;
+                          _useLunar = false;
+                          _endOfMonth = false;
+                          _expiryAction = null;
+                          _deleteConfirmed = false;
+                        } else {
+                          _expiryAction = null;
+                          _deleteConfirmed = false;
+                          _expiryDate ??= DateTime.now().toUtc().add(const Duration(days: 30));
+                        }
+                      });
                     },
                   ),
-                ),
               ],
             ),
+            if (isLifetime) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: semantic.onlineSoft,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  '永久有效 · 仅计入实际支出，不参与月度或年度周期折算；保存时将清空到期日与提醒规则。',
+                  style: TextStyle(fontSize: 13, color: semantic.online),
+                ),
+              ),
+            ],
+            if (isOnce) ...[
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                key: const Key('once_expiry_action_field'),
+                isExpanded: true,
+                initialValue: _expiryAction ?? 'keep',
+                decoration: const InputDecoration(
+                  labelText: '一次性过期处理',
+                  helperText: '到期次日起按所选策略处理，历史实付始终保留。',
+                ),
+                items: const [
+                  DropdownMenuItem(value: 'delete', child: Text('自动删除（移入回收站，7 天内可恢复）')),
+                  DropdownMenuItem(value: 'archive', child: Text('自动归档（永久保留历史，可恢复）')),
+                  DropdownMenuItem(value: 'keep', child: Text('保留记录（显示已过期，不自动移动）')),
+                ],
+                onChanged: (v) {
+                  if (v != null) {
+                    setState(() {
+                      _expiryAction = v;
+                      if (v != 'delete') _deleteConfirmed = false;
+                    });
+                  }
+                },
+              ),
+            ],
+            if (isRecurring) ...[
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  ActionChip(
+                    label: const Text('月付'),
+                    onPressed: () => _applyQuickPeriod(1, 'month'),
+                  ),
+                  ActionChip(
+                    label: const Text('季付'),
+                    onPressed: () => _applyQuickPeriod(3, 'month'),
+                  ),
+                  ActionChip(
+                    label: const Text('半年'),
+                    onPressed: () => _applyQuickPeriod(6, 'month'),
+                  ),
+                  ActionChip(
+                    label: const Text('年付'),
+                    onPressed: () => _applyQuickPeriod(1, 'year'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _periodCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: '周期数值（1–1000）'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: DropdownButtonFormField<String>(
+                      isExpanded: true,
+                      initialValue: _periodUnit,
+                      decoration: const InputDecoration(labelText: '单位'),
+                      items: const [
+                        DropdownMenuItem(value: 'day', child: Text('天')),
+                        DropdownMenuItem(value: 'month', child: Text('月')),
+                        DropdownMenuItem(value: 'year', child: Text('年')),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) setState(() => _periodUnit = v);
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       ],
@@ -855,8 +1022,8 @@ class _SubscriptionFormScreenState
                 onTap: () async {
                   final picked = await showLunarDatePickerSheet(
                     context,
-                    initialDate: _startDate ?? _expiryDate,
-                    initialLunarMode: _useLunar,
+                    initialDate: _startDate ?? effectiveExpiry,
+                    initialLunarMode: isRecurring && _useLunar,
                     title: '选择开始日期',
                   );
                   if (picked != null && mounted) {
@@ -864,36 +1031,38 @@ class _SubscriptionFormScreenState
                   }
                 },
               ),
-              const SizedBox(height: 8),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('使用农历周期'),
-                subtitle: _useLunar
-                    ? const Text('已启用农历，自动关闭「每月最后一天」')
-                    : null,
-                value: _useLunar,
-                onChanged: (v) => setState(() {
-                  _useLunar = v;
-                  if (v) _endOfMonth = false;
-                }),
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('每月最后一天'),
-                subtitle: Text(
-                  _useLunar ? '农历模式下不可用' : '适合月末固定账单',
+              if (isRecurring) ...[
+                const SizedBox(height: 8),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('使用农历周期'),
+                  subtitle: _useLunar
+                      ? const Text('已启用农历，自动关闭「每月最后一天」')
+                      : null,
+                  value: _useLunar,
+                  onChanged: (v) => setState(() {
+                    _useLunar = v;
+                    if (v) _endOfMonth = false;
+                  }),
                 ),
-                value: _useLunar ? false : _endOfMonth,
-                onChanged: _useLunar
-                    ? null
-                    : (v) => setState(() => _endOfMonth = v),
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('自动续订'),
-                value: _autoRenew,
-                onChanged: (v) => setState(() => _autoRenew = v),
-              ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('每月最后一天'),
+                  subtitle: Text(
+                    _useLunar ? '农历模式下不可用' : '适合月末固定账单',
+                  ),
+                  value: _useLunar ? false : _endOfMonth,
+                  onChanged: _useLunar
+                      ? null
+                      : (v) => setState(() => _endOfMonth = v),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('自动续订'),
+                  value: _autoRenew,
+                  onChanged: (v) => setState(() => _autoRenew = v),
+                ),
+              ],
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('启用订阅'),
@@ -1069,8 +1238,10 @@ class _SubscriptionFormScreenState
                               child: Column(
                                 children: [
                                   cycleGroup,
-                                  const SizedBox(height: 16),
-                                  reminderGroup,
+                                  if (!isLifetime) ...[
+                                    const SizedBox(height: 16),
+                                    reminderGroup,
+                                  ],
                                 ],
                               ),
                             ),
@@ -1080,8 +1251,10 @@ class _SubscriptionFormScreenState
                         basicGroup,
                         const SizedBox(height: 16),
                         cycleGroup,
-                        const SizedBox(height: 16),
-                        reminderGroup,
+                        if (!isLifetime) ...[
+                          const SizedBox(height: 16),
+                          reminderGroup,
+                        ],
                         const SizedBox(height: 16),
                         advancedGroup,
                       ],

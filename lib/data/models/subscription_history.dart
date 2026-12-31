@@ -19,6 +19,14 @@ class SubscriptionHistoryItem {
   final int? retentionDays;
   final bool canRestore;
 
+  String get id => subscription.id;
+  String get name => subscription.name;
+  String? get expiryDay => subscription.expiryDay;
+  String? get expiryDate =>
+      subscription.expiryDate.isEmpty ? null : subscription.expiryDate;
+  double? get amount => subscription.amount;
+  String get currency => subscription.currency;
+
   factory SubscriptionHistoryItem.fromJson(Map<String, dynamic> json) {
     final sub = Subscription.fromJson(json);
     return SubscriptionHistoryItem(

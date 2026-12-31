@@ -46,30 +46,38 @@ class SubscriptionRow extends ConsumerWidget {
 
     final (badgeColor, badgeBg, statusText) = !sub.isActive
         ? (semantic.tertiaryText, semantic.fill2, '已停用')
-        : days == null
-            ? (semantic.tertiaryText, semantic.fill2, '日期无效')
-            : days < 0
-                ? (
-                    semantic.danger,
-                    semantic.dangerSoft,
-                    formatExpiryCountdown(days),
-                  )
-                : days <= 7
-                    ? (
-                        semantic.amber,
-                        semantic.amberSoft,
-                        formatExpiryCountdown(days),
-                      )
-                    : (
-                        semantic.online,
-                        semantic.onlineSoft,
-                        formatExpiryCountdown(days),
-                      );
+        : sub.isLifetime
+            ? (semantic.online, semantic.onlineSoft, '永久有效')
+            : sub.isUnknownMode
+                ? (semantic.tertiaryText, semantic.fill2, '暂不支持')
+                : days == null
+                    ? (semantic.tertiaryText, semantic.fill2, '日期无效')
+                    : days < 0
+                        ? (
+                            semantic.danger,
+                            semantic.dangerSoft,
+                            formatExpiryCountdown(days),
+                          )
+                        : days <= 7
+                            ? (
+                                semantic.amber,
+                                semantic.amberSoft,
+                                formatExpiryCountdown(days),
+                              )
+                            : (
+                                semantic.online,
+                                semantic.onlineSoft,
+                                formatExpiryCountdown(days),
+                              );
 
     final exp = sub.parsedExpiryDate;
-    final expText = exp != null ? formatDateInTimezone(exp, timezone) : '无日期';
+    final expText = sub.isLifetime
+        ? (sub.startDate != null && sub.startDate!.isNotEmpty
+            ? '购于 ${sub.startDate!.split('T').first}'
+            : '永久买断')
+        : (exp != null ? formatDateInTimezone(exp, timezone) : '无日期');
     String? lunarText;
-    if (showLunar && exp != null) {
+    if (showLunar && !sub.isLifetime && exp != null) {
       final local = dateInTimezone(exp, timezone);
       final l = LunarCalendar.solar2lunar(local.year, local.month, local.day);
       lunarText = l != null ? '${l.monthStr}${l.dayStr}' : null;
@@ -82,6 +90,7 @@ class SubscriptionRow extends ConsumerWidget {
       if (sub.category.trim().isNotEmpty) sub.category.trim(),
       sub.periodLabel,
       if (sub.subscriptionMode == 'reset') '重置',
+      if (sub.isOnce) '一次性',
     ].join(' · ');
 
     final bgColor = selected

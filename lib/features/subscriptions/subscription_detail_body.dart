@@ -550,11 +550,13 @@ class _SubscriptionDetailBodyState
     }
 
     final exp = sub.parsedExpiryDate;
-    final daysRemaining = exp != null
+    final daysRemaining = (!sub.isLifetime && exp != null)
         ? daysBetweenInTimezone(DateTime.now().toUtc(), exp, timezone)
         : null;
-    final expText = exp != null ? formatDateInTimezone(exp, timezone) : '-';
-    final lunar = exp != null
+    final expText = sub.isLifetime
+        ? '永久有效'
+        : (exp != null ? formatDateInTimezone(exp, timezone) : '-');
+    final lunar = (!sub.isLifetime && exp != null)
         ? (() {
             final l = dateInTimezone(exp, timezone);
             return LunarCalendar.solar2lunar(l.year, l.month, l.day);
@@ -563,13 +565,15 @@ class _SubscriptionDetailBodyState
 
     final statusColor = !sub.isActive
         ? semantic.tertiaryText
-        : daysRemaining == null
-            ? semantic.tertiaryText
-            : daysRemaining < 0
-                ? semantic.danger
-                : daysRemaining <= 7
-                    ? semantic.amber
-                    : semantic.online;
+        : sub.isLifetime
+            ? semantic.online
+            : daysRemaining == null
+                ? semantic.tertiaryText
+                : daysRemaining < 0
+                    ? semantic.danger
+                    : daysRemaining <= 7
+                        ? semantic.amber
+                        : semantic.online;
 
     final rules = _rules ?? sub.reminderRules;
     final payments = List<PaymentRecord>.from(sub.paymentHistory)
@@ -590,7 +594,13 @@ class _SubscriptionDetailBodyState
         ? 0.0
         : math.max(16.0, (screenWidth - 920.0) / 2.0);
     final bottomPad = MediaQuery.paddingOf(context).bottom + 36.0;
-    final modeLabel = sub.subscriptionMode == 'reset' ? '到期重置' : '循环订阅';
+    final modeLabel = switch (sub.subscriptionMode) {
+      'reset' => '到期重置',
+      'once' => '一次性',
+      'lifetime' => '永久买断',
+      'cycle' => '循环订阅',
+      _ => '暂不支持',
+    };
     final headerSubtitle =
         sub.category.isNotEmpty ? '${sub.category} · $modeLabel' : modeLabel;
 
@@ -711,13 +721,15 @@ class _SubscriptionDetailBodyState
                               Text(
                                 !sub.isActive
                                     ? '停用'
-                                    : daysRemaining == null
-                                        ? '-'
-                                        : daysRemaining < 0
-                                            ? '${-daysRemaining}'
-                                            : '$daysRemaining',
+                                    : sub.isLifetime
+                                        ? '永久'
+                                        : daysRemaining == null
+                                            ? '-'
+                                            : daysRemaining < 0
+                                                ? '${-daysRemaining}'
+                                                : '$daysRemaining',
                                 style: TextStyle(
-                                  fontSize: !sub.isActive ? 16 : 24,
+                                  fontSize: (!sub.isActive || sub.isLifetime) ? 16 : 24,
                                   fontWeight: FontWeight.w800,
                                   color: statusColor,
                                   fontFeatures: const [
@@ -725,7 +737,7 @@ class _SubscriptionDetailBodyState
                                   ],
                                 ),
                               ),
-                              if (sub.isActive && daysRemaining != null)
+                              if (sub.isActive && !sub.isLifetime && daysRemaining != null)
                                 Text(
                                   daysRemaining < 0 ? '逾期天' : '天',
                                   style: TextStyle(
@@ -823,9 +835,11 @@ class _SubscriptionDetailBodyState
                             child: Text(
                               !sub.isActive
                                   ? '已停用'
-                                  : daysRemaining == null
-                                      ? '日期无效'
-                                      : formatExpiryCountdown(daysRemaining),
+                                  : sub.isLifetime
+                                      ? '永久有效'
+                                      : daysRemaining == null
+                                          ? '日期无效'
+                                          : formatExpiryCountdown(daysRemaining),
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
@@ -845,60 +859,61 @@ class _SubscriptionDetailBodyState
               spacing: 10,
               runSpacing: 8,
               children: [
-                GlassCapsuleButton(
-                  key: const Key('detail_renew_button'),
-                  icon: Icons.autorenew_rounded,
-                  label: '续订',
-                  tone: GlassActionTone.accent,
-                  size: GlassCapsuleSize.primary,
-                  onPressed: () async {
-                    final messenger = ScaffoldMessenger.maybeOf(context);
-                    final updated = await showRenewSheet(
-                      context,
-                      ref,
-                      sub,
-                      timezone,
-                      showSuccessSnackBar: false,
-                    );
-                    if (updated != null && mounted) {
-                      final newExp = updated.parsedExpiryDate;
-                      final expStr = newExp != null
-                          ? formatDateInTimezone(newExp, timezone)
-                          : updated.expiryDate;
-                      final ws =
-                          ref.read(subscriptionWorkspaceControllerProvider);
-                      bool leftDue7 = false;
-                      if (ws.isQuickDrilldown) {
-                        final daysLeft = newExp != null
-                            ? daysBetweenInTimezone(
-                                DateTime.now().toUtc(),
-                                newExp,
-                                timezone,
-                              )
-                            : null;
-                        leftDue7 = !isDueSoon(
-                          active: updated.isActive,
-                          daysLeft: daysLeft,
-                        );
-                      }
-                      final feedbackMsg = leftDue7
-                          ? '「${updated.name}」已续订至 $expStr，已移出临期列表'
-                          : '续订成功，新到期日：$expStr';
-                      if (leftDue7) {
-                        ref
-                            .read(subscriptionWorkspaceControllerProvider
-                                .notifier)
-                            .setReturnFeedback(feedbackMsg);
-                      }
-                      messenger?.hideCurrentSnackBar();
-                      messenger?.showSnackBar(
-                        SnackBar(content: Text(feedbackMsg)),
+                if (sub.canRenew)
+                  GlassCapsuleButton(
+                    key: const Key('detail_renew_button'),
+                    icon: Icons.autorenew_rounded,
+                    label: '续订',
+                    tone: GlassActionTone.accent,
+                    size: GlassCapsuleSize.primary,
+                    onPressed: () async {
+                      final messenger = ScaffoldMessenger.maybeOf(context);
+                      final updated = await showRenewSheet(
+                        context,
+                        ref,
+                        sub,
+                        timezone,
+                        showSuccessSnackBar: false,
                       );
-                      setState(() => _fetched = updated);
-                      await _loadReminders();
-                    }
-                  },
-                ),
+                      if (updated != null && mounted) {
+                        final newExp = updated.parsedExpiryDate;
+                        final expStr = newExp != null
+                            ? formatDateInTimezone(newExp, timezone)
+                            : updated.expiryDate;
+                        final ws =
+                            ref.read(subscriptionWorkspaceControllerProvider);
+                        bool leftDue7 = false;
+                        if (ws.isQuickDrilldown) {
+                          final daysLeft = newExp != null
+                              ? daysBetweenInTimezone(
+                                  DateTime.now().toUtc(),
+                                  newExp,
+                                  timezone,
+                                )
+                              : null;
+                          leftDue7 = !isDueSoon(
+                            active: updated.isActive,
+                            daysLeft: daysLeft,
+                          );
+                        }
+                        final feedbackMsg = leftDue7
+                            ? '「${updated.name}」已续订至 $expStr，已移出临期列表'
+                            : '续订成功，新到期日：$expStr';
+                        if (leftDue7) {
+                          ref
+                              .read(subscriptionWorkspaceControllerProvider
+                                  .notifier)
+                              .setReturnFeedback(feedbackMsg);
+                        }
+                        messenger?.hideCurrentSnackBar();
+                        messenger?.showSnackBar(
+                          SnackBar(content: Text(feedbackMsg)),
+                        );
+                        setState(() => _fetched = updated);
+                        await _loadReminders();
+                      }
+                    },
+                  ),
                 GlassCapsuleButton(
                   icon: Icons.edit_outlined,
                   label: '编辑',
@@ -971,56 +986,58 @@ class _SubscriptionDetailBodyState
               ],
             ),
             const SizedBox(height: 18),
-            SectionGroup(
-              title: '提醒规则（${rules.length}）',
-              trailing: _rulesError != null
-                  ? TextButton(
-                      onPressed: _loadReminders,
-                      child: const Text('重试'),
-                    )
-                  : null,
-              children: [
-                if (_ruleSyncFailed)
-                  PageStatusBanner.warning(
-                    context,
-                    message: '已保存，提醒同步失败',
-                    actionLabel: '重试同步',
-                    onAction: _retryRuleSyncOnly,
-                    margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-                  ),
-                if (_loadingRules && _rules == null)
-                  const Padding(
-                    padding: EdgeInsets.all(16),
-                    child: Center(
-                      child: SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+            if (!sub.isLifetime) ...[
+              SectionGroup(
+                title: '提醒规则（${rules.length}）',
+                trailing: _rulesError != null
+                    ? TextButton(
+                        onPressed: _loadReminders,
+                        child: const Text('重试'),
+                      )
+                    : null,
+                children: [
+                  if (_ruleSyncFailed)
+                    PageStatusBanner.warning(
+                      context,
+                      message: '已保存，提醒同步失败',
+                      actionLabel: '重试同步',
+                      onAction: _retryRuleSyncOnly,
+                      margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                    ),
+                  if (_loadingRules && _rules == null)
+                    const Padding(
+                      padding: EdgeInsets.all(16),
+                      child: Center(
+                        child: SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
                       ),
-                    ),
-                  )
-                else if (_rulesError != null && _rules == null)
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Text(
-                      '提醒规则加载失败：$_rulesError',
-                      style: TextStyle(color: semantic.danger, fontSize: 13),
-                    ),
-                  )
-                else if (rules.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Text(
-                      '当前未设置提醒规则',
-                      style: TextStyle(color: semantic.tertiaryText),
-                    ),
-                  )
-                else
-                  for (final r in rules)
-                    _buildRuleTile(sub, r, daysRemaining, semantic),
-              ],
-            ),
-            const SizedBox(height: 18),
+                    )
+                  else if (_rulesError != null && _rules == null)
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Text(
+                        '提醒规则加载失败：$_rulesError',
+                        style: TextStyle(color: semantic.danger, fontSize: 13),
+                      ),
+                    )
+                  else if (rules.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Text(
+                        '当前未设置提醒规则',
+                        style: TextStyle(color: semantic.tertiaryText),
+                      ),
+                    )
+                  else
+                    for (final r in rules)
+                      _buildRuleTile(sub, r, daysRemaining, semantic),
+                ],
+              ),
+              const SizedBox(height: 18),
+            ],
             SectionGroup(
               title: '支付历史（${payments.length}）',
               children: [

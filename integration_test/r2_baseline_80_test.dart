@@ -518,11 +518,11 @@ void main() {
       await tester.pumpWidget(_appShell(c, const DashboardScreen()));
       await _shot(binding, tester, 'D01-dashboard');
       final dashScroll = find.byType(Scrollable).first;
-      await tester.drag(dashScroll, const Offset(0, -450));
+      await tester.drag(dashScroll, const Offset(0, -450), warnIfMissed: false);
       await _shot(binding, tester, 'D01-due7');
-      await tester.drag(dashScroll, const Offset(0, -450));
+      await tester.drag(dashScroll, const Offset(0, -450), warnIfMissed: false);
       await _shot(binding, tester, 'D01-payments');
-      await tester.drag(dashScroll, const Offset(0, -450));
+      await tester.drag(dashScroll, const Offset(0, -450), warnIfMissed: false);
       await _shot(binding, tester, 'D01-breakdown');
 
       // L01
@@ -611,11 +611,11 @@ void main() {
       await tester.pumpWidget(_appShell(c, const NavigationSettingsScreen()));
       await _shot(binding, tester, 'T09-theme');
       final navScroll = find.byType(Scrollable).first;
-      await tester.drag(navScroll, const Offset(0, -320));
+      await tester.drag(navScroll, const Offset(0, -320), warnIfMissed: false);
       await _shot(binding, tester, 'T09-dock');
-      await tester.drag(navScroll, const Offset(0, -320));
+      await tester.drag(navScroll, const Offset(0, -320), warnIfMissed: false);
       await _shot(binding, tester, 'T09-glass');
-      await tester.drag(navScroll, const Offset(0, -320));
+      await tester.drag(navScroll, const Offset(0, -320), warnIfMissed: false);
       await _shot(binding, tester, 'T09-preset');
 
       await tester.pumpWidget(_appShell(c, Consumer(builder: (ctx, ref, _) {
