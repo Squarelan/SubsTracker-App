@@ -3,10 +3,11 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/domain/currency_format.dart';
-import '../../../core/domain/date_utils.dart';
+import '../../../core/domain/dashboard_dates.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/section_group.dart';
 import '../../../data/models/dashboard_stats.dart';
+import '../../../data/models/subscription.dart';
 
 const List<Color> kDashboardChartPalette = [
   Color(0xFF3B82F6),
@@ -330,6 +331,10 @@ class ActivityTimelineList extends StatelessWidget {
     required this.timezone,
     required this.isUpcoming,
     required this.onOpenItem,
+    this.now,
+    this.snapshotSavedAt,
+    this.subscriptions = const [],
+    this.onServerDaysMismatch,
   });
 
   final List<Map<String, dynamic>> items;
@@ -337,6 +342,10 @@ class ActivityTimelineList extends StatelessWidget {
   final String timezone;
   final bool isUpcoming;
   final ValueChanged<Map<String, dynamic>> onOpenItem;
+  final DateTime? now;
+  final DateTime? snapshotSavedAt;
+  final List<Subscription> subscriptions;
+  final VoidCallback? onServerDaysMismatch;
 
   @override
   Widget build(BuildContext context) {
@@ -352,34 +361,83 @@ class ActivityTimelineList extends StatelessWidget {
       );
     }
 
+    final effectiveNow = now ?? DateTime.now().toUtc();
+    final snapshotFreshSameDay = snapshotSavedAt == null ||
+        isSameCalendarDayInTimezone(snapshotSavedAt!, effectiveNow, timezone);
+    var reportedMismatch = false;
+
     return Column(
-      children: items.map((item) {
-        final name = item['name'] as String? ?? '已失效订阅';
-        final currency = (item['currency'] as String? ?? 'CNY').toUpperCase();
-        final amount = (item['amount'] as num?)?.toDouble() ?? 0;
-        final amountCNY = (item['amountCNY'] as num?)?.toDouble();
+      children: items.asMap().entries.map((entry) {
+        final idx = entry.key;
+        final item = entry.value;
 
-        final subtitle = isUpcoming
-            ? formatExpiryCountdown(
-                (item['daysUntilRenewal'] as num?)?.toInt() ?? 0,
-              )
-            : (() {
-                final rawDate = item['paymentDate'] as String?;
-                final dt =
-                    rawDate != null ? DateTime.tryParse(rawDate)?.toUtc() : null;
-                final dateStr =
-                    dt != null ? formatDateInTimezone(dt, timezone) : '暂无日期';
-                final note = item['note'] as String? ?? '';
-                return note.isNotEmpty ? '$dateStr · $note' : dateStr;
-              })();
+        final String name;
+        final String subtitle;
+        final String currency;
+        final double? amount;
+        final double? amountCNY;
+        final DashboardPriceState? priceState;
+        final String? subscriptionId;
 
-        final primaryAmt = formatAmount(amount, currency: currency);
-        final cnyHint =
-            (currency != 'CNY' && amountCNY != null && amountCNY > 0)
-                ? '≈ ${formatAmount(amountCNY, currency: 'CNY')}'
-                : null;
+        if (isUpcoming) {
+          final parsed = DashboardUpcomingEntry.fromJson(item);
+          final resolved = resolveUpcomingDisplay(
+            parsed,
+            timezone: timezone,
+            now: effectiveNow,
+            snapshotFreshSameDay: snapshotFreshSameDay,
+          );
+          if (resolved.dateDisagreesWithServer && !reportedMismatch) {
+            reportedMismatch = true;
+            onServerDaysMismatch?.call();
+          }
+          name = parsed.name;
+          subtitle = resolved.subtitle;
+          currency = parsed.currency;
+          amount = parsed.amount;
+          amountCNY = parsed.amountCNY;
+          priceState = parsed.priceState;
+          subscriptionId = parsed.subscriptionId;
+        } else {
+          final parsed = DashboardPaymentEntry.fromJson(item);
+          name = parsed.name;
+          subtitle = formatPaymentSubtitle(parsed, timezone: timezone);
+          currency = parsed.currency;
+          amount = parsed.amount;
+          amountCNY = parsed.amountCNY;
+          priceState = parsed.priceState;
+          subscriptionId = parsed.subscriptionId;
+        }
+
+        final match = subscriptions.isEmpty
+            ? const SubscriptionNotFound()
+            : resolveSubscriptionMatch(
+                subscriptionId: subscriptionId,
+                name: name,
+                subscriptions: subscriptions,
+              );
+        final matchedSub =
+            match is SubscriptionMatched ? match.subscription : null;
+
+        final primaryAmt = formatDashboardPrice(
+          priceState: priceState,
+          amount: amount,
+          currency: currency,
+          matchedSubscription: matchedSub,
+        );
+        final cnyHint = (priceState != DashboardPriceState.unpriced &&
+                currency != 'CNY' &&
+                amountCNY != null &&
+                amountCNY > 0)
+            ? '≈ ${formatAmount(amountCNY, currency: 'CNY')}'
+            : null;
 
         return ListTile(
+          key: Key(
+            isUpcoming
+                ? 'dashboard_upcoming_row_$idx'
+                : 'dashboard_payment_row_$idx',
+          ),
           onTap: () => onOpenItem(item),
           title: Text(
             name,

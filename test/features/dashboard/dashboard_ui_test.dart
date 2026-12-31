@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +12,7 @@ import 'package:substracker_app/core/theme/theme_controller.dart';
 import 'package:substracker_app/data/models/dashboard_stats.dart';
 import 'package:substracker_app/features/auth/auth_controller.dart';
 import 'package:substracker_app/features/dashboard/dashboard_screen.dart';
+import 'package:substracker_app/features/dashboard/widgets/activity_timeline.dart';
 
 class _FakeDashboardController extends DashboardController {
   _FakeDashboardController(this._stats);
@@ -112,5 +116,55 @@ void main() {
     expect(find.text('ChatGPT Plus'), findsOneWidget);
     expect(find.text('\$20.00'), findsOneWidget);
     expect(find.text('≈ ¥142.86'), findsOneWidget);
+    expect(find.text('剩余 2 天'), findsOneWidget);
+    expect(find.textContaining('— ·'), findsNothing);
+  });
+
+  testWidgets('ActivityTimelineList renders real Worker wire dates and safe missing states',
+      (tester) async {
+    final fixture = jsonDecode(
+      File('test/fixtures/dashboard-wire.json').readAsStringSync(),
+    ) as Map<String, dynamic>;
+    final stats =
+        DashboardStats.fromJson(fixture['wire']['data'] as Map<String, dynamic>);
+    final now = DateTime.parse(fixture['now'] as String);
+    final tz = fixture['timezone'] as String;
+    Map<String, dynamic>? tapped;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.build(
+          preset: AppThemePreset.vercelBlack,
+          brightness: Brightness.light,
+        ),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ActivityTimelineList(
+              items: [
+                ...stats.upcomingRenewals,
+                {'name': 'MissingSub', 'amount': 0, 'currency': 'CNY'},
+              ],
+              emptyText: '空',
+              timezone: tz,
+              now: now,
+              isUpcoming: true,
+              onOpenItem: (item) => tapped = item,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('2026-12-31 · 今天到期'), findsOneWidget);
+    expect(find.text('2027-01-01 · 明天到期'), findsOneWidget);
+    expect(find.text('2027-01-05 · 剩余 5 天'), findsOneWidget);
+    expect(find.text('2027-01-07 · 剩余 7 天'), findsOneWidget);
+    expect(find.text('到期日待确认'), findsOneWidget);
+    expect(find.text('价格待确认'), findsWidgets);
+    expect(find.textContaining('— ·'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('dashboard_upcoming_row_2')));
+    expect(tapped?['name'], 'Demo-3');
   });
 }

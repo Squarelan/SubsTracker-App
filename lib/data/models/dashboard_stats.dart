@@ -1,3 +1,5 @@
+import '../../core/domain/dashboard_dates.dart';
+
 class MonthlyExpense {
   const MonthlyExpense({
     this.amount = 0,
@@ -165,6 +167,7 @@ class DashboardStats {
     this.schedulerStatus,
     this.schedulerStatusHistory = const [],
     this.timezone = 'Asia/Shanghai',
+    this.asOf,
   });
 
   final MonthlyExpense monthlyExpense;
@@ -179,6 +182,16 @@ class DashboardStats {
   final Map<String, dynamic>? schedulerStatus;
   final List<Map<String, dynamic>> schedulerStatusHistory;
   final String timezone;
+  final String? asOf;
+
+  List<DashboardUpcomingEntry> get upcomingEntries =>
+      upcomingRenewals.map(DashboardUpcomingEntry.fromJson).toList();
+
+  List<DashboardPaymentEntry> get paymentEntries =>
+      recentPayments.map(DashboardPaymentEntry.fromJson).toList();
+
+  DateTime? get parsedAsOf =>
+      asOf != null ? DateTime.tryParse(asOf!)?.toUtc() : null;
 
   factory DashboardStats.fromJson(Map<String, dynamic> json) {
     List<Map<String, dynamic>> toMapList(dynamic v) => v is List
@@ -190,6 +203,8 @@ class DashboardStats {
 
     final byTypeRaw = json['expenseByType'];
     final byCatRaw = json['expenseByCategory'];
+    final tzRaw = (json['timezone'] as String?)?.trim();
+    final asOfRaw = (json['asOf'] as String?)?.trim();
 
     return DashboardStats(
       monthlyExpense: MonthlyExpense.fromJson(toMap(json['monthlyExpense'])),
@@ -220,7 +235,8 @@ class DashboardStats {
           ? Map<String, dynamic>.from(json['schedulerStatus'] as Map)
           : null,
       schedulerStatusHistory: toMapList(json['schedulerStatusHistory']),
-      timezone: json['timezone'] as String? ?? 'Asia/Shanghai',
+      timezone: (tzRaw != null && tzRaw.isNotEmpty) ? tzRaw : 'Asia/Shanghai',
+      asOf: (asOfRaw != null && asOfRaw.isNotEmpty) ? asOfRaw : null,
     );
   }
 
@@ -238,5 +254,6 @@ class DashboardStats {
         if (schedulerStatus != null) 'schedulerStatus': schedulerStatus,
         'schedulerStatusHistory': schedulerStatusHistory,
         'timezone': timezone,
+        if (asOf != null) 'asOf': asOf,
       };
 }

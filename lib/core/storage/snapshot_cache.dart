@@ -21,8 +21,10 @@ class SnapshotCache {
 
   String _bootstrapKey(String serverId) => 'cache_bootstrap_$serverId';
   String _bootstrapTsKey(String serverId) => 'cache_bootstrap_ts_$serverId';
-  String _dashboardKey(String serverId) => 'cache_dashboard_$serverId';
-  String _dashboardTsKey(String serverId) => 'cache_dashboard_ts_$serverId';
+  String _legacyDashboardKey(String serverId) => 'cache_dashboard_$serverId';
+  String _legacyDashboardTsKey(String serverId) => 'cache_dashboard_ts_$serverId';
+  String _dashboardKey(String serverId) => 'cache_dashboard_v2_$serverId';
+  String _dashboardTsKey(String serverId) => 'cache_dashboard_ts_v2_$serverId';
 
   CachedSnapshot<BootstrapData>? loadBootstrap(String serverId) {
     final raw = _prefs.getString(_bootstrapKey(serverId));
@@ -79,6 +81,8 @@ class SnapshotCache {
   Future<void> clearForServer(String serverId) async {
     await _prefs.remove(_bootstrapKey(serverId));
     await _prefs.remove(_bootstrapTsKey(serverId));
+    await _prefs.remove(_legacyDashboardKey(serverId));
+    await _prefs.remove(_legacyDashboardTsKey(serverId));
     await _prefs.remove(_dashboardKey(serverId));
     await _prefs.remove(_dashboardTsKey(serverId));
   }
