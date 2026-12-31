@@ -1,0 +1,69 @@
+name: Android UI smoke
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'lib/**'
+      - 'pubspec.*'
+      - 'integration_test/**'
+      - 'test_driver/**'
+      - 'tools/android-ui/**'
+      - 'contracts/**'
+      - '.github/workflows/android-ui-ci.yml'
+  push:
+    branches: ['feat/android-r2/**', 'integration/r2']
+    paths: ['lib/**', 'android/**', 'integration_test/**', 'test_driver/**', 'tools/android-ui/**', 'contracts/**', 'pubspec.*', '.github/workflows/android-ui-ci.yml']
+permissions:
+  contents: read
+concurrency:
+  group: android-ui-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 42
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc
+        with:
+          flutter-version: '3.50.4'
+          channel: stable
+          cache: true
+      - name: Prepare SDK and dependencies
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          flutter --version | tee evidence/toolchain.txt
+          java -version 2>&1 | tee -a evidence/toolchain.txt
+          sdkmanager 'platforms;android-37' 'build-tools;37.0.0'
+          flutter pub get
+          test -c /dev/kvm
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          test -w /dev/kvm
+      - name: Run the phone journey on API 35
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-port: 5554
+          emulator-boot-timeout: 420
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none
+          script: bash tools/android-ui/smoke.sh emulator-5554
+      - name: Save evidence including failures
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: android-smoke-api35-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 7

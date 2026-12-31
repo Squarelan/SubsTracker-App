@@ -172,7 +172,7 @@ List<Subscription> _fortyDemoSubs() {
 }
 
 void main() {
-  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ensureTimeZonesInitialized);
 
   testWidgets('slice1_subscriptions_flow', (tester) async {
@@ -228,6 +228,10 @@ void main() {
     await _pause(tester, 700);
     await tester.drag(find.byType(CustomScrollView).first, const Offset(0, -600));
     await _pause(tester, 800);
+    expect(find.byKey(const Key('compact_search_button')), findsOneWidget);
+    await binding.convertFlutterSurfaceToImage();
+    await tester.pump();
+    await binding.takeScreenshot('S01-scrolled');
 
     // 2. Enter search via compact icon button
     await tester.tap(find.byKey(const Key('compact_search_button')));
@@ -237,6 +241,9 @@ void main() {
       '云',
     );
     await _pause(tester, 900);
+    expect(find.byKey(const Key('subscriptions_search_field')), findsOneWidget);
+    await tester.pump();
+    await binding.takeScreenshot('S02-search');
 
     // 3. Open filter sheet, select category, cancel keeps query '云'
     await tester.tap(find.byTooltip('筛选与排序'));
