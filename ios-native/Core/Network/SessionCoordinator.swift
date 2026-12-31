@@ -320,6 +320,58 @@ public actor SessionCoordinator {
         return stamp
     }
 
+    /// Keep aliases local. A different host or account gets an isolated identity
+    /// so its data, deep links and credentials cannot alias those of the old one.
+    public func editProfile(_ original: ServerProfile, name: String, baseURL: String,
+                            username: String, password: String) async throws {
+        let url = ServerProfile.normalizeBaseUrl(baseURL)
+        let user = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        let alias = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let changedIdentity = url != original.baseUrl || user != original.username
+        guard currentProfile(id: original.id) == original else {
+            throw APIError(message: "实例已变更，请重新打开编辑页")
+        }
+        guard let parts = URLComponents(string: url), let scheme = parts.scheme, ["https", "http"].contains(scheme),
+              let host = parts.host, !host.isEmpty, parts.user == nil, parts.password == nil,
+              parts.query == nil, parts.fragment == nil, !user.isEmpty else {
+            throw APIError(message: "请检查实例网址和用户名")
+        }
+        guard !profileStore.loadProfiles().contains(where: {
+            $0.id != original.id && $0.baseUrl == url && $0.username == user
+        }) else { throw APIError(message: "该地址和用户名已保存，请直接切换实例") }
+        var profile = original
+        profile.name = alias.isEmpty ? host : alias
+        if password.isEmpty {
+            guard !changedIdentity else { throw APIError(message: "更换地址或用户名需要重新输入登录密码") }
+            profileStore.upsert(profile)
+            if case .authenticated(let active, let stamp) = status, active.id == profile.id {
+                publish(.authenticated(profile: profile, stamp: stamp))
+            }
+            return
+        }
+        let generation = sessionMutationGen
+        let session = try await authRepository.login(baseURL: url, username: user, password: password)
+        guard generation == sessionMutationGen, currentProfile(id: original.id) == original else {
+            throw APIError(message: "实例已变更，请重新打开编辑页")
+        }
+        try Task.checkCancellation()
+        if changedIdentity {
+            profile = ServerProfile(id: UUID().uuidString.lowercased(), name: profile.name,
+                                    baseUrl: url, username: user)
+        }
+        let active = profileStore.activeServerID() == original.id
+        try credentialStore.saveSession(serverID: profile.id, session: session)
+        if active { activeClient?.invalidate() }
+        profileStore.saveProfiles(profileStore.loadProfiles().map { $0.id == original.id ? profile : $0 })
+        if changedIdentity {
+            try? credentialStore.clearSession(serverID: original.id)
+            snapshotStore.clear(serverID: original.id)
+            resetRequestSequences(forServerID: original.id)
+        }
+        legacyRevoker?.revokeLegacyCredentials(serverID: original.id)
+        if active { await switchServer(to: profile) }
+    }
+
     public func switchServer(to profile: ServerProfile) async {
         let myGen = nextMutationGen()
         activeClient?.invalidate()

@@ -5,6 +5,7 @@ struct ServerPicker: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model: ServerListModel
     @State private var showingAddServer = false
+    @State private var editing: ServerProfile?
 
     let activeProfile: ServerProfile?
     let coordinator: SessionCoordinator
@@ -66,6 +67,17 @@ struct ServerPicker: View {
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("server_row_\(profile.id)")
+
+                            Button {
+                                editing = profile
+                            } label: {
+                                Image(systemName: "square.and.pencil")
+                                    .frame(minWidth: 44, minHeight: 44)
+                            }
+                            .buttonStyle(.borderless)
+                            .disabled(model.isBusy)
+                            .accessibilityLabel("编辑实例 " + profile.name)
+                            .accessibilityIdentifier("server_edit_\(profile.id)")
 
                             Button(role: .destructive) {
                                 model.pendingRemoval = profile
@@ -129,6 +141,14 @@ struct ServerPicker: View {
         }
 
         NavigationStack { content }
+            .sheet(item: $editing) { profile in
+                InstanceEditor(original: profile, coordinator: coordinator) {
+                    Task {
+                        await model.refresh(from: coordinator)
+                        onSessionChanged()
+                    }
+                }
+            }
     }
 
     @ViewBuilder
@@ -146,5 +166,87 @@ struct ServerPicker: View {
             }
         )
         NavigationStack { form }
+    }
+}
+
+private struct InstanceEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    let original: ServerProfile
+    let coordinator: SessionCoordinator
+    let saved: () -> Void
+    @State private var draft: ServerProfile
+    @State private var password = ""
+    @State private var busy = false
+    @State private var errorText: String?
+
+    init(original: ServerProfile, coordinator: SessionCoordinator, saved: @escaping () -> Void) {
+        self.original = original
+        self.coordinator = coordinator
+        self.saved = saved
+        _draft = State(initialValue: original)
+    }
+
+    private var changesIdentity: Bool {
+        ServerProfile.normalizeBaseUrl(draft.baseUrl) != original.baseUrl ||
+            draft.username.trimmingCharacters(in: .whitespacesAndNewlines) != original.username
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("实例") {
+                    TextField("实例名称", text: $draft.name)
+                        .accessibilityIdentifier("server_alias")
+                    TextField("服务器网址", text: $draft.baseUrl)
+                        .keyboardType(.URL).textContentType(.URL)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .onChange(of: draft.baseUrl) { _, _ in password = "" }
+                }
+                Section {
+                    TextField("用户名", text: $draft.username)
+                        .textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .onChange(of: draft.username) { _, _ in password = "" }
+                    SecureField(changesIdentity ? "请重新输入登录密码" : "登录密码（留空保留会话）", text: $password)
+                        .textContentType(.password)
+                } header: {
+                    Text("登录凭据")
+                } footer: {
+                    Text(changesIdentity ? "新地址或账号验证成功后会替换此实例并清除旧缓存。" : "填写密码可重新登录。修改服务端密码请前往“账号与应用锁”。")
+                }
+                if let errorText { Text(errorText).foregroundStyle(.red) }
+            }
+            .disabled(busy)
+            .navigationTitle("编辑实例")
+            .navigationBarTitleDisplayMode(.inline)
+            .interactiveDismissDisabled(busy)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    SystemToolbarAction(.cancel, "取消") { dismiss() }.disabled(busy)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    SystemToolbarAction(.confirm, "保存", busy: busy) { save() }
+                        .disabled(busy || (changesIdentity && password.isEmpty))
+                        .accessibilityIdentifier("server_edit_save")
+                }
+            }
+        }
+    }
+
+    private func save() {
+        guard !busy else { return }
+        busy = true
+        errorText = nil
+        Task {
+            defer { busy = false }
+            do {
+                try await coordinator.editProfile(original, name: draft.name, baseURL: draft.baseUrl,
+                                                  username: draft.username, password: password)
+                password = ""
+                saved()
+                dismiss()
+            } catch {
+                errorText = error.localizedDescription
+            }
+        }
     }
 }

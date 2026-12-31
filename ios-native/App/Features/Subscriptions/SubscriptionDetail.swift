@@ -80,8 +80,9 @@ struct SubscriptionDetail: View {
                     Button {
                         showingEditSheet = true
                     } label: {
-                        Label("编辑", systemImage: "pencil").labelStyle(.iconOnly)
+                        Label("编辑", systemImage: "square.and.pencil").labelStyle(.iconOnly)
                     }
+                    .tint(.primary)
                     .disabled(isMutating)
                     .accessibilityIdentifier("detail_edit_button")
 
@@ -117,6 +118,7 @@ struct SubscriptionDetail: View {
                         Label("更多操作", systemImage: "ellipsis").labelStyle(.iconOnly)
                     }
                     .disabled(isMutating)
+                    .tint(.primary)
                     .accessibilityLabel("更多操作")
                     .accessibilityIdentifier("detail_more_button")
                 } else {
@@ -352,6 +354,7 @@ struct SubscriptionDetail: View {
             }
             do {
                 try await SubscriptionRepository(client: client).delete(id: sub.id)
+                SubscriptionIcon().save(stamp.serverID, sub.id)
                 guard await coordinator.isCurrent(stamp: stamp) else { return }
                 await bootstrapStore.invalidateAndRefresh(
                     coordinator: coordinator,
@@ -426,9 +429,12 @@ struct SubscriptionDetail: View {
             Section {
                 VStack(alignment: .leading, spacing: 12) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(sub.name)
-                            .font(.headline)
-                            .accessibilityIdentifier("detail_sub_name")
+                        HStack(spacing: 10) {
+                            SubscriptionIconView(subscription: sub, serverID: stamp?.serverID)
+                            Text(sub.name)
+                                .font(.headline)
+                                .accessibilityIdentifier("detail_sub_name")
+                        }
                         HStack(alignment: .firstTextBaseline) {
                             VStack(alignment: .leading, spacing: 6) {
                                 Text(Appearance.statusLabel(isActive: sub.isActive, daysLeft: daysLeft))

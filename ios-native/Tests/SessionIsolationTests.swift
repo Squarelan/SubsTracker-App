@@ -4,6 +4,66 @@ import XCTest
 
 final class SessionIsolationTests: XCTestCase {
     @MainActor
+    func testColdUnlockDiscardsOldBackgroundTimerButKeepsNextTimeout() async {
+        let lock = AppLockController()
+        let stamp = SessionStamp(serverID: "a", epoch: 1)
+        let start = Date(timeIntervalSince1970: 100)
+        lock.onColdLaunch(lockEnabled: true)
+        lock.handleScenePhase(.background, isAuthenticated: true, lockEnabled: true, now: start)
+        lock.handleScenePhase(.active, isAuthenticated: true, lockEnabled: true, now: start.addingTimeInterval(8))
+        XCTAssertNil(lock.lockMessage)
+        let ok = await lock.unlock(expectedStamp: stamp, currentStamp: { stamp }, adapter: FakeBiometricAdapter())
+        XCTAssertTrue(ok)
+        lock.handleScenePhase(.active, isAuthenticated: true, lockEnabled: true, now: start.addingTimeInterval(10))
+        XCTAssertFalse(lock.isLocked)
+        XCTAssertFalse(lock.isPrivacyCurtainVisible)
+        lock.handleScenePhase(.background, isAuthenticated: true, lockEnabled: true, now: start.addingTimeInterval(12))
+        lock.handleScenePhase(.active, isAuthenticated: true, lockEnabled: true, now: start.addingTimeInterval(18))
+        XCTAssertTrue(lock.isLocked)
+    }
+
+    func testProfileRenameAndValidatedReplacement() async throws {
+        let suite = "edit-profile-" + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let profiles = ProfileStore(defaults: defaults, namespace: "test")
+        let credentials = InMemoryCredentialStore()
+        let original = ServerProfile(id: "a", name: "Old", baseUrl: "https://a.example", username: "admin")
+        let other = ServerProfile(id: "b", name: "Other", baseUrl: "https://b.example", username: "other")
+        profiles.saveProfiles([original, other])
+        profiles.setActiveServerID(original.id)
+        let session = StubURLProtocol.makeSession()
+        let coordinator = SessionCoordinator(profileStore: profiles, credentialStore: credentials,
+            snapshotStore: SnapshotStore(defaults: defaults, namespace: "test"),
+            authRepository: AuthRepository(session: session), urlSession: session)
+        try await coordinator.editProfile(original, name: "Home", baseURL: original.baseUrl, username: "admin", password: "")
+        let renamed = try XCTUnwrap(profiles.loadProfiles().first)
+        XCTAssertEqual(renamed.name, "Home")
+        XCTAssertEqual(renamed.id, original.id)
+        StubURLProtocol.setHandler { request in
+            let success = request.url?.host == "new.example"
+            let body = success ? #"{"success":true,"token":"fixture","expiresInSeconds":2592000}"# : #"{"success":false}"#
+            return (HTTPURLResponse(url: request.url!, statusCode: success ? 200 : 401, httpVersion: nil, headerFields: nil)!, Data(body.utf8))
+        }
+        for (url, user, password) in [("https://new.example", "admin", ""), (other.baseUrl, other.username, "pw"), ("https://wrong.example", "admin", "bad")] {
+            do {
+                try await coordinator.editProfile(renamed, name: "Work", baseURL: url, username: user, password: password)
+                XCTFail("Invalid edit unexpectedly saved")
+            } catch {
+                XCTAssertEqual(profiles.loadProfiles(), [renamed, other])
+                XCTAssertEqual(profiles.activeServerID(), original.id)
+            }
+        }
+        try await coordinator.editProfile(renamed, name: "Work", baseURL: "https://new.example", username: "admin", password: "pw")
+        let changed = try XCTUnwrap(profiles.loadProfiles().first)
+        XCTAssertNotEqual(changed.id, original.id)
+        XCTAssertEqual(profiles.activeServerID(), changed.id)
+        XCTAssertNotNil(try credentials.readSession(serverID: changed.id))
+        XCTAssertNil(try credentials.readSession(serverID: original.id))
+        XCTAssertEqual(profiles.loadProfiles().count, 2)
+    }
+
+    @MainActor
     func testActiveSceneDuringRestoreCannotUnlockColdSession() {
         let lock = AppLockController()
         lock.onColdLaunch(lockEnabled: true)

@@ -151,6 +151,17 @@ final class SubscriptionJourney: XCTestCase {
         XCTAssertTrue(app.buttons["server_row_srv-a"].exists)
         XCTAssertTrue(app.buttons["server_row_srv-b"].exists)
         snap("p2-iphone-05-server-picker")
+        let editServer = app.buttons["server_edit_srv-b"]
+        XCTAssertTrue(editServer.waitForExistence(timeout: 6))
+        editServer.tap()
+        let alias = app.textFields["server_alias"]
+        XCTAssertTrue(alias.waitForExistence(timeout: 6))
+        alias.tap()
+        alias.typeText(" QA")
+        snap("server-edit")
+        app.buttons["server_edit_save"].tap()
+        XCTAssertTrue(alias.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["server_row_srv-b"].waitForExistence(timeout: 8))
         app.buttons["server_row_srv-b"].tap()
 
         XCTAssertTrue(app.buttons["sub_row_sub-shared-1"].waitForExistence(timeout: 8))

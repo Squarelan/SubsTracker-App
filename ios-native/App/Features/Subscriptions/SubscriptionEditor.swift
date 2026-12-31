@@ -15,6 +15,9 @@ struct SubscriptionEditor: View {
     let onSaved: (Subscription) -> Void
 
     @State private var draft: SubscriptionDraft
+    @State private var icon: SubscriptionIcon
+    private let originalIcon: SubscriptionIcon
+    private let editingSubscription: Subscription?
     private let initialFingerprint: String
 
     @State private var saveGuard: SubscriptionSaveGuard
@@ -25,7 +28,7 @@ struct SubscriptionEditor: View {
     @State private var remoteDeleted = false
 
     private enum Tool: String, Identifiable {
-        case category, rules, calculator, startDate, expiryDate
+        case category, rules, calculator, startDate, expiryDate, icon
         var id: String { rawValue }
     }
     @State private var tool: Tool?
@@ -50,6 +53,10 @@ struct SubscriptionEditor: View {
             timezone: timezone,
             now: now
         )
+        self.editingSubscription = editingSubscription
+        let stored = SubscriptionIcon.load(stamp?.serverID, editingSubscription?.id ?? cloneFrom?.id)
+        self.originalIcon = stored
+        self._icon = State(initialValue: stored)
         self.mode = initial.mode
         self.timezone = timezone
         self.stamp = stamp
@@ -73,8 +80,12 @@ struct SubscriptionEditor: View {
         self._guardState = State(initialValue: initialGuard.state)
     }
 
+    private var automaticIcon: SubscriptionIcon {
+        .automatic(draft.name, draft.customType, draft.category)
+    }
+
     private var isDirty: Bool {
-        draft.fingerprint() != initialFingerprint
+        draft.fingerprint() != initialFingerprint || icon != originalIcon
     }
 
     private var isSubmitting: Bool {
@@ -166,6 +177,19 @@ struct SubscriptionEditor: View {
                         Text(err).font(.caption).foregroundStyle(.red)
                     }
                 }
+
+                Button {
+                    tool = .icon
+                } label: {
+                    HStack {
+                        SubscriptionBadge(choice: icon, automatic: automaticIcon)
+                        Text("订阅图标").foregroundStyle(.primary)
+                        Spacer()
+                        Text(icon == SubscriptionIcon() ? "自动" : "自定义").foregroundStyle(.secondary)
+                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                    }
+                }
+                .accessibilityIdentifier("subscription_icon_button")
 
                 TextField("自定义类型（可选，如 云存储 / AI）", text: $draft.customType)
                     .accessibilityIdentifier("editor_type_field")
@@ -321,6 +345,8 @@ struct SubscriptionEditor: View {
         NavigationStack { adaptiveForm }
             .sheet(item: $tool) { selection in
                 switch selection {
+                case .icon:
+                    SubscriptionIconPicker(choice: icon, automatic: automaticIcon) { icon = $0 }
                 case .category:
                     addCategorySheet
                 case .rules:
@@ -410,6 +436,12 @@ struct SubscriptionEditor: View {
 
     private func submit() {
         guard saveGuard.canSubmit, !remoteDeleted else { return }
+        if icon != originalIcon, draft.fingerprint() == initialFingerprint,
+           let editingSubscription, let stamp {
+            icon.save(stamp.serverID, editingSubscription.id)
+            dismiss()
+            return
+        }
         let errors = draft.validate()
         validationErrors = errors
         guard errors.isEmpty else {
@@ -428,6 +460,7 @@ struct SubscriptionEditor: View {
             remoteDeleted = saveGuard.remoteDeleted
             guardState = outcome
             if case .committed(let saved) = outcome {
+                if let stamp { icon.save(stamp.serverID, saved.id) }
                 onSaved(saved)
                 dismiss()
             }
@@ -442,6 +475,7 @@ struct SubscriptionEditor: View {
             )
             guardState = outcome
             if case .committed(let saved) = outcome {
+                if let stamp { icon.save(stamp.serverID, saved.id) }
                 onSaved(saved)
                 dismiss()
             }

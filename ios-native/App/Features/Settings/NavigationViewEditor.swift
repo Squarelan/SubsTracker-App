@@ -80,24 +80,10 @@ struct NavigationViewEditor: View {
                 }
                 .padding(.vertical, 4)
 
-                // Live preview card
-                HStack(spacing: 12) {
-                    ForEach(draft.visibleTabs) { tab in
-                        VStack(spacing: 3) {
-                            Image(systemName: icon(for: tab.id))
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(tab.id == "subscriptions" ? draft.palette.color : .secondary)
-                            Text(tab.title)
-                                .font(.caption2)
-                                .foregroundStyle(tab.id == "subscriptions" ? draft.palette.color : .secondary)
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                }
-                .padding(.vertical, 10)
-                .padding(.horizontal, 8)
-                .background(.regularMaterial, in: Capsule())
-                .environment(\.colorScheme, draft.themeMode.colorScheme ?? systemScheme)
+                LiveNavigationPreview(draft: draft)
+                    .environment(\.colorScheme, draft.themeMode.colorScheme ?? systemScheme)
+                    .listRowInsets(EdgeInsets())
+
             }
 
             Section {
@@ -310,6 +296,71 @@ extension AppThemeMode {
         case .system: return nil
         case .light: return .light
         case .dark: return .dark
+        }
+    }
+}
+
+private struct LiveNavigationPreview: View {
+    let draft: NavigationPreferences
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @State private var selected = "subscriptions"
+
+    private var bar: some View {
+        HStack(spacing: 2) {
+            ForEach(draft.visibleTabs) { tab in
+                let active = selected == tab.id
+                Button {
+                    selected = tab.id
+                } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: TabID(rawValue: tab.id)?.systemImage ?? "square")
+                            .symbolVariant(.fill)
+                            .font(.body)
+                        Text(tab.title).font(.caption2).lineLimit(1).minimumScaleFactor(0.7)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 46)
+                    .foregroundStyle(active ? draft.palette.color : Color.primary)
+                    .background(active ? Color.primary.opacity(0.09) : .clear, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("preview_tab_" + tab.id)
+                .accessibilityAddTraits(active ? .isSelected : [])
+            }
+        }
+        .padding(5)
+    }
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Color(.systemGroupedBackground)
+            VStack(spacing: 8) {
+                HStack {
+                    Text(draft.visibleTabs.first(where: { $0.id == selected })?.title ?? "订阅")
+                        .font(.headline)
+                    Spacer()
+                    Image(systemName: "plus").foregroundStyle(.white)
+                        .frame(width: 30, height: 30).background(draft.palette.color, in: Circle())
+                }
+                HStack(spacing: 8) {
+                    RoundedRectangle(cornerRadius: 15).fill(draft.palette.color.gradient)
+                    RoundedRectangle(cornerRadius: 15).fill(draft.palette.color.opacity(0.36))
+                }
+            }
+            .padding(14)
+            .padding(.bottom, 20)
+            Group {
+                if #available(iOS 26.0, *), !reduceTransparency {
+                    bar.glassEffect(.regular.interactive(), in: Capsule())
+                } else {
+                    bar.background(.regularMaterial, in: Capsule())
+                }
+            }
+            .padding(10)
+        }
+        .frame(height: 146)
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .onChange(of: draft.tabs) { _, _ in
+            if !draft.isVisible(tabID: selected) { selected = "subscriptions" }
         }
     }
 }

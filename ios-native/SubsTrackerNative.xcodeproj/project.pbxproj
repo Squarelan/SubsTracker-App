@@ -95,6 +95,7 @@
 		C57C8CA0EB17C0BE8776699D /* RenewSheet.swift */ = {isa = PBXBuildFile; fileRef = 6D9AC1FEE0FC07905AB9A1C1 /* RenewSheet.swift */; };
 		156F6BE436D5DA7E09E12547 /* SubscriptionDetail.swift */ = {isa = PBXBuildFile; fileRef = 111614DD326108655BFADA25 /* SubscriptionDetail.swift */; };
 		2DC83BF069DFF754EA410C53 /* SubscriptionEditor.swift */ = {isa = PBXBuildFile; fileRef = 45E0238EB4DD8E2A01630A66 /* SubscriptionEditor.swift */; };
+		DFD2305C1E31AB6DD8B7BB45 /* SubscriptionIcon.swift */ = {isa = PBXBuildFile; fileRef = 568AF0A845D7159BA8CEDC4D /* SubscriptionIcon.swift */; };
 		519820D03430834AFAC855D0 /* SubscriptionList.swift */ = {isa = PBXBuildFile; fileRef = 196F59328E0C4548890A0C4F /* SubscriptionList.swift */; };
 		CA7AF54518332C7518396A82 /* SubscriptionWorkspace.swift */ = {isa = PBXBuildFile; fileRef = 08E2A03017CDDF02D529460B /* SubscriptionWorkspace.swift */; };
 		2C7E321ECCD6A6852C8F6763 /* Route.swift */ = {isa = PBXBuildFile; fileRef = A7630FB15A352FEBCF52A752 /* Route.swift */; };
@@ -272,6 +273,7 @@
 		523CD25A365497DBCB429506 /* Payment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Payment.swift; path = Core/Models/Payment.swift; sourceTree = "<group>"; };
 		52DF6E2025D95536A63FA640 /* SubsTrackerWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SubsTrackerWidget.swift; path = Widget/SubsTrackerWidget.swift; sourceTree = "<group>"; };
 		536C48C796F379AC6932F159 /* LocalNotificationReconciler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LocalNotificationReconciler.swift; path = Core/Services/LocalNotificationReconciler.swift; sourceTree = "<group>"; };
+		568AF0A845D7159BA8CEDC4D /* SubscriptionIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SubscriptionIcon.swift; path = App/Features/Subscriptions/SubscriptionIcon.swift; sourceTree = "<group>"; };
 		5B61ECA9174E9574A39C1273 /* Dependencies.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Dependencies.swift; path = App/Dependencies.swift; sourceTree = "<group>"; };
 		602A93BAC52B136AC75CD1AC /* RuleEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = RuleEditor.swift; path = App/Features/Reminders/RuleEditor.swift; sourceTree = "<group>"; };
 		603BB6ACC3EBC127781DD3C4 /* LogsRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LogsRepository.swift; path = Core/Data/LogsRepository.swift; sourceTree = "<group>"; };
@@ -561,6 +563,7 @@
 				6D9AC1FEE0FC07905AB9A1C1,
 				111614DD326108655BFADA25,
 				45E0238EB4DD8E2A01630A66,
+				568AF0A845D7159BA8CEDC4D,
 				196F59328E0C4548890A0C4F,
 				08E2A03017CDDF02D529460B,
 				A7630FB15A352FEBCF52A752,
@@ -924,6 +927,7 @@
 				C57C8CA0EB17C0BE8776699D,
 				156F6BE436D5DA7E09E12547,
 				2DC83BF069DFF754EA410C53,
+				DFD2305C1E31AB6DD8B7BB45,
 				519820D03430834AFAC855D0,
 				CA7AF54518332C7518396A82,
 				2C7E321ECCD6A6852C8F6763,

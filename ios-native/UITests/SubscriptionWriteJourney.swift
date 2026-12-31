@@ -64,6 +64,13 @@ final class SubscriptionWriteJourney: XCTestCase {
         sleep(2)
         let nameField = app.textFields["editor_name_field"]
         focusAndType(nameField, "P3-云笔记", in: app)
+        app.buttons["subscription_icon_button"].tap()
+        let icon = app.buttons["icon_choice_play.fill"]
+        XCTAssertTrue(icon.waitForExistence(timeout: 8))
+        icon.tap()
+        snap("icon-picker")
+        app.buttons["icon_confirm"].tap()
+        XCTAssertTrue(icon.waitForNonExistence(timeout: 8))
 
         let amountField = app.textFields["editor_amount_field"]
         scrollToElement(amountField, in: app, maxSwipes: 3)

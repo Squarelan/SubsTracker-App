@@ -27,6 +27,7 @@ public final class AppLockController: ObservableObject {
 
     public func onColdLaunch(lockEnabled: Bool) {
         if lockEnabled {
+            backgroundedAt = nil
             requiresColdUnlock = true
             isLocked = true
             isPrivacyCurtainVisible = true
@@ -47,23 +48,25 @@ public final class AppLockController: ObservableObject {
         case .background:
             if lockEnabled && isAuthenticated {
                 isPrivacyCurtainVisible = true
-                if backgroundedAt == nil {
+                if !isLocked && !isAuthenticating && backgroundedAt == nil {
                     backgroundedAt = now
                 }
             }
         case .active:
             // Scene activation may run before the restored session reaches this scene.
             // Restoration is not an authentication event and must never unlock the app.
-            if requiresColdUnlock && lockEnabled { return }
+            if isLocked && lockEnabled {
+                backgroundedAt = nil
+                isPrivacyCurtainVisible = true
+                return
+            }
             if isLoggingOut {
                 isPrivacyCurtainVisible = true
                 backgroundedAt = nil
                 return
             }
             if lockEnabled && isAuthenticated {
-                if isLocked {
-                    isPrivacyCurtainVisible = true
-                } else if let bg = backgroundedAt, now.timeIntervalSince(bg) > backgroundGraceSeconds {
+                if let bg = backgroundedAt, now.timeIntervalSince(bg) > backgroundGraceSeconds {
                     isLocked = true
                     isPrivacyCurtainVisible = true
                     lockMessage = "后台超过 \(Int(backgroundGraceSeconds)) 秒，请重新验证身份"
@@ -80,6 +83,7 @@ public final class AppLockController: ObservableObject {
     }
 
     public func onSessionInvalidated() {
+        backgroundedAt = nil
         requiresColdUnlock = false
         activeAuthAttemptID = nil
         activeAuthStamp = nil
@@ -124,6 +128,7 @@ public final class AppLockController: ObservableObject {
 
         switch res {
         case .success:
+            backgroundedAt = nil
             requiresColdUnlock = false
             isLocked = false
             isPrivacyCurtainVisible = false

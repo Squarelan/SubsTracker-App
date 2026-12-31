@@ -275,6 +275,7 @@ struct SubscriptionList: View {
                         Label("筛选与排序", systemImage: bootstrapStore.filter.activeExtraCount > 0 ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
                             .labelStyle(.iconOnly)
                     }
+                    .tint(bootstrapStore.filter.activeExtraCount > 0 ? Color.accentColor : Color.primary)
                     .accessibilityLabel("筛选与排序")
                     .accessibilityIdentifier("sub_filter_button")
 
@@ -309,6 +310,7 @@ struct SubscriptionList: View {
                     } label: {
                         Label("更多操作", systemImage: "ellipsis").labelStyle(.iconOnly)
                     }
+                    .tint(.primary)
                     .accessibilityLabel("更多操作")
                     .accessibilityIdentifier("sub_more_button")
                 }
@@ -484,33 +486,13 @@ struct SubscriptionList: View {
         return parts.joined(separator: " · ")
     }
 
-    private static let iconFamilies: [([String], String, Color)] = [
-        (["影音", "视频", "流媒体", "娱乐", "video"], "play.fill", .purple),
-        (["音乐", "music"], "music.note", .pink),
-        (["云", "cloud", "存储", "服务器", "vps"], "icloud.fill", .blue),
-        (["域名", "网络", "domain", "vpn"], "globe", .teal),
-        (["阅读", "学习", "教育", "book"], "book.fill", .orange),
-        (["工具", "开发", "软件", "人工智能"], "square.grid.2x2.fill", .indigo),
-        (["社交", "通讯"], "message.fill", .green)
-    ]
-
-    private func serviceIcon(category: String, type: String) -> (symbol: String, color: Color) {
-        let key = (category + " " + type).lowercased()
-        if key.split(separator: " ").contains("ai") { return ("sparkles", .indigo) }
-        for (terms, symbol, color) in Self.iconFamilies where terms.contains(where: { key.contains($0) }) {
-            return (symbol, color)
-        }
-        return ("creditcard.fill", .gray)
-    }
-
     private func subscriptionRow(_ item: SubscriptionListItem) -> some View {
         let sub = item.subscription
         let color = Appearance.statusColor(isActive: sub.isActive, daysLeft: item.daysLeft)
         let expiryText = sub.parsedExpiryDate.map { CalendarDay.formatYYYYMMDD($0, timezone: timezone) } ?? sub.expiryDate
 
         return HStack(spacing: 10) {
-            let icon = serviceIcon(category: sub.category, type: sub.customType)
-            SettingsGlyph(symbol: icon.symbol, color: sub.isActive ? icon.color : .gray, large: true)
+            SubscriptionIconView(subscription: sub, serverID: stamp?.serverID)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(sub.name)

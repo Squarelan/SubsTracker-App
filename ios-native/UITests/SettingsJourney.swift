@@ -94,6 +94,10 @@ final class SettingsJourney: XCTestCase {
             emerald.tap()
         }
         sleep(1)
+        let previewTab = app.buttons["preview_tab_dashboard"]
+        XCTAssertTrue(previewTab.waitForExistence(timeout: 8))
+        previewTab.tap()
+        XCTAssertTrue(previewTab.isSelected)
         snap("p6-05-navigation-editor")
         let dirtyBack = app.buttons["nav_dirty_back_button"]
         if dirtyBack.waitForExistence(timeout: 4) {
