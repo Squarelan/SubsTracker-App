@@ -3,10 +3,17 @@ package dev.sqdevs.substracker_app
 import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.FrameLayout
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -19,11 +26,90 @@ class MainActivity : FlutterFragmentActivity() {
         private const val DEVICE_OPS_CHANNEL = "dev.sqdevs.substracker/device_ops"
     }
 
+    private var isAppLocked: Boolean = false
+    private var privacyOverlay: View? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            setRecentsScreenshotEnabled(false)
+        }
+    }
+
+    override fun onPause() {
+        applyPrivacyProtection()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        applyPrivacyProtection()
+        super.onStop()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updatePrivacyProtectionState()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            updatePrivacyProtectionState()
+        } else {
+            applyPrivacyProtection()
+        }
+    }
+
+    private fun applyPrivacyProtection() {
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        val contentRoot = findViewById<ViewGroup>(android.R.id.content) ?: return
+        if (privacyOverlay == null) {
+            val isDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES
+            privacyOverlay = View(this).apply {
+                setBackgroundColor(if (isDark) Color.parseColor("#0B0C0F") else Color.parseColor("#F5F6FA"))
+                isClickable = true
+                isFocusable = true
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            }
+        }
+        val overlay = privacyOverlay ?: return
+        if (overlay.parent == null) {
+            contentRoot.addView(overlay)
+        }
+        overlay.bringToFront()
+        overlay.visibility = View.VISIBLE
+    }
+
+    private fun clearPrivacyProtection() {
+        privacyOverlay?.visibility = View.GONE
+        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    private fun updatePrivacyProtectionState() {
+        if (!isAppLocked && hasWindowFocus()) {
+            clearPrivacyProtection()
+        } else if (isAppLocked) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            privacyOverlay?.visibility = View.GONE
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DEVICE_OPS_CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "setAppLocked" -> {
+                        isAppLocked = call.argument<Boolean>("locked") == true
+                        runOnUiThread { updatePrivacyProtectionState() }
+                        result.success(null)
+                    }
+
                     "checkHealth" -> {
                         val notifEnabled =
                             NotificationManagerCompat.from(this).areNotificationsEnabled()
