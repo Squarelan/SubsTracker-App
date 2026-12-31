@@ -110,7 +110,7 @@ struct PaymentEditor: View {
                 Button("取消", systemImage: "xmark") { dismiss() }
                     .disabled(isBusy)
                     .keyboardShortcut(.cancelAction)
-                .labelStyle(.iconOnly)
+                .actionIcon()
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button("保存", systemImage: "checkmark") {
@@ -120,7 +120,7 @@ struct PaymentEditor: View {
                 .font(.body.weight(.semibold))
                 .accessibilityIdentifier("payment_save_button")
                 .keyboardShortcut("s", modifiers: .command)
-                .labelStyle(.iconOnly)
+                .actionIcon(prominent: true)
                 .nativeAction(prominent: true)
             }
         }

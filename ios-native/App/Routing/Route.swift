@@ -32,13 +32,13 @@ public enum SettingsSectionID: String, CaseIterable, Identifiable, Hashable, Sen
 
     public var systemImage: String {
         switch self {
-        case .account: return "person.badge.key"
-        case .schedule: return "clock.badge.checkmark"
-        case .channels: return "paperplane"
-        case .localNotify: return "bell.badge"
-        case .navigation: return "paintbrush"
-        case .integration: return "cpu"
-        case .backup: return "externaldrive.badge.timemachine"
+        case .account: return "lock.fill"
+        case .schedule: return "clock.fill"
+        case .channels: return "paperplane.fill"
+        case .localNotify: return "bell.fill"
+        case .navigation: return "circle.lefthalf.filled"
+        case .integration: return "chevron.left.forwardslash.chevron.right"
+        case .backup: return "icloud.fill"
         case .about: return "info.circle"
         }
     }

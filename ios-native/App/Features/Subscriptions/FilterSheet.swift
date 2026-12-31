@@ -94,7 +94,7 @@ struct FilterSheet: View {
             ToolbarItem(placement: .cancellationAction) {
                 Button("取消", systemImage: "xmark") { dismiss() }
                     .accessibilityIdentifier("filter_cancel_button")
-                .labelStyle(.iconOnly)
+                .actionIcon()
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button("应用（\(matchCount)）") {

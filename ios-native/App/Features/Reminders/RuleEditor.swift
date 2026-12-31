@@ -202,7 +202,7 @@ struct RuleEditor: View {
                 Button("取消", systemImage: "xmark") { dismiss() }
                     .disabled(isBusy)
                     .keyboardShortcut(.cancelAction)
-                .labelStyle(.iconOnly)
+                .actionIcon()
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button {
@@ -217,7 +217,7 @@ struct RuleEditor: View {
                 .disabled(isBusy || hasDuplicateIDs)
                 .accessibilityIdentifier("rule_editor_save_button")
                 .keyboardShortcut("s", modifiers: .command)
-                .labelStyle(.iconOnly)
+                .actionIcon(prominent: true)
                 .nativeAction(prominent: true)
             }
         }
@@ -281,7 +281,7 @@ struct RuleEditor: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("取消", systemImage: "xmark") { showingSaveTemplate = false }
-                .labelStyle(.iconOnly)
+                .actionIcon()
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button("保存", systemImage: "checkmark") {
@@ -298,7 +298,7 @@ struct RuleEditor: View {
                 }
                 .disabled(templateName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .accessibilityIdentifier("rule_editor_template_confirm_button")
-                .labelStyle(.iconOnly)
+                .actionIcon(prominent: true)
                 .nativeAction(prominent: true)
             }
         }
@@ -580,7 +580,7 @@ private struct RuleItemSheet: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("取消", systemImage: "xmark") { dismiss() }
-                .labelStyle(.iconOnly)
+                .actionIcon()
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button("确定", systemImage: "checkmark") {
@@ -602,7 +602,7 @@ private struct RuleItemSheet: View {
                 }
                 .font(.body.weight(.semibold))
                 .accessibilityIdentifier("rule_item_done_button")
-                .labelStyle(.iconOnly)
+                .actionIcon(prominent: true)
                 .nativeAction(prominent: true)
             }
         }

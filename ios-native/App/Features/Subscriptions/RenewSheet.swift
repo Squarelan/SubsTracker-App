@@ -208,7 +208,7 @@ struct RenewSheet: View {
                 Button("关闭", systemImage: "xmark") { dismiss() }
                     .disabled(isSubmitting)
                     .keyboardShortcut(.cancelAction)
-                .labelStyle(.iconOnly)
+                .actionIcon()
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button {

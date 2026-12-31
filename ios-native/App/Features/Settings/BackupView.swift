@@ -263,7 +263,7 @@ struct BackupView: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("取消", systemImage: "xmark") { showingPasteSheet = false }
-                .labelStyle(.iconOnly)
+                .actionIcon()
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button("预检") {

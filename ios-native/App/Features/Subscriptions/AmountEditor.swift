@@ -141,7 +141,7 @@ struct MathKeypadSheet: View {
             ToolbarItem(placement: .cancellationAction) {
                 Button("取消", systemImage: "xmark") { dismiss() }
                     .accessibilityIdentifier("math_keypad_cancel_button")
-                .labelStyle(.iconOnly)
+                .actionIcon()
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button("完成", systemImage: "checkmark") {
@@ -156,7 +156,7 @@ struct MathKeypadSheet: View {
                 .disabled(!canApply)
                 .font(.body.weight(.semibold))
                 .accessibilityIdentifier("math_keypad_done_button")
-                .labelStyle(.iconOnly)
+                .actionIcon(prominent: true)
                 .nativeAction(prominent: true)
             }
         }
@@ -204,7 +204,7 @@ struct MathKeypadSheet: View {
                             } label: {
                                 Group {
                                     if key == "⌫" {
-                                        Image(systemName: "delete.backward")
+                                        Image(systemName: "delete.backward").fontWeight(.bold)
                                     } else {
                                         Text(key).monospacedDigit()
                                     }

@@ -104,6 +104,7 @@ struct NavigationViewEditor: View {
                 ForEach($draft.tabs) { $tab in
                     HStack(spacing: 10) {
                         Image(systemName: icon(for: tab.id))
+                            .font(.body.weight(.semibold))
                             .foregroundStyle(tab.isVisible ? draft.palette.color : .secondary)
                             .frame(width: 22)
 
@@ -216,7 +217,7 @@ struct NavigationViewEditor: View {
                     .nativeAction(prominent: true)
                     .disabled(hasInvalidTitle || draft == deps.navPrefs)
                     .accessibilityIdentifier("nav_apply_button")
-                .labelStyle(.iconOnly)
+                .actionIcon(prominent: true)
             }
             ToolbarItem(placement: .topBarLeading) {
                 if isDirty {
@@ -257,7 +258,7 @@ struct NavigationViewEditor: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("取消", systemImage: "xmark") { showSavePresetAlert = false }
-                .labelStyle(.iconOnly)
+                .actionIcon()
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button("保存", systemImage: "checkmark") {
@@ -267,7 +268,7 @@ struct NavigationViewEditor: View {
                     showSavePresetAlert = false
                 }
                 .disabled(presetNameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .labelStyle(.iconOnly)
+                .actionIcon(prominent: true)
                 .nativeAction(prominent: true)
             }
         }

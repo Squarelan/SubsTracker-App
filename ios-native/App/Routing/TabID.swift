@@ -19,7 +19,7 @@ public enum TabID: String, CaseIterable, Identifiable, Codable, Sendable {
 
     public var systemImage: String {
         switch self {
-        case .subscriptions: return "square.stack.3d.up"
+        case .subscriptions: return "rectangle.stack"
         case .dashboard: return "chart.bar"
         case .logs: return "list.bullet.rectangle"
         case .settings: return "gearshape"

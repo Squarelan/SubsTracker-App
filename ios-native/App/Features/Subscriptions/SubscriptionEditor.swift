@@ -282,7 +282,7 @@ struct SubscriptionEditor: View {
                 .disabled(isSubmitting)
                 .accessibilityIdentifier("editor_cancel_button")
         .keyboardShortcut(.cancelAction)
-                .labelStyle(.iconOnly)
+                .actionIcon()
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button {
@@ -297,7 +297,7 @@ struct SubscriptionEditor: View {
                 .disabled(saveDisabled)
                 .accessibilityIdentifier("editor_save_button")
         .keyboardShortcut("s", modifiers: .command)
-                .labelStyle(.iconOnly)
+                .actionIcon(prominent: true)
                 .nativeAction(prominent: true)
             }
         }
@@ -376,7 +376,7 @@ struct SubscriptionEditor: View {
             ToolbarItem(placement: .cancellationAction) {
                 Button("取消", systemImage: "xmark") { tool = nil }
                     .disabled(categoryBusy)
-                .labelStyle(.iconOnly)
+                .actionIcon()
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button("创建", systemImage: "checkmark") {
@@ -384,7 +384,7 @@ struct SubscriptionEditor: View {
                 }
                 .disabled(categoryBusy || newCategoryName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .accessibilityIdentifier("new_category_create_button")
-                .labelStyle(.iconOnly)
+                .actionIcon(prominent: true)
                 .nativeAction(prominent: true)
             }
         }

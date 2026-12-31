@@ -93,7 +93,7 @@ struct SettingsView: View {
                     Button {
                         router.isShowingServerPicker = true
                     } label: {
-                        settingsLabel("切换或管理实例", "server.rack", .indigo)
+                        Label { Text("切换或管理实例") } icon: { SettingsGlyph(symbol: "arrow.left.arrow.right", color: .indigo) }
                     }
                     .accessibilityIdentifier("settings_server_picker_button")
 
@@ -107,11 +107,11 @@ struct SettingsView: View {
                                 onRequireRelogin: onLogoutConfirmed
                             )
                         } label: {
-                            settingsLabel("账号与应用锁", "person.badge.key", .blue)
+                            settingsLabel(.account)
                         }
                         .accessibilityIdentifier("settings_account_link")
                     } else {
-                        disabledRow(title: "账号与应用锁", systemImage: "person.badge.key")
+                        disabledRow(.account)
                     }
                 }
 
@@ -128,7 +128,7 @@ struct SettingsView: View {
                                 onSyncDeviceReminders: onSyncDeviceReminders
                             )
                         } label: {
-                            settingsLabel("时区与通知时段", "clock.badge.checkmark", .orange)
+                            settingsLabel(.schedule)
                         }
                         .accessibilityIdentifier("settings_schedule_link")
 
@@ -141,7 +141,7 @@ struct SettingsView: View {
                             )
                         } label: {
                             HStack {
-                                settingsLabel("通知渠道", "paperplane", .blue)
+                                settingsLabel(.channels)
                                 Spacer()
                                 Text("\(cfg.enabledNotifiers.count) 已启用")
                                     .font(.footnote)
@@ -150,8 +150,8 @@ struct SettingsView: View {
                         }
                         .accessibilityIdentifier("settings_channels_link")
                     } else {
-                        disabledRow(title: "时区与通知时段", systemImage: "clock.badge.checkmark")
-                        disabledRow(title: "通知渠道", systemImage: "paperplane")
+                        disabledRow(.schedule)
+                        disabledRow(.channels)
                     }
 
                     NavigationLink {
@@ -162,7 +162,7 @@ struct SettingsView: View {
                             stamp: activeStamp
                         )
                     } label: {
-                        settingsLabel("本地通知与小组件", "bell.badge", .red)
+                        settingsLabel(.localNotify)
                     }
                     .accessibilityIdentifier("settings_local_notify_link")
                 }
@@ -172,7 +172,7 @@ struct SettingsView: View {
                         NavigationViewEditor(deps: deps)
                     } label: {
                         HStack {
-                            settingsLabel("外观与导航", "paintbrush", .purple)
+                            settingsLabel(.navigation)
                             Spacer()
                             Text("\(deps.navPrefs.themeMode.title) · \(deps.navPrefs.palette.title)")
                                 .font(.footnote)
@@ -193,11 +193,11 @@ struct SettingsView: View {
                                 onConfigUpdated: { next in state.loadedConfig = next }
                             )
                         } label: {
-                            settingsLabel("MCP 与第三方 API", "cpu", .indigo)
+                            settingsLabel(.integration)
                         }
                         .accessibilityIdentifier("settings_integration_link")
                     } else {
-                        disabledRow(title: "MCP 与第三方 API", systemImage: "cpu")
+                        disabledRow(.integration)
                     }
 
                     NavigationLink {
@@ -210,7 +210,7 @@ struct SettingsView: View {
                             nowProvider: deps.nowProvider
                         )
                     } label: {
-                        settingsLabel("备份与恢复", "externaldrive.badge.timemachine", .teal)
+                        settingsLabel(.backup)
                     }
                     .accessibilityIdentifier("settings_backup_link")
                 }
@@ -223,7 +223,7 @@ struct SettingsView: View {
                         )
                     } label: {
                         HStack {
-                            settingsLabel("版本与更新", "info.circle", .gray)
+                            settingsLabel(.about)
                             Spacer()
                             Text("v\(AppIdentity.current.marketingVersion)")
                                 .font(.footnote)
@@ -291,11 +291,11 @@ struct SettingsView: View {
         .accessibilityIdentifier("settings_default_password_banner")
     }
 
-    private func settingsLabel(_ title: String, _ symbol: String, _ color: Color) -> some View {
+    private func settingsLabel(_ section: SettingsSectionID) -> some View {
         Label {
-            Text(title)
+            Text(section.title).font(.body.weight(.medium))
         } icon: {
-            SettingsGlyph(symbol: symbol, color: color)
+            SettingsGlyph(symbol: section.systemImage, color: section.iconColor)
         }
     }
 
@@ -320,9 +320,9 @@ struct SettingsView: View {
         }
     }
 
-    private func disabledRow(title: String, systemImage: String) -> some View {
+    private func disabledRow(_ section: SettingsSectionID) -> some View {
         HStack {
-            Label(title, systemImage: systemImage)
+            settingsLabel(section).opacity(0.6)
                 .foregroundStyle(.secondary)
             Spacer()
             Text("需加载配置")
@@ -480,7 +480,7 @@ struct SettingsSplitContentColumn: View {
             }
         } label: {
             HStack {
-                Label { Text(section.title) } icon: { SettingsGlyph(symbol: section.systemImage, color: enabled ? .accentColor : .gray) }
+                Label { Text(section.title) } icon: { SettingsGlyph(symbol: section.systemImage, color: enabled ? section.iconColor : .gray) }
                     .foregroundStyle(enabled ? .primary : .secondary)
                 Spacer()
                 if let badge {

@@ -268,7 +268,7 @@ struct DualCalendarSheet: View {
             ToolbarItem(placement: .cancellationAction) {
                 Button("取消", systemImage: "xmark") { dismiss() }
                     .accessibilityIdentifier("calendar_cancel_button")
-                .labelStyle(.iconOnly)
+                .actionIcon()
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button("确定", systemImage: "checkmark") {
@@ -289,7 +289,7 @@ struct DualCalendarSheet: View {
                 }
                 .disabled(isLunarMode && resolvedSolarFromLunar == nil)
                 .font(.body.weight(.semibold))
-                .labelStyle(.iconOnly)
+                .actionIcon(prominent: true)
                 .nativeAction(prominent: true)
             }
         }

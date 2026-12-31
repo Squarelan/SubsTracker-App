@@ -23,16 +23,12 @@ struct BrandAppIconView: View {
     var size: CGFloat = 64
 
     var body: some View {
-        Image(systemName: "square.stack.3d.up.fill")
+        Image(systemName: "rectangle.stack.fill")
             .font(.system(size: size * 0.48, weight: .semibold))
             .foregroundStyle(.white)
             .frame(width: size, height: size)
             .background(
-                LinearGradient(
-                    colors: [.accentColor, .accentColor.opacity(0.75)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ),
+                Color.accentColor,
                 in: RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
             )
             .accessibilityHidden(true)
@@ -67,29 +63,65 @@ extension View {
     }
 }
 
+// Give toolbar symbols visual weight without affecting the system glass, titles or hit areas.
+extension View {
+    func actionIcon(prominent: Bool = false) -> some View {
+        self.labelStyle(.iconOnly)
+            .symbolRenderingMode(.monochrome)
+            .font(.body.weight(.bold))
+            .imageScale(.medium)
+            .foregroundStyle(prominent ? Color.white : Color.primary)
+    }
+}
+
 struct ActionGlyph: View {
     let symbol: String
+    var highlighted = false
+    var prominent = false
+
     var body: some View {
         Image(systemName: symbol)
             .symbolRenderingMode(.monochrome)
-            .font(.body.weight(.medium))
+            .font(.body.weight(.bold))
             .imageScale(.medium)
+            .foregroundStyle(prominent ? Color.white : (highlighted ? Color.accentColor : Color.primary))
             .frame(minWidth: 22, minHeight: 22, alignment: .center)
     }
 }
 
+// A single flat silhouette in a continuous square. The image and background
+// scale together, independently of the symbol's intrinsic aspect ratio.
 struct SettingsGlyph: View {
     let symbol: String
     let color: Color
-    @ScaledMetric(relativeTo: .body) private var side: CGFloat = 29
+    var large = false
+    @ScaledMetric(relativeTo: .body) private var side: CGFloat = 28
+
     var body: some View {
-        let size = min(side, 38)
+        let size = min(side, 36) * (large ? 1.32 : 1)
         Image(systemName: symbol)
+            .resizable()
+            .scaledToFit()
             .symbolRenderingMode(.monochrome)
-            .font(.system(size: size * 0.52, weight: .medium))
+            .fontWeight(.medium)
             .foregroundStyle(.white)
+            .frame(width: size * 0.62, height: size * 0.62)
             .frame(width: size, height: size)
-            .background(color.gradient, in: RoundedRectangle(cornerRadius: size * 0.27, style: .continuous))
+            .background(color, in: RoundedRectangle(cornerRadius: size * 0.255, style: .continuous))
             .accessibilityHidden(true)
+    }
+}
+
+extension SettingsSectionID {
+    var iconColor: Color {
+        switch self {
+        case .account, .channels: return .blue
+        case .schedule: return .orange
+        case .localNotify: return .red
+        case .navigation: return .black
+        case .integration: return .indigo
+        case .backup: return .teal
+        case .about: return .gray
+        }
     }
 }

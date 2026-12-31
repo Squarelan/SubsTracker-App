@@ -94,7 +94,7 @@ struct ServerPicker: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("关闭", systemImage: "xmark") { dismiss() }
-                .labelStyle(.iconOnly)
+                .actionIcon()
             }
         }
         .task {

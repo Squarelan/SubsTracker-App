@@ -73,7 +73,7 @@ public enum ChannelCatalog {
             id: "notifyx",
             title: "NotifyX",
             subtitle: "NotifyX 云推送",
-            systemImage: "bell.badge",
+            systemImage: "bell.fill",
             fields: [
                 ChannelFieldDescriptor(key: "NOTIFYX_API_KEY", title: "API Key", kind: .secret)
             ]
@@ -82,7 +82,7 @@ public enum ChannelCatalog {
             id: "telegram",
             title: "Telegram",
             subtitle: "Bot 机器人消息",
-            systemImage: "paperplane",
+            systemImage: "paperplane.fill",
             fields: [
                 ChannelFieldDescriptor(key: "TG_BOT_TOKEN", title: "Bot Token", kind: .secret),
                 ChannelFieldDescriptor(key: "TG_CHAT_ID", title: "Chat ID", kind: .text),
@@ -93,7 +93,7 @@ public enum ChannelCatalog {
             id: "bark",
             title: "Bark",
             subtitle: "iOS 原生推送与深链",
-            systemImage: "iphone.radiowaves.left.and.right",
+            systemImage: "iphone",
             fields: [
                 ChannelFieldDescriptor(key: "BARK_SERVER", title: "服务器地址", kind: .text, defaultValue: "https://api.day.app"),
                 ChannelFieldDescriptor(key: "BARK_DEVICE_KEY", title: "Device Key", kind: .secret),
@@ -105,7 +105,7 @@ public enum ChannelCatalog {
             id: "email",
             title: "邮件 (Resend)",
             subtitle: "电子邮件通知",
-            systemImage: "envelope",
+            systemImage: "envelope.fill",
             fields: [
                 ChannelFieldDescriptor(key: "RESEND_API_KEY", title: "Resend API Key", kind: .secret),
                 ChannelFieldDescriptor(key: "EMAIL_FROM", title: "发件人邮箱", kind: .text),
@@ -117,7 +117,7 @@ public enum ChannelCatalog {
             id: "wechatbot",
             title: "企业微信机器人",
             subtitle: "群机器人 Webhook",
-            systemImage: "bubble.left.and.bubble.right",
+            systemImage: "bubble.left.fill",
             fields: [
                 ChannelFieldDescriptor(key: "WECHATBOT_WEBHOOK", title: "Webhook 地址", kind: .secret),
                 ChannelFieldDescriptor(key: "WECHATBOT_MSG_TYPE", title: "消息类型", kind: .select, defaultValue: "text", options: ["text", "markdown"]),
@@ -140,7 +140,7 @@ public enum ChannelCatalog {
             id: "wpush",
             title: "WPush",
             subtitle: "WPush 消息通道",
-            systemImage: "bolt.horizontal.circle",
+            systemImage: "bolt.fill",
             fields: [
                 ChannelFieldDescriptor(key: "WPUSH_APIKEY", title: "API Key", kind: .secret),
                 ChannelFieldDescriptor(key: "WPUSH_CHANNEL", title: "推送渠道（可选）", kind: .text),
@@ -151,7 +151,7 @@ public enum ChannelCatalog {
             id: "gotify",
             title: "Gotify",
             subtitle: "自建推送服务",
-            systemImage: "server.rack",
+            systemImage: "tray.fill",
             fields: [
                 ChannelFieldDescriptor(key: "GOTIFY_SERVER_URL", title: "服务器地址", kind: .text),
                 ChannelFieldDescriptor(key: "GOTIFY_APP_TOKEN", title: "Application Token", kind: .secret)
@@ -161,7 +161,7 @@ public enum ChannelCatalog {
             id: "serverchan",
             title: "Server 酱",
             subtitle: "微信消息推送",
-            systemImage: "message",
+            systemImage: "message.fill",
             fields: [
                 ChannelFieldDescriptor(key: "SERVERCHAN_SENDKEY", title: "SendKey", kind: .secret)
             ]
@@ -170,7 +170,7 @@ public enum ChannelCatalog {
             id: "pushplus",
             title: "PushPlus",
             subtitle: "一对多推送",
-            systemImage: "plus.bubble",
+            systemImage: "plus.bubble.fill",
             fields: [
                 ChannelFieldDescriptor(key: "PUSHPLUS_TOKEN", title: "Token", kind: .secret),
                 ChannelFieldDescriptor(key: "PUSHPLUS_TOPIC", title: "群组编码（可选）", kind: .text),

@@ -47,7 +47,7 @@ struct LogsView: View {
                     Button {
                         showingFilterSheet = true
                     } label: {
-                        ActionGlyph(symbol: !logsStore.filter.isEmpty ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
+                        ActionGlyph(symbol: "line.3.horizontal.decrease", highlighted: !logsStore.filter.isEmpty)
                     }
                     .accessibilityLabel("筛选通知日志")
                     .accessibilityIdentifier("logs_filter_button")
@@ -431,7 +431,7 @@ private struct NotifyLogFilterSheet: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("取消", systemImage: "xmark") { dismiss() }
-                .labelStyle(.iconOnly)
+                .actionIcon()
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button("应用", systemImage: "checkmark") {
@@ -444,7 +444,7 @@ private struct NotifyLogFilterSheet: View {
                 }
                 .font(.body.weight(.semibold))
                 .accessibilityIdentifier("logs_filter_apply_button")
-                .labelStyle(.iconOnly)
+                .actionIcon(prominent: true)
                 .nativeAction(prominent: true)
             }
         }
@@ -489,7 +489,7 @@ struct LogsSplitContentColumn: View {
                     Button {
                         showingFilterSheet = true
                     } label: {
-                        ActionGlyph(symbol: !logsStore.filter.isEmpty ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
+                        ActionGlyph(symbol: "line.3.horizontal.decrease", highlighted: !logsStore.filter.isEmpty)
                     }
                     .accessibilityLabel("筛选通知日志")
                     .accessibilityIdentifier("logs_filter_button")
