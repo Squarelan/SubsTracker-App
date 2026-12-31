@@ -153,6 +153,8 @@ class DashboardUpcomingEntry {
     this.rawDaysUntilRenewal,
     this.priceState,
     this.customType,
+    this.subscriptionMode = 'cycle',
+    this.canRenew,
   });
 
   final String name;
@@ -164,13 +166,18 @@ class DashboardUpcomingEntry {
   final int? rawDaysUntilRenewal;
   final DashboardPriceState? priceState;
   final String? customType;
+  final String subscriptionMode;
+  final bool? canRenew;
   final Map<String, dynamic> raw;
+
+  bool get isOnce => subscriptionMode == 'once';
 
   factory DashboardUpcomingEntry.fromJson(Map<String, dynamic> json) {
     final renewalDate = _nonEmptyString(json['renewalDate']) ??
         _nonEmptyString(json['expiryDate']);
     final days = strictIntOrNull(json['daysUntilRenewal']) ??
         strictIntOrNull(json['daysRemaining']);
+    final mode = _nonEmptyString(json['subscriptionMode']) ?? 'cycle';
     return DashboardUpcomingEntry(
       name: _nonEmptyString(json['name']) ?? '已失效订阅',
       subscriptionId: _readSubscriptionId(json),
@@ -181,6 +188,8 @@ class DashboardUpcomingEntry {
       rawDaysUntilRenewal: days,
       priceState: DashboardPriceState.tryParse(json['priceState']),
       customType: _nonEmptyString(json['customType']),
+      subscriptionMode: mode,
+      canRenew: json['canRenew'] is bool ? json['canRenew'] as bool : null,
       raw: json,
     );
   }
@@ -198,6 +207,7 @@ class DashboardPaymentEntry {
     this.amountCNY,
     this.rawPaymentDate,
     this.priceState,
+    this.subscriptionPurged = false,
   });
 
   final String name;
@@ -209,6 +219,7 @@ class DashboardPaymentEntry {
   final String? rawPaymentDate;
   final String note;
   final DashboardPriceState? priceState;
+  final bool subscriptionPurged;
   final Map<String, dynamic> raw;
 
   factory DashboardPaymentEntry.fromJson(Map<String, dynamic> json) {
@@ -223,6 +234,7 @@ class DashboardPaymentEntry {
           _nonEmptyString(json['paymentDate']) ?? _nonEmptyString(json['date']),
       note: (json['note'] as String? ?? '').trim(),
       priceState: DashboardPriceState.tryParse(json['priceState']),
+      subscriptionPurged: json['subscriptionPurged'] == true,
       raw: json,
     );
   }

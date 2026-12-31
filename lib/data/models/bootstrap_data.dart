@@ -1,5 +1,6 @@
 import 'safe_config.dart';
 import 'subscription.dart';
+import '../../core/domain/subscription_modes.dart';
 
 class BootstrapData {
   const BootstrapData({
@@ -10,6 +11,7 @@ class BootstrapData {
     required this.categories,
     required this.subscriptions,
     this.capabilities = const {},
+    this.upgradeNotice,
   });
 
   final String version;
@@ -19,6 +21,7 @@ class BootstrapData {
   final List<String> categories;
   final List<Subscription> subscriptions;
   final Map<String, dynamic> capabilities;
+  final String? upgradeNotice;
 
   bool get supportsSubscriptionIcons {
     final cap = capabilities['subscriptionIcons'];
@@ -28,6 +31,11 @@ class BootstrapData {
     }
     return false;
   }
+
+  SubscriptionModesCapability? get subscriptionModesCapability =>
+      SubscriptionModesCapability.tryParse(capabilities['subscriptionModes']);
+
+  bool get supportsSubscriptionModes => subscriptionModesCapability != null;
 
   factory BootstrapData.fromJson(Map<String, dynamic> json) {
     final rawCats = json['categories'];
@@ -57,6 +65,7 @@ class BootstrapData {
       categories: categories,
       subscriptions: subscriptions,
       capabilities: capabilities,
+      upgradeNotice: json['upgradeNotice'] as String?,
     );
   }
 
@@ -68,5 +77,6 @@ class BootstrapData {
         'categories': categories,
         'subscriptions': subscriptions.map((s) => s.toJson()).toList(),
         if (capabilities.isNotEmpty) 'capabilities': capabilities,
+        if (upgradeNotice != null) 'upgradeNotice': upgradeNotice,
       };
 }

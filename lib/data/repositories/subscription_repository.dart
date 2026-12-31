@@ -2,6 +2,7 @@ import '../../core/domain/subscription_icon.dart';
 import '../../core/network/api_client.dart';
 import '../models/reminder_rule.dart';
 import '../models/subscription.dart';
+import '../models/subscription_history.dart';
 
 class IconConflictException implements Exception {
   const IconConflictException({
@@ -73,6 +74,47 @@ class SubscriptionRepository {
     if (raw is Map && raw['success'] == false) {
       throw ApiException(message: raw['message'] as String? ?? '删除失败');
     }
+  }
+
+  Future<SubscriptionHistoryPage> listHistory({
+    required String state, // 'archived' | 'trashed'
+    String? cursor,
+    String? query,
+    int limit = 30,
+  }) async {
+    final qp = <String, dynamic>{
+      'state': state,
+      'limit': limit,
+      if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
+      if (query != null && query.trim().isNotEmpty) 'q': query.trim(),
+    };
+    final raw = await client.get('/api/subscription-history', queryParameters: qp);
+    if (raw is! Map) {
+      throw const ApiException(message: '历史数据格式异常');
+    }
+    return SubscriptionHistoryPage.fromJson(Map<String, dynamic>.from(raw));
+  }
+
+  Future<Subscription> restore(
+    String id, {
+    required int expectedRevision,
+    required String mutationId,
+  }) async {
+    final raw = await client.post(
+      '/api/subscriptions/${Uri.encodeComponent(id)}/restore',
+      data: {
+        'expectedRevision': expectedRevision,
+        'mutationId': mutationId,
+      },
+    );
+    if (raw is! Map || raw['success'] != true || raw['subscription'] is! Map) {
+      throw ApiException(
+        message: raw is Map ? (raw['message'] as String? ?? '恢复失败') : '恢复失败',
+      );
+    }
+    return Subscription.fromJson(
+      Map<String, dynamic>.from(raw['subscription'] as Map),
+    );
   }
 
   Future<Subscription> renew(

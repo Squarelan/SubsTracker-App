@@ -249,6 +249,13 @@ List<ScheduledLocalReminder> buildLocalReminderPlan({
 
   for (final sub in subscriptions) {
     if (!sub.isActive || sub.id.trim().isEmpty) continue;
+    // 永久 / 未知模式 / 非正常状态不排程本地到期提醒
+    if (!sub.canScheduleExpiry ||
+        sub.isLifetime ||
+        sub.isUnknownMode ||
+        sub.lifecycleState != 'normal') {
+      continue;
+    }
     final expiryUtc = sub.parsedExpiryDate;
     if (expiryUtc == null) continue;
 
@@ -289,6 +296,10 @@ List<ScheduledLocalReminder> buildLocalReminderPlan({
       expiryLocal.month,
       expiryLocal.day,
     );
+    // 一次性订阅过期次日起不再排程本地提醒
+    if (sub.isOnce && expiryDay.isBefore(nowDay)) {
+      continue;
+    }
 
     DateTime atLocalDaySlot(DateTime dayUtc, _HourMinute slot) {
       return tz.TZDateTime(

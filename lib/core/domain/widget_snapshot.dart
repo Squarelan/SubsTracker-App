@@ -120,7 +120,13 @@ class WidgetSnapshot {
         : (dashboard?.timezone ?? 'Asia/Shanghai');
 
     final activeSubs = bootstrap.subscriptions
-        .where((s) => s.isActive && s.parsedExpiryDate != null)
+        .where((s) =>
+            s.isActive &&
+            s.parsedExpiryDate != null &&
+            s.canScheduleExpiry &&
+            !s.isLifetime &&
+            !s.isUnknownMode &&
+            s.lifecycleState == 'normal')
         .toList();
 
     final withDays = <(Subscription, int)>[
@@ -129,7 +135,7 @@ class WidgetSnapshot {
           sub,
           daysBetweenInTimezone(refNow, sub.parsedExpiryDate!, timezone),
         ),
-    ];
+    ].where((e) => !(e.$1.isOnce && e.$2 < 0)).toList();
     withDays.sort((a, b) => a.$2.compareTo(b.$2));
 
     final expiringSoonCount = dashboard?.activeSubscriptions.expiringSoon ??
@@ -178,7 +184,10 @@ class WidgetSnapshot {
       currencySymbol: '¥',
       monthlyRecurring: dashboard?.recurringExpense.monthly ?? 0,
       monthlyPaid: dashboard?.monthlyExpense.amount ?? 0,
-      activeCount: dashboard?.activeSubscriptions.active ?? activeSubs.length,
+      activeCount: dashboard?.activeSubscriptions.active ??
+          bootstrap.subscriptions
+              .where((s) => s.isActive && s.lifecycleState == 'normal')
+              .length,
       expiringSoonCount: expiringSoonCount,
       upcomingItems: topItems,
       serverId: serverId,
