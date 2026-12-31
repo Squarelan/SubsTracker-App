@@ -320,6 +320,7 @@ struct SubscriptionEditor: View {
         }
 
         let adaptiveForm = form
+            .scrollDismissesKeyboard(.immediately)
             .centeredAdaptiveMaxWidth(layoutMetrics.editorFormMaxWidth)
             .background(Color(.systemGroupedBackground))
 

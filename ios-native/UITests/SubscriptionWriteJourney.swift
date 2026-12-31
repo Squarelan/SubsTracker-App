@@ -97,7 +97,15 @@ final class SubscriptionWriteJourney: XCTestCase {
         XCTAssertEqual(amountField.value as? String, "20.00")
 
         let expiry = app.buttons["editor_expiry_date_button"]
-        XCTAssertTrue(expiry.waitForExistence(timeout: 8))
+        // The date row is below the fold. Scroll the foreground form, not the
+        // subscription list behind it, until the lazy row becomes accessible.
+        for _ in 0..<5 {
+            if expiry.exists && expiry.isHittable { break }
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.56, dy: 0.52))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.56, dy: 0.25))
+            start.press(forDuration: 0.1, thenDragTo: end)
+        }
+        XCTAssertTrue(expiry.waitForExistence(timeout: 8), app.debugDescription)
         expiry.tap()
         let cancelDate = app.buttons["calendar_cancel_button"]
         XCTAssertTrue(cancelDate.waitForExistence(timeout: 8))
