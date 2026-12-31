@@ -421,6 +421,17 @@ void main() {
       addTearDown(cEmpty.dispose);
       await tester.pumpWidget(_appShell(cEmpty, const SubscriptionsScreen()));
       await _shot(binding, tester, 'S01-empty');
+    });
+  }
+
+  if (_r2Part == 'all' || _r2Part == '2') {
+    testWidgets('baseline_80_part2_search_detail_edit', (tester) async {
+      await binding.convertFlutterSurfaceToImage();
+      SharedPreferences.setMockInitialValues({'subs_theme_glass': true});
+      final prefs = await SharedPreferences.getInstance();
+      final subs = _seededSubs(_seedInt);
+      final c = await _buildContainer(prefs: prefs, subs: subs);
+      addTearDown(c.dispose);
 
       // S02
       await tester.pumpWidget(_appShell(c, const SubscriptionsScreen()));
@@ -463,8 +474,8 @@ void main() {
     });
   }
 
-  if (_r2Part == 'all' || _r2Part == '2') {
-    testWidgets('baseline_80_part2_forms_dashboard_logs', (tester) async {
+  if (_r2Part == 'all' || _r2Part == '3') {
+    testWidgets('baseline_80_part3_forms_calculator_renew_payment', (tester) async {
       await binding.convertFlutterSurfaceToImage();
       SharedPreferences.setMockInitialValues({'subs_theme_glass': true});
       final prefs = await SharedPreferences.getInstance();
@@ -501,6 +512,17 @@ void main() {
       await _shot(binding, tester, 'S09-payment');
       await tester.pumpWidget(_appShell(c, const AlertDialog(title: Text('删除支付记录'), content: Text('删除后服务端将重新计算到期日。'), actions: [TextButton(onPressed: null, child: Text('取消')), TextButton(onPressed: null, child: Text('删除记录'))])));
       await _shot(binding, tester, 'S09-payment-delete');
+    });
+  }
+
+  if (_r2Part == 'all' || _r2Part == '4') {
+    testWidgets('baseline_80_part4_rules_dashboard_logs', (tester) async {
+      await binding.convertFlutterSurfaceToImage();
+      SharedPreferences.setMockInitialValues({'subs_theme_glass': true});
+      final prefs = await SharedPreferences.getInstance();
+      final subs = _seededSubs(_seedInt);
+      final c = await _buildContainer(prefs: prefs, subs: subs);
+      addTearDown(c.dispose);
 
       // R01 - R02
       await tester.pumpWidget(_appShell(c, Builder(builder: (ctx) => _statusCard(ctx, '提醒规则', '提前 3 天 · 每天 09:00 / 21:00', icon: Icons.notifications_active_outlined))));
@@ -535,8 +557,8 @@ void main() {
     });
   }
 
-  if (_r2Part == 'all' || _r2Part == '3') {
-    testWidgets('baseline_80_part3_settings_channels_backup', (tester) async {
+  if (_r2Part == 'all' || _r2Part == '5') {
+    testWidgets('baseline_80_part5_settings_channels', (tester) async {
       await binding.convertFlutterSurfaceToImage();
       SharedPreferences.setMockInitialValues({'subs_theme_glass': true});
       final prefs = await SharedPreferences.getInstance();
@@ -575,6 +597,17 @@ void main() {
       await _shot(binding, tester, 'T05-bark-failure');
       await tester.pumpWidget(_appShell(c, const ChannelDetailScreen(channelId: 'webhook')));
       await _shot(binding, tester, 'T05-webhook');
+    });
+  }
+
+  if (_r2Part == 'all' || _r2Part == '6') {
+    testWidgets('baseline_80_part6_integration_backup_notify', (tester) async {
+      await binding.convertFlutterSurfaceToImage();
+      SharedPreferences.setMockInitialValues({'subs_theme_glass': true});
+      final prefs = await SharedPreferences.getInstance();
+      final subs = _seededSubs(_seedInt);
+      final c = await _buildContainer(prefs: prefs, subs: subs);
+      addTearDown(c.dispose);
 
       // T06 - T07
       await tester.pumpWidget(_appShell(c, const McpApiSettingsScreen()));
@@ -598,8 +631,8 @@ void main() {
     });
   }
 
-  if (_r2Part == 'all' || _r2Part == '4') {
-    testWidgets('baseline_80_part4_appearance_icons_adaptive', (tester) async {
+  if (_r2Part == 'all' || _r2Part == '7') {
+    testWidgets('baseline_80_part7_appearance_navigation', (tester) async {
       await binding.convertFlutterSurfaceToImage();
       SharedPreferences.setMockInitialValues({'subs_theme_glass': true});
       final prefs = await SharedPreferences.getInstance();
@@ -646,6 +679,17 @@ void main() {
       await _shot(binding, tester, 'N02-deep-link');
       await tester.pumpWidget(_appShell(c, const AlertDialog(title: Text('切换实例并打开链接？'), content: Text('此链接属于「备用实例 B」，是否切换实例？'), actions: [TextButton(onPressed: null, child: Text('取消')), TextButton(onPressed: null, child: Text('切换并打开'))])));
       await _shot(binding, tester, 'N02-cross-server');
+    });
+  }
+
+  if (_r2Part == 'all' || _r2Part == '8') {
+    testWidgets('baseline_80_part8_icons_adaptive_widgets', (tester) async {
+      await binding.convertFlutterSurfaceToImage();
+      SharedPreferences.setMockInitialValues({'subs_theme_glass': true});
+      final prefs = await SharedPreferences.getInstance();
+      final subs = _seededSubs(_seedInt);
+      final c = await _buildContainer(prefs: prefs, subs: subs);
+      addTearDown(c.dispose);
 
       // I01 - I02
       await tester.pumpWidget(_appShell(c, Consumer(builder: (ctx, ref, _) {

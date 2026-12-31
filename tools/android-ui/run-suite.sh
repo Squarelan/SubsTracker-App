@@ -179,7 +179,7 @@ case "$SUITE" in
     OUT_DIR="evidence/screens/${THEME}"
     mkdir -p "$OUT_DIR"
     start_flag=0
-    for part in 1 2 3 4; do
+    for part in 1 2 3 4 5 6 7 8; do
       build_and_install integration_test/r2_baseline_80_test.dart \
         --dart-define=R2_THEME="$THEME" \
         --dart-define=R2_SEED="$SEED" \
@@ -194,7 +194,6 @@ case "$SUITE" in
       R2_ALLOW_OVERWRITE=1 R2_SCREEN_DIR="$OUT_DIR" timeout --signal=TERM --kill-after=45s 15m \
         flutter drive --no-pub -d "$SERIAL" \
         --use-application-binary=build/app/outputs/flutter-apk/app-debug.apk \
-        --keep-app-running \
         --driver=test_driver/screenshot_driver.dart \
         --target=integration_test/r2_baseline_80_test.dart 2>&1 | tee -a evidence/drive.log
     done
@@ -210,7 +209,7 @@ case "$SUITE" in
   baseline-repeat)
     EXPECTED_SHOTS="$ALL_80_JSON"
     mkdir -p build/r2-parts
-    for part in 1 2 3 4; do
+    for part in 1 2 3 4 5 6 7 8; do
       echo "=== Prebuilding shared APK for baseline-repeat part $part ==="
       flutter build apk --debug --target=integration_test/r2_baseline_80_test.dart \
         --dart-define=R2_THEME="$THEME" \
@@ -222,7 +221,7 @@ case "$SUITE" in
     for r in 1 2 3; do
       OUT_DIR="evidence/screens/${THEME}-r${r}"
       mkdir -p "$OUT_DIR"
-      for part in 1 2 3 4; do
+      for part in 1 2 3 4 5 6 7 8; do
         adb -s "$SERIAL" install -r -t "build/r2-parts/part-${part}.apk"
         if [[ "$r" == 1 && "$part" == 1 ]]; then
           start_recording
@@ -233,7 +232,6 @@ case "$SUITE" in
         R2_ALLOW_OVERWRITE=1 R2_SCREEN_DIR="$OUT_DIR" timeout --signal=TERM --kill-after=45s 15m \
           flutter drive --no-pub -d "$SERIAL" \
           --use-application-binary="build/r2-parts/part-${part}.apk" \
-          --keep-app-running \
           --driver=test_driver/screenshot_driver.dart \
           --target=integration_test/r2_baseline_80_test.dart 2>&1 | tee -a evidence/drive.log
       done
