@@ -18,6 +18,7 @@ class _FakeBiometric implements BiometricAuthAdapter {
       const AppLockAuthResult(AppLockAuthStatus.cancelled, message: '已取消解锁');
   Completer<AppLockAuthResult>? pending;
   int calls = 0;
+  final List<String> reasons = [];
 
   @override
   Future<bool> isAvailable() async => true;
@@ -25,6 +26,7 @@ class _FakeBiometric implements BiometricAuthAdapter {
   @override
   Future<AppLockAuthResult> authenticate(String reason) async {
     calls++;
+    reasons.add(reason);
     if (shouldThrow) throw Exception('boom');
     if (pending != null) return pending!.future;
     return nextResult;
@@ -342,5 +344,90 @@ void main() {
 
     slowAuth.logoutGate!.complete();
     await tester.pumpAndSettle();
+  });
+
+  test('AndroidAuthMessages and enable flow use unified Chinese copy', () async {
+    expect(kAndroidAppLockAuthMessages.signInTitle, '身份验证');
+    expect(kAndroidAppLockAuthMessages.signInHint, '请验证你的身份');
+    expect(kAndroidAppLockAuthMessages.cancelButton, '取消');
+    expect(kAndroidAppLockAuthMessages.args, const {
+      'biometricHint': '请验证你的身份',
+      'cancelButton': '取消',
+      'signInTitle': '身份验证',
+    });
+
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final fakeBio = _FakeBiometric()
+      ..nextResult = const AppLockAuthResult(AppLockAuthStatus.success);
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        biometricAuthAdapterProvider.overrideWithValue(fakeBio),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final err = await container.read(appLockControllerProvider.notifier).setEnabled(true);
+    expect(err, isNull);
+    expect(fakeBio.reasons, [kAppLockEnableReason]);
+  });
+
+  testWidgets('AppLockGate uses unified Chinese reasons for cold start, retry, and >5s resume',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'subs_biometric_lock_enabled': true,
+      'subs_active_server_id_v1': 'srv-1',
+      'subs_server_profiles_v1':
+          '[{"id":"srv-1","name":"Mock","baseUrl":"https://example.invalid","username":"admin"}]',
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final fakeBio = _FakeBiometric()
+      ..nextResult = const AppLockAuthResult(
+        AppLockAuthStatus.cancelled,
+        message: '已取消解锁，点击按钮重试',
+      );
+    var now = DateTime(2027, 1, 1, 1, 0, 0);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          tokenStoreProvider.overrideWithValue(_FakeTokenStore()),
+          biometricAuthAdapterProvider.overrideWithValue(fakeBio),
+          appLockClockProvider.overrideWithValue(() => now),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.build(
+            preset: AppThemePreset.vercelBlack,
+            brightness: Brightness.dark,
+          ),
+          home: const AppLockGate(
+            child: Scaffold(body: Center(child: Text('SECRET_SUB_NAME'))),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(fakeBio.reasons, [kAppLockColdStartReason]);
+
+    // Manual retry uses kAppLockRetryReason
+    fakeBio.nextResult = const AppLockAuthResult(AppLockAuthStatus.success);
+    await tester.tap(find.byKey(const Key('app_lock_retry_button')));
+    await tester.pumpAndSettle();
+    expect(fakeBio.reasons, [kAppLockColdStartReason, kAppLockRetryReason]);
+    expect(find.text('SECRET_SUB_NAME'), findsOneWidget);
+
+    // Background >5s resume uses kAppLockResumeReason
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    now = now.add(const Duration(seconds: 6));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(fakeBio.reasons, [
+      kAppLockColdStartReason,
+      kAppLockRetryReason,
+      kAppLockResumeReason,
+    ]);
   });
 }

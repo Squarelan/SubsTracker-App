@@ -175,6 +175,12 @@ class _ScheduleSettingsScreenState
     final picked = await showTimePicker(
       context: context,
       initialTime: const TimeOfDay(hour: 9, minute: 0),
+      helpText: '选择提醒时间',
+      cancelText: '取消',
+      confirmText: '确定',
+      hourLabelText: '时',
+      minuteLabelText: '分',
+      errorInvalidText: '请输入有效时间',
     );
     if (picked == null || !mounted) return;
     final formatted =

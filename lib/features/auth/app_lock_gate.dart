@@ -35,6 +35,7 @@ class _AppLockGateState extends ConsumerState<AppLockGate>
   bool _privacyCover = false;
   bool _retryRequired = false;
   bool _pendingRevealOnResume = false;
+  String _pendingAuthReason = kAppLockColdStartReason;
   String? _statusMessage;
 
   AppLifecycleState _lifecycleState = AppLifecycleState.resumed;
@@ -60,6 +61,7 @@ class _AppLockGateState extends ConsumerState<AppLockGate>
       _locked = true;
       _lockEpisode = 1;
       _autoAttemptedEpisode = null;
+      _pendingAuthReason = kAppLockColdStartReason;
       _retryRequired = false;
       _syncNativeLocked(true);
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -180,6 +182,7 @@ class _AppLockGateState extends ConsumerState<AppLockGate>
         setState(() {
           _lockEpisode++;
           _autoAttemptedEpisode = null;
+          _pendingAuthReason = kAppLockResumeReason;
           _retryRequired = false;
           _statusMessage = null;
           _privacyCover = false;
@@ -195,7 +198,7 @@ class _AppLockGateState extends ConsumerState<AppLockGate>
     }
   }
 
-  Future<void> _tryUnlock() async {
+  Future<void> _tryUnlock({String? reason}) async {
     if (_unlocking || _loggingOut || !mounted) return;
     final attemptGen = ++_attemptGen;
     setState(() {
@@ -206,7 +209,7 @@ class _AppLockGateState extends ConsumerState<AppLockGate>
     try {
       final result = await ref
           .read(appLockControllerProvider.notifier)
-          .authenticateDetailed('解锁 SubsTracker');
+          .authenticateDetailed(reason ?? _pendingAuthReason);
       if (!mounted || attemptGen != _attemptGen) return;
       if (result.isSuccess) {
         if (_lifecycleState == AppLifecycleState.inactive) {
@@ -391,7 +394,8 @@ class _AppLockGateState extends ConsumerState<AppLockGate>
                             width: double.infinity,
                             child: FilledButton.icon(
                               key: const Key('app_lock_retry_button'),
-                              onPressed: _tryUnlock,
+                              onPressed: () =>
+                                  _tryUnlock(reason: kAppLockRetryReason),
                               icon: const Icon(Icons.fingerprint_rounded),
                               label: const Text('重新验证'),
                             ),

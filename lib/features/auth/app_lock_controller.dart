@@ -1,10 +1,24 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:local_auth/local_auth.dart';
+import 'package:local_auth_android/local_auth_android.dart';
 
 import '../../core/theme/theme_controller.dart';
 
 const _kBiometricLockKey = 'subs_biometric_lock_enabled';
+
+/// Android 系统 BiometricPrompt 统一中文本地化文案（保留设备密码/PIN/图案回退）。
+const AndroidAuthMessages kAndroidAppLockAuthMessages = AndroidAuthMessages(
+  signInTitle: '身份验证',
+  signInHint: '请验证你的身份',
+  cancelButton: '取消',
+);
+
+/// 统一的应用锁四类触发场景提示文案。
+const String kAppLockEnableReason = '请验证身份以开启 SubsTracker 应用锁';
+const String kAppLockColdStartReason = '请验证身份以解锁 SubsTracker';
+const String kAppLockResumeReason = '返回应用，请验证身份以解锁 SubsTracker';
+const String kAppLockRetryReason = '请验证身份以解锁 SubsTracker';
 
 enum AppLockAuthStatus { success, cancelled, lockedOut, unavailable, error }
 
@@ -45,6 +59,8 @@ class _SystemBiometricAdapter implements BiometricAuthAdapter {
     try {
       final ok = await _auth.authenticate(
         localizedReason: reason,
+        authMessages: const [kAndroidAppLockAuthMessages],
+        biometricOnly: false,
         persistAcrossBackgrounding: true,
       );
       return ok
@@ -157,7 +173,7 @@ class AppLockController extends Notifier<bool> {
     if (!available) {
       return '当前设备不支持生物识别或未录入指纹/面容';
     }
-    final res = await authenticateDetailed('验证身份以开启 SubsTracker 应用锁');
+    final res = await authenticateDetailed(kAppLockEnableReason);
     if (!res.isSuccess) {
       return res.message ?? '身份验证未通过，未开启应用锁';
     }

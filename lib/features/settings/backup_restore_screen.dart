@@ -24,6 +24,7 @@ final backupFilePickerProvider =
     Provider<Future<BackupPickedFile?> Function()>((ref) {
   return () async {
     final picked = await FilePicker.pickFiles(
+      dialogTitle: '选择备份文件',
       type: FileType.custom,
       allowedExtensions: ['json'],
     );
@@ -168,7 +169,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
           jsonStr: jsonStr,
           fileName:
               'substracker-backup-$dateStr-${DateTime.now().millisecondsSinceEpoch}.json',
-          subject: 'SubsTracker Backup $dateStr',
+          subject: 'SubsTracker 备份 $dateStr',
         );
       }
     } catch (e) {
