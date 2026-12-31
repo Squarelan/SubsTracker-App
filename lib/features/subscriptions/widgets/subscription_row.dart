@@ -92,6 +92,40 @@ class SubscriptionRow extends ConsumerWidget {
     final borderColor =
         selected ? theme.colorScheme.primary.withValues(alpha: 0.45) : semantic.border;
 
+    final largeText = MediaQuery.textScalerOf(context).scale(14) >= 21;
+
+    final amountAndStatus = [
+      Text(
+        amountText,
+        style: TextStyle(
+          fontSize: 14.5,
+          fontWeight: FontWeight.w700,
+          color: sub.amount == null
+              ? semantic.tertiaryText
+              : theme.colorScheme.onSurface,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+      Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: 7,
+          vertical: 2,
+        ),
+        decoration: BoxDecoration(
+          color: badgeBg,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Text(
+          statusText,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: badgeColor,
+          ),
+        ),
+      ),
+    ];
+
     return Container(
       decoration: BoxDecoration(
         color: bgColor,
@@ -124,7 +158,7 @@ class SubscriptionRow extends ConsumerWidget {
                       children: [
                         Text(
                           sub.name,
-                          maxLines: 1,
+                          maxLines: largeText ? 2 : 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             fontSize: 15.5,
@@ -138,53 +172,37 @@ class SubscriptionRow extends ConsumerWidget {
                             expText,
                             ?lunarText,
                           ].join(' · '),
-                          maxLines: 1,
+                          maxLines: largeText ? 2 : 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 12.5,
                             color: semantic.secondaryText,
                           ),
                         ),
+                        if (largeText) ...[
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: amountAndStatus,
+                          ),
+                        ],
                       ],
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        amountText,
-                        style: TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w700,
-                          color: sub.amount == null
-                              ? semantic.tertiaryText
-                              : theme.colorScheme.onSurface,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: badgeBg,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          statusText,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: badgeColor,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                  if (!largeText) ...[
+                    const SizedBox(width: 8),
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        amountAndStatus[0],
+                        const SizedBox(height: 4),
+                        amountAndStatus[1],
+                      ],
+                    ),
+                  ],
                   const SizedBox(width: 8),
                   GlassIconButton.subtleRow(
                     tooltip: '${sub.name} 更多操作',
