@@ -64,16 +64,6 @@ extension View {
 }
 
 // Give toolbar symbols visual weight without affecting the system glass, titles or hit areas.
-extension View {
-    func actionIcon(prominent: Bool = false) -> some View {
-        self.labelStyle(.iconOnly)
-            .symbolRenderingMode(.monochrome)
-            .font(.body.weight(.bold))
-            .imageScale(.medium)
-            .foregroundStyle(prominent ? Color.white : Color.primary)
-    }
-}
-
 struct ActionGlyph: View {
     let symbol: String
     var highlighted = false
@@ -82,7 +72,7 @@ struct ActionGlyph: View {
     var body: some View {
         Image(systemName: symbol)
             .symbolRenderingMode(.monochrome)
-            .font(.body.weight(.bold))
+            .font(.system(.title3, design: .rounded, weight: .bold))
             .imageScale(.medium)
             .foregroundStyle(prominent ? Color.white : (highlighted ? Color.accentColor : Color.primary))
             .frame(minWidth: 22, minHeight: 22, alignment: .center)

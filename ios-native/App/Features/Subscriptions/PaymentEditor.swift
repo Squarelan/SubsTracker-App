@@ -107,20 +107,24 @@ struct PaymentEditor: View {
         .interactiveDismissDisabled(isBusy)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("取消", systemImage: "xmark") { dismiss() }
+                Button { dismiss() } label: {
+                    ActionGlyph(symbol: "xmark")
+                }
+                .accessibilityLabel("取消")
                     .disabled(isBusy)
                     .keyboardShortcut(.cancelAction)
-                .actionIcon()
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button("保存", systemImage: "checkmark") {
+                Button {
                     save()
+                } label: {
+                    ActionGlyph(symbol: "checkmark", prominent: true)
                 }
+                .accessibilityLabel("保存")
                 .disabled(isBusy)
                 .font(.body.weight(.semibold))
                 .accessibilityIdentifier("payment_save_button")
                 .keyboardShortcut("s", modifiers: .command)
-                .actionIcon(prominent: true)
                 .nativeAction(prominent: true)
             }
         }

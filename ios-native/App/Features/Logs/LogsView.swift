@@ -430,21 +430,25 @@ private struct NotifyLogFilterSheet: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("取消", systemImage: "xmark") { dismiss() }
-                .actionIcon()
+                Button { dismiss() } label: {
+                    ActionGlyph(symbol: "xmark")
+                }
+                .accessibilityLabel("取消")
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button("应用", systemImage: "checkmark") {
+                Button {
                     onApply(NotifyLogFilter(
                         subID: subID.isEmpty ? nil : subID,
                         channel: channel.isEmpty ? nil : channel,
                         status: status.isEmpty ? nil : status
                     ))
                     dismiss()
+                } label: {
+                    ActionGlyph(symbol: "checkmark", prominent: true)
                 }
+                .accessibilityLabel("应用")
                 .font(.body.weight(.semibold))
                 .accessibilityIdentifier("logs_filter_apply_button")
-                .actionIcon(prominent: true)
                 .nativeAction(prominent: true)
             }
         }

@@ -272,17 +272,19 @@ struct SubscriptionEditor: View {
         .interactiveDismissDisabled(isDirty || isSubmitting)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("取消", systemImage: "xmark") {
+                Button {
                     if isDirty && !isSubmitting {
                         showingDiscardConfirm = true
                     } else if !isSubmitting {
                         dismiss()
                     }
+                } label: {
+                    ActionGlyph(symbol: "xmark")
                 }
+                .accessibilityLabel("取消")
                 .disabled(isSubmitting)
                 .accessibilityIdentifier("editor_cancel_button")
-        .keyboardShortcut(.cancelAction)
-                .actionIcon()
+                .keyboardShortcut(.cancelAction)
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button {
@@ -291,13 +293,13 @@ struct SubscriptionEditor: View {
                     if isSubmitting {
                         ProgressView()
                     } else {
-                        Label("保存", systemImage: "checkmark")
+                        ActionGlyph(symbol: "checkmark", prominent: true)
+                            .accessibilityLabel("保存")
                     }
                 }
                 .disabled(saveDisabled)
                 .accessibilityIdentifier("editor_save_button")
-        .keyboardShortcut("s", modifiers: .command)
-                .actionIcon(prominent: true)
+                .keyboardShortcut("s", modifiers: .command)
                 .nativeAction(prominent: true)
             }
         }
@@ -374,17 +376,21 @@ struct SubscriptionEditor: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("取消", systemImage: "xmark") { tool = nil }
+                Button { tool = nil } label: {
+                    ActionGlyph(symbol: "xmark")
+                }
+                .accessibilityLabel("取消")
                     .disabled(categoryBusy)
-                .actionIcon()
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button("创建", systemImage: "checkmark") {
+                Button {
                     createCategory()
+                } label: {
+                    ActionGlyph(symbol: "checkmark", prominent: true)
                 }
+                .accessibilityLabel("创建")
                 .disabled(categoryBusy || newCategoryName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .accessibilityIdentifier("new_category_create_button")
-                .actionIcon(prominent: true)
                 .nativeAction(prominent: true)
             }
         }

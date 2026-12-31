@@ -282,8 +282,10 @@ private struct TimezonePickerSheet: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("关闭", systemImage: "xmark") { dismiss() }
-                .actionIcon()
+                Button { dismiss() } label: {
+                    ActionGlyph(symbol: "xmark")
+                }
+                .accessibilityLabel("关闭")
             }
         }
     }

@@ -139,12 +139,14 @@ struct MathKeypadSheet: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("取消", systemImage: "xmark") { dismiss() }
+                Button { dismiss() } label: {
+                    ActionGlyph(symbol: "xmark")
+                }
+                .accessibilityLabel("取消")
                     .accessibilityIdentifier("math_keypad_cancel_button")
-                .actionIcon()
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button("完成", systemImage: "checkmark") {
+                Button {
                     let trimmed = expression.trimmingCharacters(in: .whitespacesAndNewlines)
                     if trimmed.isEmpty {
                         onApply("")
@@ -152,11 +154,13 @@ struct MathKeypadSheet: View {
                         onApply(formatted)
                     }
                     dismiss()
+                } label: {
+                    ActionGlyph(symbol: "checkmark", prominent: true)
                 }
+                .accessibilityLabel("完成")
                 .disabled(!canApply)
                 .font(.body.weight(.semibold))
                 .accessibilityIdentifier("math_keypad_done_button")
-                .actionIcon(prominent: true)
                 .nativeAction(prominent: true)
             }
         }

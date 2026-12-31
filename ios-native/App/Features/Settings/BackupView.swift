@@ -262,8 +262,10 @@ struct BackupView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("取消", systemImage: "xmark") { showingPasteSheet = false }
-                .actionIcon()
+                Button { showingPasteSheet = false } label: {
+                    ActionGlyph(symbol: "xmark")
+                }
+                .accessibilityLabel("取消")
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button("预检") {

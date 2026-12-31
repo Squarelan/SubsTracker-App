@@ -199,10 +199,12 @@ struct RuleEditor: View {
         .interactiveDismissDisabled(isBusy)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("取消", systemImage: "xmark") { dismiss() }
+                Button { dismiss() } label: {
+                    ActionGlyph(symbol: "xmark")
+                }
+                .accessibilityLabel("取消")
                     .disabled(isBusy)
                     .keyboardShortcut(.cancelAction)
-                .actionIcon()
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button {
@@ -211,13 +213,13 @@ struct RuleEditor: View {
                     if isBusy {
                         ProgressView()
                     } else {
-                        Label(isLive ? "保存" : "完成", systemImage: "checkmark")
+                        ActionGlyph(symbol: "checkmark", prominent: true)
+                            .accessibilityLabel(isLive ? "保存" : "完成")
                     }
                 }
                 .disabled(isBusy || hasDuplicateIDs)
                 .accessibilityIdentifier("rule_editor_save_button")
                 .keyboardShortcut("s", modifiers: .command)
-                .actionIcon(prominent: true)
                 .nativeAction(prominent: true)
             }
         }
@@ -280,11 +282,13 @@ struct RuleEditor: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("取消", systemImage: "xmark") { showingSaveTemplate = false }
-                .actionIcon()
+                Button { showingSaveTemplate = false } label: {
+                    ActionGlyph(symbol: "xmark")
+                }
+                .accessibilityLabel("取消")
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button("保存", systemImage: "checkmark") {
+                Button {
                     let trimmed = templateName.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !trimmed.isEmpty else { return }
                     showingSaveTemplate = false
@@ -295,10 +299,12 @@ struct RuleEditor: View {
                     } else {
                         commitTemplateSave(name: trimmed, allowOverwrite: false)
                     }
+                } label: {
+                    ActionGlyph(symbol: "checkmark", prominent: true)
                 }
+                .accessibilityLabel("保存")
                 .disabled(templateName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .accessibilityIdentifier("rule_editor_template_confirm_button")
-                .actionIcon(prominent: true)
                 .nativeAction(prominent: true)
             }
         }
@@ -579,11 +585,13 @@ private struct RuleItemSheet: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("取消", systemImage: "xmark") { dismiss() }
-                .actionIcon()
+                Button { dismiss() } label: {
+                    ActionGlyph(symbol: "xmark")
+                }
+                .accessibilityLabel("取消")
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button("确定", systemImage: "checkmark") {
+                Button {
                     let result = ReminderRule(
                         id: ruleID,
                         type: type,
@@ -599,10 +607,12 @@ private struct RuleItemSheet: View {
                     )
                     onSave(result)
                     dismiss()
+                } label: {
+                    ActionGlyph(symbol: "checkmark", prominent: true)
                 }
+                .accessibilityLabel("确定")
                 .font(.body.weight(.semibold))
                 .accessibilityIdentifier("rule_item_done_button")
-                .actionIcon(prominent: true)
                 .nativeAction(prominent: true)
             }
         }

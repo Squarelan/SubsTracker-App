@@ -80,8 +80,8 @@ struct SubscriptionDetail: View {
                     Button {
                         showingEditSheet = true
                     } label: {
-                        Label("编辑", systemImage: "pencil")
-                            .actionIcon()
+                        ActionGlyph(symbol: "pencil")
+                            .accessibilityLabel("编辑")
                     }
                     .disabled(isMutating)
                     .accessibilityIdentifier("detail_edit_button")
