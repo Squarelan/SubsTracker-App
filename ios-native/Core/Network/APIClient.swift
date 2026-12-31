@@ -187,6 +187,21 @@ public final class APIClient: @unchecked Sendable {
     ) async -> AuthSession? {
         await refreshGate.run { [weak self] in
             guard let self else { return nil }
+            // Double-check inside the single-flight gate so queued concurrent callers
+            // never fire a second /api/auth/refresh after the leader already rotated the token.
+            let stillNeedsRefresh: Bool = self.lock.withLock {
+                guard !self.invalidated,
+                      self.epoch == capturedEpoch,
+                      self.tokenRevision == capturedRevision else {
+                    return false
+                }
+                guard let latest = try? self.tokenStore.readSession(serverID: self.serverID),
+                      latest.token == currentToken else {
+                    return false
+                }
+                return true
+            }
+            guard stillNeedsRefresh else { return nil }
             do {
                 let (data, _) = try await self.sendData(
                     method: "POST",

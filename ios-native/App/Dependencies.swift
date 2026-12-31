@@ -12,6 +12,7 @@ final class AppDependencies: ObservableObject {
     let profileStore: ProfileStore
     let credentialStore: CredentialStore
     let snapshotStore: SnapshotStore
+    let iconStore: SubscriptionIconStore
     let biometricAdapter: BiometricAuthAdapter
     let widgetWriter: WidgetWriter
     let notificationReconciler: LocalNotificationReconciler
@@ -95,6 +96,7 @@ final class AppDependencies: ObservableObject {
         self.profileStore = profileStore
         self.credentialStore = credentialStore
         self.snapshotStore = snapshotStore
+        self.iconStore = SubscriptionIconStore(defaults: defaults)
         self.biometricAdapter = biometricAdapter
         self.widgetWriter = widgetWriter
         self.notificationReconciler = notificationReconciler

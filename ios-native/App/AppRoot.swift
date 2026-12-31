@@ -71,6 +71,7 @@ struct AppRoot: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             .background(Color(.systemGroupedBackground))
             .environment(\.workspaceLayoutMetrics, layout)
+            .environmentObject(deps.iconStore)
             .onAppear {
                 if router.lastColumnMode != layout.columnMode {
                     router.lastColumnMode = layout.columnMode
@@ -133,6 +134,13 @@ struct AppRoot: View {
                         serverName: profile.name,
                         stamp: stamp
                     )
+                    if data.supportsSubscriptionIcons {
+                        _ = await deps.iconStore.flushPending(
+                            stamp: stamp,
+                            coordinator: deps.coordinator,
+                            supportsRemote: true
+                        )
+                    }
                 }
             }
             .onChange(of: deps.mutationVersion) { _, _ in
@@ -163,6 +171,16 @@ struct AppRoot: View {
                     if deps.pendingMigrationRetry {
                         Task {
                             await deps.retryDeferredMigrationIfNeeded(lockController: deps.lockController)
+                        }
+                    }
+                    if let stamp = activeStamp,
+                       bootstrapStore.data?.supportsSubscriptionIcons == true {
+                        Task {
+                            _ = await deps.iconStore.flushPending(
+                                stamp: stamp,
+                                coordinator: deps.coordinator,
+                                supportsRemote: true
+                            )
                         }
                     }
                     consumePendingDeepLinkIfReady(columnMode: layout.columnMode)

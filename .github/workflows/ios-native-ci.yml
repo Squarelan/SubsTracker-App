@@ -131,6 +131,11 @@ jobs:
             2>&1 | tee "$RUNNER_TEMP/ios-unit-evidence/logs/preview-build.log"
           APP_PATH="$DERIVED/Build/Products/Preview-iphoneos/SubsTrackerNative.app"
           bash Scripts/verify-bundle.sh "$APP_PATH" preview | tee "$RUNNER_TEMP/ios-unit-evidence/logs/bundle-verify.txt"
+          rm -rf "$RUNNER_TEMP/ipa-stage"
+          mkdir -p "$RUNNER_TEMP/ipa-stage/Payload"
+          cp -R "$APP_PATH" "$RUNNER_TEMP/ipa-stage/Payload/"
+          (cd "$RUNNER_TEMP/ipa-stage" && zip -qry "$RUNNER_TEMP/ios-unit-evidence/SubsTrackerNative-unsigned.ipa" Payload)
+          ls -lh "$RUNNER_TEMP/ios-unit-evidence/SubsTrackerNative-unsigned.ipa" | tee -a "$RUNNER_TEMP/ios-unit-evidence/logs/bundle-verify.txt"
 
       - name: Upload unit & bundle evidence
         if: always()

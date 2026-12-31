@@ -2,6 +2,7 @@ import SwiftUI
 import SubsTrackerCore
 
 struct SubscriptionDetail: View {
+    @EnvironmentObject private var iconStore: SubscriptionIconStore
     let subscriptionID: String
     let fallback: Subscription?
     let timezone: String
@@ -353,13 +354,31 @@ struct SubscriptionDetail: View {
                 return .failed("实例已切换")
             }
             SubscriptionIcon().save(stamp.serverID, sub.id)
+            iconStore.saveConfirmed(serverID: stamp.serverID, subscriptionID: sub.id, state: saved)
             showFeedback("图标已同步", isError: false)
             await refreshAfterMutation()
             return .saved(saved)
         } catch let conflict as IconConflictError {
+            iconStore.recordConflict(
+                serverID: stamp.serverID,
+                record: IconConflictRecord(
+                    subscriptionID: sub.id,
+                    localIcon: preference,
+                    localMutationID: UUID().uuidString.lowercased(),
+                    localExpectedRevision: expectedRev,
+                    serverState: conflict.serverState,
+                    message: conflict.message
+                )
+            )
             return .conflict(conflict.serverState, message: conflict.message)
         } catch {
-            return .failed(error.localizedDescription)
+            iconStore.queuePending(
+                serverID: stamp.serverID,
+                subscriptionID: sub.id,
+                expectedRevision: expectedRev,
+                icon: preference
+            )
+            return .failed("图标暂未上传，已加入待同步队列：\(error.localizedDescription)")
         }
     }
 

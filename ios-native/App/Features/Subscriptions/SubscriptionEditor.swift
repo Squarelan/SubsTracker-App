@@ -5,6 +5,7 @@ import SubsTrackerCore
 struct SubscriptionEditor: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.workspaceLayoutMetrics) private var layoutMetrics
+    @EnvironmentObject private var iconStore: SubscriptionIconStore
 
     let mode: SubscriptionFormMode
     let timezone: String
@@ -26,6 +27,10 @@ struct SubscriptionEditor: View {
     @State private var showingDiscardConfirm = false
     @State private var showingManualOverrideConfirm = false
     @State private var remoteDeleted = false
+    @State private var savedSubPendingIcon: Subscription?
+    @State private var iconSyncErrorMessage: String?
+    @State private var iconConflictError: IconConflictError?
+    @State private var isRetryingIcon = false
 
     private enum Tool: String, Identifiable {
         case category, rules, calculator, startDate, expiryDate, icon
@@ -118,6 +123,29 @@ struct SubscriptionEditor: View {
                     Label("该订阅已在服务端删除，已保留当前草稿内容供复制参考，禁止覆盖新建。", systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote)
                         .foregroundStyle(.red)
+                }
+            }
+
+            if let pendingSub = savedSubPendingIcon, let msg = iconSyncErrorMessage {
+                Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label(msg, systemImage: "icloud.and.arrow.up")
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                            .accessibilityIdentifier("editor_icon_pending_banner")
+                        HStack(spacing: 12) {
+                            Button(isRetryingIcon ? "同步中…" : "立即重试图标") {
+                                retryPendingIcon(for: pendingSub)
+                            }
+                            .disabled(isRetryingIcon)
+                            Button("稍后自动同步并关闭") {
+                                onSaved(pendingSub)
+                                dismiss()
+                            }
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        }
+                    }
                 }
             }
 
@@ -336,6 +364,51 @@ struct SubscriptionEditor: View {
         } message: {
             Text("系统尚未确认上一笔提交是否已在服务端落库（可能存在延迟或外部变更）。再次提交可能导致重复创建或覆盖，请核实后再解锁。")
         }
+        .alert(
+            "图标版本冲突",
+            isPresented: Binding(
+                get: { iconConflictError != nil },
+                set: { if !$0 { iconConflictError = nil } }
+            ),
+            presenting: iconConflictError
+        ) { conflict in
+            Button("采用服务器版本", role: .cancel) {
+                if let pendingSub = savedSubPendingIcon, let stamp {
+                    iconStore.resolveConflictAcceptServer(serverID: stamp.serverID, subscriptionID: pendingSub.id)
+                    iconConflictError = nil
+                    onSaved(pendingSub)
+                    dismiss()
+                } else {
+                    iconConflictError = nil
+                }
+            }
+            Button("保留本机覆盖", role: .destructive) {
+                let targetSub = savedSubPendingIcon
+                iconConflictError = nil
+                if let targetSub, let stamp {
+                    Task {
+                        isRetryingIcon = true
+                        defer { isRetryingIcon = false }
+                        do {
+                            _ = try await iconStore.resolveConflictOverwrite(
+                                serverID: stamp.serverID,
+                                subscriptionID: targetSub.id,
+                                stamp: stamp,
+                                coordinator: coordinator
+                            )
+                            onSaved(targetSub)
+                            dismiss()
+                        } catch let nextConflict as IconConflictError {
+                            iconConflictError = nextConflict
+                        } catch {
+                            iconSyncErrorMessage = "订阅已保存，图标覆盖失败：\(error.localizedDescription)"
+                        }
+                    }
+                }
+            }
+        } message: { conflict in
+            Text(conflict.message)
+        }
 
         let adaptiveForm = form
             .scrollDismissesKeyboard(.immediately)
@@ -497,17 +570,44 @@ struct SubscriptionEditor: View {
                     let pref = icon.toPreference()
                     if bootstrapStore.data?.supportsSubscriptionIcons == true,
                        let client = await coordinator.currentClient() {
+                        let expectedRev = saved.iconState?.revision ?? editingSubscription?.iconState?.revision ?? 0
+                        let mutationID = UUID().uuidString.lowercased()
                         do {
-                            _ = try await SubscriptionRepository(client: client).putIcon(
+                            let state = try await SubscriptionRepository(client: client).putIcon(
                                 subID: saved.id,
-                                expectedRevision: saved.iconState?.revision ?? editingSubscription?.iconState?.revision ?? 0,
-                                mutationID: UUID().uuidString.lowercased(),
+                                expectedRevision: expectedRev,
+                                mutationID: mutationID,
                                 icon: pref
                             )
                             SubscriptionIcon().save(stamp.serverID, saved.id)
+                            iconStore.saveConfirmed(serverID: stamp.serverID, subscriptionID: saved.id, state: state)
+                        } catch let conflict as IconConflictError {
+                            iconStore.recordConflict(
+                                serverID: stamp.serverID,
+                                record: IconConflictRecord(
+                                    subscriptionID: saved.id,
+                                    localIcon: pref,
+                                    localMutationID: mutationID,
+                                    localExpectedRevision: expectedRev,
+                                    serverState: conflict.serverState,
+                                    message: conflict.message
+                                )
+                            )
+                            savedSubPendingIcon = saved
+                            iconSyncErrorMessage = "订阅已保存，图标存在版本冲突，请选择保留版本"
+                            iconConflictError = conflict
+                            return
                         } catch {
-                            icon.save(stamp.serverID, saved.id)
-                            guardState = .failed("订阅已保存，图标待同步")
+                            iconStore.queuePending(
+                                serverID: stamp.serverID,
+                                subscriptionID: saved.id,
+                                expectedRevision: expectedRev,
+                                icon: pref,
+                                mutationID: mutationID
+                            )
+                            savedSubPendingIcon = saved
+                            iconSyncErrorMessage = "订阅已保存，图标待同步（\(error.localizedDescription)）"
+                            return
                         }
                     } else {
                         icon.save(stamp.serverID, saved.id)
@@ -515,6 +615,29 @@ struct SubscriptionEditor: View {
                 }
                 onSaved(saved)
                 dismiss()
+            }
+        }
+    }
+
+    private func retryPendingIcon(for saved: Subscription) {
+        guard !isRetryingIcon, let stamp else { return }
+        isRetryingIcon = true
+        Task {
+            defer { isRetryingIcon = false }
+            let summary = await iconStore.flushPending(
+                stamp: stamp,
+                coordinator: coordinator,
+                supportsRemote: bootstrapStore.data?.supportsSubscriptionIcons == true
+            )
+            if summary.applied > 0 {
+                SubscriptionIcon().save(stamp.serverID, saved.id)
+                onSaved(saved)
+                dismiss()
+            } else if let conflict = iconStore.conflictRecord(serverID: stamp.serverID, subscriptionID: saved.id) {
+                iconSyncErrorMessage = "订阅已保存，图标存在版本冲突"
+                iconConflictError = IconConflictError(message: conflict.message, serverState: conflict.serverState)
+            } else if summary.failed > 0 {
+                iconSyncErrorMessage = "订阅已保存，图标仍待同步，可稍后自动重试"
             }
         }
     }

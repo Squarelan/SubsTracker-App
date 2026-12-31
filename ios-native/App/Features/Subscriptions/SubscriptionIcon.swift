@@ -128,6 +128,7 @@ struct SubscriptionIcon: Codable, Equatable, Sendable {
 }
 
 struct SubscriptionIconView: View {
+    @EnvironmentObject private var iconStore: SubscriptionIconStore
     let subscription: Subscription
     let serverID: String?
     var overridePreference: SubscriptionIconPreference? = nil
@@ -144,8 +145,9 @@ struct SubscriptionIconView: View {
         if let overridePreference {
             return overridePreference
         }
-        if let remote = subscription.iconState, remote.revision > 0 {
-            return remote.icon
+        let _ = iconStore.revisionTick
+        if let synced = iconStore.effectiveState(serverID: serverID, subscription: subscription) {
+            return synced.icon
         }
         if let legacy = try? JSONDecoder().decode(LegacySubscriptionIconRecord.self, from: data),
            let migrated = LegacySubscriptionIconMigrator.convert(legacy, remoteState: subscription.iconState) {

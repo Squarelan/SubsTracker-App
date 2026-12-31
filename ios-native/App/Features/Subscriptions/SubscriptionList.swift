@@ -2,6 +2,7 @@ import SwiftUI
 import SubsTrackerCore
 
 struct SubscriptionList: View {
+    @EnvironmentObject private var iconStore: SubscriptionIconStore
     @ObservedObject var bootstrapStore: BootstrapStore
     @StateObject private var projection = ListProjectionCache()
 
@@ -29,6 +30,8 @@ struct SubscriptionList: View {
     @State private var highlightedID: String?
     @State private var actionFeedback: String?
     @State private var actionError: String?
+    @State private var activeIconConflict: IconConflictRecord?
+    @State private var isFlushingIcons = false
 
     private var effectiveData: BootstrapData? {
         guard bootstrapStore.boundStamp == stamp else { return nil }
@@ -86,6 +89,34 @@ struct SubscriptionList: View {
                             action: refresh
                         )
                         .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
+                    }
+                }
+
+                if let serverID = stamp?.serverID {
+                    let iconConflicts = iconStore.conflictRecords(serverID: serverID)
+                    let iconPending = iconStore.pendingMutations(serverID: serverID)
+                    if let firstConflict = iconConflicts.first {
+                        Section {
+                            StatusBanner(
+                                icon: "exclamationmark.triangle.fill",
+                                text: "有 \(iconConflicts.count) 个订阅图标存在版本冲突",
+                                tint: .orange,
+                                actionTitle: "处理冲突",
+                                action: { activeIconConflict = firstConflict }
+                            )
+                            .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
+                        }
+                    } else if !iconPending.isEmpty {
+                        Section {
+                            StatusBanner(
+                                icon: "icloud.and.arrow.up",
+                                text: "有 \(iconPending.count) 个订阅图标等待同步",
+                                tint: .blue,
+                                actionTitle: isFlushingIcons ? "同步中…" : "立即同步",
+                                action: flushPendingIcons
+                            )
+                            .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
+                        }
                     }
                 }
 
@@ -384,6 +415,64 @@ struct SubscriptionList: View {
                         handleSavedAndLocate(updated, message: "已续订「\(updated.name)」", proxy: proxy)
                     }
                 )
+            }
+            .alert(
+                "图标版本冲突",
+                isPresented: Binding(
+                    get: { activeIconConflict != nil },
+                    set: { if !$0 { activeIconConflict = nil } }
+                ),
+                presenting: activeIconConflict
+            ) { conflict in
+                Button("采用服务器版本", role: .cancel) {
+                    if let serverID = stamp?.serverID {
+                        iconStore.resolveConflictAcceptServer(serverID: serverID, subscriptionID: conflict.subscriptionID)
+                        actionFeedback = "已采用服务器图标版本"
+                    }
+                    activeIconConflict = nil
+                }
+                Button("保留本机覆盖", role: .destructive) {
+                    activeIconConflict = nil
+                    guard let stamp else { return }
+                    Task {
+                        do {
+                            _ = try await iconStore.resolveConflictOverwrite(
+                                serverID: stamp.serverID,
+                                subscriptionID: conflict.subscriptionID,
+                                stamp: stamp,
+                                coordinator: coordinator
+                            )
+                            actionFeedback = "已用本机图标覆盖服务器"
+                            refresh()
+                        } catch {
+                            actionError = error.localizedDescription
+                        }
+                    }
+                }
+            } message: { conflict in
+                Text(conflict.message)
+            }
+        }
+    }
+
+    private func flushPendingIcons() {
+        guard !isFlushingIcons, let stamp else { return }
+        isFlushingIcons = true
+        Task {
+            defer { isFlushingIcons = false }
+            let summary = await iconStore.flushPending(
+                stamp: stamp,
+                coordinator: coordinator,
+                supportsRemote: effectiveData?.supportsSubscriptionIcons == true
+            )
+            guard !summary.skipped else { return }
+            if summary.conflicts > 0 {
+                actionError = "图标同步发现 \(summary.conflicts) 项冲突，请处理"
+            } else if summary.failed > 0 {
+                actionError = "图标同步部分失败：\(summary.applied) 成功，\(summary.failed) 待重试"
+            } else if summary.applied > 0 {
+                actionFeedback = "已同步 \(summary.applied) 个订阅图标"
+                refresh()
             }
         }
     }

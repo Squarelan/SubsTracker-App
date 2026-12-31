@@ -118,7 +118,12 @@ final class SessionIsolationTests: XCTestCase {
                 }
             }
         }
-        try await Task.sleep(nanoseconds: 350_000_000)
+        // Bounded poll until background single-flight refresh commits (up to 3s), then settle 100ms.
+        let deadline = Date().addingTimeInterval(3.0)
+        while (try? store.readSession(serverID: "srv-a")?.token) != "fresh-token" && Date() < deadline {
+            try await Task.sleep(nanoseconds: 25_000_000)
+        }
+        try await Task.sleep(nanoseconds: 100_000_000)
 
         counter.lock.lock()
         let total = counter.refreshCount
