@@ -57,8 +57,8 @@ final class SubscriptionIconSyncTests: XCTestCase {
             "srv-a": AuthSession(token: "tok-a", expiresAt: Date().addingTimeInterval(3600 * 24 * 30), expiresInSeconds: 2_592_000),
             "srv-b": AuthSession(token: "tok-b", expiresAt: Date().addingTimeInterval(3600 * 24 * 30), expiresInSeconds: 2_592_000)
         ])
-        let srvA = ServerProfile(id: "srv-a", name: "A", baseURL: "https://a.example.invalid", username: "admin")
-        let srvB = ServerProfile(id: "srv-b", name: "B", baseURL: "https://b.example.invalid", username: "admin")
+        let srvA = ServerProfile(id: "srv-a", name: "A", baseUrl: "https://a.example.invalid", username: "admin")
+        let srvB = ServerProfile(id: "srv-b", name: "B", baseUrl: "https://b.example.invalid", username: "admin")
         profileStore.upsert(srvA)
         profileStore.upsert(srvB)
         profileStore.setActiveServerID("srv-a")
