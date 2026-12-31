@@ -349,11 +349,15 @@ private struct LiveNavigationPreview: View {
             .padding(14)
             .padding(.bottom, 20)
             Group {
+                #if compiler(>=6.2)
                 if #available(iOS 26.0, *), !reduceTransparency {
                     bar.glassEffect(.regular.interactive(), in: Capsule())
                 } else {
                     bar.background(.regularMaterial, in: Capsule())
                 }
+                #else
+                bar.background(.regularMaterial, in: Capsule())
+                #endif
             }
             .padding(10)
         }

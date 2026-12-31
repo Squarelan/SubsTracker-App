@@ -43,6 +43,7 @@ private struct NativeActionStyle: ViewModifier {
 
     @ViewBuilder
     func body(content: Content) -> some View {
+        #if compiler(>=6.2)
         if #available(iOS 26.0, *), !reduceTransparency {
             if prominent {
                 content.buttonStyle(.glassProminent)
@@ -54,6 +55,13 @@ private struct NativeActionStyle: ViewModifier {
         } else {
             content.buttonStyle(.bordered)
         }
+        #else
+        if prominent {
+            content.buttonStyle(.borderedProminent)
+        } else {
+            content.buttonStyle(.bordered)
+        }
+        #endif
     }
 }
 
@@ -82,17 +90,23 @@ struct SystemToolbarAction: View {
     @ViewBuilder var body: some View {
         if busy {
             ProgressView().accessibilityLabel("正在保存")
-        } else if #available(iOS 26.0, *) {
-            switch kind {
-            case .confirm:
-                Button(role: .confirm, action: action).accessibilityLabel(title)
-            case .cancel:
-                Button(role: .cancel, action: action).accessibilityLabel(title)
-            case .close:
-                Button(role: .close, action: action).accessibilityLabel(title)
-            }
         } else {
+            #if compiler(>=6.2)
+            if #available(iOS 26.0, *) {
+                switch kind {
+                case .confirm:
+                    Button(role: .confirm, action: action).accessibilityLabel(title)
+                case .cancel:
+                    Button(role: .cancel, action: action).accessibilityLabel(title)
+                case .close:
+                    Button(role: .close, action: action).accessibilityLabel(title)
+                }
+            } else {
+                Button(title, action: action)
+            }
+            #else
             Button(title, action: action)
+            #endif
         }
     }
 }
