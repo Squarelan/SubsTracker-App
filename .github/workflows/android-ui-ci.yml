@@ -42,7 +42,10 @@ jobs:
           mkdir -p evidence
           flutter --version | tee evidence/toolchain.txt
           java -version 2>&1 | tee -a evidence/toolchain.txt
-          sdkmanager 'platforms;android-37' 'build-tools;37.0.0'
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" 'platforms;android-37' 'build-tools;37.0.0'
           flutter pub get
           test -c /dev/kvm
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
