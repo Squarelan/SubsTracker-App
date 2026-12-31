@@ -1,3 +1,5 @@
+import 'dart:io' show pid;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -190,6 +192,99 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ensureTimeZonesInitialized);
   const v05Phase = String.fromEnvironment('V05_PHASE', defaultValue: 'all');
+
+  if (v05Phase == 'auto') {
+    testWidgets('batch_f_auto_persistence_phase', (tester) async {
+      final prefs = await SharedPreferences.getInstance();
+      final phase1Done = prefs.getBool('r2_v05_phase1_done') == true;
+      // ignore: avoid_print
+      print('V05_OS_PID=$pid');
+      // ignore: avoid_print
+      print('V05_SENTINEL_PRESENT=$phase1Done');
+      if (!phase1Done) {
+        final container = await _pumpDiskApp(tester);
+        addTearDown(container.dispose);
+
+        await tester.tap(find.descendant(
+          of: find.byType(FloatingLiquidBottomBar),
+          matching: find.text('设置'),
+        ));
+        await _pause(tester, 650);
+
+        final entry = find.byKey(const Key('nav_glass_settings_entry'));
+        await tester.scrollUntilVisible(entry, 250);
+        await _pause(tester, 400);
+        await tester.tap(entry);
+        await _pause(tester, 700);
+
+        await tester.tap(find.byKey(const Key('nav_dynamic_preset_button')));
+        await _pause(tester, 550);
+
+        await tester.tap(find.text('项目管理'));
+        await _pause(tester, 550);
+
+        final logsTile = find.byKey(const ValueKey('dock_item_logs'));
+        final subTile = find.byKey(const ValueKey('dock_item_subscriptions'));
+        final handle = find.descendant(
+          of: logsTile,
+          matching: find.byIcon(Icons.drag_handle_rounded),
+        );
+        final startPos = tester.getCenter(handle);
+        final targetTop = tester.getRect(subTile).top - 12;
+
+        final drag = await tester.startGesture(startPos);
+        await tester.pump(const Duration(milliseconds: 650));
+        const steps = 12;
+        for (var i = 1; i <= steps; i++) {
+          final y = startPos.dy + (targetTop - startPos.dy) * (i / steps);
+          await drag.moveTo(Offset(startPos.dx, y));
+          await tester.pump(const Duration(milliseconds: 35));
+        }
+        await drag.up();
+        await _pause(tester, 650);
+
+        await tester.tap(
+          find.descendant(of: logsTile, matching: find.byTooltip('重命名')),
+        );
+        await _pause(tester, 450);
+        await tester.enterText(find.byType(TextField).last, '动态');
+        await _pause(tester, 350);
+        await tester.tap(find.text('确定'));
+        await _pause(tester, 500);
+
+        await tester.tap(find.byKey(const Key('dock_visible_dashboard')));
+        await _pause(tester, 500);
+
+        await tester.tap(find.byKey(const Key('nav_settings_apply_button')));
+        await _pause(tester, 900);
+
+        await prefs.setBool('r2_v05_phase1_done', true);
+        final saved = container.read(navigationPreferencesProvider);
+        expect(saved.order.first, DockId.logs);
+        expect(saved.labelsById[DockId.logs], '动态');
+        expect(saved.hidden, contains(DockId.dashboard));
+        // ignore: avoid_print
+        print('V05_PHASE1_PERSISTED=${saved.encode()}');
+      } else {
+        final container = await _pumpDiskApp(tester, withUpdateBadge: true);
+        addTearDown(container.dispose);
+
+        final restored = container.read(navigationPreferencesProvider);
+        // ignore: avoid_print
+        print('V05_PHASE2_RESTORED=${restored.encode()}');
+        expect(restored.order.first, DockId.logs);
+        expect(restored.labelsById[DockId.logs], '动态');
+        expect(restored.hidden, contains(DockId.dashboard));
+        expect(restored.search, DockSearch.detached);
+
+        final dock = find.byType(FloatingLiquidBottomBar);
+        expect(find.descendant(of: dock, matching: find.text('动态')), findsOneWidget);
+        expect(find.descendant(of: dock, matching: find.text('仪表盘')), findsNothing);
+        expect(find.byKey(const Key('dock_detached_search_button')), findsOneWidget);
+      }
+    });
+    return;
+  }
 
   if (v05Phase == 'all' || v05Phase == '1') {
   // Phase 1: Real long-press drag reorder + rename + hide dashboard + apply to real disk XML.

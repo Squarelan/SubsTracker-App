@@ -18,7 +18,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -z "$SERIAL" ]]; then
-  echo "Usage: $0 --suite <smoke|baseline|persistence> --device <serial> [--theme light|dark] [--seed <seed>]" >&2
+  echo "Usage: $0 --suite <smoke|baseline|baseline-repeat|persistence|negative> --device <serial> [--theme light|dark] [--seed <seed>]" >&2
   exit 2
 fi
 
@@ -37,21 +37,43 @@ printf '%s\n' "$API" > evidence/api.txt
 printf '%s\n' "$ABI" > evidence/abi.txt
 printf '%s\n%s\n' "$WM_SIZE" "$WM_DENSITY" > evidence/screen.txt
 
+prepare_device() {
+  local tries=0
+  while [[ "$(adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r\n')" != "1" ]]; do
+    tries=$((tries + 1))
+    if [[ "$tries" -gt 60 ]]; then
+      echo "ERROR: Device boot_completed timeout" >&2
+      exit 1
+    fi
+    sleep 2
+  done
+  adb -s "$SERIAL" shell settings put secure anr_show_background 0 >/dev/null 2>&1 || true
+  adb -s "$SERIAL" shell settings put global window_animation_scale 0 >/dev/null 2>&1 || true
+  adb -s "$SERIAL" shell settings put global transition_animation_scale 0 >/dev/null 2>&1 || true
+  adb -s "$SERIAL" shell settings put global animator_duration_scale 0 >/dev/null 2>&1 || true
+  adb -s "$SERIAL" shell wm dismiss-keyguard >/dev/null 2>&1 || true
+  adb -s "$SERIAL" shell input keyevent 82 >/dev/null 2>&1 || true
+  adb -s "$SERIAL" shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1 || true
+  adb -s "$SERIAL" logcat -c >/dev/null 2>&1 || true
+}
+
 REC_PID=""
 REC_STOP_FILE="$(mktemp)"
 rm -f "$REC_STOP_FILE"
-VIDEO_SEGMENTS=()
+EXPECTED_SHOTS='[]'
 
 start_recording() {
+  rm -f "$REC_STOP_FILE"
   local seg_idx=1
   (
-    while [[ ! -f "$REC_STOP_FILE" && "$seg_idx" -le 3 ]]; do
+    while [[ ! -f "$REC_STOP_FILE" && "$seg_idx" -le 4 ]]; do
       local remote="/sdcard/r2_${SUITE}_seg${seg_idx}.mp4"
       adb -s "$SERIAL" shell screenrecord --time-limit 120 "$remote" >/dev/null 2>&1 || true
       seg_idx=$((seg_idx + 1))
     done
   ) &
   REC_PID=$!
+  sleep 1
 }
 
 stop_and_pull_recording() {
@@ -61,33 +83,36 @@ stop_and_pull_recording() {
   if [[ -n "$REC_PID" ]]; then
     kill "$REC_PID" >/dev/null 2>&1 || true
     wait "$REC_PID" >/dev/null 2>&1 || true
+    REC_PID=""
   fi
-  rm -f "$REC_STOP_FILE"
-  for i in 1 2 3; do
+  for i in 1 2 3 4; do
     local remote="/sdcard/r2_${SUITE}_seg${i}.mp4"
     if adb -s "$SERIAL" shell "test -f $remote" >/dev/null 2>&1; then
       local local_mp4="evidence/video/${SUITE}_${THEME}_seg${i}.mp4"
       adb -s "$SERIAL" pull "$remote" "$local_mp4" >/dev/null 2>&1 || true
       adb -s "$SERIAL" shell rm -f "$remote" >/dev/null 2>&1 || true
-      if [[ -s "$local_mp4" ]]; then
-        VIDEO_SEGMENTS+=("$local_mp4")
-        if command -v ffprobe >/dev/null 2>&1; then
-          ffprobe -v error -select_streams v:0 -show_entries stream=width,height,duration -of default=nw=1 "$local_mp4" >> evidence/video/ffprobe.txt 2>&1 || true
-        fi
-      fi
     fi
   done
 }
 
-EXPECTED_SHOTS='[]'
+build_and_install() {
+  local target="$1"
+  shift
+  echo "=== Building debug APK for $target $* ==="
+  flutter build apk --debug --target="$target" "$@"
+  prepare_device
+  adb -s "$SERIAL" install -r -t build/app/outputs/flutter-apk/app-debug.apk
+}
+
 cleanup() {
   status=$?
   set +e
   stop_and_pull_recording
+  rm -f "$REC_STOP_FILE"
   adb -s "$SERIAL" exec-out screencap -p > evidence/screens/system-final.png 2>/dev/null || true
   if [[ "$status" != 0 ]]; then
     adb -s "$SERIAL" exec-out screencap -p > evidence/failure.png 2>/dev/null || true
-    adb -s "$SERIAL" logcat -d -t 200 AndroidRuntime:E '*:S' \
+    adb -s "$SERIAL" logcat -d -t 250 AndroidRuntime:E ActivityManager:E '*:S' \
       | sed -E 's/(Bearer |token=|password=)[^ ]+/\1[REDACTED]/Ig' > evidence/crash.txt 2>/dev/null || true
   fi
   END_TS="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -100,7 +125,7 @@ from pathlib import Path
 
 screens_dir = Path("evidence/screens")
 video_dir = Path("evidence/video")
-actual_shots = sorted(p.stem for p in screens_dir.glob("*.png")) if screens_dir.exists() else []
+actual_shots = sorted(p.stem for p in screens_dir.rglob("*.png")) if screens_dir.exists() else []
 videos = sorted(str(p) for p in video_dir.glob("*.mp4")) if video_dir.exists() else []
 manifest = {
     "suite": os.environ["SUITE"],
@@ -124,71 +149,147 @@ PY
 }
 trap cleanup EXIT
 
-start_recording
+ALL_80_JSON='["A01-cold-lock","A01-cover","A02-login","A02-login-error","A03-servers","A03-server-edit","S01-list","S01-scrolled","S01-last-row","S01-empty","S02-search","S02-filter","S02-zero","S03-detail","S03-more","S03-delete-confirm","S04-create","S04-clone","S04-discard","S05-edit","S05-edit-conflict","S06-calculator","S06-category","S07-date","S07-lunar","S08-renew","S08-verify","S09-payment","S09-payment-delete","R01-rules","R01-rule-item","R01-template","R02-ack","R02-reconcile-error","D01-dashboard","D01-due7","D01-payments","D01-breakdown","L01-logs","L01-log-detail","L01-scheduler","T01-settings","T01-settings-error","T02-account","T02-lock","T03-schedule","T03-timezone","T04-channels","T05-channel","T05-bark-success","T05-bark-failure","T05-webhook","T06-integration","T06-copy-confirm","T07-backup","T07-restore-review","T07-restore-result","T08-notify","T08-notify-denied","T08-widget","T09-theme","T09-dock","T09-glass","T09-preset","T10-update","T10-update-failed","N01-shell","N01-hidden-menu","N02-deep-link","N02-cross-server","I01-icon-picker","I01-icon-custom","I01-icon-auto","I02-icon-conflict","I02-icon-migration","W01-tablet","W01-resize","W01-fold","W02-widget-small","W02-widget-medium"]'
 
 case "$SUITE" in
   smoke)
     EXPECTED_SHOTS='["S01-scrolled","S02-search"]'
-    timeout --signal=TERM --kill-after=45s 22m flutter drive --debug -d "$SERIAL" \
+    build_and_install integration_test/miuix_v2_slices_test.dart
+    # Recording starts ONLY AFTER build + install completes!
+    start_recording
+    R2_ALLOW_OVERWRITE=1 R2_SCREEN_DIR="evidence/screens" timeout --signal=TERM --kill-after=45s 18m \
+      flutter drive --no-pub -d "$SERIAL" \
+      --use-application-binary=build/app/outputs/flutter-apk/app-debug.apk \
+      --keep-app-running \
       --driver=test_driver/screenshot_driver.dart \
       --target=integration_test/miuix_v2_slices_test.dart 2>&1 | tee evidence/drive.log
-    python3 - <<'PY'
-from pathlib import Path
-import struct
-for name in ['S01-scrolled', 'S02-search']:
-    raw = (Path('evidence/screens') / (name + '.png')).read_bytes()
-    if not raw.startswith(b'\x89PNG\r\n\x1a\n') or min(struct.unpack('>II', raw[16:24])) < 320:
-        raise SystemExit(f'Invalid capture: {name}')
-    print('Verified', name)
-PY
+    stop_and_pull_recording
+    adb -s "$SERIAL" logcat -d -t 400 > evidence/logcat-tail.txt 2>/dev/null || true
+    python3 tools/android-ui/verify_media.py \
+      --screens-dir evidence/screens \
+      --video-dir evidence/video \
+      --expected S01-scrolled S02-search \
+      --log evidence/logcat-tail.txt \
+      --require-motion \
+      --out-json evidence/media-verify.json
     ;;
+
   baseline)
-    EXPECTED_SHOTS='["S01-scrolled","S02-search"]'
-    timeout --signal=TERM --kill-after=45s 22m flutter drive --debug -d "$SERIAL" \
-      --dart-define=R2_THEME="$THEME" \
-      --dart-define=R2_SEED="$SEED" \
-      --driver=test_driver/screenshot_driver.dart \
-      --target=integration_test/miuix_v2_slices_test.dart 2>&1 | tee evidence/drive.log
-    python3 - <<'PY'
-from pathlib import Path
-import struct
-for name in ['S01-scrolled', 'S02-search']:
-    raw = (Path('evidence/screens') / (name + '.png')).read_bytes()
-    if not raw.startswith(b'\x89PNG\r\n\x1a\n') or min(struct.unpack('>II', raw[16:24])) < 320:
-        raise SystemExit(f'Invalid capture: {name}')
-    print('Verified', name)
-PY
+    EXPECTED_SHOTS="$ALL_80_JSON"
+    OUT_DIR="evidence/screens/${THEME}"
+    mkdir -p "$OUT_DIR"
+    start_flag=0
+    for part in 1 2 3 4; do
+      build_and_install integration_test/r2_baseline_80_test.dart \
+        --dart-define=R2_THEME="$THEME" \
+        --dart-define=R2_SEED="$SEED" \
+        --dart-define=R2_PART="$part"
+      if [[ "$start_flag" == 0 ]]; then
+        start_recording
+        start_flag=1
+      fi
+      R2_ALLOW_OVERWRITE=1 R2_SCREEN_DIR="$OUT_DIR" timeout --signal=TERM --kill-after=45s 15m \
+        flutter drive --no-pub -d "$SERIAL" \
+        --use-application-binary=build/app/outputs/flutter-apk/app-debug.apk \
+        --keep-app-running \
+        --driver=test_driver/screenshot_driver.dart \
+        --target=integration_test/r2_baseline_80_test.dart 2>&1 | tee -a evidence/drive.log
+    done
+    grep -q "R2_THEME_APPLIED=${THEME}" evidence/drive.log
+    grep -q "R2_SEED_APPLIED=${SEED}" evidence/drive.log
+    stop_and_pull_recording
+    python3 tools/android-ui/verify_media.py \
+      --screens-dir "$OUT_DIR" \
+      --video-dir evidence/video \
+      --out-json evidence/media-verify.json
     ;;
+
+  baseline-repeat)
+    EXPECTED_SHOTS="$ALL_80_JSON"
+    for r in 1 2 3; do
+      OUT_DIR="evidence/screens/${THEME}-r${r}"
+      mkdir -p "$OUT_DIR"
+      for part in 1 2 3 4; do
+        build_and_install integration_test/r2_baseline_80_test.dart \
+          --dart-define=R2_THEME="$THEME" \
+          --dart-define=R2_SEED="$SEED" \
+          --dart-define=R2_PART="$part"
+        if [[ "$r" == 1 && "$part" == 1 ]]; then
+          start_recording
+        fi
+        R2_ALLOW_OVERWRITE=1 R2_SCREEN_DIR="$OUT_DIR" timeout --signal=TERM --kill-after=45s 15m \
+          flutter drive --no-pub -d "$SERIAL" \
+          --use-application-binary=build/app/outputs/flutter-apk/app-debug.apk \
+          --keep-app-running \
+          --driver=test_driver/screenshot_driver.dart \
+          --target=integration_test/r2_baseline_80_test.dart 2>&1 | tee -a evidence/drive.log
+      done
+    done
+    stop_and_pull_recording
+    python3 tools/android-ui/verify_media.py \
+      --compare-rounds "evidence/screens/${THEME}-r1" "evidence/screens/${THEME}-r2" "evidence/screens/${THEME}-r3" \
+      | tee evidence/repeatability.json
+    ;;
+
   persistence)
     EXPECTED_SHOTS='[]'
-    echo "=== C04 Phase 1 ===" | tee evidence/drive.log
-    timeout --signal=TERM --kill-after=45s 15m flutter drive --debug -d "$SERIAL" \
+    build_and_install integration_test/batch_f_persistence_test.dart --dart-define=V05_PHASE=auto
+    INSTALL_TIME_1="$(adb -s "$SERIAL" shell dumpsys package "$APP_ID" | grep -m1 firstInstallTime | tr -d '\r')"
+    printf 'INSTALL_TIME_1=%s\n' "$INSTALL_TIME_1" | tee evidence/drive.log
+
+    # Recording starts AFTER build + install completes!
+    start_recording
+    echo "=== C04 Phase 1 ===" | tee -a evidence/drive.log
+    timeout --signal=TERM --kill-after=45s 12m flutter drive --no-pub -d "$SERIAL" \
+      --use-application-binary=build/app/outputs/flutter-apk/app-debug.apk \
       --keep-app-running \
-      --dart-define=V05_PHASE=1 \
       --driver=test_driver/screenshot_driver.dart \
       --target=integration_test/batch_f_persistence_test.dart 2>&1 | tee -a evidence/drive.log
     grep -q "V05_PHASE1_PERSISTED=" evidence/drive.log
-    PID1="$(adb -s "$SERIAL" shell pidof "$APP_ID" 2>/dev/null | tr -d '\r\n' || echo '')"
-    printf 'PID1=%s\n' "$PID1" | tee -a evidence/drive.log
+    PID1="$(grep -oE 'V05_OS_PID=[0-9]+' evidence/drive.log | head -n1 | cut -d= -f2 || true)"
+    echo "PID1=$PID1" | tee -a evidence/drive.log
+    if [[ -z "$PID1" ]]; then
+      echo "ERROR: PID1 is empty" >&2
+      exit 1
+    fi
 
-    echo "=== C04 Force Stop (preserving app data) ===" | tee -a evidence/drive.log
+    echo "=== C04 Force Stop (NO uninstall / NO pm clear) ===" | tee -a evidence/drive.log
     adb -s "$SERIAL" shell am force-stop "$APP_ID"
     sleep 2
+    if [[ -n "$(adb -s "$SERIAL" shell pidof "$APP_ID" 2>/dev/null | tr -d '\r\n')" ]]; then
+      echo "ERROR: App still running after force-stop" >&2
+      exit 1
+    fi
+    adb -s "$SERIAL" shell "run-as $APP_ID grep -q r2_v05_phase1_done shared_prefs/FlutterSharedPreferences.xml"
 
-    echo "=== C04 Phase 2 ===" | tee -a evidence/drive.log
-    timeout --signal=TERM --kill-after=45s 15m flutter drive --debug -d "$SERIAL" \
-      --no-pub \
-      --dart-define=V05_PHASE=2 \
+    echo "=== C04 Phase 2 (SAME APK binary, NO reinstall) ===" | tee -a evidence/drive.log
+    timeout --signal=TERM --kill-after=45s 12m flutter drive --no-pub -d "$SERIAL" \
+      --use-application-binary=build/app/outputs/flutter-apk/app-debug.apk \
+      --keep-app-running \
       --driver=test_driver/screenshot_driver.dart \
       --target=integration_test/batch_f_persistence_test.dart 2>&1 | tee -a evidence/drive.log
     grep -q "V05_PHASE2_RESTORED=" evidence/drive.log
-    PID2="$(adb -s "$SERIAL" shell pidof "$APP_ID" 2>/dev/null | tr -d '\r\n' || echo '')"
-    printf 'PID2=%s\n' "$PID2" | tee -a evidence/drive.log
-    if [[ -n "$PID1" && -n "$PID2" && "$PID1" == "$PID2" ]]; then
-      echo "ERROR: PID did not change across force-stop ($PID1 == $PID2)" >&2
+    PID2="$(grep -oE 'V05_OS_PID=[0-9]+' evidence/drive.log | tail -n1 | cut -d= -f2 || true)"
+    INSTALL_TIME_2="$(adb -s "$SERIAL" shell dumpsys package "$APP_ID" | grep -m1 firstInstallTime | tr -d '\r')"
+    printf 'PID2=%s\nINSTALL_TIME_2=%s\n' "$PID2" "$INSTALL_TIME_2" | tee -a evidence/drive.log
+
+    if [[ -z "$PID1" || -z "$PID2" || "$PID1" == "$PID2" ]]; then
+      echo "ERROR: Invalid PIDs across force-stop (PID1='$PID1', PID2='$PID2')" >&2
       exit 1
     fi
+    if [[ "$INSTALL_TIME_1" != "$INSTALL_TIME_2" ]]; then
+      echo "ERROR: Package appears reinstalled/uninstalled ($INSTALL_TIME_1 != $INSTALL_TIME_2)" >&2
+      exit 1
+    fi
+    stop_and_pull_recording
+    python3 tools/android-ui/verify_media.py --video-dir evidence/video --out-json evidence/media-verify.json
     ;;
+
+  negative)
+    EXPECTED_SHOTS='[]'
+    python3 tools/android-ui/verify_media.py --selftest | tee evidence/negative-selftest.txt
+    ;;
+
   *)
     echo "Unsupported suite: $SUITE" >&2
     exit 2

@@ -10,15 +10,22 @@ on:
         options:
           - smoke
           - baseline
+          - baseline-repeat
           - persistence
+          - negative
       theme:
-        description: 'Theme mode hint for baseline suite'
+        description: 'Theme mode for baseline suites'
         required: false
         default: 'dark'
         type: choice
         options:
           - dark
           - light
+      seed:
+        description: 'Deterministic fixture seed'
+        required: false
+        default: '20261231'
+        type: string
   pull_request:
     paths:
       - 'android/**'
@@ -35,12 +42,12 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: android-ui-${{ github.event.pull_request.number || github.ref }}
+  group: android-ui-${{ github.event.pull_request.number || github.ref }}-${{ inputs.suite || 'smoke' }}-${{ inputs.theme || 'dark' }}
   cancel-in-progress: true
 jobs:
   smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 42
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -60,6 +67,9 @@ jobs:
           mkdir -p evidence
           flutter --version | tee evidence/toolchain.txt
           java -version 2>&1 | tee -a evidence/toolchain.txt
+          if ! command -v ffmpeg >/dev/null 2>&1 || ! command -v ffprobe >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          fi
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           (set +o pipefail; yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1) || true
@@ -69,6 +79,7 @@ jobs:
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           test -w /dev/kvm
       - name: Run the phone journey on API 35
+        if: ${{ (inputs.suite || 'smoke') != 'negative' }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 35
@@ -79,12 +90,17 @@ jobs:
           emulator-boot-timeout: 420
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none
-          script: bash tools/android-ui/run-suite.sh --suite "${{ inputs.suite || 'smoke' }}" --device emulator-5554 --theme "${{ inputs.theme || 'dark' }}"
+          script: bash tools/android-ui/run-suite.sh --suite "${{ inputs.suite || 'smoke' }}" --device emulator-5554 --theme "${{ inputs.theme || 'dark' }}" --seed "${{ inputs.seed || '20261231' }}"
+      - name: Run negative media self-test
+        if: ${{ inputs.suite == 'negative' }}
+        run: |
+          set -euo pipefail
+          python3 tools/android-ui/verify_media.py --selftest | tee evidence/negative-selftest.txt
       - name: Save evidence including failures
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: android-${{ inputs.suite || 'smoke' }}-api35-${{ github.run_id }}-${{ github.run_attempt }}
+          name: android-${{ inputs.suite || 'smoke' }}-${{ inputs.theme || 'dark' }}-api35-${{ github.run_id }}-${{ github.run_attempt }}
           path: evidence/
           if-no-files-found: error
           retention-days: 7
