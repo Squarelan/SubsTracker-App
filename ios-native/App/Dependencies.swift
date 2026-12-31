@@ -498,6 +498,7 @@ final class AppDependencies: ObservableObject {
             namespace: "uitest"
         )
         return AppDependencies(
+            defaults: defaults,
             profileStore: profileStore,
             credentialStore: credentialStore,
             snapshotStore: snapshotStore,
