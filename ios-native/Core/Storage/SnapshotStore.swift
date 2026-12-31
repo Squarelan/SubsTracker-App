@@ -22,8 +22,10 @@ public final class SnapshotStore: @unchecked Sendable {
 
     private func bootstrapKey(_ serverID: String) -> String { "\(namespace).cache.bootstrap.\(serverID)" }
     private func bootstrapTSKey(_ serverID: String) -> String { "\(namespace).cache.bootstrap_ts.\(serverID)" }
-    private func dashboardKey(_ serverID: String) -> String { "\(namespace).cache.dashboard.\(serverID)" }
-    private func dashboardTSKey(_ serverID: String) -> String { "\(namespace).cache.dashboard_ts.\(serverID)" }
+    private func dashboardKey(_ serverID: String) -> String { "\(namespace).cache.dashboard.v2.\(serverID)" }
+    private func dashboardTSKey(_ serverID: String) -> String { "\(namespace).cache.dashboard_ts.v2.\(serverID)" }
+    private func legacyDashboardKey(_ serverID: String) -> String { "\(namespace).cache.dashboard.\(serverID)" }
+    private func legacyDashboardTSKey(_ serverID: String) -> String { "\(namespace).cache.dashboard_ts.\(serverID)" }
 
     public func loadBootstrap(serverID: String) -> CachedSnapshot<BootstrapData>? {
         lock.lock()
@@ -70,5 +72,7 @@ public final class SnapshotStore: @unchecked Sendable {
         defaults.removeObject(forKey: bootstrapTSKey(serverID))
         defaults.removeObject(forKey: dashboardKey(serverID))
         defaults.removeObject(forKey: dashboardTSKey(serverID))
+        defaults.removeObject(forKey: legacyDashboardKey(serverID))
+        defaults.removeObject(forKey: legacyDashboardTSKey(serverID))
     }
 }

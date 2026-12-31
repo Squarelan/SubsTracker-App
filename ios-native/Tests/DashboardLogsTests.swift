@@ -195,6 +195,52 @@ final class DashboardLogsTests: XCTestCase {
         XCTAssertFalse(store.isAppendingNotify)
         XCTAssertFalse(store.notifyHasMore)
     }
+
+    func testWorkerDashboardWireDatesAndCountdown() throws {
+        let body = #"{"timezone":"Asia/Shanghai","asOf":"2026-12-31T04:00:00.000Z","upcomingRenewals":[{"subscriptionId":"sub-3","name":"Demo-3","renewalDate":"2027-01-04T16:00:00.000Z","daysUntilRenewal":5,"currency":"CNY","amount":0,"priceState":"unpriced"}],"recentPayments":[{"paymentId":"pay-1","subscriptionId":"sub-1","name":"Demo-1","paymentDate":"2026-12-31T04:00:00.000Z","amount":12,"currency":"CNY"}]}"#
+        let stats = try JSONDecoder().decode(DashboardStats.self, from: Data(body.utf8))
+        let upcoming = try XCTUnwrap(stats.upcomingRenewals.first)
+        XCTAssertEqual(upcoming.subID, "sub-3")
+        XCTAssertEqual(upcoming.expiryDate, "2027-01-04T16:00:00.000Z")
+        XCTAssertEqual(upcoming.daysRemaining, 5)
+        XCTAssertEqual(upcoming.priceState, .unpriced)
+        XCTAssertEqual(CalendarDay.displayDate(upcoming.expiryDate, timezone: "Asia/Shanghai"), "2027-01-05")
+        XCTAssertEqual(stats.recentPayments.first?.date, "2026-12-31T04:00:00.000Z")
+        XCTAssertEqual(stats.recentPayments.first?.paymentID, "pay-1")
+        XCTAssertEqual(stats.recentPayments.first?.subID, "sub-1")
+        let cached = try JSONDecoder().decode(DashboardStats.self, from: JSONEncoder().encode(stats))
+        XCTAssertEqual(cached.upcomingRenewals.first?.daysRemaining, 5)
+        XCTAssertEqual(cached.upcomingRenewals.first?.priceState, .unpriced)
+        XCTAssertEqual(cached.recentPayments.first?.date, stats.recentPayments.first?.date)
+    }
+
+    func testDashboardMissingFieldsAndContradictoryDateRecomputation() throws {
+        let missing = #"{"timezone":"Asia/Shanghai","upcomingRenewals":[{"name":"NoDate","daysUntilRenewal":""},{"name":"BoolDays","daysUntilRenewal":true},{"name":"NullDays","daysUntilRenewal":null}]}"#
+        let stats = try JSONDecoder().decode(DashboardStats.self, from: Data(missing.utf8))
+        for item in stats.upcomingRenewals {
+            XCTAssertEqual(item.expiryDate, "")
+            XCTAssertNil(item.daysRemaining)
+            let display = CalendarDay.upcomingDisplay(rawDate: item.expiryDate, fallbackDays: item.daysRemaining, timezone: "Asia/Shanghai", now: fixedNow)
+            XCTAssertEqual(display.subtitle, "到期日待确认")
+            XCTAssertFalse(display.subtitle.contains("— ·"))
+            XCTAssertFalse(display.subtitle.contains("今天到期"))
+        }
+
+        // Valid renewalDate overrides contradictory server daysUntilRenewal using NY DST & plain YYYY-MM-DD
+        let nyNow = DateParsing.parseISO8601("2026-11-01T06:30:00Z")! // NY DST fall-back day 01:30 EST
+        let nyDisplay = CalendarDay.upcomingDisplay(rawDate: "2026-11-02", fallbackDays: 0, timezone: "America/New_York", now: nyNow)
+        XCTAssertEqual(nyDisplay.dateText, "2026-11-02")
+        XCTAssertEqual(nyDisplay.days, 1)
+        XCTAssertEqual(nyDisplay.subtitle, "2026-11-02 · 明天到期")
+
+        // Upgrade discards legacy v1 cached dashboard snapshot without touching subscriptions
+        let suite = "dev.sqdevs.test.dash.v2.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(Data(#"{"upcomingRenewals":[{"name":"Stale","expiryDate":"","daysRemaining":0}]}"#.utf8), forKey: "\(suite).cache.dashboard.srv-a")
+        let store = SnapshotStore(defaults: defaults, namespace: suite)
+        XCTAssertNil(store.loadDashboard(serverID: "srv-a"))
+    }
 }
 
 private final class FakeLogsFetcher: LogsFetching, @unchecked Sendable {

@@ -119,4 +119,35 @@ public enum CalendarDay {
     public static func calendarDayKey(for date: Date, timezone: String) -> String {
         formatYYYYMMDD(date, timezone: timezone)
     }
+
+    /// Resolves upcoming renewal date text and calendar-day countdown without fabricating 0 or "— · 今天到期".
+    public static func upcomingDisplay(
+        rawDate: String,
+        fallbackDays: Int?,
+        timezone: String,
+        now: Date,
+        snapshotFreshSameDay: Bool = true
+    ) -> (dateText: String?, days: Int?, subtitle: String) {
+        let trimmed = rawDate.trimmingCharacters(in: .whitespacesAndNewlines)
+        var parsedDateText: String?
+        var computedDays: Int?
+        if let instant = DateParsing.parseISO8601(trimmed) {
+            parsedDateText = formatYYYYMMDD(instant, timezone: timezone)
+            computedDays = daysBetween(from: now, to: instant, timezone: timezone)
+        } else if trimmed.count == 10, let solar = SolarDate.parse(trimmed) {
+            parsedDateText = solar.yyyyMMdd
+            let tz = resolveTimeZone(timezone)
+            var cal = Calendar(identifier: .gregorian)
+            cal.timeZone = tz
+            if let target = cal.date(from: DateComponents(year: solar.year, month: solar.month, day: solar.day)) {
+                computedDays = daysBetween(from: now, to: target, timezone: timezone)
+            }
+        }
+        let resolvedDays = computedDays ?? (snapshotFreshSameDay ? fallbackDays : nil)
+        var parts: [String] = []
+        if let parsedDateText { parts.append(parsedDateText) }
+        if let resolvedDays { parts.append(formatCountdown(daysRemaining: resolvedDays)) }
+        let subtitle = parts.isEmpty ? "到期日待确认" : parts.joined(separator: " · ")
+        return (parsedDateText, resolvedDays, subtitle)
+    }
 }

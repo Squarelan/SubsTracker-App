@@ -134,8 +134,65 @@ public struct ExpenseSlice: Codable, Identifiable, Equatable, Sendable {
     }
 }
 
+public enum DashboardPriceState: String, Codable, Equatable, Sendable {
+    case unpriced
+    case zero
+    case priced
+}
+
+private enum DashboardJSONValueHelper {
+    static func strictInt<K: CodingKey>(in container: KeyedDecodingContainer<K>, forKey key: K) -> Int? {
+        guard container.contains(key) else { return nil }
+        if (try? container.decodeNil(forKey: key)) == true { return nil }
+        if let boolValue = try? container.decode(Bool.self, forKey: key) {
+            _ = boolValue
+            return nil
+        }
+        if let intValue = try? container.decode(Int.self, forKey: key) {
+            return intValue
+        }
+        if let doubleValue = try? container.decode(Double.self, forKey: key) {
+            guard doubleValue.isFinite, doubleValue.rounded(.towardZero) == doubleValue,
+                  doubleValue >= Double(Int.min), doubleValue <= Double(Int.max) else {
+                return nil
+            }
+            return Int(doubleValue)
+        }
+        if let strValue = try? container.decode(String.self, forKey: key) {
+            let trimmed = strValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, trimmed.range(of: #"^-?\d+$"#, options: .regularExpression) != nil else {
+                return nil
+            }
+            return Int(trimmed)
+        }
+        return nil
+    }
+
+    static func optionalAmount<K: CodingKey>(in container: KeyedDecodingContainer<K>, forKey key: K) -> Double? {
+        guard container.contains(key) else { return nil }
+        if (try? container.decodeNil(forKey: key)) == true { return nil }
+        if (try? container.decode(Bool.self, forKey: key)) != nil { return nil }
+        if let d = try? container.decode(Double.self, forKey: key) {
+            return d.isFinite ? d : nil
+        }
+        if let s = try? container.decode(String.self, forKey: key) {
+            let trimmed = s.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, let d = Double(trimmed), d.isFinite else { return nil }
+            return d
+        }
+        return nil
+    }
+
+    static func nonEmptyString<K: CodingKey>(in container: KeyedDecodingContainer<K>, forKey key: K) -> String? {
+        guard let raw = try? container.decodeIfPresent(String.self, forKey: key) else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+}
+
 public struct DashboardPaymentItem: Codable, Identifiable, Equatable, Sendable {
     public let id: String
+    public let paymentID: String?
     public let subID: String?
     public let name: String
     public let date: String
@@ -143,8 +200,9 @@ public struct DashboardPaymentItem: Codable, Identifiable, Equatable, Sendable {
     public let currency: String
     public let note: String
 
-    public init(id: String, subID: String? = nil, name: String, date: String, amount: Double, currency: String = "CNY", note: String = "") {
+    public init(id: String, paymentID: String? = nil, subID: String? = nil, name: String, date: String, amount: Double, currency: String = "CNY", note: String = "") {
         self.id = id
+        self.paymentID = paymentID
         self.subID = subID
         self.name = name
         self.date = date
@@ -154,31 +212,38 @@ public struct DashboardPaymentItem: Codable, Identifiable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, subId, subID, subscriptionId, name, subscriptionName, date, amount, currency, note
+        case id, paymentId, subId, subID, subscriptionId, name, subscriptionName, paymentDate, date, amount, currency, note
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        subID = (try? c.decodeIfPresent(String.self, forKey: .subId))
-            ?? (try? c.decodeIfPresent(String.self, forKey: .subID))
-            ?? (try? c.decodeIfPresent(String.self, forKey: .subscriptionId))
-        let decodedName = (try? c.decodeIfPresent(String.self, forKey: .name))
-            ?? (try? c.decodeIfPresent(String.self, forKey: .subscriptionName))
+        paymentID = DashboardJSONValueHelper.nonEmptyString(in: c, forKey: .paymentId)
+        subID = DashboardJSONValueHelper.nonEmptyString(in: c, forKey: .subscriptionId)
+            ?? DashboardJSONValueHelper.nonEmptyString(in: c, forKey: .subId)
+            ?? DashboardJSONValueHelper.nonEmptyString(in: c, forKey: .subID)
+        let decodedName = DashboardJSONValueHelper.nonEmptyString(in: c, forKey: .name)
+            ?? DashboardJSONValueHelper.nonEmptyString(in: c, forKey: .subscriptionName)
             ?? "未命名订阅"
-        let decodedDate = (try? c.decodeIfPresent(String.self, forKey: .date)) ?? ""
-        id = (try? c.decodeIfPresent(String.self, forKey: .id)) ?? "\(subID ?? decodedName)-\(decodedDate)"
+        let decodedDate = DashboardJSONValueHelper.nonEmptyString(in: c, forKey: .paymentDate)
+            ?? DashboardJSONValueHelper.nonEmptyString(in: c, forKey: .date)
+            ?? ""
+        let explicitID = DashboardJSONValueHelper.nonEmptyString(in: c, forKey: .id)
+        id = paymentID ?? explicitID ?? "\(subID ?? decodedName)-\(decodedDate)"
         name = decodedName
         date = decodedDate
-        amount = (try? c.decodeIfPresent(Double.self, forKey: .amount)) ?? 0
-        currency = ((try? c.decodeIfPresent(String.self, forKey: .currency)) ?? "CNY").uppercased()
+        amount = DashboardJSONValueHelper.optionalAmount(in: c, forKey: .amount) ?? 0
+        currency = (DashboardJSONValueHelper.nonEmptyString(in: c, forKey: .currency) ?? "CNY").uppercased()
         note = (try? c.decodeIfPresent(String.self, forKey: .note)) ?? ""
     }
 
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(id, forKey: .id)
+        try c.encodeIfPresent(paymentID, forKey: .paymentId)
+        try c.encodeIfPresent(subID, forKey: .subscriptionId)
         try c.encodeIfPresent(subID, forKey: .subId)
         try c.encode(name, forKey: .name)
+        try c.encode(date, forKey: .paymentDate)
         try c.encode(date, forKey: .date)
         try c.encode(amount, forKey: .amount)
         try c.encode(currency, forKey: .currency)
@@ -191,50 +256,65 @@ public struct DashboardUpcomingItem: Codable, Identifiable, Equatable, Sendable 
     public let subID: String?
     public let name: String
     public let expiryDate: String
-    public let daysRemaining: Int
+    public let daysRemaining: Int?
     public let amount: Double?
+    public let priceState: DashboardPriceState?
     public let currency: String
     public let category: String
 
-    public init(id: String, subID: String? = nil, name: String, expiryDate: String, daysRemaining: Int, amount: Double? = nil, currency: String = "CNY", category: String = "") {
+    public init(id: String, subID: String? = nil, name: String, expiryDate: String, daysRemaining: Int?, amount: Double? = nil, priceState: DashboardPriceState? = nil, currency: String = "CNY", category: String = "") {
         self.id = id
         self.subID = subID
         self.name = name
         self.expiryDate = expiryDate
         self.daysRemaining = daysRemaining
         self.amount = amount
+        self.priceState = priceState
         self.currency = currency.uppercased()
         self.category = category
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, subId, subID, subscriptionId, name, expiryDate, daysRemaining, amount, currency, category
+        case id, subId, subID, subscriptionId, name, renewalDate, expiryDate, daysUntilRenewal, daysRemaining, amount, priceState, currency, category
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        subID = (try? c.decodeIfPresent(String.self, forKey: .subId))
-            ?? (try? c.decodeIfPresent(String.self, forKey: .subID))
-            ?? (try? c.decodeIfPresent(String.self, forKey: .subscriptionId))
-        let decodedName = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? "未命名订阅"
-        let decodedExpiry = (try? c.decodeIfPresent(String.self, forKey: .expiryDate)) ?? ""
-        id = (try? c.decodeIfPresent(String.self, forKey: .id)) ?? subID ?? "\(decodedName)-\(decodedExpiry)"
+        subID = DashboardJSONValueHelper.nonEmptyString(in: c, forKey: .subscriptionId)
+            ?? DashboardJSONValueHelper.nonEmptyString(in: c, forKey: .subId)
+            ?? DashboardJSONValueHelper.nonEmptyString(in: c, forKey: .subID)
+        let decodedName = DashboardJSONValueHelper.nonEmptyString(in: c, forKey: .name) ?? "未命名订阅"
+        let decodedExpiry = DashboardJSONValueHelper.nonEmptyString(in: c, forKey: .renewalDate)
+            ?? DashboardJSONValueHelper.nonEmptyString(in: c, forKey: .expiryDate)
+            ?? ""
+        let explicitID = DashboardJSONValueHelper.nonEmptyString(in: c, forKey: .id)
+        id = explicitID ?? subID ?? "\(decodedName)-\(decodedExpiry)"
         name = decodedName
         expiryDate = decodedExpiry
-        daysRemaining = (try? c.decodeIfPresent(Int.self, forKey: .daysRemaining)) ?? 0
-        amount = try? c.decodeIfPresent(Double.self, forKey: .amount)
-        currency = ((try? c.decodeIfPresent(String.self, forKey: .currency)) ?? "CNY").uppercased()
+        daysRemaining = DashboardJSONValueHelper.strictInt(in: c, forKey: .daysUntilRenewal)
+            ?? DashboardJSONValueHelper.strictInt(in: c, forKey: .daysRemaining)
+        amount = DashboardJSONValueHelper.optionalAmount(in: c, forKey: .amount)
+        if let rawState = DashboardJSONValueHelper.nonEmptyString(in: c, forKey: .priceState) {
+            priceState = DashboardPriceState(rawValue: rawState.lowercased())
+        } else {
+            priceState = nil
+        }
+        currency = (DashboardJSONValueHelper.nonEmptyString(in: c, forKey: .currency) ?? "CNY").uppercased()
         category = (try? c.decodeIfPresent(String.self, forKey: .category)) ?? ""
     }
 
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(id, forKey: .id)
+        try c.encodeIfPresent(subID, forKey: .subscriptionId)
         try c.encodeIfPresent(subID, forKey: .subId)
         try c.encode(name, forKey: .name)
+        try c.encode(expiryDate, forKey: .renewalDate)
         try c.encode(expiryDate, forKey: .expiryDate)
-        try c.encode(daysRemaining, forKey: .daysRemaining)
+        try c.encodeIfPresent(daysRemaining, forKey: .daysUntilRenewal)
+        try c.encodeIfPresent(daysRemaining, forKey: .daysRemaining)
         try c.encodeIfPresent(amount, forKey: .amount)
+        try c.encodeIfPresent(priceState, forKey: .priceState)
         try c.encode(currency, forKey: .currency)
         try c.encode(category, forKey: .category)
     }
@@ -281,6 +361,7 @@ public struct SchedulerHealthStatus: Codable, Equatable, Sendable {
 }
 
 public struct DashboardStats: Codable, Equatable, Sendable {
+    public let asOf: String?
     public let monthlyExpense: MonthlyExpense
     public let yearlyExpense: YearlyExpense
     public let recurringExpense: RecurringExpense
@@ -294,6 +375,7 @@ public struct DashboardStats: Codable, Equatable, Sendable {
     public let timezone: String
 
     public init(
+        asOf: String? = nil,
         monthlyExpense: MonthlyExpense = .init(),
         yearlyExpense: YearlyExpense = .init(),
         recurringExpense: RecurringExpense = .init(),
@@ -306,6 +388,7 @@ public struct DashboardStats: Codable, Equatable, Sendable {
         schedulerStatus: SchedulerHealthStatus? = nil,
         timezone: String = "Asia/Shanghai"
     ) {
+        self.asOf = asOf
         self.monthlyExpense = monthlyExpense
         self.yearlyExpense = yearlyExpense
         self.recurringExpense = recurringExpense
@@ -320,13 +403,14 @@ public struct DashboardStats: Codable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case monthlyExpense, yearlyExpense, recurringExpense, exchangeRatesMeta
+        case asOf, monthlyExpense, yearlyExpense, recurringExpense, exchangeRatesMeta
         case activeSubscriptions, recentPayments, upcomingRenewals
         case expenseByType, expenseByCategory, schedulerStatus, timezone
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        asOf = DashboardJSONValueHelper.nonEmptyString(in: c, forKey: .asOf)
         monthlyExpense = (try? c.decodeIfPresent(MonthlyExpense.self, forKey: .monthlyExpense)) ?? .init()
         yearlyExpense = (try? c.decodeIfPresent(YearlyExpense.self, forKey: .yearlyExpense)) ?? .init()
         recurringExpense = (try? c.decodeIfPresent(RecurringExpense.self, forKey: .recurringExpense)) ?? .init()

@@ -28,6 +28,7 @@ final class DashboardLogsJourney: XCTestCase {
         XCTAssertTrue(app.navigationBars["仪表盘"].waitForExistence(timeout: 10))
         let due7Btn = app.buttons["dashboard_due7_button"]
         XCTAssertTrue(due7Btn.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS '— ·'")).firstMatch.exists, "Must never render '— · 今天到期' placeholder")
         sleep(1)
         snap("p5-01-dashboard-overview")
 

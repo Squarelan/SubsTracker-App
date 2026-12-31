@@ -212,13 +212,30 @@ struct DashboardView: View {
                 Text("支出分布")
             }
 
-            Section("未来 7 天即将到期") {
+            Section("7 天内到期（含今天）") {
                 if stats.upcomingRenewals.isEmpty {
                     Text("未来 7 天内暂无到期订阅")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(stats.upcomingRenewals) { item in
+                        let now = nowProvider()
+                        let freshSameDay = {
+                            if let asOfRaw = stats.asOf, let asOfDate = DateParsing.parseISO8601(asOfRaw) {
+                                return CalendarDay.calendarDayKey(for: asOfDate, timezone: timezone) == CalendarDay.calendarDayKey(for: now, timezone: timezone)
+                            }
+                            if let savedAt = dashboardStore.lastSyncedAt {
+                                return CalendarDay.calendarDayKey(for: savedAt, timezone: timezone) == CalendarDay.calendarDayKey(for: now, timezone: timezone)
+                            }
+                            return true
+                        }()
+                        let display = CalendarDay.upcomingDisplay(
+                            rawDate: item.expiryDate,
+                            fallbackDays: item.daysRemaining,
+                            timezone: timezone,
+                            now: now,
+                            snapshotFreshSameDay: freshSameDay
+                        )
                         Button {
                             openSubscription(subID: item.subID, name: item.name)
                         } label: {
@@ -227,22 +244,13 @@ struct DashboardView: View {
                                     Text(item.name)
                                         .font(.body)
                                         .foregroundStyle(.primary)
-                                    Text("\(CalendarDay.displayDate(item.expiryDate, timezone: timezone)) · \(CalendarDay.formatCountdown(daysRemaining: item.daysRemaining))")
+                                    Text(display.subtitle)
                                         .font(.caption)
-                                        .foregroundStyle(item.daysRemaining <= 2 ? .orange : .secondary)
+                                        .foregroundStyle((display.days ?? 99) <= 2 ? .orange : .secondary)
                                         .monospacedDigit()
                                 }
                                 Spacer()
-                                if let amount = item.amount {
-                                    Text(CurrencyFormat.format(amount, currency: item.currency))
-                                        .font(.body.weight(.semibold))
-                                        .foregroundStyle(.primary)
-                                        .monospacedDigit()
-                                } else {
-                                    Text("未定价")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
+                                upcomingPriceView(item)
                                 Image(systemName: "chevron.right")
                                     .font(.caption)
                                     .foregroundStyle(.tertiary)
@@ -251,6 +259,7 @@ struct DashboardView: View {
                         }
                         .buttonStyle(.plain)
                         .hoverEffect(.highlight)
+                        .accessibilityIdentifier("dashboard_upcoming_row_\(item.id)")
                     }
                 }
             }
@@ -468,6 +477,55 @@ struct DashboardView: View {
             }
         }
         .padding(.vertical, 6)
+    }
+
+    @ViewBuilder
+    private func upcomingPriceView(_ item: DashboardUpcomingItem) -> some View {
+        switch item.priceState {
+        case .unpriced:
+            Text("未定价")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        case .zero:
+            Text(CurrencyFormat.format(item.amount ?? 0, currency: item.currency))
+                .font(.body.weight(.semibold))
+                .foregroundStyle(.primary)
+                .monospacedDigit()
+        case .priced:
+            if let amount = item.amount {
+                Text(CurrencyFormat.format(amount, currency: item.currency))
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .monospacedDigit()
+            } else {
+                Text("价格待确认")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        case .none:
+            if let amount = item.amount, amount > 0 {
+                Text(CurrencyFormat.format(amount, currency: item.currency))
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .monospacedDigit()
+            } else if let sid = item.subID,
+                      let sub = bootstrapStore.data?.subscriptions.first(where: { $0.id == sid }) {
+                if let subAmt = sub.amount {
+                    Text(CurrencyFormat.format(subAmt, currency: sub.currency))
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .monospacedDigit()
+                } else {
+                    Text("未定价")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            } else {
+                Text("价格待确认")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
     }
 
     private func openSubscription(subID: String?, name: String) {

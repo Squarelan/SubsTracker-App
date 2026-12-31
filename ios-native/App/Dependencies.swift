@@ -1114,23 +1114,23 @@ final class FixtureBackendStore: @unchecked Sendable {
             let days = CalendarDay.daysBetween(from: fixedNow, to: exp, timezone: tz)
             guard (0...7).contains(days) else { return nil }
             return [
-                "id": "up-\(sub.id)",
-                "subId": sub.id,
+                "subscriptionId": sub.id,
                 "name": sub.name,
-                "expiryDate": String(sub.expiryDate.prefix(10)),
-                "daysRemaining": days,
+                "renewalDate": sub.expiryDate,
+                "daysUntilRenewal": days,
                 "amount": sub.amount ?? 0,
+                "priceState": sub.amount == nil ? "unpriced" : (sub.amount == 0 ? "zero" : "priced"),
                 "currency": sub.currency,
-                "category": sub.category
+                "customType": sub.customType
             ]
         }
         let allRecentPayments: [[String: Any]] = current.subscriptions.flatMap { sub in
             sub.paymentHistory.map { p in
                 [
-                    "id": p.id,
-                    "subId": sub.id,
+                    "paymentId": p.id,
+                    "subscriptionId": sub.id,
                     "name": sub.name,
-                    "date": p.date,
+                    "paymentDate": p.date,
                     "amount": p.amount,
                     "currency": p.currency,
                     "note": p.note
@@ -1166,6 +1166,7 @@ final class FixtureBackendStore: @unchecked Sendable {
             "sentCount": 2
         ]
         var data: [String: Any] = [:]
+        data["asOf"] = "2026-12-28T05:00:00Z"
         data["monthlyExpense"] = monthlyExpense
         data["yearlyExpense"] = yearlyExpense
         data["recurringExpense"] = recurringExpense
@@ -1215,7 +1216,7 @@ final class FixtureBackendStore: @unchecked Sendable {
     }
 
     static let dashboardAJSON = """
-    {"success":true,"data":{"monthlyExpense":{"amount":648.0,"trend":12.5,"trendDirection":"up"},"yearlyExpense":{"amount":2480.0,"monthlyAverage":206.67},"recurringExpense":{"monthly":268.5,"yearly":3222.0,"pricedCount":16},"exchangeRatesMeta":{"source":"remote","provider":"ECB","date":"2026-12-28"},"activeSubscriptions":{"active":16,"total":17,"expiringSoon":2},"recentPayments":[{"id":"rp-1","subId":"sub-shared-1","name":"A-iCloud+ 家庭","date":"2026-12-28","amount":21.0,"currency":"CNY","note":"手动续订"}],"upcomingRenewals":[{"id":"up-1","subId":"sub-shared-1","name":"A-iCloud+ 家庭","expiryDate":"2026-12-30","daysRemaining":2,"amount":21.0,"currency":"CNY","category":"云服务"},{"id":"up-2","subId":"sub-2","name":"A-GitHub Pro","expiryDate":"2027-01-02","daysRemaining":5,"amount":4.0,"currency":"USD","category":"AI 工具"}],"expenseByCategory":[{"category":"云服务","amount":112.0,"percentage":42},{"category":"流媒体","amount":78.0,"percentage":29},{"category":"AI 工具","amount":52.5,"percentage":20},{"category":"域名","amount":26.0,"percentage":9}],"expenseByType":[{"type":"云存储","amount":98.0,"percentage":37},{"type":"影音","amount":78.0,"percentage":29},{"type":"开发","amount":52.5,"percentage":20},{"type":"其他","amount":40.0,"percentage":14}],"schedulerStatus":{"status":"ok","lastRunAt":"2026-12-28T05:00:03Z","checkedCount":16,"sentCount":2},"timezone":"Asia/Shanghai"}}
+    {"success":true,"data":{"asOf":"2026-12-31T04:00:00.000Z","monthlyExpense":{"amount":648.0,"trend":12.5,"trendDirection":"up"},"yearlyExpense":{"amount":2480.0,"monthlyAverage":206.67},"recurringExpense":{"monthly":268.5,"yearly":3222.0,"pricedCount":16},"exchangeRatesMeta":{"source":"remote","provider":"ECB","date":"2026-12-31"},"activeSubscriptions":{"active":16,"total":17,"expiringSoon":4},"recentPayments":[{"paymentId":"rp-1","subscriptionId":"sub-shared-1","name":"A-iCloud+ 家庭","paymentDate":"2026-12-31T04:00:00.000Z","amount":21.0,"currency":"CNY","note":"手动续订"}],"upcomingRenewals":[{"subscriptionId":"sub-1","name":"Demo-1","renewalDate":"2026-12-30T16:00:00.000Z","daysUntilRenewal":0,"amount":12.0,"priceState":"priced","currency":"CNY","customType":"demo"},{"subscriptionId":"sub-shared-1","name":"A-iCloud+ 家庭","renewalDate":"2026-12-31T16:00:00.000Z","daysUntilRenewal":1,"amount":21.0,"priceState":"priced","currency":"CNY","customType":"云服务"},{"subscriptionId":"sub-2","name":"A-GitHub Pro","renewalDate":"2027-01-04T16:00:00.000Z","daysUntilRenewal":5,"amount":0.0,"priceState":"unpriced","currency":"USD","customType":"AI 工具"},{"subscriptionId":"sub-4","name":"Demo-4","renewalDate":"2027-01-06T16:00:00.000Z","daysUntilRenewal":7,"amount":0.0,"priceState":"zero","currency":"CNY","customType":"demo"}],"expenseByCategory":[{"category":"云服务","amount":112.0,"percentage":42},{"category":"流媒体","amount":78.0,"percentage":29},{"category":"AI 工具","amount":52.5,"percentage":20},{"category":"域名","amount":26.0,"percentage":9}],"expenseByType":[{"type":"云存储","amount":98.0,"percentage":37},{"type":"影音","amount":78.0,"percentage":29},{"type":"开发","amount":52.5,"percentage":20},{"type":"其他","amount":40.0,"percentage":14}],"schedulerStatus":{"status":"ok","lastRunAt":"2026-12-31T04:00:03Z","checkedCount":16,"sentCount":2},"timezone":"Asia/Shanghai"}}
     """
 
     static let dashboardBJSON = """
