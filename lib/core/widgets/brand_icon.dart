@@ -13,7 +13,7 @@ class BrandIcon extends StatelessWidget {
       child: ColoredBox(
         color: dark ? Colors.black : Colors.white,
         child: Image.asset(
-          'assets/icon.png',
+          dark ? 'assets/icon_dark.png' : 'assets/icon.png',
           width: size,
           height: size,
           fit: BoxFit.contain,

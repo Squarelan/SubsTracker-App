@@ -28,9 +28,46 @@ void main() {
           tester.widget<ColoredBox>(bg).color,
           brightness == Brightness.dark ? Colors.black : Colors.white,
         );
+        final image = tester.widget<Image>(find.byType(Image));
+        expect(
+          (image.image as AssetImage).assetName,
+          brightness == Brightness.dark
+              ? 'assets/icon_dark.png'
+              : 'assets/icon.png',
+        );
         expect(tester.getSize(find.byType(Image)), Size.square(size));
         expect(tester.takeException(), isNull);
       }
     });
   }
+
+  testWidgets('B02: brand icon ignores orange accent theme and stays untinted', (
+    tester,
+  ) async {
+    for (final brightness in [Brightness.light, Brightness.dark]) {
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Theme(
+            data: ThemeData(
+              brightness: brightness,
+              colorScheme: ColorScheme.fromSeed(
+                seedColor: Colors.deepOrange,
+                brightness: brightness,
+              ),
+            ),
+            child: const Center(child: BrandIcon(size: 72)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final image = tester.widget<Image>(find.byType(Image));
+      expect(image.color, isNull);
+      expect(
+        (image.image as AssetImage).assetName,
+        brightness == Brightness.dark ? 'assets/icon_dark.png' : 'assets/icon.png',
+      );
+      expect(tester.takeException(), isNull);
+    }
+  });
 }

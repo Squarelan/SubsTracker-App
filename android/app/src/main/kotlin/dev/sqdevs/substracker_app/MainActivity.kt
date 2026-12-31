@@ -5,15 +5,19 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Outline
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.ImageView
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -27,7 +31,9 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private var isAppLocked: Boolean = false
-    private var privacyOverlay: View? = null
+    private var privacyOverlay: FrameLayout? = null
+    private var privacyBrandMark: ImageView? = null
+    private var privacyOverlayDark: Boolean? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,11 +69,25 @@ class MainActivity : FlutterFragmentActivity() {
     private fun applyPrivacyProtection() {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         val contentRoot = findViewById<ViewGroup>(android.R.id.content) ?: return
+        val isDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
         if (privacyOverlay == null) {
-            val isDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                Configuration.UI_MODE_NIGHT_YES
-            privacyOverlay = View(this).apply {
-                setBackgroundColor(if (isDark) Color.parseColor("#0B0C0F") else Color.parseColor("#F5F6FA"))
+            val sizePx = (64 * resources.displayMetrics.density).toInt()
+            val radiusPx = sizePx * 0.235f
+            val iconView = ImageView(this).apply {
+                setImageResource(R.drawable.brand_mark)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                outlineProvider = object : ViewOutlineProvider() {
+                    override fun getOutline(view: View, outline: Outline) {
+                        outline.setRoundRect(0, 0, view.width, view.height, radiusPx)
+                    }
+                }
+                clipToOutline = true
+                layoutParams = FrameLayout.LayoutParams(sizePx, sizePx, Gravity.CENTER)
+            }
+            privacyBrandMark = iconView
+            privacyOverlay = FrameLayout(this).apply {
                 isClickable = true
                 isFocusable = true
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -75,9 +95,17 @@ class MainActivity : FlutterFragmentActivity() {
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
+                addView(iconView)
             }
         }
         val overlay = privacyOverlay ?: return
+        if (privacyOverlayDark != isDark) {
+            privacyOverlayDark = isDark
+            overlay.setBackgroundColor(
+                if (isDark) Color.parseColor("#0B0C0F") else Color.parseColor("#F5F6FA")
+            )
+            privacyBrandMark?.setImageResource(R.drawable.brand_mark)
+        }
         if (overlay.parent == null) {
             contentRoot.addView(overlay)
         }
