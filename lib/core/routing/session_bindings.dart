@@ -22,6 +22,40 @@ import 'deep_link_controller.dart';
 const MethodChannel _kBackgroundRefreshChannel =
     MethodChannel('dev.sqdevs.substracker/background_refresh');
 
+/// 原生网络恢复事件通道（Android ConnectivityManager.NetworkCallback 触发）。
+const MethodChannel kNetworkEventsChannel =
+    MethodChannel('dev.sqdevs.substracker/network_events');
+
+Future<void> _flushIconsFromWidgetRef(
+  WidgetRef ref, {
+  bool Function()? isMounted,
+}) async {
+  final authStatus = ref.read(authControllerProvider).status;
+  final stamp = ref.read(activeSessionStampProvider);
+  final bootstrap = ref.read(bootstrapControllerProvider).data;
+  final repo = ref.read(subscriptionRepositoryProvider);
+  if (authStatus != AuthStatus.authenticated ||
+      stamp == null ||
+      bootstrap == null ||
+      !bootstrap.supportsSubscriptionIcons ||
+      repo == null) {
+    return;
+  }
+  final store = ref.read(iconSyncStoreProvider);
+  if (store.listPending(stamp.serverId).isEmpty) return;
+  final summary = await store.flushPending(
+    stamp.serverId,
+    repo,
+    expectedStamp: stamp,
+    readCurrentStamp: () => ref.read(activeSessionStampProvider),
+  );
+  if ((isMounted?.call() ?? true) &&
+      !summary.skipped &&
+      (summary.applied > 0 || summary.conflicts > 0)) {
+    ref.read(iconRevisionTickProvider.notifier).bump();
+  }
+}
+
 Future<void> _flushIconsIfEligible(Ref ref, SessionStamp stamp) async {
   final bootstrap = ref.read(bootstrapControllerProvider).data;
   if (bootstrap == null || !bootstrap.supportsSubscriptionIcons) return;
@@ -172,43 +206,32 @@ class SessionBindings extends ConsumerStatefulWidget {
 class _SessionBindingsState extends ConsumerState<SessionBindings>
     with WidgetsBindingObserver {
   bool _channelAttached = false;
+  bool _networkChannelAttached = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _attachNetworkEvents();
     Future.microtask(_attachIosBackgroundRefresh);
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) return;
-    final authStatus = ref.read(authControllerProvider).status;
-    final stamp = ref.read(activeSessionStampProvider);
-    final bootstrap = ref.read(bootstrapControllerProvider).data;
-    final repo = ref.read(subscriptionRepositoryProvider);
-    if (authStatus != AuthStatus.authenticated ||
-        stamp == null ||
-        bootstrap == null ||
-        !bootstrap.supportsSubscriptionIcons ||
-        repo == null) {
-      return;
-    }
-    final store = ref.read(iconSyncStoreProvider);
-    if (store.listPending(stamp.serverId).isEmpty) return;
-    unawaited(() async {
-      final summary = await store.flushPending(
-        stamp.serverId,
-        repo,
-        expectedStamp: stamp,
-        readCurrentStamp: () => ref.read(activeSessionStampProvider),
-      );
-      if (mounted &&
-          !summary.skipped &&
-          (summary.applied > 0 || summary.conflicts > 0)) {
-        ref.read(iconRevisionTickProvider.notifier).bump();
+    unawaited(_flushIconsFromWidgetRef(ref, isMounted: () => mounted));
+  }
+
+  void _attachNetworkEvents() {
+    if (_networkChannelAttached || kIsWeb) return;
+    _networkChannelAttached = true;
+    kNetworkEventsChannel.setMethodCallHandler((call) async {
+      if (call.method == 'networkRegained') {
+        await _flushIconsFromWidgetRef(ref, isMounted: () => mounted);
+        return true;
       }
-    }());
+      return null;
+    });
   }
 
   void _attachIosBackgroundRefresh() {
@@ -232,6 +255,9 @@ class _SessionBindingsState extends ConsumerState<SessionBindings>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    if (_networkChannelAttached) {
+      kNetworkEventsChannel.setMethodCallHandler(null);
+    }
     if (_channelAttached) {
       _kBackgroundRefreshChannel.setMethodCallHandler(null);
     }

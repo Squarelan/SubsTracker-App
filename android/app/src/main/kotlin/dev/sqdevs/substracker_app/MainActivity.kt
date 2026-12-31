@@ -6,6 +6,9 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Outline
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -28,12 +31,17 @@ import java.io.File
 class MainActivity : FlutterFragmentActivity() {
     companion object {
         private const val DEVICE_OPS_CHANNEL = "dev.sqdevs.substracker/device_ops"
+        private const val NETWORK_EVENTS_CHANNEL = "dev.sqdevs.substracker/network_events"
     }
 
     private var isAppLocked: Boolean = false
     private var privacyOverlay: FrameLayout? = null
     private var privacyBrandMark: ImageView? = null
     private var privacyOverlayDark: Boolean? = null
+    private var networkEventsChannel: MethodChannel? = null
+    private var connectivityManager: ConnectivityManager? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    @Volatile private var networkLostSeen: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -129,6 +137,11 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        networkEventsChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            NETWORK_EVENTS_CHANNEL
+        )
+        registerNetworkRecoveryCallback()
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DEVICE_OPS_CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -278,6 +291,72 @@ class MainActivity : FlutterFragmentActivity() {
             } catch (_: Exception) {
             }
         }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        unregisterNetworkRecoveryCallback()
+        networkEventsChannel = null
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    override fun onDestroy() {
+        unregisterNetworkRecoveryCallback()
+        networkEventsChannel = null
+        super.onDestroy()
+    }
+
+    private fun registerNetworkRecoveryCallback() {
+        if (networkCallback != null) return
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onLost(network: Network) {
+                networkLostSeen = true
+            }
+
+            override fun onUnavailable() {
+                networkLostSeen = true
+            }
+
+            override fun onAvailable(network: Network) {
+                if (networkLostSeen) {
+                    networkLostSeen = false
+                    runOnUiThread {
+                        networkEventsChannel?.invokeMethod("networkRegained", null)
+                    }
+                }
+            }
+
+            override fun onCapabilitiesChanged(
+                network: Network,
+                networkCapabilities: NetworkCapabilities
+            ) {
+                if (networkLostSeen &&
+                    networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                ) {
+                    networkLostSeen = false
+                    runOnUiThread {
+                        networkEventsChannel?.invokeMethod("networkRegained", null)
+                    }
+                }
+            }
+        }
+        try {
+            cm.registerDefaultNetworkCallback(cb)
+            connectivityManager = cm
+            networkCallback = cb
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun unregisterNetworkRecoveryCallback() {
+        val cb = networkCallback ?: return
+        try {
+            connectivityManager?.unregisterNetworkCallback(cb)
+        } catch (_: Exception) {
+        }
+        networkCallback = null
+        connectivityManager = null
+        networkLostSeen = false
     }
 
     private fun appDetailsIntent(): Intent =

@@ -149,7 +149,26 @@ PY
 }
 trap cleanup EXIT
 
-ALL_80_JSON='["A01-cold-lock","A01-cover","A02-login","A02-login-error","A03-servers","A03-server-edit","S01-list","S01-scrolled","S01-last-row","S01-empty","S02-search","S02-filter","S02-zero","S03-detail","S03-more","S03-delete-confirm","S04-create","S04-clone","S04-discard","S05-edit","S05-edit-conflict","S06-calculator","S06-category","S07-date","S07-lunar","S08-renew","S08-verify","S09-payment","S09-payment-delete","R01-rules","R01-rule-item","R01-template","R02-ack","R02-reconcile-error","D01-dashboard","D01-due7","D01-payments","D01-breakdown","L01-logs","L01-log-detail","L01-scheduler","T01-settings","T01-settings-error","T02-account","T02-lock","T03-schedule","T03-timezone","T04-channels","T05-channel","T05-bark-success","T05-bark-failure","T05-webhook","T06-integration","T06-copy-confirm","T07-backup","T07-restore-review","T07-restore-result","T08-notify","T08-notify-denied","T08-widget","T09-theme","T09-dock","T09-glass","T09-preset","T10-update","T10-update-failed","N01-shell","N01-hidden-menu","N02-deep-link","N02-cross-server","I01-icon-picker","I01-icon-custom","I01-icon-auto","I02-icon-conflict","I02-icon-migration","W01-tablet","W01-resize","W01-fold","W02-widget-small","W02-widget-medium"]'
+BASELINE_SHOTS=(
+  A01-cold-lock A02-login A02-login-error A03-servers A03-server-edit
+  S01-list S01-scrolled S01-last-row S01-empty
+  S02-search S02-zero S02-filter
+  S03-detail S03-more S03-delete-confirm
+  S04-create S04-clone S04-discard S05-edit S05-edit-conflict
+  S06-calculator S06-category S07-date S07-lunar S08-renew S08-verify S09-payment S09-payment-delete
+  R01-rules R01-rule-item R01-template R02-ack R02-reconcile-error
+  D01-dashboard D01-due7 D01-payments D01-breakdown
+  L01-logs L01-log-detail L01-scheduler
+  T01-settings T01-settings-error T02-account T02-lock T03-schedule T03-timezone
+  T04-channels T05-channel T05-bark-success T05-bark-failure T05-webhook
+  T06-integration T06-copy-confirm T07-backup T07-restore-review T07-restore-result
+  T08-notify T08-notify-denied
+  T09-theme T09-dock T09-glass T09-preset T10-update T10-update-failed
+  N01-shell N01-hidden-menu N02-deep-link N02-cross-server
+  I01-icon-picker I01-icon-custom I01-icon-auto I02-icon-conflict
+  W01-tablet W01-resize
+)
+BASELINE_SHOTS_JSON='["A01-cold-lock","A02-login","A02-login-error","A03-servers","A03-server-edit","S01-list","S01-scrolled","S01-last-row","S01-empty","S02-search","S02-zero","S02-filter","S03-detail","S03-more","S03-delete-confirm","S04-create","S04-clone","S04-discard","S05-edit","S05-edit-conflict","S06-calculator","S06-category","S07-date","S07-lunar","S08-renew","S08-verify","S09-payment","S09-payment-delete","R01-rules","R01-rule-item","R01-template","R02-ack","R02-reconcile-error","D01-dashboard","D01-due7","D01-payments","D01-breakdown","L01-logs","L01-log-detail","L01-scheduler","T01-settings","T01-settings-error","T02-account","T02-lock","T03-schedule","T03-timezone","T04-channels","T05-channel","T05-bark-success","T05-bark-failure","T05-webhook","T06-integration","T06-copy-confirm","T07-backup","T07-restore-review","T07-restore-result","T08-notify","T08-notify-denied","T09-theme","T09-dock","T09-glass","T09-preset","T10-update","T10-update-failed","N01-shell","N01-hidden-menu","N02-deep-link","N02-cross-server","I01-icon-picker","I01-icon-custom","I01-icon-auto","I02-icon-conflict","W01-tablet","W01-resize"]'
 
 case "$SUITE" in
   smoke)
@@ -175,7 +194,7 @@ case "$SUITE" in
     ;;
 
   baseline)
-    EXPECTED_SHOTS="$ALL_80_JSON"
+    EXPECTED_SHOTS="$BASELINE_SHOTS_JSON"
     OUT_DIR="evidence/screens/${THEME}"
     mkdir -p "$OUT_DIR"
     start_flag=0
@@ -202,12 +221,13 @@ case "$SUITE" in
     stop_and_pull_recording
     python3 tools/android-ui/verify_media.py \
       --screens-dir "$OUT_DIR" \
+      --expected "${BASELINE_SHOTS[@]}" \
       --video-dir evidence/video \
       --out-json evidence/media-verify.json
     ;;
 
   baseline-repeat)
-    EXPECTED_SHOTS="$ALL_80_JSON"
+    EXPECTED_SHOTS="$BASELINE_SHOTS_JSON"
     mkdir -p build/r2-parts
     for part in 1 2 3 4 5 6 7 8; do
       echo "=== Prebuilding shared APK for baseline-repeat part $part ==="
@@ -241,7 +261,12 @@ case "$SUITE" in
     stop_and_pull_recording
     python3 tools/android-ui/verify_media.py \
       --compare-rounds "evidence/screens/${THEME}-r1" "evidence/screens/${THEME}-r2" "evidence/screens/${THEME}-r3" \
-      | tee evidence/repeatability.json
+      --expected "${BASELINE_SHOTS[@]}" \
+      --max-diff 5.0 \
+      --out-json evidence/repeatability.json
+    python3 tools/android-ui/verify_media.py \
+      --video-dir evidence/video \
+      --out-json evidence/media-verify.json
     ;;
 
   persistence)

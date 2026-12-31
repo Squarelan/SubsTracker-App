@@ -126,22 +126,104 @@ def mean_abs_diff(a: Path, b: Path) -> float:
     return sum(abs(ba[i] - bb[i]) for i in range(n)) / n
 
 
+def compare_rounds(
+    dirs: list[Path],
+    expected: list[str] | None = None,
+    max_diff: float = 5.0,
+    out_json: Path | None = None,
+) -> dict:
+    sets = [{p.stem for p in d.glob("*.png")} for d in dirs]
+    if any(len(s) == 0 for s in sets):
+        raise ValueError(f"One or more round directories are empty: {[len(s) for s in sets]}")
+    base = sets[0]
+    for idx, s in enumerate(sets[1:], start=2):
+        if s != base:
+            raise ValueError(f"Round mismatch: r1={len(base)} vs r{idx}={len(s)}, diff={sorted(base ^ s)}")
+
+    expected_set = set(expected) if expected else None
+    if expected_set is not None:
+        missing = sorted(expected_set - base)
+        extra = sorted(base - expected_set)
+        if missing:
+            raise ValueError(f"Missing expected screenshots in rounds ({len(missing)}): {missing}")
+        if extra:
+            raise ValueError(f"Unexpected extra screenshots in rounds ({len(extra)}): {extra}")
+
+    # Validate every screenshot across all rounds (reject black/white/blank)
+    for d in dirs:
+        for name in sorted(base):
+            validate_screenshot(d / f"{name}.png")
+
+    diffs: dict[str, float] = {}
+    violations: dict[str, float] = {}
+    max_seen = 0.0
+    for name in sorted(base):
+        paths = [d / f"{name}.png" for d in dirs]
+        worst = 0.0
+        for i in range(len(paths)):
+            for j in range(i + 1, len(paths)):
+                val = mean_abs_diff(paths[i], paths[j])
+                if val > worst:
+                    worst = val
+        rounded = round(worst, 2)
+        diffs[name] = rounded
+        if rounded > max_seen:
+            max_seen = rounded
+        if worst > max_diff:
+            violations[name] = rounded
+
+    report = {
+        "roundCount": len(dirs),
+        "expectedCount": len(expected_set) if expected_set is not None else len(base),
+        "screenshotCount": len(base),
+        "maxAllowedDiff": max_diff,
+        "maxMeanAbsDiff": round(max_seen, 2),
+        "passed": len(violations) == 0,
+        "violations": violations,
+        "diffs": diffs,
+    }
+    encoded = json.dumps(report, ensure_ascii=False, indent=2)
+    if out_json:
+        out_json.write_text(encoded + "\n", encoding="utf-8")
+    print(encoded)
+    if violations:
+        raise ValueError(f"Repeatability diff threshold exceeded (maxAllowed={max_diff}): {violations}")
+    return report
+
+
 def run_selftest() -> int:
     print("Running verify_media negative self-tests...")
     with tempfile.TemporaryDirectory() as td:
         d = Path(td)
         black = d / "black.png"
         white = d / "white.png"
+        pattern_a = d / "pattern_a.png"
+        pattern_b = d / "pattern_b.png"
         corrupt_mp4 = d / "corrupt.mp4"
         subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=black:s=400x400", "-frames:v", "1", str(black)], check=True)
         subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=white:s=400x400", "-frames:v", "1", str(white)], check=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=400x400:rate=1", "-frames:v", "1", str(pattern_a)], check=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "smptebars=size=400x400:rate=1", "-frames:v", "1", str(pattern_b)], check=True)
         corrupt_mp4.write_bytes(b"not-a-valid-mp4" * 200)
+
+        r_diff = [d / "diff_r1", d / "diff_r2", d / "diff_r3"]
+        for idx, rd in enumerate(r_diff):
+            rd.mkdir()
+            src = pattern_b if idx == 1 else pattern_a
+            (rd / "shot1.png").write_bytes(src.read_bytes())
+
+        r_miss = [d / "miss_r1", d / "miss_r2", d / "miss_r3"]
+        for rd in r_miss:
+            rd.mkdir()
+            (rd / "shot1.png").write_bytes(pattern_a.read_bytes())
 
         cases = [
             ("black_png", lambda: validate_screenshot(black)),
             ("white_png", lambda: validate_screenshot(white)),
             ("missing_png", lambda: validate_screenshot(d / "does_not_exist.png")),
             ("corrupt_mp4", lambda: validate_video(corrupt_mp4)),
+            ("round_diff_exceeds_threshold", lambda: compare_rounds(r_diff, expected=["shot1"], max_diff=5.0)),
+            ("round_missing_expected", lambda: compare_rounds(r_miss, expected=["shot1", "shot2"], max_diff=5.0)),
         ]
         results = {}
         for name, fn in cases:
@@ -155,23 +237,6 @@ def run_selftest() -> int:
     return 0
 
 
-def compare_rounds(dirs: list[Path]) -> int:
-    sets = [{p.stem for p in d.glob("*.png")} for d in dirs]
-    base = sets[0]
-    for idx, s in enumerate(sets[1:], start=2):
-        if s != base:
-            raise SystemExit(f"Round mismatch: r1={len(base)} vs r{idx}={len(s)}, diff={base ^ s}")
-    report = {"roundCount": len(dirs), "screenshotCount": len(base), "maxMeanAbsDiff": 0.0, "diffs": {}}
-    for name in sorted(base):
-        ref = dirs[0] / f"{name}.png"
-        worst = max(mean_abs_diff(ref, d / f"{name}.png") for d in dirs[1:])
-        report["diffs"][name] = round(worst, 2)
-        if worst > report["maxMeanAbsDiff"]:
-            report["maxMeanAbsDiff"] = round(worst, 2)
-    print(json.dumps(report, ensure_ascii=False, indent=2))
-    return 0
-
-
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--screens-dir", type=Path)
@@ -181,43 +246,54 @@ def main() -> int:
     ap.add_argument("--require-motion", action="store_true")
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--compare-rounds", nargs=3, type=Path)
+    ap.add_argument("--max-diff", type=float, default=5.0)
     ap.add_argument("--out-json", type=Path)
     args = ap.parse_args()
 
-    if args.selftest:
-        return run_selftest()
-    if args.compare_rounds:
-        return compare_rounds(args.compare_rounds)
+    try:
+        if args.selftest:
+            return run_selftest()
+        if args.compare_rounds:
+            compare_rounds(
+                args.compare_rounds,
+                expected=args.expected if args.expected else None,
+                max_diff=args.max_diff,
+                out_json=args.out_json,
+            )
+            return 0
 
-    summary = {"screens": [], "videos": [], "status": "passed"}
-    if args.log:
-        check_anr(args.log)
+        summary = {"screens": [], "videos": [], "status": "passed"}
+        if args.log:
+            check_anr(args.log)
 
-    if args.screens_dir:
-        for name in args.expected:
-            summary["screens"].append(validate_screenshot(args.screens_dir / f"{name}.png"))
-        if not args.expected:
-            for p in sorted(args.screens_dir.glob("*.png")):
-                summary["screens"].append(validate_screenshot(p))
+        if args.screens_dir:
+            for name in args.expected:
+                summary["screens"].append(validate_screenshot(args.screens_dir / f"{name}.png"))
+            if not args.expected:
+                for p in sorted(args.screens_dir.glob("*.png")):
+                    summary["screens"].append(validate_screenshot(p))
 
-    if args.video_dir and args.video_dir.exists():
-        mp4s = sorted(args.video_dir.glob("*.mp4"))
-        if not mp4s:
-            raise SystemExit(f"No MP4 recordings found in {args.video_dir}")
-        max_overall_delta = 0.0
-        for p in mp4s:
-            v = validate_video(p)
-            summary["videos"].append(v)
-            if v["maxFrameDelta"] > max_overall_delta:
-                max_overall_delta = v["maxFrameDelta"]
-        if args.require_motion and max_overall_delta < 1.0:
-            raise SystemExit(f"Recorded video appears static (maxFrameDelta={max_overall_delta:.2f})")
+        if args.video_dir and args.video_dir.exists():
+            mp4s = sorted(args.video_dir.glob("*.mp4"))
+            if not mp4s:
+                raise ValueError(f"No MP4 recordings found in {args.video_dir}")
+            max_overall_delta = 0.0
+            for p in mp4s:
+                v = validate_video(p)
+                summary["videos"].append(v)
+                if v["maxFrameDelta"] > max_overall_delta:
+                    max_overall_delta = v["maxFrameDelta"]
+            if args.require_motion and max_overall_delta < 1.0:
+                raise ValueError(f"Recorded video appears static (maxFrameDelta={max_overall_delta:.2f})")
 
-    encoded = json.dumps(summary, ensure_ascii=False, indent=2)
-    if args.out_json:
-        args.out_json.write_text(encoded + "\n", encoding="utf-8")
-    print(encoded)
-    return 0
+        encoded = json.dumps(summary, ensure_ascii=False, indent=2)
+        if args.out_json:
+            args.out_json.write_text(encoded + "\n", encoding="utf-8")
+        print(encoded)
+        return 0
+    except ValueError as exc:
+        print(f"MEDIA VERIFY FAILED: {exc}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":
