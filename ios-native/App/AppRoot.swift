@@ -6,6 +6,7 @@ struct AppRoot: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.sizeCategory) private var sizeCategory
     @ObservedObject var deps: AppDependencies
+    @ObservedObject var lockController: AppLockController
 
     @StateObject private var router = SceneRouter()
     @StateObject private var bootstrapStore = BootstrapStore()
@@ -82,26 +83,17 @@ struct AppRoot: View {
             .background(
                 PrivacyLockWindowBridge(
                     lockController: deps.lockController,
-                    isAuthenticated: isAuthenticated,
+                    isAuthenticated: isAuthenticated && !lockController.requiresColdUnlock,
                     forcedDarkMode: deps.forcedDarkMode,
                     onUnlock: triggerUnlock,
-                    onLogoutConfirmed: {
-                        Task {
-                            await deps.lockController.performLockedLogout {
-                                deps.pendingIntents.clear()
-                                pendingSwitchServerID = nil
-                                await deps.coordinator.logout()
-                                router.resetForSessionChange()
-                            }
-                        }
-                    }
+                    onLogoutConfirmed: logoutWhileLocked
                 )
             )
             .task {
+                // updates() yields the current value immediately. Subscribe after restoring
+                // so a buffered .loading value cannot invalidate the cold-launch lock.
+                await deps.performStartupSequenceOnce()
                 let stream = await deps.coordinator.updates()
-                Task {
-                    await deps.performStartupSequenceOnce()
-                }
                 for await next in stream {
                     await applySessionStatus(next)
                 }
@@ -274,7 +266,16 @@ struct AppRoot: View {
         case .unauthenticated(let error):
             loginNavigation(initialError: error)
         case .authenticated(let profile, let stamp):
-            if layout.usesSplitShell {
+            if lockController.requiresColdUnlock {
+                // Gate the content itself while the secondary privacy window is attaching.
+                LockScreen(
+                    message: lockController.lockMessage,
+                    isAuthenticating: lockController.isAuthenticating,
+                    isLoggingOut: lockController.isLoggingOut,
+                    onUnlock: triggerUnlock,
+                    onLogoutConfirmed: logoutWhileLocked
+                )
+            } else if layout.usesSplitShell {
                 adaptiveSplitShell(profile: profile, stamp: stamp, layout: layout)
             } else {
                 compactTabShell(profile: profile, stamp: stamp)
@@ -520,6 +521,7 @@ struct AppRoot: View {
             )
         case .logs:
             LogsSplitDetailColumn(
+                bootstrapStore: bootstrapStore,
                 logsStore: logsStore,
                 router: router
             )
@@ -685,7 +687,7 @@ struct AppRoot: View {
             consumePendingDeepLinkIfReady(columnMode: router.lastColumnMode)
         } else {
             deps.cancelBackgroundRefresh()
-            deps.lockController.onSessionInvalidated()
+            if case .unauthenticated = next { deps.lockController.onSessionInvalidated() }
             router.resetForSessionChange()
             settingsState.loadedConfig = nil
             settingsState.configError = nil
@@ -705,6 +707,17 @@ struct AppRoot: View {
             logsStore.bind(stamp: nil)
             sessionStatus = next
             profiles = await deps.coordinator.currentProfiles()
+        }
+    }
+
+    private func logoutWhileLocked() {
+        Task {
+            await lockController.performLockedLogout {
+                deps.pendingIntents.clear()
+                pendingSwitchServerID = nil
+                await deps.coordinator.logout()
+                router.resetForSessionChange()
+            }
         }
     }
 

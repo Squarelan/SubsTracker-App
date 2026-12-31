@@ -43,7 +43,7 @@ struct SubscriptionList: View {
         guard effectiveData != nil else { return "" }
         if let sync = bootstrapStore.lastSyncedAt {
             let prefix = bootstrapStore.offlineError != nil ? "离线 · 上次同步 " : "同步于 "
-            return "\(prefix)\(CalendarDay.formatShortTime(sync))"
+            return "\(prefix)\(CalendarDay.formatShortTime(sync, timezone: timezone))"
         }
         return bootstrapStore.offlineError != nil ? "离线 · 暂无缓存" : ""
     }

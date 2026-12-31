@@ -10,6 +10,7 @@ public enum AppScenePhase: Equatable, Sendable {
 @MainActor
 public final class AppLockController: ObservableObject {
     @Published public private(set) var isPrivacyCurtainVisible: Bool = false
+    @Published public private(set) var requiresColdUnlock = false
     @Published public private(set) var isLocked: Bool = false
     @Published public private(set) var isAuthenticating: Bool = false
     @Published public private(set) var isLoggingOut: Bool = false
@@ -26,6 +27,7 @@ public final class AppLockController: ObservableObject {
 
     public func onColdLaunch(lockEnabled: Bool) {
         if lockEnabled {
+            requiresColdUnlock = true
             isLocked = true
             isPrivacyCurtainVisible = true
         }
@@ -50,6 +52,9 @@ public final class AppLockController: ObservableObject {
                 }
             }
         case .active:
+            // Scene activation may run before the restored session reaches this scene.
+            // Restoration is not an authentication event and must never unlock the app.
+            if requiresColdUnlock && lockEnabled { return }
             if isLoggingOut {
                 isPrivacyCurtainVisible = true
                 backgroundedAt = nil
@@ -75,6 +80,7 @@ public final class AppLockController: ObservableObject {
     }
 
     public func onSessionInvalidated() {
+        requiresColdUnlock = false
         activeAuthAttemptID = nil
         activeAuthStamp = nil
         if !isLoggingOut {
@@ -118,6 +124,7 @@ public final class AppLockController: ObservableObject {
 
         switch res {
         case .success:
+            requiresColdUnlock = false
             isLocked = false
             isPrivacyCurtainVisible = false
             lockMessage = nil
@@ -138,6 +145,7 @@ public final class AppLockController: ObservableObject {
         activeAuthAttemptID = nil
         activeAuthStamp = nil
         await logoutAction()
+        requiresColdUnlock = false
         isLocked = false
         isPrivacyCurtainVisible = false
         isLoggingOut = false

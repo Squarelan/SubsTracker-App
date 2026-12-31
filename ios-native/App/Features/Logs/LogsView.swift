@@ -205,7 +205,7 @@ struct LogsView: View {
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(entry.isSuccess ? .green : .red)
                         }
-                        Text("\(entry.channel) · \(String(entry.timestamp.prefix(19)).replacingOccurrences(of: "T", with: " "))")
+                        Text("\(entry.channel) · \(CalendarDay.displayDate(entry.timestamp, timezone: bootstrapStore.data?.timezone ?? "Asia/Shanghai", includeTime: true))")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .monospacedDigit()
@@ -284,7 +284,7 @@ struct LogsView: View {
                         } label: {
                             HStack {
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(String(entry.startedAt.prefix(19)).replacingOccurrences(of: "T", with: " "))
+                                    Text(CalendarDay.displayDate(entry.startedAt, timezone: entry.timezone, includeTime: true))
                                         .font(.subheadline.weight(.semibold))
                                         .foregroundStyle(.primary)
                                         .monospacedDigit()
@@ -596,7 +596,7 @@ struct LogsSplitContentColumn: View {
                                             .font(.caption2.weight(.semibold))
                                             .foregroundStyle(entry.isSuccess ? .green : .red)
                                     }
-                                    Text("\(entry.channel) · \(String(entry.timestamp.prefix(19)).replacingOccurrences(of: "T", with: " "))")
+                                    Text("\(entry.channel) · \(CalendarDay.displayDate(entry.timestamp, timezone: bootstrapStore.data?.timezone ?? "Asia/Shanghai", includeTime: true))")
                                         .font(.caption2)
                                         .foregroundStyle(.secondary)
                                         .monospacedDigit()
@@ -682,7 +682,7 @@ struct LogsSplitContentColumn: View {
                     } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(String(entry.startedAt.prefix(19)).replacingOccurrences(of: "T", with: " "))
+                                Text(CalendarDay.displayDate(entry.startedAt, timezone: entry.timezone, includeTime: true))
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(.primary)
                                     .monospacedDigit()
@@ -722,6 +722,7 @@ struct LogsSplitContentColumn: View {
 
 /// Wide iPadOS right detail column for redacted Notify / Scheduler log inspection.
 struct LogsSplitDetailColumn: View {
+    @ObservedObject var bootstrapStore: BootstrapStore
     @Environment(\.workspaceLayoutMetrics) private var layoutMetrics
     @ObservedObject var logsStore: LogsStore
     @ObservedObject var router: SceneRouter
@@ -772,7 +773,7 @@ struct LogsSplitDetailColumn: View {
             Section("摘要") {
                 LabeledRow(title: "状态", value: entry.isSuccess ? "成功" : "失败")
                 LabeledRow(title: "渠道", value: entry.channel)
-                LabeledRow(title: "时间", value: String(entry.timestamp.prefix(19)).replacingOccurrences(of: "T", with: " "))
+                LabeledRow(title: "时间", value: CalendarDay.displayDate(entry.timestamp, timezone: bootstrapStore.data?.timezone ?? "Asia/Shanghai", includeTime: true))
                 if let title = entry.title, !title.isEmpty {
                     Text(LogRedactor.redact(title))
                         .font(.subheadline.weight(.semibold))
@@ -830,7 +831,7 @@ struct LogsSplitDetailColumn: View {
         Form {
             Section("执行摘要") {
                 LabeledRow(title: "状态", value: splitSchedulerStatusText(entry.status))
-                LabeledRow(title: "开始时间", value: String(entry.startedAt.prefix(19)).replacingOccurrences(of: "T", with: " "))
+                LabeledRow(title: "开始时间", value: CalendarDay.displayDate(entry.startedAt, timezone: entry.timezone, includeTime: true))
                 LabeledRow(title: "时区", value: entry.timezone)
                 if !entry.currentHour.isEmpty {
                     LabeledRow(title: "执行时段", value: entry.currentHour)

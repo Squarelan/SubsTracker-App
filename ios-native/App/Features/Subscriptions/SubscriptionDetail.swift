@@ -77,8 +77,11 @@ struct SubscriptionDetail: View {
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 if let sub = activeSub {
-                    Button("编辑") {
+                    Button {
                         showingEditSheet = true
+                    } label: {
+                        Label("编辑", systemImage: "pencil")
+                            .labelStyle(.iconOnly)
                     }
                     .disabled(isMutating)
                     .accessibilityIdentifier("detail_edit_button")
@@ -209,6 +212,7 @@ struct SubscriptionDetail: View {
                 subscriptionID: subscriptionID,
                 subscriptionName: activeSub?.name,
                 payment: payment,
+                timezone: timezone,
                 stamp: stamp,
                 coordinator: coordinator,
                 onChanged: {
@@ -461,11 +465,12 @@ struct SubscriptionDetail: View {
                     Button {
                         showingRenewSheet = true
                     } label: {
-                        Label("立即续订", systemImage: "arrow.triangle.2.circlepath")
+                        Text("立即续订")
                             .font(.body.weight(.semibold))
-                            .frame(maxWidth: .infinity)
+                            .frame(maxWidth: .infinity, minHeight: 30, alignment: .center)
                     }
                     .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
                     .disabled(isMutating)
                     .accessibilityIdentifier("detail_renew_button")
                 }
@@ -483,7 +488,7 @@ struct SubscriptionDetail: View {
                 detailRow(label: "自动续订", value: sub.autoRenew ? "已开启" : "已关闭")
                 detailRow(label: "状态", value: sub.isActive ? "活跃" : "已停用")
                 if let startDate = sub.startDate, !startDate.isEmpty {
-                    detailRow(label: "开始日期", value: startDate, monospaced: true)
+                    detailRow(label: "开始日期", value: CalendarDay.displayDate(startDate, timezone: timezone), monospaced: true)
                 }
                 if !sub.notes.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
@@ -527,7 +532,7 @@ struct SubscriptionDetail: View {
                         } label: {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(payment.date)
+                                    Text(CalendarDay.displayDate(payment.date, timezone: timezone, includeTime: true))
                                         .font(.body)
                                         .foregroundStyle(.primary)
                                         .monospacedDigit()

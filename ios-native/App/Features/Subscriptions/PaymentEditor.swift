@@ -27,6 +27,7 @@ struct PaymentEditor: View {
         subscriptionID: String,
         subscriptionName: String? = nil,
         payment: PaymentRecord,
+        timezone: String,
         stamp: SessionStamp?,
         coordinator: SessionCoordinator,
         onChanged: @escaping () -> Void
@@ -37,7 +38,7 @@ struct PaymentEditor: View {
         self.stamp = stamp
         self.coordinator = coordinator
         self.onChanged = onChanged
-        self._dateString = State(initialValue: SolarDate.parse(payment.date)?.yyyyMMdd ?? payment.date)
+        self._dateString = State(initialValue: CalendarDay.displayDate(payment.date, timezone: timezone))
         self._amountText = State(initialValue: String(format: "%.2f", payment.amount))
         self._currency = State(initialValue: payment.currency)
         self._note = State(initialValue: payment.note)
@@ -126,7 +127,7 @@ struct PaymentEditor: View {
         ) {
             Button("取消", role: .cancel) {}
             Button(
-                "删除 \(CurrencyFormat.format(payment.amount, currency: payment.currency))（\(payment.date)）",
+                "删除 \(CurrencyFormat.format(payment.amount, currency: payment.currency))（\(dateString)）",
                 role: .destructive
             ) {
                 deleteRecord()

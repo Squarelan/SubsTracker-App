@@ -94,6 +94,26 @@ final class LaunchHarness: XCTestCase {
         snap("p2-iphone-offline-snapshot")
     }
 
+    func testColdLaunchRequiresAuthenticationAgainAfterTermination() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-fixture", "--ui-test-cold-lock"]
+        for attempt in 1...2 {
+            app.launch()
+            let unlock = app.buttons["lock_unlock_button"]
+            XCTAssertTrue(unlock.waitForExistence(timeout: 12))
+            XCTAssertFalse(app.buttons["sub_row_sub-shared-1"].exists)
+            snap("cold-lock-\(attempt)")
+            unlock.tap()
+            XCTAssertTrue(app.staticTexts["lock_message_text"].wait(for: \.label, toEqual: "身份验证已取消，请重试", timeout: 6))
+            XCTAssertFalse(app.buttons["sub_row_sub-shared-1"].exists)
+            XCTAssertTrue(unlock.waitForExistence(timeout: 6))
+            unlock.tap()
+            XCTAssertTrue(app.buttons["sub_row_sub-shared-1"].waitForExistence(timeout: 12))
+            app.terminate()
+        }
+    }
+
     func testLockScreenCoversPresentedSheetAfterBackgroundSixSeconds() throws {
         continueAfterFailure = false
         let app = XCUIApplication()

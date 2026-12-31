@@ -98,8 +98,20 @@ public enum CalendarDay {
         return "剩余 \(daysRemaining) 天"
     }
 
-    public static func formatShortTime(_ date: Date) -> String {
-        let cal = Calendar.current
+    /// Plain calendar days have no UTC offset. Only timestamps represent instants.
+    public static func displayDate(_ raw: String, timezone: String, includeTime: Bool = false) -> String {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let instant = DateParsing.parseISO8601(text) {
+            let day = formatYYYYMMDD(instant, timezone: timezone)
+            return includeTime ? day + " " + formatShortTime(instant, timezone: timezone) : day
+        }
+        if text.count == 10, let day = SolarDate.parse(text) { return day.yyyyMMdd }
+        return "—"
+    }
+
+    public static func formatShortTime(_ date: Date, timezone: String? = nil) -> String {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = timezone.map { resolveTimeZone($0) } ?? .current
         let c = cal.dateComponents([.hour, .minute], from: date)
         return String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
     }

@@ -3,6 +3,15 @@ import XCTest
 @testable import SubsTrackerCore
 
 final class SubscriptionWriteTests: XCTestCase {
+    func testDisplayDateUsesInstanceTimezoneWithoutShiftingPlainDays() {
+        let zone = "Asia/Shanghai"
+        XCTAssertEqual(CalendarDay.displayDate("2026-12-26T12:19:35.388Z", timezone: zone), "2026-12-26")
+        XCTAssertEqual(CalendarDay.displayDate("2026-04-10T16:00:58.981Z", timezone: zone, includeTime: true), "2026-04-11 00:00")
+        XCTAssertEqual(CalendarDay.displayDate("2026-04-10", timezone: "America/Los_Angeles", includeTime: true), "2026-04-10")
+        XCTAssertEqual(CalendarDay.displayDate("2026-01-01T01:30:00+08:00", timezone: "UTC", includeTime: true), "2025-12-31 17:30")
+        XCTAssertEqual(CalendarDay.displayDate("bad", timezone: zone), "—")
+    }
+
     func testExprParserArithmeticPrecedenceAndErrors() {
         XCTAssertEqual(ExprParser.evaluate("12+8").value, 20.0)
         XCTAssertEqual(ExprParser.evaluate("(15+3)×12÷2").value, 108.0)

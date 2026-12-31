@@ -3,6 +3,20 @@ import XCTest
 @testable import SubsTrackerCore
 
 final class SessionIsolationTests: XCTestCase {
+    @MainActor
+    func testActiveSceneDuringRestoreCannotUnlockColdSession() {
+        let lock = AppLockController()
+        lock.onColdLaunch(lockEnabled: true)
+        for authenticated in [false, true] {
+            lock.handleScenePhase(.active, isAuthenticated: authenticated, lockEnabled: true, now: Date())
+            XCTAssertTrue(lock.requiresColdUnlock)
+            XCTAssertTrue(lock.isLocked)
+            XCTAssertTrue(lock.isPrivacyCurtainVisible)
+        }
+        lock.onSessionInvalidated()
+        XCTAssertFalse(lock.requiresColdUnlock)
+    }
+
     func testSingleFlightRefreshTriggersOnceAcross10ConcurrentRequests() async throws {
         let clock = TestClock("2026-12-28T05:00:00Z")
         let nearExpiry = clock.now.addingTimeInterval(3 * 86400) // < 15 days

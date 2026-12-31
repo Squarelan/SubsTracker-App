@@ -7,7 +7,7 @@ struct SubsTrackerNativeApp: App {
 
     var body: some Scene {
         WindowGroup {
-            AppRoot(deps: deps)
+            AppRoot(deps: deps, lockController: deps.lockController)
         }
     }
 }

@@ -423,7 +423,8 @@ final class AppDependencies: ObservableObject {
         let isUnauth = arguments.contains("--ui-test-unauth")
         let isRestoreFailed = arguments.contains("--ui-test-restore-failed")
         let isOfflineSnapshot = arguments.contains("--ui-test-offline-snapshot")
-        let isLockTest = arguments.contains("--ui-test-lock")
+        let coldLock = arguments.contains("--ui-test-cold-lock")
+        let isLockTest = coldLock || arguments.contains("--ui-test-lock")
         let isBUnauth = arguments.contains("--ui-test-b-unauth")
         let isSlowSwitch = arguments.contains("--ui-test-slow-switch")
         let showWidthControls = arguments.contains("--ui-test-window-width-controls")
@@ -434,6 +435,9 @@ final class AppDependencies: ObservableObject {
         let suiteName = "dev.sqdevs.substracker.native.uitest.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName) ?? .standard
         defaults.removePersistentDomain(forName: suiteName)
+        if coldLock {
+            defaults.set(true, forKey: LegacyMigrationCoordinator.targetBiometricLockKey)
+        }
         let profileStore = ProfileStore(defaults: defaults, namespace: "uitest")
         let credentialStore = InMemoryCredentialStore()
         let snapshotStore = SnapshotStore(defaults: defaults, namespace: "uitest")
@@ -505,9 +509,9 @@ final class AppDependencies: ObservableObject {
             nowProvider: { fixedNow },
             isUITestFixture: true,
             forcedDarkMode: forcedDarkMode,
-            initialBiometricLockEnabled: isLockTest,
+            initialBiometricLockEnabled: coldLock ? nil : isLockTest,
             initialNavPrefs: .default,
-            startUnlockedForLockTest: isLockTest,
+            startUnlockedForLockTest: isLockTest && !coldLock,
             showWidthControlsForUITest: showWidthControls,
             initialDebugWindowWidth: initialWidth
         )
