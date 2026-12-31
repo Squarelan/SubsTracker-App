@@ -23,6 +23,7 @@ public struct Subscription: Codable, Identifiable, Equatable, Sendable {
     public let reminderRulesSummary: String?
     public let reminderUnit: String?
     public let reminderValue: Int?
+    public let iconState: SubscriptionIconState?
 
     public init(
         id: String,
@@ -46,7 +47,8 @@ public struct Subscription: Codable, Identifiable, Equatable, Sendable {
         reminderRules: [ReminderRule] = [],
         reminderRulesSummary: String? = nil,
         reminderUnit: String? = nil,
-        reminderValue: Int? = nil
+        reminderValue: Int? = nil,
+        iconState: SubscriptionIconState? = nil
     ) {
         self.id = id
         self.name = name
@@ -70,13 +72,14 @@ public struct Subscription: Codable, Identifiable, Equatable, Sendable {
         self.reminderRulesSummary = reminderRulesSummary
         self.reminderUnit = reminderUnit
         self.reminderValue = reminderValue
+        self.iconState = iconState
     }
 
     enum CodingKeys: String, CodingKey {
         case id, name, subscriptionMode, customType, category, startDate, expiryDate
         case periodValue, periodUnit, endOfMonth, notes, amount, currency, lastPaymentDate
         case paymentHistory, isActive, autoRenew, useLunar, reminderRules
-        case reminderRulesSummary, reminderUnit, reminderValue
+        case reminderRulesSummary, reminderUnit, reminderValue, iconState
     }
 
     public init(from decoder: Decoder) throws {
@@ -103,6 +106,34 @@ public struct Subscription: Codable, Identifiable, Equatable, Sendable {
         reminderRulesSummary = try c.decodeIfPresent(String.self, forKey: .reminderRulesSummary)
         reminderUnit = try c.decodeIfPresent(String.self, forKey: .reminderUnit)
         reminderValue = try c.decodeIfPresent(Int.self, forKey: .reminderValue)
+        iconState = try c.decodeIfPresent(SubscriptionIconState.self, forKey: .iconState)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(name, forKey: .name)
+        try c.encode(subscriptionMode, forKey: .subscriptionMode)
+        try c.encode(customType, forKey: .customType)
+        try c.encode(category, forKey: .category)
+        try c.encodeIfPresent(startDate, forKey: .startDate)
+        try c.encode(expiryDate, forKey: .expiryDate)
+        try c.encode(periodValue, forKey: .periodValue)
+        try c.encode(periodUnit, forKey: .periodUnit)
+        try c.encode(endOfMonth, forKey: .endOfMonth)
+        try c.encode(notes, forKey: .notes)
+        try c.encodeIfPresent(amount, forKey: .amount)
+        try c.encode(currency, forKey: .currency)
+        try c.encodeIfPresent(lastPaymentDate, forKey: .lastPaymentDate)
+        try c.encode(paymentHistory, forKey: .paymentHistory)
+        try c.encode(isActive, forKey: .isActive)
+        try c.encode(autoRenew, forKey: .autoRenew)
+        try c.encode(useLunar, forKey: .useLunar)
+        try c.encode(reminderRules, forKey: .reminderRules)
+        try c.encodeIfPresent(reminderRulesSummary, forKey: .reminderRulesSummary)
+        try c.encodeIfPresent(reminderUnit, forKey: .reminderUnit)
+        try c.encodeIfPresent(reminderValue, forKey: .reminderValue)
+        // Deliberately omit `iconState` from business writes; icons sync via standalone endpoint.
     }
 
     public var parsedExpiryDate: Date? {

@@ -240,13 +240,13 @@ public final class APIClient: @unchecked Sendable {
         if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
            let msg = obj["message"] as? String,
            !msg.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return APIError(message: msg, statusCode: status)
+            return APIError(message: msg, statusCode: status, responseData: data)
         }
         switch status {
-        case 401: return APIError(message: "登录已过期，请重新登录", statusCode: 401)
-        case 404: return APIError(message: "请求的对象不存在", statusCode: 404)
-        case 429: return APIError(message: "请求过于频繁，请稍后再试", statusCode: 429)
-        default: return APIError(message: "请求失败 (HTTP \(status))", statusCode: status)
+        case 401: return APIError(message: "登录已过期，请重新登录", statusCode: 401, responseData: data)
+        case 404: return APIError(message: "请求的对象不存在", statusCode: 404, responseData: data)
+        case 429: return APIError(message: "请求过于频繁，请稍后再试", statusCode: 429, responseData: data)
+        default: return APIError(message: "请求失败 (HTTP \(status))", statusCode: status, responseData: data)
         }
     }
 }

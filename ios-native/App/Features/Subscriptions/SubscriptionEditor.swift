@@ -346,7 +346,12 @@ struct SubscriptionEditor: View {
             .sheet(item: $tool) { selection in
                 switch selection {
                 case .icon:
-                    SubscriptionIconPicker(choice: icon, automatic: automaticIcon) { icon = $0 }
+                    SubscriptionIconPicker(
+                        choice: icon,
+                        automatic: automaticIcon,
+                        matchFields: [draft.name, draft.customType, draft.category],
+                        initialPreference: icon.toPreference()
+                    ) { icon = $0 }
                 case .category:
                     addCategorySheet
                 case .rules:
@@ -438,8 +443,36 @@ struct SubscriptionEditor: View {
         guard saveGuard.canSubmit, !remoteDeleted else { return }
         if icon != originalIcon, draft.fingerprint() == initialFingerprint,
            let editingSubscription, let stamp {
-            icon.save(stamp.serverID, editingSubscription.id)
-            dismiss()
+            let pref = icon.toPreference()
+            if bootstrapStore.data?.supportsSubscriptionIcons == true {
+                guardState = .submitting
+                Task {
+                    guard await coordinator.isCurrent(stamp: stamp),
+                          let client = await coordinator.currentClient() else {
+                        guardState = .failed("当前会话已失效，请重新登录")
+                        return
+                    }
+                    do {
+                        _ = try await SubscriptionRepository(client: client).putIcon(
+                            subID: editingSubscription.id,
+                            expectedRevision: editingSubscription.iconState?.revision ?? 0,
+                            mutationID: UUID().uuidString.lowercased(),
+                            icon: pref
+                        )
+                        SubscriptionIcon().save(stamp.serverID, editingSubscription.id)
+                        guardState = .committed(editingSubscription)
+                        onSaved(editingSubscription)
+                        dismiss()
+                    } catch let conflict as IconConflictError {
+                        guardState = .failed(conflict.message)
+                    } catch {
+                        guardState = .failed(error.localizedDescription)
+                    }
+                }
+            } else {
+                icon.save(stamp.serverID, editingSubscription.id)
+                dismiss()
+            }
             return
         }
         let errors = draft.validate()
@@ -460,7 +493,26 @@ struct SubscriptionEditor: View {
             remoteDeleted = saveGuard.remoteDeleted
             guardState = outcome
             if case .committed(let saved) = outcome {
-                if let stamp { icon.save(stamp.serverID, saved.id) }
+                if let stamp, icon != originalIcon {
+                    let pref = icon.toPreference()
+                    if bootstrapStore.data?.supportsSubscriptionIcons == true,
+                       let client = await coordinator.currentClient() {
+                        do {
+                            _ = try await SubscriptionRepository(client: client).putIcon(
+                                subID: saved.id,
+                                expectedRevision: saved.iconState?.revision ?? editingSubscription?.iconState?.revision ?? 0,
+                                mutationID: UUID().uuidString.lowercased(),
+                                icon: pref
+                            )
+                            SubscriptionIcon().save(stamp.serverID, saved.id)
+                        } catch {
+                            icon.save(stamp.serverID, saved.id)
+                            guardState = .failed("订阅已保存，图标待同步")
+                        }
+                    } else {
+                        icon.save(stamp.serverID, saved.id)
+                    }
+                }
                 onSaved(saved)
                 dismiss()
             }

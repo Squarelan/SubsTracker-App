@@ -30,6 +30,7 @@
 		1B8EE0754C8D5A2C418E7332 /* LunarCalendar.swift */ = {isa = PBXBuildFile; fileRef = 62004CF15BD8B75A39906DE3 /* LunarCalendar.swift */; };
 		F35BAB3D20933E67254D5A13 /* NavigationPreferences.swift */ = {isa = PBXBuildFile; fileRef = C453BD842F7ACB913A33E727 /* NavigationPreferences.swift */; };
 		BEB4B3DCA919BC933C14754C /* SubscriptionDraft.swift */ = {isa = PBXBuildFile; fileRef = 0A743853A47D46E9FFDCF543 /* SubscriptionDraft.swift */; };
+		954844200A979FDB599ACE8A /* SubscriptionIconContract.swift */ = {isa = PBXBuildFile; fileRef = C4226DC375AB258D3811308E /* SubscriptionIconContract.swift */; };
 		99914929238CC12B66A495C0 /* SubscriptionProjection.swift */ = {isa = PBXBuildFile; fileRef = 6591330BCE31A1B2C416F8F0 /* SubscriptionProjection.swift */; };
 		BA7FCB29C9426A87DC898ACB /* WidgetSnapshotBuilder.swift */ = {isa = PBXBuildFile; fileRef = 354BDA4171FC498C9C168799 /* WidgetSnapshotBuilder.swift */; };
 		4F6D47D1F7EFE6A263D9BB6D /* WriteSubmissionGuard.swift */ = {isa = PBXBuildFile; fileRef = 4896FC56DFCE1092E0777798 /* WriteSubmissionGuard.swift */; };
@@ -118,6 +119,7 @@
 		274070CC17D2D93A77DB7402 /* SessionIsolationTests.swift */ = {isa = PBXBuildFile; fileRef = FA01018F4792B91481A4C6D9 /* SessionIsolationTests.swift */; };
 		6330F27F59CC91CD9AF6C143 /* SettingsToolsTests.swift */ = {isa = PBXBuildFile; fileRef = EB5FA7C7E3F3A156A997AD73 /* SettingsToolsTests.swift */; };
 		4EE57F9BE824E7F05340E92E /* SubscriptionBrowseTests.swift */ = {isa = PBXBuildFile; fileRef = A10CCAFF4879A6713BF02C17 /* SubscriptionBrowseTests.swift */; };
+		6D403D0F615D386A3BC9BF34 /* SubscriptionIconContractTests.swift */ = {isa = PBXBuildFile; fileRef = 5F7771C812BA92B60AEDE4F1 /* SubscriptionIconContractTests.swift */; };
 		A88A577250F19B8AB1E63F61 /* SubscriptionWriteTests.swift */ = {isa = PBXBuildFile; fileRef = 2A0D662DB65036AD3E06D38C /* SubscriptionWriteTests.swift */; };
 		B73E42B3BD8980E2C5CEED72 /* FakeCredentials.swift */ = {isa = PBXBuildFile; fileRef = 650C77F576A58344E9C30324 /* FakeCredentials.swift */; };
 		D20A8715D30CDD3B30F023FA /* FakeNotifications.swift */ = {isa = PBXBuildFile; fileRef = 8E98787DA33C26648BDB039C /* FakeNotifications.swift */; };
@@ -275,6 +277,7 @@
 		536C48C796F379AC6932F159 /* LocalNotificationReconciler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LocalNotificationReconciler.swift; path = Core/Services/LocalNotificationReconciler.swift; sourceTree = "<group>"; };
 		568AF0A845D7159BA8CEDC4D /* SubscriptionIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SubscriptionIcon.swift; path = App/Features/Subscriptions/SubscriptionIcon.swift; sourceTree = "<group>"; };
 		5B61ECA9174E9574A39C1273 /* Dependencies.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Dependencies.swift; path = App/Dependencies.swift; sourceTree = "<group>"; };
+		5F7771C812BA92B60AEDE4F1 /* SubscriptionIconContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SubscriptionIconContractTests.swift; path = Tests/SubscriptionIconContractTests.swift; sourceTree = "<group>"; };
 		602A93BAC52B136AC75CD1AC /* RuleEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = RuleEditor.swift; path = App/Features/Reminders/RuleEditor.swift; sourceTree = "<group>"; };
 		603BB6ACC3EBC127781DD3C4 /* LogsRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LogsRepository.swift; path = Core/Data/LogsRepository.swift; sourceTree = "<group>"; };
 		62004CF15BD8B75A39906DE3 /* LunarCalendar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LunarCalendar.swift; path = Core/Domain/LunarCalendar.swift; sourceTree = "<group>"; };
@@ -332,6 +335,7 @@
 		BE93FF659A0DB537F138523B /* AppIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppIdentity.swift; path = Shared/AppIdentity.swift; sourceTree = "<group>"; };
 		C23D10B4B201305984D689C0 /* WidgetEntryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WidgetEntryView.swift; path = Widget/WidgetEntryView.swift; sourceTree = "<group>"; };
 		C379F07A59C9A0ACE5CF5FFF /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = App/AppDelegate.swift; sourceTree = "<group>"; };
+		C4226DC375AB258D3811308E /* SubscriptionIconContract.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SubscriptionIconContract.swift; path = Core/Domain/SubscriptionIconContract.swift; sourceTree = "<group>"; };
 		C453BD842F7ACB913A33E727 /* NavigationPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NavigationPreferences.swift; path = Core/Domain/NavigationPreferences.swift; sourceTree = "<group>"; };
 		C4F96318E3A7429E8CD9F2B8 /* SceneRoutingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SceneRoutingTests.swift; path = Tests/SceneRoutingTests.swift; sourceTree = "<group>"; };
 		C64A31668D0057471ECF555F /* AppLockController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppLockController.swift; path = Core/Services/AppLockController.swift; sourceTree = "<group>"; };
@@ -491,6 +495,7 @@
 				62004CF15BD8B75A39906DE3,
 				C453BD842F7ACB913A33E727,
 				0A743853A47D46E9FFDCF543,
+				C4226DC375AB258D3811308E,
 				6591330BCE31A1B2C416F8F0,
 				354BDA4171FC498C9C168799,
 				4896FC56DFCE1092E0777798,
@@ -600,6 +605,7 @@
 				FA01018F4792B91481A4C6D9,
 				EB5FA7C7E3F3A156A997AD73,
 				A10CCAFF4879A6713BF02C17,
+				5F7771C812BA92B60AEDE4F1,
 				2A0D662DB65036AD3E06D38C,
 				650C77F576A58344E9C30324,
 				8E98787DA33C26648BDB039C,
@@ -845,6 +851,7 @@
 				1B8EE0754C8D5A2C418E7332,
 				F35BAB3D20933E67254D5A13,
 				BEB4B3DCA919BC933C14754C,
+				954844200A979FDB599ACE8A,
 				99914929238CC12B66A495C0,
 				BA7FCB29C9426A87DC898ACB,
 				4F6D47D1F7EFE6A263D9BB6D,
@@ -951,6 +958,7 @@
 				274070CC17D2D93A77DB7402,
 				6330F27F59CC91CD9AF6C143,
 				4EE57F9BE824E7F05340E92E,
+				6D403D0F615D386A3BC9BF34,
 				A88A577250F19B8AB1E63F61,
 				B73E42B3BD8980E2C5CEED72,
 				D20A8715D30CDD3B30F023FA,

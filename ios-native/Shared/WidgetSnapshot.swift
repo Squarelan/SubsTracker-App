@@ -9,6 +9,9 @@ public struct WidgetUpcomingItem: Codable, Identifiable, Equatable, Sendable {
     public let currency: String
     public let isOverdue: Bool
     public let deepLink: String
+    public let iconMode: String?
+    public let iconValue: String?
+    public let iconColor: String?
 
     public init(
         id: String,
@@ -18,7 +21,10 @@ public struct WidgetUpcomingItem: Codable, Identifiable, Equatable, Sendable {
         amountText: String,
         currency: String,
         isOverdue: Bool,
-        deepLink: String
+        deepLink: String,
+        iconMode: String? = nil,
+        iconValue: String? = nil,
+        iconColor: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -28,6 +34,9 @@ public struct WidgetUpcomingItem: Codable, Identifiable, Equatable, Sendable {
         self.currency = currency
         self.isOverdue = isOverdue
         self.deepLink = deepLink
+        self.iconMode = iconMode
+        self.iconValue = iconValue
+        self.iconColor = iconColor
     }
 }
 
@@ -123,7 +132,10 @@ public struct WidgetSnapshotPayload: Codable, Equatable, Sendable {
                     amountText: "•••",
                     currency: "",
                     isOverdue: false,
-                    deepLink: WidgetLink.subscriptions(scheme: scheme)
+                    deepLink: WidgetLink.subscriptions(scheme: scheme),
+                    iconMode: "symbol",
+                    iconValue: "lock",
+                    iconColor: "gray"
                 )
             ]
         )

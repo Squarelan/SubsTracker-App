@@ -53,7 +53,10 @@ public enum WidgetSnapshotBuilder {
                         amountText: "•••",
                         currency: "",
                         isOverdue: false,
-                        deepLink: WidgetLink.subscriptions(scheme: urlScheme, serverID: serverID)
+                        deepLink: WidgetLink.subscriptions(scheme: urlScheme, serverID: serverID),
+                        iconMode: "symbol",
+                        iconValue: "lock",
+                        iconColor: "gray"
                     )
                 ]
             )
@@ -62,6 +65,10 @@ public enum WidgetSnapshotBuilder {
         let topItems: [WidgetUpcomingItem] = withDays.prefix(5).compactMap { (sub, days) in
             guard let expiry = sub.parsedExpiryDate else { return nil }
             let amountText = sub.amount.map { CurrencyFormat.format($0, currency: sub.currency) } ?? ""
+            let resolved = SubscriptionIconContract.resolve(
+                fields: [sub.name, sub.customType, sub.category],
+                choice: sub.iconState?.icon
+            )
             return WidgetUpcomingItem(
                 id: sub.id,
                 name: sub.name,
@@ -70,7 +77,10 @@ public enum WidgetSnapshotBuilder {
                 amountText: amountText,
                 currency: sub.currency,
                 isOverdue: days < 0,
-                deepLink: WidgetLink.subscriptionDetail(id: sub.id, scheme: urlScheme, serverID: serverID)
+                deepLink: WidgetLink.subscriptionDetail(id: sub.id, scheme: urlScheme, serverID: serverID),
+                iconMode: resolved.mode,
+                iconValue: resolved.value,
+                iconColor: resolved.color
             )
         }
 

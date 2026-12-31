@@ -1,5 +1,19 @@
 import Foundation
 
+public struct IconConflictError: Error, LocalizedError, Equatable, Sendable {
+    public let message: String
+    public let code: String
+    public let serverState: SubscriptionIconState?
+
+    public init(message: String, code: String = "revision_conflict", serverState: SubscriptionIconState? = nil) {
+        self.message = message
+        self.code = code
+        self.serverState = serverState
+    }
+
+    public var errorDescription: String? { message }
+}
+
 public struct SubscriptionRepository: Sendable {
     public let client: APIClient
 
@@ -190,6 +204,71 @@ public struct SubscriptionRepository: Sendable {
             path: "/api/subscriptions/\(encodedSub)/payments/\(encodedPay)"
         )
         try checkOptionalSuccess(data, fallbackMessage: "删除支付记录失败")
+    }
+
+    public func getIcon(subID: String) async throws -> SubscriptionIconState {
+        struct Envelope: Decodable { let iconState: SubscriptionIconState? }
+        let encodedSub = Endpoint.encodeSegment(subID)
+        let (data, _) = try await client.sendData(
+            method: "GET",
+            path: "/api/subscriptions/\(encodedSub)/icon"
+        )
+        if let env = try? JSONDecoder().decode(Envelope.self, from: data), let state = env.iconState {
+            return state
+        }
+        return try JSONDecoder().decode(SubscriptionIconState.self, from: data)
+    }
+
+    public func putIcon(
+        subID: String,
+        expectedRevision: Int,
+        mutationID: String,
+        icon: SubscriptionIconPreference
+    ) async throws -> SubscriptionIconState {
+        if case .failure(let err) = SubscriptionIconContract.validateJSONObject(icon.toJSONObject()) {
+            throw APIError(message: err.message)
+        }
+        struct RequestBody: Encodable {
+            let expectedRevision: Int
+            let mutationId: String
+            let icon: SubscriptionIconPreference
+        }
+        struct Envelope: Decodable {
+            let success: Bool?
+            let message: String?
+            let iconState: SubscriptionIconState?
+        }
+        let encodedSub = Endpoint.encodeSegment(subID)
+        let body = try JSONEncoder().encode(RequestBody(expectedRevision: expectedRevision, mutationId: mutationID, icon: icon))
+        do {
+            let (data, _) = try await client.sendData(
+                method: "PUT",
+                path: "/api/subscriptions/\(encodedSub)/icon",
+                body: body
+            )
+            let env = try JSONDecoder().decode(Envelope.self, from: data)
+            guard env.success != false, let state = env.iconState else {
+                throw APIError(message: env.message ?? "保存图标失败")
+            }
+            return state
+        } catch let apiError as APIError where apiError.statusCode == 409 {
+            var code = "revision_conflict"
+            var serverState: SubscriptionIconState?
+            if let raw = apiError.responseData {
+                if let obj = try? JSONSerialization.jsonObject(with: raw) as? [String: Any] {
+                    code = (obj["code"] as? String) ?? code
+                    if let stObj = obj["iconState"] ?? obj["current"],
+                       let stData = try? JSONSerialization.data(withJSONObject: stObj) {
+                        serverState = try? JSONDecoder().decode(SubscriptionIconState.self, from: stData)
+                    }
+                }
+            }
+            throw IconConflictError(
+                message: apiError.message.isEmpty ? "图标已被其他设备更新" : apiError.message,
+                code: code,
+                serverState: serverState
+            )
+        }
     }
 
     private func decodeSubscriptionEnvelope(_ data: Data, fallbackMessage: String) throws -> Subscription {

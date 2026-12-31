@@ -23,6 +23,7 @@ struct SubscriptionDetail: View {
     @State private var showingCloneSheet = false
     @State private var showingRenewSheet = false
     @State private var showingRuleEditor = false
+    @State private var showingIconPicker = false
     @State private var editingPayment: PaymentRecord?
     @State private var confirmDelete = false
     @State private var isMutating = false
@@ -208,6 +209,24 @@ struct SubscriptionDetail: View {
                 )
             }
         }
+        .sheet(isPresented: $showingIconPicker) {
+            if let sub = activeSub {
+                SubscriptionIconPicker(
+                    choice: SubscriptionIcon(preference: sub.iconState?.icon ?? .auto()),
+                    automatic: .automatic(sub.name, sub.customType, sub.category),
+                    matchFields: [sub.name, sub.customType, sub.category],
+                    initialPreference: sub.iconState?.icon,
+                    apply: { chosen in
+                        if let stamp, !(bootstrapStore.data?.supportsSubscriptionIcons ?? false) {
+                            chosen.save(stamp.serverID, sub.id)
+                        }
+                    },
+                    onSavePreference: { pref, overrideRev in
+                        await saveIconStandalone(sub: sub, preference: pref, overrideRevision: overrideRev)
+                    }
+                )
+            }
+        }
         .sheet(item: $editingPayment) { payment in
             PaymentEditor(
                 subscriptionID: subscriptionID,
@@ -294,6 +313,54 @@ struct SubscriptionDetail: View {
         feedbackMessage = text
         feedbackIsError = isError
         canRetryReconcileOnly = allowRetryReconcileOnly
+    }
+
+    private func pendingLegacyMigration(for sub: Subscription) -> LegacyMigrationResult? {
+        guard let stamp,
+              bootstrapStore.data?.supportsSubscriptionIcons == true,
+              (sub.iconState?.revision ?? 0) == 0,
+              let legacy = SubscriptionIcon.loadLegacyRecord(stamp.serverID, sub.id) else {
+            return nil
+        }
+        return LegacySubscriptionIconMigrator.convert(legacy, remoteState: sub.iconState)
+    }
+
+    private func saveIconStandalone(
+        sub: Subscription,
+        preference: SubscriptionIconPreference,
+        overrideRevision: Int?
+    ) async -> IconSaveOutcome {
+        guard let stamp else {
+            return .failed("当前会话已失效")
+        }
+        guard bootstrapStore.data?.supportsSubscriptionIcons == true else {
+            SubscriptionIcon(preference: preference).save(stamp.serverID, sub.id)
+            return .saved(SubscriptionIconState(revision: 0, icon: preference))
+        }
+        guard await coordinator.isCurrent(stamp: stamp),
+              let client = await coordinator.currentClient() else {
+            return .failed("当前会话已失效，请重新登录")
+        }
+        let expectedRev = overrideRevision ?? sub.iconState?.revision ?? 0
+        do {
+            let saved = try await SubscriptionRepository(client: client).putIcon(
+                subID: sub.id,
+                expectedRevision: expectedRev,
+                mutationID: UUID().uuidString.lowercased(),
+                icon: preference
+            )
+            guard await coordinator.isCurrent(stamp: stamp) else {
+                return .failed("实例已切换")
+            }
+            SubscriptionIcon().save(stamp.serverID, sub.id)
+            showFeedback("图标已同步", isError: false)
+            await refreshAfterMutation()
+            return .saved(saved)
+        } catch let conflict as IconConflictError {
+            return .conflict(conflict.serverState, message: conflict.message)
+        } catch {
+            return .failed(error.localizedDescription)
+        }
     }
 
     private func toggleStatus(_ sub: Subscription) {
@@ -426,11 +493,41 @@ struct SubscriptionDetail: View {
                 }
             }
 
+            if let sub = activeSub, let migration = pendingLegacyMigration(for: sub) {
+                Section {
+                    StatusBanner(
+                        icon: "arrow.triangle.2.circlepath.circle",
+                        text: migration.unmappedSFSymbol != nil
+                            ? "检测到本机旧图标（未映射符号 \(migration.unmappedSFSymbol!) 已保留配色），是否上传同步？"
+                            : "检测到本机旧图标偏好，是否上传同步至服务端？",
+                        tint: .blue,
+                        actionTitle: "上传同步",
+                        action: {
+                            Task {
+                                _ = await saveIconStandalone(
+                                    sub: sub,
+                                    preference: migration.preference,
+                                    overrideRevision: 0
+                                )
+                            }
+                        }
+                    )
+                    .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
+                }
+            }
+
             Section {
                 VStack(alignment: .leading, spacing: 12) {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 10) {
-                            SubscriptionIconView(subscription: sub, serverID: stamp?.serverID)
+                            Button {
+                                showingIconPicker = true
+                            } label: {
+                                SubscriptionIconView(subscription: sub, serverID: stamp?.serverID)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("更换图标")
+                            .accessibilityIdentifier("detail_icon_button")
                             Text(sub.name)
                                 .font(.headline)
                                 .accessibilityIdentifier("detail_sub_name")

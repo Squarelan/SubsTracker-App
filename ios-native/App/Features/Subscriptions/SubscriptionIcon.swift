@@ -1,54 +1,97 @@
 import SwiftUI
+import UIKit
 import SubsTrackerCore
 
-struct SubscriptionIcon: Codable, Equatable {
+enum IconSaveOutcome: Sendable {
+    case saved(SubscriptionIconState)
+    case conflict(SubscriptionIconState?, message: String)
+    case failed(String)
+}
+
+struct SubscriptionIcon: Codable, Equatable, Sendable {
     var symbol: String?
     var color: Int?
     var character: String?
 
-    static let colors: [Color] = [.blue, .indigo, .purple, .pink, .red, .orange, .green, .teal, .gray, .black]
-    static let colorNames = ["蓝", "靛蓝", "紫", "粉", "红", "橙", "绿", "青", "灰", "黑"]
-    static let catalog: [(String, [String])] = [
-        ("影音 音乐 娱乐", ["play.fill", "tv.fill", "film.fill", "headphones", "music.note", "gamecontroller.fill"]),
-        ("网络 云服务 存储", ["icloud.fill", "globe", "server.rack", "externaldrive.fill", "wifi", "network"]),
-        ("工作 开发 AI", ["briefcase.fill", "chevron.left.forwardslash.chevron.right", "sparkles", "cpu", "terminal.fill", "square.grid.2x2.fill"]),
-        ("阅读 学习 设计", ["book.fill", "graduationcap.fill", "newspaper.fill", "pencil", "paintpalette.fill", "camera.fill"]),
-        ("通讯 社交 安全", ["message.fill", "paperplane.fill", "envelope.fill", "phone.fill", "lock.fill", "key.fill"]),
-        ("生活 出行 支付", ["creditcard.fill", "cart.fill", "house.fill", "car.fill", "airplane", "heart.fill"])
-    ]
-    private static let rules: [([String], String, Int)] = [
-        (["spotify", "music", "音乐", "网易云"], "music.note", 6),
-        (["netflix", "youtube", "emby", "plex", "disney+", "bilibili", "影音", "视频", "流媒体", "娱乐", "video"], "play.fill", 4),
-        (["github", "gitlab", "开发"], "chevron.left.forwardslash.chevron.right", 9),
-        (["chatgpt", "claude", "gemini", "人工智能"], "sparkles", 1),
-        (["telegram", "电报"], "paperplane.fill", 0),
-        (["vpn", "域名", "网络", "domain", "cloudflare"], "globe", 7),
-        (["云", "cloud", "存储", "服务器", "vps", "drive", "dropbox"], "icloud.fill", 0),
-        (["阅读", "学习", "教育", "book", "kindle"], "book.fill", 5),
-        (["工具", "软件"], "square.grid.2x2.fill", 1),
-        (["社交", "通讯"], "message.fill", 6)
-    ]
+    static let colors: [Color] = SubscriptionIconContract.colors.map { spec in
+        adaptiveColor(lightHex: spec.lightHex, darkHex: spec.darkHex)
+    }
+
+    static let colorNames: [String] = SubscriptionIconContract.colors.map(\.label)
+
+    static let catalog: [(String, [String])] = SubscriptionIconContract.groupOrder.compactMap { groupID in
+        let title = SubscriptionIconContract.groupLabels[groupID] ?? groupID
+        let sfSymbols = SubscriptionIconContract.symbols.filter { $0.group == groupID }.map(\.sfSymbol)
+        guard !sfSymbols.isEmpty else { return nil }
+        return (title, sfSymbols)
+    }
+
+    init(symbol: String? = nil, color: Int? = nil, character: String? = nil) {
+        self.symbol = symbol
+        self.color = color
+        self.character = character
+    }
+
+    init(preference: SubscriptionIconPreference) {
+        let colorIdx = preference.color.flatMap { cid in
+            SubscriptionIconContract.colors.firstIndex(where: { $0.id == cid })
+        }
+        switch preference.mode {
+        case "character":
+            self.symbol = nil
+            self.color = colorIdx
+            self.character = preference.value
+        case "symbol":
+            let sf = preference.value.map { SubscriptionIconContract.symbolSpec(id: $0).sfSymbol }
+            self.symbol = sf
+            self.color = colorIdx
+            self.character = nil
+        default:
+            self.symbol = nil
+            self.color = colorIdx
+            self.character = nil
+        }
+    }
+
+    func toPreference() -> SubscriptionIconPreference {
+        let colorID: String? = color.flatMap { idx in
+            SubscriptionIconContract.colorSpec(legacyIndex: idx)?.id
+        }
+        if let rawChar = character?.precomposedStringWithCanonicalMapping,
+           !rawChar.isEmpty,
+           SubscriptionIconContract.validateCharacter(rawChar) == nil {
+            return .character(rawChar, color: colorID)
+        }
+        if let sf = symbol, let sid = SubscriptionIconContract.symbolID(forSFSymbol: sf) {
+            return .symbol(sid, color: colorID)
+        }
+        return .auto(color: colorID)
+    }
 
     static func automatic(_ values: String...) -> SubscriptionIcon {
-        for value in values {
-            let text = value.lowercased()
-            if text.split(whereSeparator: { !$0.isLetter }).contains("ai") {
-                return SubscriptionIcon(symbol: "sparkles", color: 1)
-            }
-            if let match = rules.first(where: { rule in rule.0.contains(where: { text.contains($0) }) }) {
-                return SubscriptionIcon(symbol: match.1, color: match.2)
-            }
-        }
-        return SubscriptionIcon(symbol: "creditcard.fill", color: 8)
+        let resolved = SubscriptionIconContract.resolve(fields: values)
+        let sf = SubscriptionIconContract.symbolSpec(id: resolved.value).sfSymbol
+        let idx = SubscriptionIconContract.colors.firstIndex(where: { $0.id == resolved.color }) ?? 8
+        return SubscriptionIcon(symbol: sf, color: idx)
     }
 
     static func key(_ server: String, _ id: String) -> String {
-        "subscription.icon.v1.\(server.utf8.count):\(server):\(id)"
+        LegacySubscriptionIconMigrator.legacyKey(serverID: server, subscriptionID: id)
     }
 
     static func load(_ server: String?, _ id: String?) -> SubscriptionIcon {
-        guard let server, let id, let data = UserDefaults.standard.data(forKey: key(server, id)) else { return .init() }
+        guard let server, let id, let data = UserDefaults.standard.data(forKey: key(server, id)) else {
+            return .init()
+        }
         return decode(data)
+    }
+
+    static func loadLegacyRecord(_ server: String?, _ id: String?) -> LegacySubscriptionIconRecord? {
+        guard let server, let id, let data = UserDefaults.standard.data(forKey: key(server, id)),
+              let decoded = try? JSONDecoder().decode(LegacySubscriptionIconRecord.self, from: data) else {
+            return nil
+        }
+        return decoded
     }
 
     static func decode(_ data: Data) -> SubscriptionIcon {
@@ -56,121 +99,360 @@ struct SubscriptionIcon: Codable, Equatable {
     }
 
     func save(_ server: String, _ id: String) {
-        let key = Self.key(server, id)
+        let storageKey = Self.key(server, id)
         if self == SubscriptionIcon() {
-            UserDefaults.standard.removeObject(forKey: key)
+            UserDefaults.standard.removeObject(forKey: storageKey)
         } else if let data = try? JSONEncoder().encode(self) {
-            UserDefaults.standard.set(data, forKey: key)
+            UserDefaults.standard.set(data, forKey: storageKey)
         }
+    }
+
+    static func adaptiveColor(lightHex: String, darkHex: String) -> Color {
+        Color(uiColor: UIColor { traits in
+            let hex = traits.userInterfaceStyle == .dark ? darkHex : lightHex
+            return uiColor(fromHex: hex)
+        })
+    }
+
+    private static func uiColor(fromHex hex: String) -> UIColor {
+        let cleaned = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+        var value: UInt64 = 0
+        guard cleaned.count == 6, Scanner(string: cleaned).scanHexInt64(&value) else {
+            return .systemGray
+        }
+        let r = CGFloat((value >> 16) & 0xFF) / 255.0
+        let g = CGFloat((value >> 8) & 0xFF) / 255.0
+        let b = CGFloat(value & 0xFF) / 255.0
+        return UIColor(red: r, green: g, blue: b, alpha: 1.0)
     }
 }
 
 struct SubscriptionIconView: View {
     let subscription: Subscription
+    let serverID: String?
+    var overridePreference: SubscriptionIconPreference? = nil
     @AppStorage private var data: Data
 
-    init(subscription: Subscription, serverID: String?) {
+    init(subscription: Subscription, serverID: String?, overridePreference: SubscriptionIconPreference? = nil) {
         self.subscription = subscription
+        self.serverID = serverID
+        self.overridePreference = overridePreference
         _data = AppStorage(wrappedValue: Data(), SubscriptionIcon.key(serverID ?? "", subscription.id))
     }
 
+    private var effectiveChoice: SubscriptionIconPreference? {
+        if let overridePreference {
+            return overridePreference
+        }
+        if let remote = subscription.iconState, remote.revision > 0 {
+            return remote.icon
+        }
+        if let legacy = try? JSONDecoder().decode(LegacySubscriptionIconRecord.self, from: data),
+           let migrated = LegacySubscriptionIconMigrator.convert(legacy, remoteState: subscription.iconState) {
+            return migrated.preference
+        }
+        return subscription.iconState?.icon
+    }
+
     var body: some View {
-        SubscriptionBadge(choice: SubscriptionIcon.decode(data), automatic: .automatic(subscription.name, subscription.customType, subscription.category))
+        let resolved = SubscriptionIconContract.resolve(
+            fields: [subscription.name, subscription.customType, subscription.category],
+            choice: effectiveChoice
+        )
+        SubscriptionBadge(resolved: resolved)
             .saturation(subscription.isActive ? 1 : 0)
     }
 }
 
 struct SubscriptionBadge: View {
-    let choice: SubscriptionIcon
-    let automatic: SubscriptionIcon
+    let resolved: ResolvedSubscriptionIcon
+
+    init(resolved: ResolvedSubscriptionIcon) {
+        self.resolved = resolved
+    }
+
+    init(choice: SubscriptionIcon, automatic: SubscriptionIcon) {
+        let idx = choice.color ?? automatic.color ?? 8
+        let colorID = SubscriptionIconContract.colorSpec(legacyIndex: idx)?.id ?? SubscriptionIconContract.fallbackColor
+        if let ch = choice.character, !ch.isEmpty {
+            self.resolved = ResolvedSubscriptionIcon(mode: "character", value: ch, color: colorID)
+        } else if let sf = choice.symbol ?? automatic.symbol,
+                  let sid = SubscriptionIconContract.symbolID(forSFSymbol: sf) {
+            self.resolved = ResolvedSubscriptionIcon(mode: "symbol", value: sid, color: colorID)
+        } else {
+            self.resolved = ResolvedSubscriptionIcon(
+                mode: "symbol",
+                value: SubscriptionIconContract.fallbackSymbol,
+                color: colorID
+            )
+        }
+    }
 
     var body: some View {
-        let index = choice.color ?? automatic.color ?? 8
-        let tint = SubscriptionIcon.colors.indices.contains(index) ? SubscriptionIcon.colors[index] : .gray
-        if let character = choice.character, !character.isEmpty {
-            Text(character).font(.title3.bold()).foregroundStyle(.white)
+        let colorSpec = SubscriptionIconContract.colorSpec(id: resolved.color)
+        let tint = SubscriptionIcon.adaptiveColor(lightHex: colorSpec.lightHex, darkHex: colorSpec.darkHex)
+        if resolved.mode == "character" {
+            Text(resolved.value)
+                .font(.title3.bold())
+                .foregroundStyle(.white)
                 .frame(width: 38, height: 38)
                 .background(tint, in: RoundedRectangle(cornerRadius: 10))
                 .accessibilityHidden(true)
         } else {
-            SettingsGlyph(symbol: choice.symbol ?? automatic.symbol ?? "creditcard.fill", color: tint, large: true)
+            let sf = SubscriptionIconContract.symbolSpec(id: resolved.value).sfSymbol
+            SettingsGlyph(symbol: sf, color: tint, large: true)
         }
     }
 }
 
 struct SubscriptionIconPicker: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var choice: SubscriptionIcon
+    @State private var preference: SubscriptionIconPreference
+    @State private var charText: String
+    @State private var charError: String?
+    @State private var saveError: String?
     @State private var query = ""
-    let automatic: SubscriptionIcon
-    let apply: (SubscriptionIcon) -> Void
+    @State private var isSaving = false
+    @State private var conflictServerState: SubscriptionIconState?
+    @State private var conflictMessage: String?
+    @State private var showingConflict = false
 
-    init(choice: SubscriptionIcon, automatic: SubscriptionIcon, apply: @escaping (SubscriptionIcon) -> Void) {
-        _choice = State(initialValue: choice)
-        self.automatic = automatic
+    let matchFields: [String]
+    let apply: (SubscriptionIcon) -> Void
+    let onSavePreference: ((SubscriptionIconPreference, Int?) async -> IconSaveOutcome)?
+
+    init(
+        choice: SubscriptionIcon,
+        automatic: SubscriptionIcon,
+        matchFields: [String] = [],
+        initialPreference: SubscriptionIconPreference? = nil,
+        apply: @escaping (SubscriptionIcon) -> Void,
+        onSavePreference: ((SubscriptionIconPreference, Int?) async -> IconSaveOutcome)? = nil
+    ) {
+        let resolvedPref = initialPreference ?? choice.toPreference()
+        _preference = State(initialValue: resolvedPref)
+        _charText = State(initialValue: resolvedPref.mode == "character" ? (resolvedPref.value ?? "") : "")
+        self.matchFields = matchFields.isEmpty ? [automatic.symbol ?? ""] : matchFields
         self.apply = apply
+        self.onSavePreference = onSavePreference
+    }
+
+    private var previewResolved: ResolvedSubscriptionIcon {
+        SubscriptionIconContract.resolve(fields: matchFields, choice: preference)
     }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    HStack {
-                        SubscriptionBadge(choice: choice, automatic: automatic)
-                        TextField("输入一个字或表情", text: Binding(
-                            get: { choice.character ?? "" },
-                            set: { value in
-                                let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-                                choice.character = trimmed.last.map { String($0) }
-                                choice.symbol = nil
-                            }))
-                        Button("自动") { choice = SubscriptionIcon() }
-                            .nativeAction()
+                    HStack(spacing: 12) {
+                        SubscriptionBadge(resolved: previewResolved)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("实时预览")
+                                .font(.subheadline.weight(.semibold))
+                            Text("来源：\(preference.sourceLabel)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("恢复自动") {
+                            preference = .auto()
+                            charText = ""
+                            charError = nil
+                            saveError = nil
+                        }
+                        .nativeAction()
+                        .accessibilityIdentifier("icon_reset_auto")
                     }
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 44))]) {
-                        ForEach(SubscriptionIcon.colors.indices, id: \.self) { i in
-                            Button {
-                                choice.color = i
-                            } label: {
-                                Circle().fill(SubscriptionIcon.colors[i]).frame(width: 32, height: 32)
-                                    .overlay { if choice.color == i { Image(systemName: "checkmark").foregroundStyle(.white) } }
-                                    .frame(width: 44, height: 44)
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        TextField("输入单个字符或 Emoji", text: Binding(
+                            get: { charText },
+                            set: { value in
+                                charText = value
+                                saveError = nil
+                                if value.isEmpty {
+                                    charError = nil
+                                    if preference.mode == "character" {
+                                        preference = .auto(color: preference.color)
+                                    }
+                                    return
+                                }
+                                let nfc = value.precomposedStringWithCanonicalMapping
+                                if let err = SubscriptionIconContract.validateCharacter(nfc) {
+                                    charError = err
+                                } else {
+                                    charError = nil
+                                    preference = .character(nfc, color: preference.color)
+                                }
                             }
-                            .accessibilityLabel(SubscriptionIcon.colorNames[i])
+                        ))
+                        .textFieldStyle(.roundedBorder)
+                        .accessibilityIdentifier("icon_char_field")
+
+                        if let charError {
+                            Text(charError)
+                                .font(.caption)
+                                .foregroundStyle(.red)
                         }
                     }
-                    ForEach(SubscriptionIcon.catalog.indices, id: \.self) { i in
-                        let group = SubscriptionIcon.catalog[i]
-                        let matches = group.1.filter { query.isEmpty || group.0.localizedCaseInsensitiveContains(query) || $0.localizedCaseInsensitiveContains(query) }
-                        if !matches.isEmpty {
-                            Text(group.0).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 46))], spacing: 9) {
-                                ForEach(matches, id: \.self) { symbol in
-                                    Button {
-                                        choice.symbol = symbol
-                                        choice.character = nil
-                                    } label: {
-                                        Image(systemName: symbol).font(.title3)
-                                            .frame(width: 46, height: 46)
-                                            .foregroundStyle(choice.symbol == symbol ? Color.white : Color.primary)
-                                            .background(choice.symbol == symbol ? Color.accentColor : Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12))
+
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 42))], spacing: 8) {
+                        Button {
+                            preference = SubscriptionIconPreference(
+                                mode: preference.mode,
+                                value: preference.value,
+                                color: nil
+                            )
+                        } label: {
+                            Text("自动")
+                                .font(.caption2.weight(.semibold))
+                                .frame(width: 38, height: 34)
+                                .background(
+                                    preference.color == nil ? Color.accentColor.opacity(0.2) : Color(.tertiarySystemFill),
+                                    in: Capsule()
+                                )
+                        }
+                        .accessibilityLabel("自动配色")
+
+                        ForEach(SubscriptionIconContract.colors, id: \.id) { spec in
+                            let tint = SubscriptionIcon.adaptiveColor(lightHex: spec.lightHex, darkHex: spec.darkHex)
+                            Button {
+                                preference = SubscriptionIconPreference(
+                                    mode: preference.mode,
+                                    value: preference.value,
+                                    color: spec.id
+                                )
+                            } label: {
+                                Circle().fill(tint).frame(width: 32, height: 32)
+                                    .overlay {
+                                        if preference.color == spec.id {
+                                            Image(systemName: "checkmark").foregroundStyle(.white)
+                                        }
                                     }
-                                    .accessibilityIdentifier("icon_choice_" + symbol)
+                                    .frame(width: 42, height: 42)
+                            }
+                            .accessibilityLabel(spec.label)
+                        }
+                    }
+
+                    ForEach(SubscriptionIconContract.groupOrder, id: \.self) { groupID in
+                        let groupLabel = SubscriptionIconContract.groupLabels[groupID] ?? groupID
+                        let trimmedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let matches = SubscriptionIconContract.symbols.filter { spec in
+                            guard spec.group == groupID else { return false }
+                            if trimmedQuery.isEmpty { return true }
+                            return groupLabel.localizedCaseInsensitiveContains(trimmedQuery)
+                                || groupID.localizedCaseInsensitiveContains(trimmedQuery)
+                                || spec.label.localizedCaseInsensitiveContains(trimmedQuery)
+                                || spec.id.localizedCaseInsensitiveContains(trimmedQuery)
+                                || spec.sfSymbol.localizedCaseInsensitiveContains(trimmedQuery)
+                        }
+                        if !matches.isEmpty {
+                            Text(groupLabel)
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(.secondary)
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 56))], spacing: 10) {
+                                ForEach(matches, id: \.id) { spec in
+                                    let isSelected = preference.mode == "symbol" && preference.value == spec.id
+                                    Button {
+                                        charText = ""
+                                        charError = nil
+                                        saveError = nil
+                                        preference = .symbol(spec.id, color: preference.color)
+                                    } label: {
+                                        VStack(spacing: 4) {
+                                            Image(systemName: spec.sfSymbol)
+                                                .font(.title3)
+                                            Text(spec.label)
+                                                .font(.caption2)
+                                                .lineLimit(1)
+                                        }
+                                        .frame(width: 56, height: 56)
+                                        .foregroundStyle(isSelected ? Color.white : Color.primary)
+                                        .background(
+                                            isSelected ? Color.accentColor : Color(.tertiarySystemFill),
+                                            in: RoundedRectangle(cornerRadius: 12)
+                                        )
+                                    }
+                                    .accessibilityLabel(spec.label)
+                                    .accessibilityIdentifier("icon_choice_\(spec.id)")
                                 }
                             }
                         }
                     }
-                }.padding()
+
+                    if let saveError {
+                        Text(saveError)
+                            .font(.footnote)
+                            .foregroundStyle(.red)
+                    }
+                }
+                .padding()
             }
             .navigationTitle("订阅图标")
             .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $query, prompt: "搜索分类或符号名")
+            .searchable(text: $query, prompt: "搜索图标（中文/英文/分组）")
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { SystemToolbarAction(.cancel, "取消") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    SystemToolbarAction(.confirm, "完成") { apply(choice); dismiss() }
-                        .accessibilityIdentifier("icon_confirm")
+                ToolbarItem(placement: .cancellationAction) {
+                    SystemToolbarAction(.cancel, "取消") { dismiss() }
+                        .disabled(isSaving)
                 }
+                ToolbarItem(placement: .confirmationAction) {
+                    SystemToolbarAction(.confirm, "完成", busy: isSaving) {
+                        commit(overrideRevision: nil)
+                    }
+                    .disabled(isSaving || (!charText.isEmpty && charError != nil))
+                    .accessibilityIdentifier("icon_confirm")
+                }
+            }
+            .alert("图标已被其他设备更新", isPresented: $showingConflict) {
+                Button("采用服务器版本", role: .cancel) {
+                    if let serverState = conflictServerState {
+                        apply(SubscriptionIcon(preference: serverState.icon))
+                    }
+                    dismiss()
+                }
+                if let serverState = conflictServerState {
+                    Button("保留本机覆盖", role: .destructive) {
+                        commit(overrideRevision: serverState.revision)
+                    }
+                }
+            } message: {
+                Text(conflictMessage ?? "请选择采用服务器最新版本，或保留本机修改覆盖。")
+            }
+        }
+    }
+
+    private func commit(overrideRevision: Int?) {
+        if !charText.isEmpty, let charError {
+            saveError = charError
+            return
+        }
+        guard case .success(let validPref) = SubscriptionIconContract.validateJSONObject(preference.toJSONObject()) else {
+            saveError = "图标参数无效"
+            return
+        }
+        guard let onSavePreference else {
+            apply(SubscriptionIcon(preference: validPref))
+            dismiss()
+            return
+        }
+        isSaving = true
+        saveError = nil
+        Task {
+            let outcome = await onSavePreference(validPref, overrideRevision)
+            isSaving = false
+            switch outcome {
+            case .saved(let state):
+                apply(SubscriptionIcon(preference: state.icon))
+                dismiss()
+            case .conflict(let serverState, let message):
+                conflictServerState = serverState
+                conflictMessage = message
+                showingConflict = true
+            case .failed(let message):
+                saveError = message
             }
         }
     }
