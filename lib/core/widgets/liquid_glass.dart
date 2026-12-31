@@ -213,9 +213,12 @@ class _LiquidGlassSurfaceState extends ConsumerState<LiquidGlassSurface> {
           ]
         : null;
 
-    final paddedChild = widget.padding != null
-        ? Padding(padding: widget.padding!, child: widget.child)
-        : widget.child;
+    final paddedChild = Material(
+      type: MaterialType.transparency,
+      child: widget.padding != null
+          ? Padding(padding: widget.padding!, child: widget.child)
+          : widget.child,
+    );
 
     // Content (icons, labels, badges) ALWAYS paints above backdrop/sheen/scrim.
     Widget wrapOverlays(Widget content) {
