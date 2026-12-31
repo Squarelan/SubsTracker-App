@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
 import '../theme/surface_policy.dart';
+import 'liquid_glass.dart';
 
 /// Miuix / HyperOS 风格实色分组容器：
 /// - 分组标题置于卡片外部，辅助说明置于底部；
@@ -53,14 +54,17 @@ class SectionGroup extends StatelessWidget {
         border: Border.all(color: semantic.border, width: 0.7),
       ),
       clipBehavior: Clip.antiAlias,
-      child: Material(
-        color: Colors.transparent,
-        child: Padding(
-          padding: padding,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: items,
+      child: GlassOpaqueBackdropScope(
+        opaqueBackdrop: true,
+        child: Material(
+          color: Colors.transparent,
+          child: Padding(
+            padding: padding,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: items,
+            ),
           ),
         ),
       ),

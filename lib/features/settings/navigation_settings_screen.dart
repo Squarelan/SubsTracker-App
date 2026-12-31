@@ -7,6 +7,7 @@ import '../../core/theme/navigation_preferences.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/widgets/collapsing_header.dart';
 import '../../core/widgets/glass_action.dart';
+import '../../core/widgets/liquid_glass.dart';
 import '../../core/widgets/page_state_view.dart';
 import '../../core/widgets/preference_row.dart';
 import '../../core/widgets/responsive_layout.dart';
@@ -58,7 +59,9 @@ class _NavigationSettingsScreenState
 
   void _onScroll() {
     if (!_scrollCtrl.hasClients) return;
-    final nextCompact = _scrollCtrl.offset > 64;
+    final nextCompact = _compactPreview
+        ? _scrollCtrl.offset > 24
+        : _scrollCtrl.offset > 96;
     if (nextCompact != _compactPreview && mounted) {
       setState(() => _compactPreview = nextCompact);
     }
@@ -302,57 +305,60 @@ class _NavigationSettingsScreenState
 
     final footerBar = SafeArea(
       top: false,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-        decoration: BoxDecoration(
-          color: Theme.of(context).scaffoldBackgroundColor,
-          border: Border(top: BorderSide(color: semantic.border, width: 0.7)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              alignment: WrapAlignment.spaceBetween,
-              children: [
-                TextButton(
-                  onPressed: () => setState(() {
-                    _draft = const NavigationPreferences();
-                    _conflictNotice = null;
-                  }),
-                  child: const Text('恢复默认'),
-                ),
-                TextButton(
-                  onPressed: isDirty
-                      ? () => setState(() {
-                            _draft = saved;
-                            _conflictNotice = null;
-                            _saveError = null;
-                          })
-                      : null,
-                  child: const Text('撤销调整'),
-                ),
-                TextButton(
-                  onPressed: _saveCombo,
-                  child: const Text('保存为组合'),
-                ),
-                TextButton(
-                  onPressed: _loadSavedCombo,
-                  child: const Text('套用组合'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            GlassCapsuleButton(
-              label: _saveError != null ? '重试应用设置' : '应用设置',
-              tone: GlassActionTone.accent,
-              size: GlassCapsuleSize.primary,
-              expand: true,
-              loading: _saving,
-              onPressed: (isDirty || _saveError != null) ? _apply : null,
-            ),
-          ],
+      child: GlassOpaqueBackdropScope(
+        opaqueBackdrop: true,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+          decoration: BoxDecoration(
+            color: Theme.of(context).scaffoldBackgroundColor,
+            border: Border(top: BorderSide(color: semantic.border, width: 0.7)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                alignment: WrapAlignment.spaceBetween,
+                children: [
+                  TextButton(
+                    onPressed: () => setState(() {
+                      _draft = const NavigationPreferences();
+                      _conflictNotice = null;
+                    }),
+                    child: const Text('恢复默认'),
+                  ),
+                  TextButton(
+                    onPressed: isDirty
+                        ? () => setState(() {
+                              _draft = saved;
+                              _conflictNotice = null;
+                              _saveError = null;
+                            })
+                        : null,
+                    child: const Text('撤销调整'),
+                  ),
+                  TextButton(
+                    onPressed: _saveCombo,
+                    child: const Text('保存为组合'),
+                  ),
+                  TextButton(
+                    onPressed: _loadSavedCombo,
+                    child: const Text('套用组合'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              GlassCapsuleButton(
+                label: _saveError != null ? '重试应用设置' : '应用设置',
+                tone: GlassActionTone.accent,
+                size: GlassCapsuleSize.primary,
+                expand: true,
+                loading: _saving,
+                onPressed: (isDirty || _saveError != null) ? _apply : null,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -470,6 +476,15 @@ class _NavigationSettingsScreenState
                             height: preview.heightFor(context) + 16,
                             backgroundColor:
                                 Theme.of(context).scaffoldBackgroundColor,
+                            rebuildKey: (
+                              _draft,
+                              _previewId,
+                              _complexBackdrop,
+                              _previewVisualState,
+                              !isWide && _compactPreview,
+                              hasUpdate,
+                              Theme.of(context).brightness,
+                            ),
                             child: Padding(
                               padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
                               child: preview,
@@ -962,11 +977,13 @@ class _StickyPreviewDelegate extends SliverPersistentHeaderDelegate {
   const _StickyPreviewDelegate({
     required this.height,
     required this.backgroundColor,
+    required this.rebuildKey,
     required this.child,
   });
 
   final double height;
   final Color backgroundColor;
+  final Object rebuildKey;
   final Widget child;
 
   @override
@@ -988,7 +1005,7 @@ class _StickyPreviewDelegate extends SliverPersistentHeaderDelegate {
   bool shouldRebuild(covariant _StickyPreviewDelegate oldDelegate) =>
       height != oldDelegate.height ||
       backgroundColor != oldDelegate.backgroundColor ||
-      child != oldDelegate.child;
+      rebuildKey != oldDelegate.rebuildKey;
 }
 
 class _LabeledSlider extends StatelessWidget {

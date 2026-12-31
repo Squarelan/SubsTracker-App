@@ -52,26 +52,29 @@ class DockPreview extends StatelessWidget {
     final effectiveSelected =
         draft.hidden.contains(previewId) ? null : previewId;
 
-    return Container(
-      height: heightFor(context),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF0E1218) : const Color(0xFFEAF0FA),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: semantic.border),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Stack(
-        children: [
-          // Toggleable backdrop (solid vs colorful cards for testing refraction & contrast)
-          if (complexBackdrop)
-            Positioned.fill(
-              child: _ComplexSampleBackdrop(
-                isDark: isDark,
-                primary: primary,
-                compact: compact,
-              ),
-            )
-          else
+    return RepaintBoundary(
+      child: Container(
+        height: heightFor(context),
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF0E1218) : const Color(0xFFEAF0FA),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: semantic.border),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Stack(
+          children: [
+            // Toggleable backdrop (solid vs colorful cards for testing refraction & contrast)
+            if (complexBackdrop)
+              Positioned.fill(
+                child: RepaintBoundary(
+                  child: _ComplexSampleBackdrop(
+                    isDark: isDark,
+                    primary: primary,
+                    compact: compact,
+                  ),
+                ),
+              )
+            else
             Positioned.fill(
               child: DecoratedBox(
                 decoration: BoxDecoration(
@@ -151,6 +154,7 @@ class DockPreview extends StatelessWidget {
             ),
           ),
         ],
+      ),
       ),
     );
   }
