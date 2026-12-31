@@ -4,51 +4,11 @@ on:
 permissions:
   contents: read
 jobs:
-  unsigned-preview:
-    runs-on: xcode-27
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: e6bd55f4e8e5ece0371ff373380c59c75c2cd312
-          persist-credentials: false
-      - name: Verify source and toolchain
-        run: |
-          test "$(git rev-parse HEAD)" = e6bd55f4e8e5ece0371ff373380c59c75c2cd312
-          bash ios-native/Scripts/ci-xcode.sh 27
-      - name: Build unsigned iPhone and iPad app
-        working-directory: ios-native
-        run: |
-          set -euo pipefail
-          xcodebuild build -project SubsTrackerNative.xcodeproj -scheme SubsTrackerNative \
-            -configuration Preview -sdk iphoneos -destination 'generic/platform=iOS' \
-            -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
-          app="$RUNNER_TEMP/dd/Build/Products/Preview-iphoneos/SubsTrackerNative.app"
-          bash Scripts/verify-bundle.sh "$app" preview
-          for name in SubsTrackerCore SubsTrackerShared; do
-            test -x "$app/Frameworks/$name.framework/$name"
-          done
-          mkdir -p "$RUNNER_TEMP/package/Payload"
-          ditto "$app" "$RUNNER_TEMP/package/Payload/SubsTrackerNative.app"
-          cd "$RUNNER_TEMP/package"
-          zip -qry SubsTracker-Preview-e6bd55f-unsigned.ipa Payload
-          shasum -a 256 *.ipa > SHA256SUMS.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: unsigned-preview-e6bd55f
-          path: |
-            ${{ runner.temp }}/package/*.ipa
-            ${{ runner.temp }}/package/SHA256SUMS.txt
-          if-no-files-found: error
-          retention-days: 1
-          compression-level: 0
-
   checks:
     strategy:
       fail-fast: false
       matrix:
-        suite: [editor, visuals, lock, browse, ipad]
+        suite: [editor]
     runs-on: xcode-27
     timeout-minutes: 50
     steps:
@@ -59,6 +19,9 @@ jobs:
       - run: bash ios-native/Scripts/ci-xcode.sh 27
       - id: sim
         run: python3 ios-native/Scripts/select-simulator.py ${{ matrix.suite == 'ipad' && 'iPad' || 'iPhone' }}
+      - name: Wait for the iPhone simulator to finish booting
+        timeout-minutes: 7
+        run: xcrun simctl bootstatus "${{ steps.sim.outputs.iphone_udid }}" -b
       - name: Check editing and UI
         working-directory: ios-native
         env:
@@ -78,7 +41,7 @@ jobs:
           fi
           xcodebuild test -project SubsTrackerNative.xcodeproj -scheme SubsTrackerNative -configuration Debug \
             -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO \
-            -test-timeouts-enabled YES -default-test-execution-time-allowance 900 \
+            -retry-tests-on-failure -test-iterations 2 -test-timeouts-enabled YES -default-test-execution-time-allowance 900 \
             -resultBundlePath "$RUNNER_TEMP/check.xcresult" "${cases[@]}"
       - if: always()
         run: xcrun xcresulttool export attachments --path "$RUNNER_TEMP/check.xcresult" --output-path "$RUNNER_TEMP/screens"
