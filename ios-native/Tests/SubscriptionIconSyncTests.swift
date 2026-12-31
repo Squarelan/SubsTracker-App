@@ -236,4 +236,96 @@ final class SubscriptionIconSyncTests: XCTestCase {
             XCTAssertEqual(e.statusCode, 403)
         }
     }
+
+    func testNetworkRecoveryMonitorAutoFlushesPendingIconsOnReconnect() async throws {
+        let profileStore = ProfileStore(defaults: defaults, namespace: "net-prof")
+        let credStore = InMemoryCredentialStore(initial: [
+            "srv-a": AuthSession(token: "tok-a", expiresAt: Date().addingTimeInterval(86400), expiresInSeconds: 86400)
+        ])
+        profileStore.upsert(ServerProfile(id: "srv-a", name: "A", baseUrl: "https://a.example.invalid", username: "admin"))
+        profileStore.setActiveServerID("srv-a")
+
+        let coord = SessionCoordinator(
+            profileStore: profileStore,
+            credentialStore: credStore,
+            snapshotStore: SnapshotStore(defaults: defaults, namespace: "net-snap"),
+            authRepository: AuthRepository(session: StubURLProtocol.makeSession()),
+            urlSession: StubURLProtocol.makeSession()
+        )
+        await coord.restoreSession()
+        guard case .authenticated(_, let stampA) = await coord.currentStatus() else {
+            return XCTFail("expected authenticated")
+        }
+
+        final class Box: @unchecked Sendable {
+            let lock = NSLock()
+            var count = 0
+            var triggerCount = 0
+            var mutationIDs: [String] = []
+        }
+        let box = Box()
+
+        StubURLProtocol.setHandler { req in
+            var body = req.httpBody ?? Data()
+            if body.isEmpty, let stream = req.httpBodyStream {
+                stream.open()
+                defer { stream.close() }
+                let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: 4096)
+                defer { buffer.deallocate() }
+                while stream.hasBytesAvailable {
+                    let read = stream.read(buffer, maxLength: 4096)
+                    if read > 0 { body.append(buffer, count: read) } else { break }
+                }
+            }
+            if let obj = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+               let mid = obj["mutationId"] as? String {
+                box.lock.lock()
+                box.count += 1
+                box.mutationIDs.append(mid)
+                box.lock.unlock()
+            }
+            let res = #"{"success":true,"iconState":{"revision":2,"icon":{"v":1,"mode":"symbol","value":"cloud","color":"blue"}}}"#
+            return (HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(res.utf8))
+        }
+
+        let iconStore = SubscriptionIconStore(defaults: defaults, namespace: "net-icon")
+        let monitor = NetworkRecoveryMonitor()
+        let flushed = expectation(description: "auto flush triggered on reconnect")
+
+        monitor.setCallbackForTesting {
+            box.lock.lock()
+            box.triggerCount += 1
+            box.lock.unlock()
+            Task { @MainActor in
+                _ = await iconStore.flushPending(stamp: stampA, coordinator: coord, supportsRemote: true)
+                flushed.fulfill()
+            }
+        }
+
+        // Initial satisfied state must NOT trigger a spurious flush
+        monitor.processPathSatisfaction(true)
+        XCTAssertEqual(box.triggerCount, 0)
+
+        // Go offline and queue a pending icon mutation
+        monitor.processPathSatisfaction(false)
+        iconStore.queuePending(
+            serverID: "srv-a",
+            subscriptionID: "sub-net",
+            expectedRevision: 1,
+            icon: .symbol("cloud", color: "blue"),
+            mutationID: "mut-ios-net-1"
+        )
+        XCTAssertEqual(box.triggerCount, 0)
+        XCTAssertNotNil(iconStore.pendingMutation(serverID: "srv-a", subscriptionID: "sub-net"))
+
+        // Regain network -> must automatically flush pending icon mutation
+        monitor.processPathSatisfaction(true)
+        await fulfillment(of: [flushed], timeout: 5.0)
+
+        XCTAssertEqual(box.triggerCount, 1)
+        XCTAssertEqual(box.count, 1)
+        XCTAssertEqual(box.mutationIDs, ["mut-ios-net-1"])
+        XCTAssertNil(iconStore.pendingMutation(serverID: "srv-a", subscriptionID: "sub-net"))
+        XCTAssertEqual(iconStore.confirmedState(serverID: "srv-a", subscriptionID: "sub-net")?.revision, 2)
+    }
 }

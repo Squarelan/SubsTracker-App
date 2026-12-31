@@ -51,6 +51,7 @@
 		6386120B7B4F14C9B88166A5 /* APIClient.swift */ = {isa = PBXBuildFile; fileRef = 0DAE16B02D52B91BF9F0D64D /* APIClient.swift */; };
 		98850B392EF3690DD7E8D7B2 /* APIError.swift */ = {isa = PBXBuildFile; fileRef = 961B744502D0631EA22BB3A8 /* APIError.swift */; };
 		6477B5A59C103EEDCE2F76E9 /* Endpoint.swift */ = {isa = PBXBuildFile; fileRef = 906DB54D15D6A08DBDA343AC /* Endpoint.swift */; };
+		92812DE47C16BE04A93D64D1 /* NetworkRecoveryMonitor.swift */ = {isa = PBXBuildFile; fileRef = 874D6C68EDDFA61F00F082E4 /* NetworkRecoveryMonitor.swift */; };
 		AE59D1209C26125E6D7E4E41 /* RefreshGate.swift */ = {isa = PBXBuildFile; fileRef = EF5BF19DB37A4AC007F221EF /* RefreshGate.swift */; };
 		052A9F7249A8649589C2445A /* SessionCoordinator.swift */ = {isa = PBXBuildFile; fileRef = 3027222572FC4E29ADC9FD16 /* SessionCoordinator.swift */; };
 		E3B1C2628827D33975EE9AB2 /* AppLockController.swift */ = {isa = PBXBuildFile; fileRef = C64A31668D0057471ECF555F /* AppLockController.swift */; };
@@ -310,6 +311,7 @@
 		830748E43BF7BF12109C412E /* Widget-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = Widget-Info.plist; path = Config/Widget-Info.plist; sourceTree = "<group>"; };
 		867057E7A858C9B6B5170C46 /* BootstrapStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = BootstrapStore.swift; path = Core/Data/BootstrapStore.swift; sourceTree = "<group>"; };
 		8690276E7614AB49BF472D8A /* AppWiringRemediationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppWiringRemediationTests.swift; path = Tests/AppWiringRemediationTests.swift; sourceTree = "<group>"; };
+		874D6C68EDDFA61F00F082E4 /* NetworkRecoveryMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NetworkRecoveryMonitor.swift; path = Core/Network/NetworkRecoveryMonitor.swift; sourceTree = "<group>"; };
 		8791A49C89D130748E3FA322 /* SubscriptionMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SubscriptionMode.swift; path = Core/Domain/SubscriptionMode.swift; sourceTree = "<group>"; };
 		87E044D9DB22CD90C009E3DA /* Rule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Rule.swift; path = Core/Models/Rule.swift; sourceTree = "<group>"; };
 		8D0114AC9FCFBA31B6E394BE /* TabID.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TabID.swift; path = App/Routing/TabID.swift; sourceTree = "<group>"; };
@@ -530,6 +532,7 @@
 				0DAE16B02D52B91BF9F0D64D,
 				961B744502D0631EA22BB3A8,
 				906DB54D15D6A08DBDA343AC,
+				874D6C68EDDFA61F00F082E4,
 				EF5BF19DB37A4AC007F221EF,
 				3027222572FC4E29ADC9FD16,
 				C64A31668D0057471ECF555F,
@@ -893,6 +896,7 @@
 				6386120B7B4F14C9B88166A5,
 				98850B392EF3690DD7E8D7B2,
 				6477B5A59C103EEDCE2F76E9,
+				92812DE47C16BE04A93D64D1,
 				AE59D1209C26125E6D7E4E41,
 				052A9F7249A8649589C2445A,
 				E3B1C2628827D33975EE9AB2,

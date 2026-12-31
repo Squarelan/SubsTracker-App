@@ -23,6 +23,7 @@ final class AppDependencies: ObservableObject {
     let widgetWriter: WidgetWriter
     let notificationReconciler: LocalNotificationReconciler
     let backgroundRefreshManager: BackgroundRefreshManager
+    let networkRecoveryMonitor = NetworkRecoveryMonitor()
     let migrationCoordinator: LegacyMigrationCoordinator?
     let legacyRevoker: LegacyCredentialRevoking?
     let unknownWriteTracker = PendingUnknownWriteTracker()

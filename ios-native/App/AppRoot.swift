@@ -107,6 +107,24 @@ struct AppRoot: View {
                 )
             )
             .task {
+                if !deps.isUITestFixture {
+                    let coordinator = deps.coordinator
+                    let iconStore = deps.iconStore
+                    let bootStore = bootstrapStore
+                    deps.networkRecoveryMonitor.start {
+                        Task { @MainActor in
+                            guard case .authenticated(_, let stamp) = await coordinator.currentStatus(),
+                                  bootStore.data?.supportsSubscriptionIcons == true else {
+                                return
+                            }
+                            _ = await iconStore.flushPending(
+                                stamp: stamp,
+                                coordinator: coordinator,
+                                supportsRemote: true
+                            )
+                        }
+                    }
+                }
                 // updates() yields the current value immediately. Subscribe after restoring
                 // so a buffered .loading value cannot invalidate the cold-launch lock.
                 await deps.performStartupSequenceOnce()
@@ -114,6 +132,9 @@ struct AppRoot: View {
                 for await next in stream {
                     await applySessionStatus(next)
                 }
+            }
+            .onDisappear {
+                deps.networkRecoveryMonitor.stop()
             }
             .onOpenURL { url in
                 deps.enqueueExternalDeepLink(url, acceptedSchemes: acceptedSchemes)
