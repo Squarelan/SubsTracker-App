@@ -49,7 +49,14 @@
 - release APK 包名 `dev.sqdevs.substracker`、versionCode 3001、minSdk 24、targetSdk 36、无 Flutter/WebView/密钥条目；仍使用 debug 测试签名（非生产），禁止明文 HTTP。
 - 在 API31 模拟器配合本地 HTTPS mock（测试 CA 写入系统信任库）验证 release/R8 登录、刷新与 10 条列表，mock 记录 login/bootstrap/dashboard 200（`RELEASE-https-list-api31.png`、`release-https-runtime.txt`）；真实 HTTPS 服务端与生产签名未验证。
 
-## 7. 证据真实性
+## 7. 复审整改（8994a67）
+
+- CI：`setup-android@v4` + 库模块 desugaring 使根 `lintDebug` 通过；emulator-runner 脚本改单行；push 触发路径移除 docs，避免文档提交重跑全矩阵。
+- 迁移：迁移先于偏好/锁读取，首帧品牌层覆盖并直接进入锁定；补齐图标 confirmed/local/pending、离线 outbox、提醒账本、旧通知 ID、本地通知开关、更新偏好、Widget 脱敏与 `migration_v2` 重跑标记。
+- 玻璃/平板：`GlassRenderingTest` 4 条区分降级与 AGSL 探针；`SideRail`/双栏/2× 字号顶栏在 API35 平板实测并保存 `TAB03–TAB05`；`gap-audit.md` 逐项核对 114 条验收矩阵。
+
+## 8. 证据真实性
+
 
 - 所有 PASS 只覆盖本机 API 24/31/33/35/36 手机、API 35 平板模拟器及合成 Mock/MockWebServer；真机、真实服务端、同签升级、通知/Widget 实机、GitHub Actions 全量矩阵均未通过或未执行，已在 `verification.md`、`acceptance.csv`、`progress.csv` 明确标注。
 - 玻璃在模拟器被强制降级为 `BASIC`，模拟器截图不计为 AGSL/RenderEffect 原生折射通过。

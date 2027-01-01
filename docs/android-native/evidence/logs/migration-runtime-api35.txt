@@ -1,0 +1,8 @@
+API35 模拟器 debug 包，清除数据后仅写入 FlutterSharedPreferences.xml（srv-locked / lock=true / 含秘密订阅的 bootstrap 缓存 / theme=dark），启动：
+- 首屏为登录页，显示迁移后的实例（迁移锁定实例 / https://legacy.example.test / legacy）与提示「已从旧版导入 1 个实例、0 条离线图标、0 条提醒账本，请重新登录以恢复凭据」
+- 未显示缓存中的「秘密订阅」，无离线缓存入口（锁开启时禁用）
+- migration_runs: ACTIVE，notes 含 migration_v2
+- cache_snapshots: srv-locked/bootstrap 已写入
+- DataStore 已写入 subs_theme_mode=dark、subs_biometric_lock_enabled=true
+- 无 FATAL EXCEPTION；截图 MIG01-legacy-locked-login.png
+结果：PASS（迁移先于偏好/锁读取；首帧品牌遮罩后进入登录且不暴露锁定的缓存数据）

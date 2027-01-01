@@ -52,6 +52,15 @@
 - Release HTTPS：API31 模拟器 + `https://10.0.2.2:18766`（测试 CA 写入系统信任库）运行 release/R8 包，登录/刷新/10 条列表正常，mock 记录 login/bootstrap/dashboard 200；细节 `release-https-runtime.txt`。
 - API 24 运行时修复：Android 7.0 登录后复现 `NoSuchMethodError: URLEncoder.encode(String, Charset)`（API 33 才提供）；`WidgetSnapshot`/`ReminderPlanner`/`HttpApi` 改为 `encode(value, "UTF-8")` 后重建，API 24 自动登录、刷新列表 10 条无崩溃，6 条 instrumentation PASS；细节 `api24-runtime-fix.txt`。
 
+## 2.2 复审整改（5791be8 / 36eeca1 / 8994a67）
+
+- CI 初始化：`setup-android@v3` 默认安装已移除的 `tools` 包导致失败；改为 `@v4`（默认 `platform-tools`），显式安装 `platforms;android-37.0`、`build-tools;37.0.0`。全部 Android library 模块启用 core library desugaring 后根任务 `lintDebug` 通过。emulator-runner 的 `script` 改为单行 Gradle 命令（原反斜杠续行导致 `Task '\' not found`）。
+- 启动顺序：`runLegacyMigration()` 移到主题/锁偏好读取之前，迁移全程保持 `lockBootShield=true`；迁移后重新读取 theme/glass/nav/lock；有会话且锁开启时在同一次状态更新内置 `isLocked=true` 并立即生成脱敏 Widget；无会话且锁开启时隐藏离线缓存入口。
+- 迁移补齐：`LegacyMigrationReader` 解析 `substracker.icon_sync.v1` confirmed/local/pending、bootstrap/dashboard 缓存与时间戳、提醒账本、旧通知 ID、本地通知开关、更新忽略/检查时间、提醒同步摘要、Widget 快照；`AppViewModel` 将 pending 图标按原 mutationId 写入 Room outbox、账本写入 Room、Widget 锁定先脱敏；`migration_v2` 标签确保旧 ACTIVE 迁移重跑新字段。Scheduler 读取 consumed/interval 账本并写入新排程，Receiver 按 ledgerKey 去重记录 firedAt；`MY_PACKAGE_REPLACED` 先清旧 Widget 快照并刷新。
+- 玻璃专项：新增 `GlassRenderingTest` 4 条（API35 单机 PASS，日志 `connected-GlassRenderingTest-api35.log`），区分 BASIC/BLUR_ONLY/FULL 能力、模拟器降级、AGSL RuntimeShader 探针与 GlassLab 路径/原因；CI glass/tablet 矩阵改为运行该类，并增加“实际执行通过的测试数”校验步骤。
+- 平板与大字：新增 `AdaptiveLayout`/`SideRail`，720×600 启用侧栏、1080 优先 196dp/否则 80dp、可用宽≥880dp 双栏；`MainShell` 订阅列表+详情/编辑双栏并共享 selectedId 高亮；顶栏高度随 fontScale 自适应。API35 平板实测 1280×800dp 侧栏+双栏（`TAB03`/`TAB04`）与 2× 字号（`TAB05`）无崩溃、无标题重叠；`AdaptiveLayoutTest`（API35 单机 PASS）覆盖 390/844/720/840/1080/1280 阈值。
+- 迁移测试：`LegacyMigrationTest` 扩展覆盖图标合并/待写队列/账本/Widget/更新偏好/时间戳字段，API35 单机 PASS（`connected-LegacyMigrationTest-api35.log`）。按新优先级，新增测试只在 API35 单机做专项回归，未重跑六台矩阵。
+
 ## 3. 未通过 / 部分通过 / BLOCKED（不得算 PASS）
 
 | 项 | 状态 | 原因 |
@@ -62,21 +71,26 @@
 | 真实服务端联调（能力差异、旧服务端降级、429/503 抖动） | BLOCKED | 无真实服务 URL/账号；仅有合成 Mock 与 MockWebServer |
 | 真实通知送达、精确闹钟、重启、保活、主屏 2×2/4×2 点击深链 | BLOCKED | 需真机与通知权限交互 |
 | 真实更新下载/签名校验/安装权限拒绝 | BLOCKED（解析与校验代码/单测已备） | 无真实 Release 样本与可安装实体 |
-| 107 张截图 × light/dark × 3 轮、自动截图/录屏 CI 管线、全量矩阵 | 未执行/部分 | 本轮完成 28 张模拟器人工证据、6 个 AVD 各 10 条 instrumentation；CI 未触发 |
-| KVM API 24/31/33/36 矩阵 | 未执行 | workflow 已编写但未在 GitHub Actions 运行；本机仅 API 35 手机与平板 AVD |
+| 107 张截图 × light/dark × 3 轮、自动截图/录屏 CI 管线、全量矩阵 | 未执行/部分 | 本轮完成 32 张模拟器人工证据、6 个 AVD 各 10 条既有 instrumentation；新增专项测试单机回归；CI 7 job 已通过 |
 | 性能基准 100/1000/5000 条、帧时间/温控/耗电 | BLOCKED | 需实体设备 release-like 变体与同机 R2 对比 |
 | WorkManager 图标队列后台刷新 | PASS（模拟器/Mock 局部） | 共享 `IconOutboxFlusher` + ConnectivityManager 回网 + CONNECTED 约束 Worker；断网排队、回网 flush、杀进程后 WorkManager 拉起进程成功已实测；真机/真实 409/503 未测 |
 | 备份文件选择器导入端到端 | PASS（局部） | SAF 选择合法文件合并恢复、非法 JSON、5MiB+1 拒绝均实测；替换/含密钥/跨服/冲突未端到端 |
 | iOS/Web 读写互通 | 未执行 | 仅合成协议验证；未改 iOS/Web，未连接真实测试实例 |
 | Release 真实服务/生产签名 | BLOCKED | release/R8 已在 API31 + 本地 HTTPS mock 通过登录运行；无真实 HTTPS 服务端与生产签名，预览仍用 QA 包 |
 
+## 3.1 GitHub Actions 远端结果
+
+- commit `8994a67312eea9cb040d6dda1c2c6a3852136e43`：run `53130174254`（https://github.com/Squarelan/SubsTracker-App/actions/runs/53130174254）7/7 job success。
+- 覆盖：build（JVM 37 tests、`lintDebug`、assembleDebug/Qa/QaAndroidTest、QA APK 检查）、KVM smoke API 24/35（AuthJourneyTest）、KVM glass API 31/33/36（GlassRenderingTest）、KVM tablet API 35。
+- 证据：`evidence/logs/github-actions-run-53130174254.json`。
+
 ## 4. 结论
 
-- 可编译、可安装、可运行的独立原生工程已交付，核心 R2 业务流程、契约单测（JVM 37 tests、6 个 AVD 各 10 条 instrumentation）、模拟器 UI 冒烟、28 张截图、录屏与预览 APK 均完成（instrumentation 共 60 次执行全 PASS）。
+- 可编译、可安装、可运行的独立原生工程已交付，核心 R2 业务流程、契约单测（JVM 37 tests、6 个 AVD 各 10 条 instrumentation）、模拟器 UI 冒烟、32 张截图、录屏与预览 APK 均完成（instrumentation 共 60 次执行全 PASS）。
 - 真机玻璃（AGSL/RenderEffect）、应用锁外部观察、同签升级、真实通知/Widget、真实服务端/更新与全量 CI 矩阵保持 BLOCKED/未执行，原因与下一步见 `08-release` 与 `progress.csv`。
 
 ## 5. 提交与快照
 
-- 实现提交：`9b244bd16bac17dbd813eb3f03a60912c6851207`（初始原生重构）+ `c5577e9112de161376a75768d8c041f3aeb6b0ba`（WorkManager 图标 outbox 与 7 条单测）+ `d5ceabc280e31755f9ebe5446892342b6b440f03`（API24 URLEncoder 修复）+ `d7ccdc4f56644168ccff992c0904a4c9fd7f9eb1`（R8 保留规则）+ `874c5dc862c6569d41794ce229bb9451699c77f5`（订阅列表/删除测试）+ `7359aa78c25e84f85abe35bcf2962a2963c8705c`（图标/续订弹层测试）+ `58a1c556331300e8ec3414ad645c5c687e1efcba`（旧偏好迁移测试）。
+- 实现提交：`9b244bd16bac17dbd813eb3f03a60912c6851207`（初始原生重构）+ `c5577e9112de161376a75768d8c041f3aeb6b0ba`（WorkManager 图标 outbox 与 7 条单测）+ `d5ceabc280e31755f9ebe5446892342b6b440f03`（API24 URLEncoder 修复）+ `d7ccdc4f56644168ccff992c0904a4c9fd7f9eb1`（R8 保留规则）+ `874c5dc862c6569d41794ce229bb9451699c77f5`（订阅列表/删除测试）+ `7359aa78c25e84f85abe35bcf2962a2963c8705c`（图标/续订弹层测试）+ `58a1c556331300e8ec3414ad645c5c687e1efcba`（旧偏好迁移测试）+ `5791be86c8acbca542bb98b05ca627f29e107673` + `36eeca12280c0d62cbbe3dc16518769db2c72988` + `8994a67312eea9cb040d6dda1c2c6a3852136e43`（CI 修复、完整旧版迁移、玻璃专项测试、平板适配、库模块 desugaring）。
 - 预览 APK：`preview/SubsTracker-2.0.0-native.preview.1-qa.apk`，SHA-256 `c41568ac0c662952a68bdd1d2c95b2012808dba7fd237c4cb81f69fcaa3d26f2`（28,999,427 字节）。
 - 截图拍摄说明：核心列表/详情/仪表盘/日志/设置/深色列表与 GlassLab 为最终构建拍摄；离线图标队列、备份预检/恢复/拒绝、平板截图均来自 c5577e9 最终构建；早期渠道/调度/MCP/备份/外观/表单/图标/续订/登录截图拍摄于 12dp 顶栏间距与降级指示器对比度微调前，页面内容与交互一致，未重拍的构图差异不视为功能缺陷。

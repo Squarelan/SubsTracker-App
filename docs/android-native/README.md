@@ -1,6 +1,6 @@
 # SubsTracker Android 原生重构 · 交付索引
 
-> 结论：Kotlin + Jetpack Compose + Miuix 独立原生工程已完成并本机提交；核心 R2 流程、契约单测、API 35 模拟器 UI 冒烟、18 张截图、录屏和 QA 预览 APK 已落地。真机玻璃/应用锁、真实服务端、同签升级、通知/Widget 实机与 GitHub Actions 矩阵未完成，均已明确标注，不冒充通过。
+> 结论：Kotlin + Jetpack Compose + Miuix 独立原生工程已完成并推送独立分支 `feat/android-native-compose`；核心 R2 流程、契约单测、32 张模拟器截图、录屏、QA 预览 APK 与 GitHub Actions 7 job 已落地。真机玻璃/应用锁、真实服务端、同签升级与通知/Widget 实机仍未完成，均已明确标注，不冒充通过。
 
 ## 1. 分支与提交
 
@@ -19,13 +19,13 @@
 - 工程根：`android-native/`（`:domain`、`:data`、`:design`、`:platform`、`:migration`、5 个 `:feature:*`、`:app`、`:benchmark`；minSdk 24 / compileSdk 37 / targetSdk 36；AGP 9.4.1、Kotlin 2.4.20、Compose BOM 2026.09.00、Miuix 0.9.4）
 - 预览 APK：`docs/android-native/preview/SubsTracker-2.0.0-native.preview.1-qa.apk`
 - 校验和：`docs/android-native/preview/SHA256SUMS.txt` → `c41568ac0c662952a68bdd1d2c95b2012808dba7fd237c4cb81f69fcaa3d26f2`
-- 截图索引：`docs/android-native/screenshots.html`（28 张，含浅色/深色、登录、列表、详情、表单、图标、续订、仪表盘、日志、设置、调度、渠道、MCP、备份预检/恢复/拒绝、离线图标队列、玻璃降级诊断、平板列表/仪表盘、API24/API33 列表、Release HTTPS 运行）
+- 截图索引：`docs/android-native/screenshots.html`（32 张，含浅色/深色、登录、列表、详情、表单、图标、续订、仪表盘、日志、设置、调度、渠道、MCP、备份预检/恢复/拒绝、离线图标队列、玻璃降级诊断、平板列表/仪表盘/侧栏双栏/2× 字号、API24/API33 列表、Release HTTPS 运行）
 - 录屏：`docs/android-native/evidence/recording/native-tour-api35.mp4`（H.264 540×1200，11.1s）
 - 证据：`docs/android-native/evidence/`，入口 `evidence/manifest.json`
 - 验收表：`docs/android-native/acceptance.csv`（114 行；3 PASS、11 部分通过，其余未执行）
 - 阶段表：`docs/android-native/progress.csv`（P00–P13）
 - 文档：`baseline.md`、`delta.md`、`api-differences.md`、`mapping.md`、`risk-and-rollback.md`、`verification.md`、`audit.md`、`devices.md`、`ci.md`
-- CI：`.github/workflows/android-native-ci.yml`（本机落地，未 push、未在 Actions 运行）
+- CI：`.github/workflows/android-native-ci.yml`（run `53130174254` 全部 7 job 成功；https://github.com/Squarelan/SubsTracker-App/actions/runs/53130174254）
 
 ## 3. 已实现范围
 
@@ -51,7 +51,7 @@
 | 性能 | BLOCKED | 无实体设备 release-like 与同机 R2 对比 |
 | 真机 | BLOCKED | 无实体设备；玻璃 AGSL/RenderEffect、生物识别、通知、Widget 未真机验收 |
 | 联调 | BLOCKED | 仅合成 Mock 与 MockWebServer；无真实测试服务 URL/凭据 |
-| GitHub Actions | 未执行 | 未 push/未触发 |
+| GitHub Actions | PASS | run `53130174254`：build（JVM 37 tests + lint + QA APK）、smoke API24/35、glass API31/33/36、tablet API35 全部 7 job 成功；https://github.com/Squarelan/SubsTracker-App/actions/runs/53130174254 |
 | 新装 | PASS | debug/qa 包在 API 35 模拟器安装运行 |
 | 同签覆盖/升级迁移 | BLOCKED | 无旧正式签名私钥；无法覆盖 v1.1.0 实测 |
 
@@ -62,8 +62,8 @@
 1. 实体机玻璃/状态栏/三键导航、应用锁外部观察、真实通知与 Widget 深链。
 2. 同签升级、旧任务/Widget/备份迁移崩溃注入。
 3. 真实服务端联调（能力差异、旧服务端降级、429/503 抖动）与真实 Release 更新校验安装。
-4. GitHub Actions 未 push 未运行；107 截图×3 轮全量流水线未执行（本地 API 24/31/33/35/36 手机 + API35 平板已跑通 10 条 instrumentation）。
-5. 备份替换/含密钥/跨服导入与冲突未端到端；平板双栏主从、折叠屏/旋转/2 倍字体未验收；真实 HTTPS 服务端与生产签名未验证。
+4. 107 截图×3 轮全量采集与 `check_frames.py` 流水线未执行；GitHub Actions 已跑通当前 build/smoke/glass/tablet 7 个 job。
+5. 备份替换/含密钥/跨服导入与冲突未端到端；平板侧栏、订阅双栏主从与 2× 字号已实测，日志/设置主从双栏、折叠屏铰链安全区、旋转/多窗口未验收；真实 HTTPS 服务端与生产签名未验证。
 
 ## 6. 状态汇报（按 08 模板）
 
