@@ -10,7 +10,7 @@
 6. **CI 未实际运行**：`.github/workflows/android-native-ci.yml` 已按模板落地并扩展 KVM 矩阵，但本轮未 push/未触发 Actions；所有 CI PASS 需由后续运行证据替换。
 7. **Release 运行边界**：release/R8 已在 API31 模拟器配合本地 HTTPS mock 与隔离测试 CA 完成登录/刷新验证；release 按约定禁止明文 HTTP，真实 HTTPS 服务端、生产签名与正式升级流程仍未验收。
 8. **图标冲突离线队列**：Room outbox、共享单飞 `IconOutboxFlusher`、ConnectivityManager 回网 flush 与受 CONNECTED 约束的 `IconOutboxWorker` 已接入，并在 API 35 模拟器完成断网排队→回网自动 flush→杀进程后 WorkManager 拉起进程重试的实测（Mock）。真机强杀/重启与真实服务端 409/429/503 仍待补。
-9. **平板适配**：API 35 1280×800dp 平板模拟器 9 条 instrumentation 与列表/仪表盘截图通过，但当前为单列铺宽布局，未实现双栏主从；折叠屏/旋转/2 倍字体未全量验收。
+9. **平板适配**：API 35 1280×800dp 平板模拟器 10 条 instrumentation 与列表/仪表盘截图通过，但当前为单列铺宽布局，未实现双栏主从；折叠屏/旋转/2 倍字体未全量验收。
 
 ## 回退策略
 

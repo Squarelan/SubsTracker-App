@@ -1,37 +1,43 @@
 <?xml version='1.0' encoding='UTF-8' ?>
-<testsuites tests="9" failures="0" errors="0" skipped="0" time="0.000" timestamp="2027-01-01T09:27:48" hostname="localhost">
-  <testsuite name="dev.sqdevs.substracker_app.journeys.AuthJourneyTest" tests="2" failures="0" errors="0" skipped="0" time="3.813" timestamp="2027-01-01T09:27:48" hostname="localhost">
+<testsuites tests="10" failures="0" errors="0" skipped="0" time="0.000" timestamp="2027-01-01T09:42:18" hostname="localhost">
+  <testsuite name="dev.sqdevs.substracker_app.journeys.AuthJourneyTest" tests="2" failures="0" errors="0" skipped="0" time="3.850" timestamp="2027-01-01T09:42:18" hostname="localhost">
     <properties>
       <property name="device" value="emulator-5554" />
     </properties>
-    <testcase name="loginFormEditsAndRejectsEmptySubmit" classname="dev.sqdevs.substracker_app.journeys.AuthJourneyTest" time="3.182" />
-    <testcase name="emptySubmitNeverCallsNetwork" classname="dev.sqdevs.substracker_app.journeys.AuthJourneyTest" time="0.631" />
+    <testcase name="loginFormEditsAndRejectsEmptySubmit" classname="dev.sqdevs.substracker_app.journeys.AuthJourneyTest" time="3.263" />
+    <testcase name="emptySubmitNeverCallsNetwork" classname="dev.sqdevs.substracker_app.journeys.AuthJourneyTest" time="0.587" />
   </testsuite>
-  <testsuite name="dev.sqdevs.substracker_app.journeys.DashboardRenderingTest" tests="1" failures="0" errors="0" skipped="0" time="0.751" timestamp="2027-01-01T09:27:48" hostname="localhost">
+  <testsuite name="dev.sqdevs.substracker_app.journeys.DashboardRenderingTest" tests="1" failures="0" errors="0" skipped="0" time="0.748" timestamp="2027-01-01T09:42:18" hostname="localhost">
     <properties>
       <property name="device" value="emulator-5554" />
     </properties>
-    <testcase name="dashboardShowsDistinctSummaryChartsAndLegendSelection" classname="dev.sqdevs.substracker_app.journeys.DashboardRenderingTest" time="0.751" />
+    <testcase name="dashboardShowsDistinctSummaryChartsAndLegendSelection" classname="dev.sqdevs.substracker_app.journeys.DashboardRenderingTest" time="0.748" />
   </testsuite>
-  <testsuite name="dev.sqdevs.substracker_app.journeys.GlassEnvironmentTest" tests="1" failures="0" errors="0" skipped="0" time="0.001" timestamp="2027-01-01T09:27:48" hostname="localhost">
+  <testsuite name="dev.sqdevs.substracker_app.journeys.GlassEnvironmentTest" tests="1" failures="0" errors="0" skipped="0" time="0.001" timestamp="2027-01-01T09:42:18" hostname="localhost">
     <properties>
       <property name="device" value="emulator-5554" />
     </properties>
     <testcase name="environmentAlwaysResolvesToSafeSupportedTier" classname="dev.sqdevs.substracker_app.journeys.GlassEnvironmentTest" time="0.001" />
   </testsuite>
-  <testsuite name="dev.sqdevs.substracker_app.journeys.SubscriptionListTest" tests="2" failures="0" errors="0" skipped="0" time="2.785" timestamp="2027-01-01T09:27:48" hostname="localhost">
+  <testsuite name="dev.sqdevs.substracker_app.journeys.LegacyMigrationTest" tests="1" failures="0" errors="0" skipped="0" time="0.064" timestamp="2027-01-01T09:42:18" hostname="localhost">
     <properties>
       <property name="device" value="emulator-5554" />
     </properties>
-    <testcase name="deleteSheetRequiresConfirmAndCancelDoesNothing" classname="dev.sqdevs.substracker_app.journeys.SubscriptionListTest" time="1.453" />
-    <testcase name="quickFiltersSearchAndRowTapAreDeterministic" classname="dev.sqdevs.substracker_app.journeys.SubscriptionListTest" time="1.332" />
+    <testcase name="readsLegacyFlutterPrefsReadOnlyAndNeverExposesCredentials" classname="dev.sqdevs.substracker_app.journeys.LegacyMigrationTest" time="0.064" />
   </testsuite>
-  <testsuite name="dev.sqdevs.substracker_app.journeys.SubscriptionSheetsTest" tests="3" failures="0" errors="0" skipped="0" time="4.715" timestamp="2027-01-01T09:27:48" hostname="localhost">
+  <testsuite name="dev.sqdevs.substracker_app.journeys.SubscriptionListTest" tests="2" failures="0" errors="0" skipped="0" time="2.817" timestamp="2027-01-01T09:42:18" hostname="localhost">
     <properties>
       <property name="device" value="emulator-5554" />
     </properties>
-    <testcase name="iconPickerAppliesSymbolAndCharacterChoices" classname="dev.sqdevs.substracker_app.journeys.SubscriptionSheetsTest" time="0.920" />
-    <testcase name="iconPickerCharacterValidationAndRenewSheetValidation" classname="dev.sqdevs.substracker_app.journeys.SubscriptionSheetsTest" time="1.116" />
-    <testcase name="renewSheetRejectsInvalidMultiplierThenSubmitsNormalizedRequest" classname="dev.sqdevs.substracker_app.journeys.SubscriptionSheetsTest" time="2.679" />
+    <testcase name="deleteSheetRequiresConfirmAndCancelDoesNothing" classname="dev.sqdevs.substracker_app.journeys.SubscriptionListTest" time="1.464" />
+    <testcase name="quickFiltersSearchAndRowTapAreDeterministic" classname="dev.sqdevs.substracker_app.journeys.SubscriptionListTest" time="1.353" />
+  </testsuite>
+  <testsuite name="dev.sqdevs.substracker_app.journeys.SubscriptionSheetsTest" tests="3" failures="0" errors="0" skipped="0" time="4.638" timestamp="2027-01-01T09:42:18" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="iconPickerAppliesSymbolAndCharacterChoices" classname="dev.sqdevs.substracker_app.journeys.SubscriptionSheetsTest" time="0.911" />
+    <testcase name="iconPickerCharacterValidationAndRenewSheetValidation" classname="dev.sqdevs.substracker_app.journeys.SubscriptionSheetsTest" time="1.118" />
+    <testcase name="renewSheetRejectsInvalidMultiplierThenSubmitsNormalizedRequest" classname="dev.sqdevs.substracker_app.journeys.SubscriptionSheetsTest" time="2.609" />
   </testsuite>
 </testsuites>
