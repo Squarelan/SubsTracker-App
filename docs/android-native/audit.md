@@ -4,7 +4,7 @@
 
 - 起点：`75c8c697296b3ecd33840b71e394fbd7404e74b5`（`feat/android-r2/ci`）。
 - 开发分支：`feat/android-native-compose`。
-- 实现提交：`9b244bd16bac17dbd813eb3f03a60912c6851207`（本审计随后的文档/证据提交见 `git log -1`）。
+- 实现提交：`9b244bd16bac17dbd813eb3f03a60912c6851207`（初始原生重构）+ `c5577e9112de161376a75768d8c041f3aeb6b0ba`（WorkManager 图标队列）。
 - 相对起点只新增：`.github/workflows/android-native-ci.yml`、`android-native/**`、`docs/android-native/**`。`lib/`、旧 `android/`、`ios/`、`web/`、`pubspec*`、既有 workflow 均为 0 改动（`git diff --name-only 75c8c69..HEAD` 可复核）。
 - 未 push、未合并、未打 tag、未发布、未部署。旧 Flutter 工程保留。
 
@@ -13,8 +13,8 @@
 | 项 | 值 |
 |---|---|
 | 路径 | `docs/android-native/preview/SubsTracker-2.0.0-native.preview.1-qa.apk` |
-| SHA-256 | `672b793db25ce4c6243c49704f265112e63ec8f29e69ad269ee0da546165f949` |
-| 大小 | 28,999,368 字节 |
+| SHA-256 | `9e2d7081b827be05a3c8c559a751617189321b0a56036bc26eb5ae309289e55a` |
+| 大小 | 28,999,427 字节 |
 | 包名 / versionCode / versionName | `dev.sqdevs.substracker.native.qa` / 3001 / `2.0.0-native.preview.1-qa` |
 | min / target / compile SDK | 24 / 36 / 37 |
 | 签名 | V2，`C=US, O=Android, CN=Android Debug`，证书 SHA-256 `f7333023ba83f7816b1ec2d3cbd23f73fb311ab8bb0a48c6ad5b697a3588ac18`（测试签名，非正式身份） |
@@ -28,7 +28,14 @@
 - 应用依赖只含 AndroidX/Compose/Miuix/OkHttp/Kotlinx/Room/DataStore 等原生库；`miuix-blur` 因 minSdk 33 冲突未引入，玻璃在 `:design` 自实现。
 - 检查证据：`evidence/logs/qa-apk-badging.txt`、`evidence/logs/qa-apk-signature.txt`、`acceptance.csv` NATIVE-18。
 
-## 4. 证据真实性
+## 4. 增量验证（c5577e9）
+
+- 图标 outbox 抽为共享 `IconOutboxFlusher`（每实例串行、超时同 mutationId 重试、409 停止队列、损坏/404 清理），由前台刷新、ConnectivityManager 回网、WorkManager 约束 Worker 共用；新增 7 条 JVM 单测（data 共 16 tests）。
+- API 35 模拟器实测：断网改图标进入「图标待同步」；回网自动 flush 服务端 revision 4；再次断网排队后杀进程，回网由 WorkManager 拉起进程执行 `IconOutboxWorker` SUCCESS，服务端 revision 5、outbox 0。
+- SAF 备份端到端：DocumentsUI 选择合法 JSON 完成合并恢复并回显服务端统计（订阅 1/规则 3/分类 5/图标 2/1/1/0）；非法 JSON 与 5MiB+1 文件均在预检阶段拒绝。
+- 新增 API 35 平板 AVD（2560×1600@320dpi，1280×800dp）4 条 instrumentation 全 PASS，已保存平板列表/仪表盘截图。
+
+## 5. 证据真实性
 
 - 所有 PASS 只覆盖本机 API 35 模拟器与合成 Mock/MockWebServer；真机、真实服务端、同签升级、通知/Widget 实机、GitHub Actions 全量矩阵均未通过或未执行，已在 `verification.md`、`acceptance.csv`、`progress.csv` 明确标注。
 - 玻璃在模拟器被强制降级为 `BASIC`，模拟器截图不计为 AGSL/RenderEffect 原生折射通过。

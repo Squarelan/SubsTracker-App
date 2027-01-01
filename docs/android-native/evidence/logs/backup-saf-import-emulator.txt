@@ -1,0 +1,15 @@
+环境：Android 15 (API 35) 模拟器；debug 包；系统 DocumentsUI（SAF OpenDocument/CreateDocument）
+文件：/sdcard/Download/st-backup-valid.json（379 B）、st-backup-bad.json（9 B）、st-backup-oversize.json（5,242,943 B）
+
+1. 合法备份：
+   选择备份文件 -> Downloads -> st-backup-valid.json
+   预检：绑定实例 Pixel 7 QA；379 字节；SHA-256 9f6aae7f43f76a6e…；订阅/规则/分类 1/0/1；配置是/密钥否
+   截图：T10-backup-preflight-light.png
+   点击「开始恢复」
+   结果：应用显示「恢复完成 · 订阅 1 · 规则 3 · 分类 5 图标 2/1/1/0」（服务端返回真实统计）
+   截图：T11-backup-import-result-light.png
+2. 非法 JSON：
+   选择 st-backup-bad.json -> 应用显示「文件不是合法 JSON」，无恢复按钮；截图 T12-backup-invalid-light.png
+3. 超限文件：
+   选择 st-backup-oversize.json -> 应用显示「备份文件超过 5MB 上限（已读取 5242881 字节并拒绝）」；截图 T13-backup-oversize-light.png
+结果：PASS（合并且不含密钥路径、非法 JSON、5MiB+1 截断拒绝；替换/含密钥模式与真实服务端仍待补）

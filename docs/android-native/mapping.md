@@ -9,7 +9,7 @@
 | `lib/core/domain/*`（date/currency/expr/lunar/modes/icon/dashboard/schedule/widget/update） | `:domain` | Kotlin/JVM 纯逻辑；`ExprParser`、`CalendarDays`、`LunarCalendar`、`SubscriptionModes`、`IconCatalog/Resolver`、`ReminderPlanner`、`DashboardDates`、`WidgetSnapshot`、`UpdateParsing/AppVersion`、`BackupValidation`、`ChannelCatalog`、`GlassSpec`、`NavigationPreferences`。 |
 | `lib/data/models/*` + `lib/data/repositories/*` | `:domain/model` + `:domain/port` | 数据模型（Subscription/Payment/Reminder/Icon/Bootstrap/Dashboard/Logs/Restore/Update/SafeConfig）与 Repository 端口；HTTP 实现于 `:data/network/HttpApi.kt`。 |
 | `lib/core/network/api_client.dart` | `:data/network/HttpApi.kt` | 34 个端点、Bearer/Modes 头、单飞刷新、代次校验、错误映射、跨源跳转拒绝。 |
-| `lib/core/storage/server_storage.dart` + snapshots | `:data/store`, `:data/db` | Room（profile/cache/iconOutbox/reminderLedger/writeJournal/migrationRun/historyCache）+ DataStore + Android Keystore AES-GCM 会话存储。 |
+| `lib/core/storage/server_storage.dart` + snapshots | `:data/store`, `:data/db`, `:data/repository/IconOutboxFlusher.kt` | Room（profile/cache/iconOutbox/reminderLedger/writeJournal/migrationRun/historyCache）+ DataStore + Android Keystore AES-GCM 会话存储；图标 outbox 共享单飞 flush + CONNECTED 约束 WorkManager Worker + ConnectivityManager 回网触发。 |
 | `lib/core/theme/theme_controller.dart` / `app_theme.dart` | `:design/theme/Theme.kt` | 5 套主题、浅/深/系统、语义色、Miuix `Colors` 映射。 |
 | `lib/core/theme/navigation_preferences.dart` + `glass_spec.dart` | `:domain/model/NavigationPreferences.kt`, `:domain/logic/GlassSpec.kt` | 稳定 DockId、显示/搜索/滚动/动效/八参数材质、4 字素标签、未知 schema 保留、三锚点曲线。 |
 | `lib/core/domain/subscription_icon.dart` | `:domain/logic/IconCatalog.kt`, `:design/theme/IconMapping.kt` | 36 图标、10 色、规则、字符/Emoji 字节与标量边界、Miuix/Compose 图标映射。 |
@@ -18,7 +18,7 @@
 | `lib/features/subscriptions/*` | `:feature:subscriptions` | 列表/搜索/筛选/排序/四模式、详情、新增/编辑/克隆、计算器、日历/农历、图标选择与冲突、提醒规则、续订、付款编辑/删除、归档/回收站恢复。 |
 | `lib/features/dashboard/*` | `:feature:dashboard` | 统计卡、分类环图（图例选择/复位）、类型分布条、7 天到期与已付列表、汇率口径。 |
 | `lib/features/logs/*` | `:feature:logs` | 通知/调度双分页、筛选、游标翻页、重复游标停止、详情脱敏与复制。 |
-| `lib/features/settings/*` | `:feature:settings` | 设置首页、账号/应用锁、时区/时段、11 渠道/32 字段、MCP/第三方 API、备份恢复（5MiB 预检）、本地通知/Widget、外观导航（实时预览+八参数）、更新校验。 |
+| `lib/features/settings/*` | `:feature:settings` | 设置首页、账号/应用锁、时区/时段、11 渠道/32 字段、MCP/第三方 API、备份恢复（SAF 文件选择/导出、5MiB+1 拒绝、预检与合并恢复）、本地通知/Widget、外观导航（实时预览+八参数）、更新校验。 |
 | `lib/features/shell/*` + `core/widgets/liquid_glass.dart` + collapsing header | `:design/glass/*` | 单源纯内容录制、`LiquidDock`（拖动/预览/触感/选中指示/读屏单节点）、`FrostedHeader`（0→14dp 渐进模糊 + DST 式羽化）、`GlassAction`、`GlassSurface`、AGSL SDF 折射与降级路径。 |
 | `lib/features/widgets/*` + `android/.../*WidgetProvider.kt` | `app/Widgets.kt`, `domain/logic/WidgetSnapshot.kt` | 2×2 / 4×2 RemoteViews、锁定时脱敏、深链 `substracker://sub/{id}?serverId=`、旧 provider 类名保留。 |
 | `lib/features/update/*` + `UpdatePackageVerifier.kt` | `app/.../UpdateApkVerifier.kt`, `:feature:settings/UpdateScreen.kt` | GitHub latest/忽略/ABI 选择、SHA256SUMS、下载 .part 校验、包名/版本单调/签名校验、安装权限回跳。 |

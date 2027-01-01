@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="dev.sqdevs.substracker.data.HttpApiTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2027-01-01T00:19:48.146Z" hostname="sq-new" time="0.598">
+<testsuite name="dev.sqdevs.substracker.data.HttpApiTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2027-01-01T01:15:40.949Z" hostname="sq-new" time="0.607">
   <properties/>
-  <testcase name="loginRejectsBadUrlAndShowsServerMessage" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.277"/>
+  <testcase name="loginRejectsBadUrlAndShowsServerMessage" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.285"/>
   <testcase name="loginPostsContractAndPreservesSubpath" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.007"/>
   <testcase name="authenticatedRequestsInjectHeadersAndParseBootstrap" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.024"/>
   <testcase name="createAndDeleteUseExpectedEnvelopes" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.05"/>
-  <testcase name="unauthorizedClearsNoLocalSessionByItself" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.007"/>
-  <testcase name="nonJsonAndServerErrorsMapToProtocolOrFailure" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.094"/>
-  <testcase name="logsAndBackupParseDynamicShapes" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.122"/>
+  <testcase name="unauthorizedClearsNoLocalSessionByItself" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.006"/>
+  <testcase name="nonJsonAndServerErrorsMapToProtocolOrFailure" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.095"/>
+  <testcase name="logsAndBackupParseDynamicShapes" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.121"/>
   <testcase name="conflictCarriesPayloadForIconResolution" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.012"/>
-  <testcase name="redirectsAreNotFollowedWithCredentials" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.003"/>
+  <testcase name="redirectsAreNotFollowedWithCredentials" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.004"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[Possibly running android unit test without robolectric
 java.lang.RuntimeException: Method isLoggable in android.util.Log not mocked. See https://developer.android.com/r/studio-ui/build/not-mocked for details.
@@ -25,7 +25,7 @@ java.lang.RuntimeException: Method isLoggable in android.util.Log not mocked. Se
 	at mockwebserver3.MockWebServer.start(MockWebServer.kt:288)
 	at okhttp3.mockwebserver.MockWebServer.start(MockWebServer.kt:155)
 	at okhttp3.mockwebserver.MockWebServer.start$default(MockWebServer.kt:153)
-	at dev.sqdevs.substracker.data.HttpApiTest.setUp(HttpApiTest.kt:72)
+	at dev.sqdevs.substracker.data.HttpApiTest.setUp(HttpApiTest.kt:75)
 	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
 	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
 	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)

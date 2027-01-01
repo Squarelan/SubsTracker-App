@@ -1,0 +1,22 @@
+环境：Android 15 (API 35) 模拟器；debug applicationId dev.sqdevs.substracker.native.debug；Mock 服务 http://10.0.2.2:18765
+代码：IconOutboxFlusher + IconOutboxWorker + ConnectivityManager.NetworkCallback + AppViewModel 单飞 flush
+
+场景 A（回网自动 flush）
+1. adb shell cmd connectivity airplane-mode enable
+2. 详情页 -> 更多 -> 订阅图标 -> 选择 green -> 完成
+   观测：详情出现「图标待同步」徽标；Snackbar「已离线排队，恢复网络后自动重试」；截图 I07-offline-icon-queued-light.png
+3. adb shell cmd connectivity airplane-mode disable，等待 5s
+   观测：徽标消失；Mock /api/mobile/bootstrap 中 sub-netflix.iconState.revision=4, icon.color=green；icon_outbox 行数=0
+
+场景 B（进程被杀后 WorkManager 约束 Worker）
+1. 再次 airplane-mode enable；重复图标选择 purple -> 完成
+   Room icon_outbox：sub-netflix|expectedRevision=4|attempts=0|{"v":1,"mode":"auto","color":"purple"}
+   服务端仍 iconState.revision=4 green
+2. adb shell input keyevent 3；adb shell am kill dev.sqdevs.substracker.native.debug；确认 pid 为空
+3. adb shell cmd connectivity airplane-mode disable；等待 8s
+   logcat（已脱敏筛选见 workmanager-icon-outbox-emulator.log）：
+     WM-SystemJobScheduler: Scheduling work ID ... IconOutboxWorker, Job ID 2
+     WM-WorkerWrapper: Starting work for ... IconOutboxWorker
+     WM-WorkerWrapper: Worker result SUCCESS
+   进程由 WorkManager 拉起（pid=8056）；Mock 回读 sub-netflix.iconState.revision=5, icon.color=purple；icon_outbox 行数=0
+结果：PASS（合成 Mock；真实服务端与真机待补）

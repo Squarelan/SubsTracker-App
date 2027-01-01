@@ -1,0 +1,6 @@
+ro.build.version.sdk:
+35
+ro.product.model:
+sdk_gphone64_x86_64
+ro.build.characteristics:
+emulator
