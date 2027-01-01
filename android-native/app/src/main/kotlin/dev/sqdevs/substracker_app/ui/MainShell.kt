@@ -175,6 +175,7 @@ fun MainShell(
     fun isSubPaneRoute(r: AppRoute): Boolean =
         r is AppRoute.Subscriptions || r is AppRoute.SubscriptionDetail || r is AppRoute.SubscriptionNew ||
             r is AppRoute.SubscriptionEdit || r is AppRoute.SubscriptionClone
+    fun isSettingsPaneRoute(r: AppRoute): Boolean = r == AppRoute.Channels || r is AppRoute.ChannelDetail
 
     @Composable
     fun SubscriptionPaneContent(r: AppRoute) {
@@ -230,34 +231,69 @@ fun MainShell(
         }
     }
 
+    @Composable
+    fun SettingsPaneContent(r: AppRoute) {
+        when (r) {
+            is AppRoute.ChannelDetail -> ChannelDetailScreen(
+                channelId = r.id, config = config, serverName = serverName, chrome = chrome,
+                onBack = { nav.pop() },
+                onSaveConfig = { payload, cb -> vm.updateConfig(payload) { ok, msg -> cb(ok, msg ?: if (ok) "渠道配置已保存" else "保存失败") } },
+                onTest = { type, overrides, cb -> vm.testChannel(type, overrides) { ok, msg -> cb(ok, msg) } },
+            )
+            else -> ScreenScaffold(
+                title = "通知渠道", subtitle = serverName, collapse = 1f, largeTitle = false,
+                glassEnabled = state.glassEnabled, reduceMotion = state.reduceMotion,
+                showDock = false, navPrefs = state.navPrefs,
+            ) { padding ->
+                Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                    EmptyState("选择左侧渠道查看配置", "平板双栏保持同一渠道 ID；密钥不回显。")
+                }
+            }
+        }
+    }
+
     BoxWithConstraints(Modifier.fillMaxSize()) {
+        val subDual = nav.currentTab == DockId.SUBSCRIPTIONS && isSubPaneRoute(route)
+        val settingsDual = nav.currentTab == DockId.SETTINGS && isSettingsPaneRoute(route)
         val dualPane = AdaptiveLayout.shouldUseDualPane(
-            maxWidth.value, maxHeight.value,
-            nav.currentTab == DockId.SUBSCRIPTIONS && isSubPaneRoute(route),
+            maxWidth.value, maxHeight.value, subDual || settingsDual,
         )
         if (dualPane) {
             val railWidth = AdaptiveLayout.sideRailWidthForDualPaneDp(maxWidth.value).dp
             Box(Modifier.fillMaxSize()) {
                 Row(Modifier.fillMaxSize().padding(start = railWidth)) {
-                    Box(Modifier.weight(0.40f).fillMaxHeight()) {
-                        SubscriptionsScreen(
-                            subscriptions = subscriptions, categories = categories, timezone = timezone,
-                            serverName = serverName, lastSyncAt = state.lastSyncAt, syncing = state.syncing,
-                            offline = state.offline, syncError = state.syncError, chrome = chrome, actions = actions,
-                            onRefresh = { vm.refreshAll() }, onAdd = { nav.push(AppRoute.SubscriptionNew) },
-                            onOpen = { nav.push(AppRoute.SubscriptionDetail(it)) },
-                            onOpenServers = { vm.showLogin() },
-                            onOpenHistory = { nav.push(AppRoute.History(it)) },
-                            hiddenTabs = dev.sqdevs.substracker.domain.model.DockId.canonicalOrder.filter { it in state.navPrefs.hidden },
-                            onOpenHiddenTab = { nav.openHiddenTab(it) },
-                            showDock = false,
-                            selectedId = (route as? AppRoute.SubscriptionDetail)?.id
-                                ?: (route as? AppRoute.SubscriptionEdit)?.id
-                                ?: (route as? AppRoute.SubscriptionClone)?.id,
-                        )
-                    }
-                    Box(Modifier.weight(0.60f).fillMaxHeight()) {
-                        SubscriptionPaneContent(route)
+                    if (subDual) {
+                        Box(Modifier.weight(0.40f).fillMaxHeight()) {
+                            SubscriptionsScreen(
+                                subscriptions = subscriptions, categories = categories, timezone = timezone,
+                                serverName = serverName, lastSyncAt = state.lastSyncAt, syncing = state.syncing,
+                                offline = state.offline, syncError = state.syncError, chrome = chrome, actions = actions,
+                                onRefresh = { vm.refreshAll() }, onAdd = { nav.push(AppRoute.SubscriptionNew) },
+                                onOpen = { nav.push(AppRoute.SubscriptionDetail(it)) },
+                                onOpenServers = { vm.showLogin() },
+                                onOpenHistory = { nav.push(AppRoute.History(it)) },
+                                hiddenTabs = dev.sqdevs.substracker.domain.model.DockId.canonicalOrder.filter { it in state.navPrefs.hidden },
+                                onOpenHiddenTab = { nav.openHiddenTab(it) },
+                                showDock = false,
+                                selectedId = (route as? AppRoute.SubscriptionDetail)?.id
+                                    ?: (route as? AppRoute.SubscriptionEdit)?.id
+                                    ?: (route as? AppRoute.SubscriptionClone)?.id,
+                            )
+                        }
+                        Box(Modifier.weight(0.60f).fillMaxHeight()) {
+                            SubscriptionPaneContent(route)
+                        }
+                    } else {
+                        Box(Modifier.weight(0.42f).fillMaxHeight()) {
+                            ChannelsScreen(
+                                config = config, serverName = serverName, chrome = chrome, onBack = { nav.pop() },
+                                onOpenChannel = { nav.push(AppRoute.ChannelDetail(it)) },
+                                onSaveConfig = { payload, cb -> vm.updateConfig(payload) { ok, msg -> cb(ok, msg ?: if (ok) "配置已保存" else "保存失败") } },
+                            )
+                        }
+                        Box(Modifier.weight(0.58f).fillMaxHeight()) {
+                            SettingsPaneContent(route)
+                        }
                     }
                 }
                 SideRail(

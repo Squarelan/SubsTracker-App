@@ -7,10 +7,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -105,6 +108,7 @@ fun LogsScreen(
 ) {
     val colors = AppTheme.colors
     val context = LocalContext.current
+    val wideLayout = LocalConfiguration.current.screenWidthDp >= 1080
     val listState = rememberLazyListState()
     var tab by rememberSaveable { mutableStateOf("notify") }
     var subFilter by rememberSaveable { mutableStateOf("") }
@@ -201,56 +205,28 @@ fun LogsScreen(
             }, enabled = !(if (tab == "notify") notifyLoading else schedulerLoading))
         },
         modals = {
-            notifyDetail?.let { entry ->
-                LogDetailDialog(
-                    title = "通知日志详情",
-                    lines = listOf(
-                        "时间" to LogRedactor.redact(entry.timestamp),
-                        "订阅" to LogRedactor.redact(entry.subId.ifBlank { "未知" }),
-                        "规则" to LogRedactor.redact(entry.ruleId ?: "未知"),
-                        "渠道" to LogRedactor.redact(entry.channel.ifBlank { "未知" }),
-                        "状态" to if (entry.status == "success") "成功" else "失败",
-                        "标题" to LogRedactor.redact(entry.title),
-                        "内容" to LogRedactor.redact(entry.content),
-                        "错误" to LogRedactor.redact(entry.error),
-                    ),
-                    onDismiss = { notifyDetail = null },
-                    onCopy = { copyRedacted(context, buildString {
-                        appendLine("时间: ${entry.timestamp}"); appendLine("订阅: ${entry.subId}"); appendLine("渠道: ${entry.channel}")
-                        appendLine("状态: ${entry.status}"); appendLine("标题: ${entry.title}"); appendLine("内容: ${entry.content}"); appendLine("错误: ${entry.error}")
-                    }) },
-                )
-            }
-            schedulerDetail?.let { entry ->
-                LogDetailDialog(
-                    title = "调度日志详情",
-                    lines = listOf(
-                        "开始" to LogRedactor.redact(entry.startedAt),
-                        "结束" to LogRedactor.redact(entry.finishedAt),
-                        "耗时" to duration(entry.startedAt, entry.finishedAt),
-                        "时区" to entry.timezone,
-                        "当前时段" to entry.currentHour.ifBlank { "未知" },
-                        "允许时段" to entry.configuredHours.joinToString(", ").ifBlank { "未知（每整点）" },
-                        "是否在窗口" to if (entry.inWindow) "是" else "否",
-                        "扫描 / 匹配 / 去重" to "${entry.checkedCount} / ${entry.matchedCount} / ${entry.dedupedCount}",
-                        "发送 / 自动续订" to "${entry.sentCount} / ${entry.autoRenewedCount}",
-                        "投递尝试 / 成功 / 失败" to listOf(entry.attempted, entry.successCount, entry.failedCount).joinToString(" / ") { it?.toString() ?: "未知" },
-                        "状态" to entry.status,
-                        "原因" to LogRedactor.redact(entry.reason ?: "未知"),
-                        "上下文" to LogRedactor.redact(entry.extra?.toString() ?: "未知"),
-                    ),
-                    onDismiss = { schedulerDetail = null },
-                    onCopy = { copyRedacted(context, buildString {
-                        appendLine("开始: ${entry.startedAt}"); appendLine("状态: ${entry.status}"); appendLine("时区: ${entry.timezone}")
-                        appendLine("扫描: ${entry.checkedCount} 匹配: ${entry.matchedCount} 发送: ${entry.sentCount} 自动续订: ${entry.autoRenewedCount}")
-                        appendLine("原因: ${entry.reason ?: "未知"}"); appendLine("上下文: ${entry.extra}")
-                    }) },
-                )
+            if (!wideLayout) {
+                notifyDetail?.let { entry ->
+                    LogDetailDialog(
+                        title = "通知日志详情", lines = notifyDetailLines(entry),
+                        onDismiss = { notifyDetail = null },
+                        onCopy = { copyRedacted(context, notifyCopyText(entry)) },
+                    )
+                }
+                schedulerDetail?.let { entry ->
+                    LogDetailDialog(
+                        title = "调度日志详情", lines = schedulerDetailLines(entry),
+                        onDismiss = { schedulerDetail = null },
+                        onCopy = { copyRedacted(context, schedulerCopyText(entry)) },
+                    )
+                }
             }
         },
     ) { padding ->
+        Row(Modifier.fillMaxSize()) {
         LazyColumn(
-            state = listState, modifier = Modifier.fillMaxSize(),
+            state = listState,
+            modifier = if (wideLayout) Modifier.weight(1f).fillMaxHeight() else Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -331,6 +307,83 @@ fun LogsScreen(
                 }
             }
             item(key = "tail") { Spacer(Modifier.height(20.dp)) }
+        }
+        if (wideLayout) {
+            Box(Modifier.weight(0.46f).fillMaxHeight().padding(start = 4.dp)) {
+                InlineLogDetail(
+                    notifyEntry = notifyDetail, schedulerEntry = schedulerDetail,
+                    onCopy = { copyRedacted(context, it) },
+                    onClose = { notifyDetail = null; schedulerDetail = null },
+                )
+            }
+        }
+        }
+    }
+}
+
+private fun notifyDetailLines(entry: NotifyLogEntry): List<Pair<String, String>> = listOf(
+    "时间" to LogRedactor.redact(entry.timestamp),
+    "订阅" to LogRedactor.redact(entry.subId.ifBlank { "未知" }),
+    "规则" to LogRedactor.redact(entry.ruleId ?: "未知"),
+    "渠道" to LogRedactor.redact(entry.channel.ifBlank { "未知" }),
+    "状态" to if (entry.status == "success") "成功" else "失败",
+    "标题" to LogRedactor.redact(entry.title),
+    "内容" to LogRedactor.redact(entry.content),
+    "错误" to LogRedactor.redact(entry.error),
+)
+
+private fun notifyCopyText(entry: NotifyLogEntry): String = buildString {
+    appendLine("时间: ${entry.timestamp}"); appendLine("订阅: ${entry.subId}"); appendLine("渠道: ${entry.channel}")
+    appendLine("状态: ${entry.status}"); appendLine("标题: ${entry.title}"); appendLine("内容: ${entry.content}"); appendLine("错误: ${entry.error}")
+}
+
+private fun schedulerDetailLines(entry: SchedulerLogEntry): List<Pair<String, String>> = listOf(
+    "开始" to LogRedactor.redact(entry.startedAt),
+    "结束" to LogRedactor.redact(entry.finishedAt),
+    "耗时" to duration(entry.startedAt, entry.finishedAt),
+    "时区" to entry.timezone,
+    "当前时段" to entry.currentHour.ifBlank { "未知" },
+    "允许时段" to entry.configuredHours.joinToString(", ").ifBlank { "未知（每整点）" },
+    "是否在窗口" to if (entry.inWindow) "是" else "否",
+    "扫描 / 匹配 / 去重" to "${entry.checkedCount} / ${entry.matchedCount} / ${entry.dedupedCount}",
+    "发送 / 自动续订" to "${entry.sentCount} / ${entry.autoRenewedCount}",
+    "投递尝试 / 成功 / 失败" to listOf(entry.attempted, entry.successCount, entry.failedCount).joinToString(" / ") { it?.toString() ?: "未知" },
+    "状态" to entry.status,
+    "原因" to LogRedactor.redact(entry.reason ?: "未知"),
+    "上下文" to LogRedactor.redact(entry.extra?.toString() ?: "未知"),
+)
+
+private fun schedulerCopyText(entry: SchedulerLogEntry): String = buildString {
+    appendLine("开始: ${entry.startedAt}"); appendLine("状态: ${entry.status}"); appendLine("时区: ${entry.timezone}")
+    appendLine("扫描: ${entry.checkedCount} 匹配: ${entry.matchedCount} 发送: ${entry.sentCount} 自动续订: ${entry.autoRenewedCount}")
+    appendLine("原因: ${entry.reason ?: "未知"}"); appendLine("上下文: ${entry.extra}")
+}
+
+@Composable
+private fun InlineLogDetail(
+    notifyEntry: NotifyLogEntry?, schedulerEntry: SchedulerLogEntry?, onCopy: (String) -> Unit, onClose: () -> Unit,
+) {
+    val colors = AppTheme.colors
+    val title = when { notifyEntry != null -> "通知日志详情"; schedulerEntry != null -> "调度日志详情"; else -> "日志详情" }
+    val lines = notifyEntry?.let { notifyDetailLines(it) } ?: schedulerEntry?.let { schedulerDetailLines(it) } ?: emptyList()
+    val copyText = notifyEntry?.let { notifyCopyText(it) } ?: schedulerEntry?.let { schedulerCopyText(it) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(end = 12.dp)) {
+        if (lines.isEmpty()) {
+            SectionCard(title = title) {
+                Text("选择左侧一条日志查看脱敏详情；宽屏下从右侧面板展开，不遮挡列表。", color = colors.secondaryText, fontSize = 13.sp)
+            }
+        } else {
+            SectionCard(title = title) {
+                lines.forEach { (label, value) ->
+                    Text(label, color = colors.secondaryText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
+                    Text(LogRedactor.redact(value).ifBlank { "未知" }, color = colors.onBackground, fontSize = 13.sp)
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (copyText != null) AppButton("复制脱敏内容", { onCopy(copyText) }, Modifier.weight(1f), secondary = true)
+                    AppButton("关闭", onClose, Modifier.weight(1f), secondary = true)
+                }
+            }
         }
     }
 }

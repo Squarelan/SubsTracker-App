@@ -174,14 +174,25 @@ private fun SummaryCards(stats: DashboardStats) {
     val yearly = stats.yearlyExpense
     val recurring = stats.recurringExpense
     val active = stats.activeSubscriptions
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatCard("本月实付", formatAmount(monthly.amount, "CNY"), trendLabel(monthly), Modifier.weight(1f))
-            StatCard("本年实付", formatAmount(yearly.amount, "CNY"), "月均 " + formatAmount(yearly.monthlyAverage, "CNY"), Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatCard("活跃周期折算", formatAmount(recurring.monthly, "CNY") + "/月", "年化 " + formatAmount(recurring.yearly, "CNY"), Modifier.weight(1f))
-            StatCard("活跃 / 总数 · 临期", "${active.active} / ${active.total} · ${active.expiringSoon}", "仅活跃周期计入折算；永久与一次性不计入", Modifier.weight(1f))
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth >= 900.dp) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StatCard("本月实付", formatAmount(monthly.amount, "CNY"), trendLabel(monthly), Modifier.weight(1f))
+                StatCard("本年实付", formatAmount(yearly.amount, "CNY"), "月均 " + formatAmount(yearly.monthlyAverage, "CNY"), Modifier.weight(1f))
+                StatCard("活跃周期折算", formatAmount(recurring.monthly, "CNY") + "/月", "年化 " + formatAmount(recurring.yearly, "CNY"), Modifier.weight(1f))
+                StatCard("活跃 / 总数 · 临期", "${active.active} / ${active.total} · ${active.expiringSoon}", "仅活跃周期计入折算；永久与一次性不计入", Modifier.weight(1f))
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    StatCard("本月实付", formatAmount(monthly.amount, "CNY"), trendLabel(monthly), Modifier.weight(1f))
+                    StatCard("本年实付", formatAmount(yearly.amount, "CNY"), "月均 " + formatAmount(yearly.monthlyAverage, "CNY"), Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    StatCard("活跃周期折算", formatAmount(recurring.monthly, "CNY") + "/月", "年化 " + formatAmount(recurring.yearly, "CNY"), Modifier.weight(1f))
+                    StatCard("活跃 / 总数 · 临期", "${active.active} / ${active.total} · ${active.expiringSoon}", "仅活跃周期计入折算；永久与一次性不计入", Modifier.weight(1f))
+                }
+            }
         }
     }
 }
@@ -212,6 +223,24 @@ private val chartPalette = listOf(
 
 @Composable
 private fun Charts(stats: DashboardStats, selectedCategory: String?, onSelect: (String?) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth >= 900.dp) {
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Box(Modifier.weight(1f)) { CategoryChartCard(stats, selectedCategory, onSelect) }
+                Box(Modifier.weight(1f)) { TypeChartCard(stats) }
+            }
+        } else {
+            Column {
+                CategoryChartCard(stats, selectedCategory, onSelect)
+                Spacer(Modifier.height(14.dp))
+                TypeChartCard(stats)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategoryChartCard(stats: DashboardStats, selectedCategory: String?, onSelect: (String?) -> Unit) {
     val colors = AppTheme.colors
     val categoryTotal = stats.expenseByCategory.sumOf { it.amount }.takeIf { it > 0 } ?: 0.0
     SectionCard(title = "年度支出分类") {
@@ -248,7 +277,11 @@ private fun Charts(stats: DashboardStats, selectedCategory: String?, onSelect: (
             }
         }
     }
-    Spacer(Modifier.height(14.dp))
+}
+
+@Composable
+private fun TypeChartCard(stats: DashboardStats) {
+    val colors = AppTheme.colors
     SectionCard(title = "类型分布") {
         if (stats.expenseByType.isEmpty()) {
             Text("暂无类型分布数据。", color = colors.secondaryText, fontSize = 13.sp)

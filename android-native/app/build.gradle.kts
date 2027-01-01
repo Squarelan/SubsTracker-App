@@ -12,8 +12,8 @@ android {
         applicationId = "dev.sqdevs.substracker"
         minSdk = 24
         targetSdk = 36
-        versionCode = 3001
-        versionName = "2.0.0-native.preview.1"
+        versionCode = 3002
+        versionName = "2.0.0-native.preview.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
     }
@@ -26,11 +26,23 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    signingConfigs {
+        create("preview") {
+            // Test-only preview key (same certificate as the original debug preview key).
+            // Never use this keystore for production distribution/signing.
+            storeFile = rootProject.file("keystore/preview-test.jks")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".native.debug"
             versionNameSuffix = "-debug"
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("preview")
         }
         create("qa") {
             initWith(getByName("debug"))
@@ -38,12 +50,13 @@ android {
             versionNameSuffix = "-qa"
             matchingFallbacks += listOf("debug")
             isDebuggable = true
+            signingConfig = signingConfigs.getByName("preview")
         }
         create("benchmark") {
             initWith(getByName("release"))
             applicationIdSuffix = ".native.benchmark"
             versionNameSuffix = "-benchmark"
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("preview")
             matchingFallbacks += listOf("release")
             isDebuggable = false
         }
@@ -51,7 +64,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("preview")
         }
     }
 

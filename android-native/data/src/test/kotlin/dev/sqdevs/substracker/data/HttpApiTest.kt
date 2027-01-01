@@ -192,4 +192,103 @@ class HttpApiTest {
         assertTrue(restore is ApiResult.Success)
         assertEquals(1, (restore as ApiResult.Success).value.icons!!.conflicts)
     }
+
+    @Test fun fourModesCreateAndRenewPayloads() = runTest {
+        sessions.saveSession("srv-a", AuthSession("tok", "2099-01-01T00:00:00Z", 999999))
+        for (mode in listOf("cycle", "reset", "once", "lifetime")) {
+            enqueue(200, """{"success":true,"subscription":{"id":"sub-$mode","name":"Mode $mode","subscriptionMode":"$mode","expiryDate":"2027-02-01","amount":12.5,"currency":"CNY"}}""")
+            val created = api.create("srv-a", buildJsonObject { put("name", "Mode $mode"); put("subscriptionMode", mode) })
+            assertTrue(created is ApiResult.Success)
+            assertEquals(mode, (created as ApiResult.Success).value.subscriptionMode)
+            val req = server.takeRequest()
+            assertEquals("/base/api/subscriptions", req.path)
+            assertTrue(req.body.readUtf8().contains("\"subscriptionMode\":\"$mode\""))
+        }
+        enqueue(200, """{"success":true,"subscription":{"id":"sub-cycle","name":"Mode cycle","subscriptionMode":"cycle","expiryDate":"2027-03-01","periodMultiplier":2}}""")
+        val renewed = api.renew("srv-a", "sub-cycle", "2027-02-01", 25.0, 2, "manual")
+        assertTrue(renewed is ApiResult.Success)
+        assertEquals("2027-03-01", (renewed as ApiResult.Success).value.expiryDate)
+        val req = server.takeRequest()
+        assertEquals("/base/api/subscriptions/sub-cycle/renew", req.path)
+        val body = req.body.readUtf8()
+        assertTrue(body.contains("\"periodMultiplier\":2") && body.contains("\"amount\":25.0") && body.contains("\"paymentDate\":\"2027-02-01\""))
+    }
+
+    @Test fun historyAndRestoreContract() = runTest {
+        sessions.saveSession("srv-a", AuthSession("tok", "2099-01-01T00:00:00Z", 999999))
+        enqueue(200, """{"state":"archived","items":[{"id":"old-1","name":"Old","subscriptionMode":"cycle","expiryDate":"2026-12-01","revision":4}],"nextCursor":"c2","serverNow":"2027-01-01T00:00:00Z","retentionDays":7,"timezone":"Asia/Shanghai"}""")
+        val page = api.history("srv-a", "archived", null, "Old", 30)
+        assertTrue(page is ApiResult.Success)
+        assertEquals("old-1", (page as ApiResult.Success).value.items.single().id)
+        val histReq = server.takeRequest()
+        assertTrue(histReq.path!!.startsWith("/base/api/subscription-history?"))
+        assertTrue(histReq.path!!.contains("state=archived") && histReq.path!!.contains("q=Old"))
+        enqueue(200, """{"success":true,"subscription":{"id":"old-1","name":"Old","subscriptionMode":"cycle","expiryDate":"2027-02-01","revision":5,"lifecycleState":"normal"}}""")
+        val restored = api.restore("srv-a", "old-1", 4, "mut-restore-1")
+        assertTrue(restored is ApiResult.Success)
+        val req = server.takeRequest()
+        assertEquals("/base/api/subscriptions/old-1/restore", req.path)
+        val body = req.body.readUtf8()
+        assertTrue(body.contains("\"expectedRevision\":4") && body.contains("\"mutationId\":\"mut-restore-1\""))
+        enqueue(410, """{"success":false,"message":"恢复已过期"}""")
+        val expired = api.restore("srv-a", "old-1", 4, "mut-restore-2")
+        assertTrue(expired is ApiResult.Invalid)
+        assertEquals("资源已过期或不可用", (expired as ApiResult.Invalid).message)
+    }
+
+    @Test fun iconConflictResolutionUsesLatestRevisionAndNewMutation() = runTest {
+        sessions.saveSession("srv-a", AuthSession("tok", "2099-01-01T00:00:00Z", 999999))
+        enqueue(409, """{"success":false,"message":"icon conflict","iconState":{"revision":7,"icon":{"v":1,"mode":"symbol","value":"cloud","color":"blue"}}}""")
+        val conflict = api.putIcon("srv-a", "s1", 6, "mut-old", SubscriptionIconPreference(1, "symbol", "book", "red"))
+        assertTrue(conflict is ApiResult.Conflict)
+        server.takeRequest()
+        enqueue(200, """{"iconState":{"revision":8,"icon":{"v":1,"mode":"symbol","value":"book","color":"red"}}}""")
+        val resolved = api.putIcon("srv-a", "s1", 7, "mut-new", SubscriptionIconPreference(1, "symbol", "book", "red"))
+        assertTrue(resolved is ApiResult.Success)
+        assertEquals(8, (resolved as ApiResult.Success).value.revision)
+        val body = server.takeRequest().body.readUtf8()
+        assertTrue(body.contains("\"expectedRevision\":7") && body.contains("\"mutationId\":\"mut-new\""))
+    }
+
+    @Test fun backupReplaceAndIncludeSecretsContract() = runTest {
+        sessions.saveSession("srv-a", AuthSession("tok", "2099-01-01T00:00:00Z", 999999))
+        enqueue(200, """{"format":"substracker-backup","subscriptions":[]}""")
+        val export = api.exportBackup("srv-a", true)
+        assertTrue(export is ApiResult.Success)
+        assertTrue(server.takeRequest().path!!.endsWith("/base/api/backup?includeSecrets=1"))
+        enqueue(200, """{"success":true,"message":"替换完成","stats":{"subscriptions":3,"reminderRules":4,"categories":2,"configRestored":true,"secretsApplied":true,"icons":{"applied":3,"skipped":0,"conflicts":0,"failed":0}}}""")
+        val restore = api.importBackup("srv-a", buildJsonObject { put("format", "substracker-backup") }, "replace", true)
+        assertTrue(restore is ApiResult.Success)
+        assertEquals(3, (restore as ApiResult.Success).value.subscriptions)
+        val req = server.takeRequest()
+        assertEquals("/base/api/restore", req.path)
+        val body = req.body.readUtf8()
+        assertTrue(body.contains("\"mode\":\"replace\"") && body.contains("\"includeSecrets\":true"))
+    }
+
+    @Test fun reminderChannelAndCursorContracts() = runTest {
+        sessions.saveSession("srv-a", AuthSession("tok", "2099-01-01T00:00:00Z", 999999))
+        enqueue(200, """{"success":true}""")
+        assertTrue(api.applyPresetReminders("srv-a", "s1") is ApiResult.Success)
+        assertTrue(server.takeRequest().body.readUtf8().contains("\"preset\":true"))
+        enqueue(200, """{"success":true,"rules":[{"id":"r1","type":"before_expiry","value":3,"unit":"days","matchMode":"exact","repeatUntil":"renewed","isEnabled":true}]}""")
+        val rules = api.replaceReminders("srv-a", "s1", listOf(dev.sqdevs.substracker.domain.model.ReminderRule(id = "r1")))
+        assertTrue(rules is ApiResult.Success)
+        assertEquals(1, (rules as ApiResult.Success).value.size)
+        val rr = server.takeRequest()
+        assertEquals("PUT", rr.method)
+        assertTrue(rr.body.readUtf8().contains("\"rules\""))
+        enqueue(200, """{"success":true,"message":"测试通知发送成功"}""")
+        val test = api.testChannel("srv-a", "telegram", linkedMapOf("TG_CHAT_ID" to "123", "CLEAR_SECRET_FIELDS" to listOf("TG_BOT_TOKEN")))
+        assertTrue(test is ApiResult.Success)
+        val tc = server.takeRequest()
+        assertEquals("/base/api/test-notification", tc.path)
+        val tcBody = tc.body.readUtf8()
+        assertTrue(tcBody.contains("\"type\":\"telegram\"") && tcBody.contains("CLEAR_SECRET_FIELDS"))
+        enqueue(200, """{"logs":[{"key":"k2","timestamp":"2027-01-01T01:00:00Z","subId":"s1","channel":"bark","status":"success"}],"cursor":"c3","hasMore":false}""")
+        val logs = api.notifyLogs("srv-a", "s1", "bark", "success", 20, "c2")
+        assertTrue(logs is ApiResult.Success)
+        val lr = server.takeRequest()
+        assertTrue(lr.path!!.contains("cursor=c2") && lr.path!!.contains("limit=20") && lr.path!!.contains("channel=bark"))
+    }
 }

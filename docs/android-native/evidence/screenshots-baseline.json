@@ -1,0 +1,202 @@
+{
+  "files": {
+    "A02-login-light.png": {
+      "width": 1080,
+      "height": 2400,
+      "sha256": "17a7f8e77bfcbe1573daa5d2578a28afb90f5390f42fbaa2c6b41b8fcc802f32",
+      "bytes": 129296
+    },
+    "API24-list-light.png": {
+      "width": 1080,
+      "height": 2400,
+      "sha256": "938201a833cdfb6e98aef3e70de630405fc90c506e1ad39432d6cbcd5030b3b4",
+      "bytes": 263502
+    },
+    "API33-list-light.png": {
+      "width": 1080,
+      "height": 2400,
+      "sha256": "d4c989cef8f0cb42fb10502cdf9c4bf3a37dacf04191ebf8b24aef817d68b808",
+      "bytes": 271887
+    },
+    "D01-dashboard-dark.png": {
+      "width": 1080,
+      "height": 2400,
+      "sha256": "b37cb3e6031ce26426ae2ab0b5d454aa9087804a9d5f98dcbbb370a3a4cbe6e3",
+      "bytes": 239434
+    },
+    "D01-dashboard-light.png": {
+      "width": 1080,
+      "height": 2400,
+      "sha256": "6da19c0808058314b50b3f9973c35ab21af4a39956e9d87edf1e6afcf24ceacb",
+      "bytes": 229357
+    },
+    "GLASS-fallback-light.png": {
+      "width": 1080,
+      "height": 2400,
+      "sha256": "2aed143f43bb995cb4ae39b0a5dde176021b156bed183ea40da6846aaf6497b5",
+      "bytes": 421220
+    },
+    "I01-icon-picker-light.png": {
+      "width": 1080,
+      "height": 2400,
+      "sha256": "a7de93b7bed9ce70985349a0ade4e16323f3bcdf0ea37fa60b07dee8adedc920",
+      "bytes": 202949
+    },
+    "I07-offline-icon-queued-light.png": {
+      "width": 1080,
+      "height": 2400,
+      "sha256": "f002c860dba5710194b51363405253fdd27b4edfe7491c3f9219f32a079e4fe7",
+      "bytes": 188323
+    },
+    "L01-logs-light.png": {
+      "width": 1080,
+      "height": 2400,
+      "sha256": "31f0dac7de2e01d8dcdbd49a67b82e384929beec8d52896f343e790e992fb2ad",
+      "bytes": 131800
+    },
+    "MIG01-legacy-locked-login.png": {
+      "width": 1080,
+      "height": 2400,
+      "sha256": "3030bd7a7d778e93f9fa59d1a33190bad42e515024730351de3eb9be0d341385",
+      "bytes": 195080
+    },
+    "MIG02-legacy-full-migrated.png": {
+      "width": 1080,
+      "height": 2400,
+      "sha256": "6647a7a7d5b63d86e401635f63bc81f7d89c2471aa031cb703048f1f0614fb30",
+      "bytes": 201127
+    },
+    "RELEASE-https-list-api31.png": {
+      "width": 1080,
+      "height": 2400,
+      "sha256": "4912e8eb4421947dd6d9a81a6fa17efc012e162ed165b9275427deadc928351c",
+      "bytes": 275962
+    },
+    "S01-list-dark.png": {
+      "width": 1080,
+      "height": 2400,
+      "sha256": "5c04975ae877b4cf24a1752c2c63916d41b5920a942d18e299d9f029eef4e0c1",
+      "bytes": 269129
+    },
+    "S01-list-light.png": {
+      "width": 1080,
+      "height": 2400,
+      "sha256": "fa7a22c0ddf6a55aaf8ee76179d85b9ae62c7fb8de15dbfe5fcd531f8e3ba63c",
+      "bytes": 262068
+    },
+    "S03-detail-light.png": {
+      "width": 1080,
+      "height": 2400,
+      "sha256": "dbc75c0d50068b107374c55c991872c2abdc79174cf24413207a921a720aef72",
+      "bytes": 177846
+    },
+    "S04-form-light.png": {
+      "width": 1080,
+      "height": 2400,
+      "sha256": "61d8845c9b8ca8743b713b5cb476d1daf745c837fcb28937c23ef81c0ddede35",
+      "bytes": 208423
+    },
+    "S08-renew-sheet-light.png": {
+      "width": 1080,
+      "height": 2400,
+      "sha256": "df8758853d0e6d0e2302a30519caffd25401d1d5d6fb8d7fc6a30aa11f6fdda0",
+      "bytes": 162869
+    },
+    "T01-settings-light.png": {
+      "width": 1080,
+      "height": 2400,
+      "sha256": "d3be6b8b72dfe10af48c848d4ba738db11952e69f7fd1d503331cb626c0fff5a",
+      "bytes": 230297
+    },
+    "T03-schedule-light.png": {
+      "width": 1080,
+      "height": 2400,
+      "sha256": "3b237219769e1f6064851b309db5a371828c3571f5fb7bc23cf23d85af770beb",
+      "bytes": 273474
+    },
+    "T04-channels-light.png": {
+      "width": 1080,
+      "height": 2400,
+      "sha256": "74a216c18f1953e8f3a2f139a7ab06429a6ed408f7e072ae21362dce77e60cf3",
+      "bytes": 257701
+    },
+    "T05-telegram-light.png": {
+      "width": 1080,
+      "height": 2400,
+      "sha256": "3d775e3abcda20a895fcb0ecfe6dfa58f5fd8943a36b579f2182c87e3171f170",
+      "bytes": 169564
+    },
+    "T06-mcp-light.png": {
+      "width": 1080,
+      "height": 2400,
+      "sha256": "2d98e8e7e1e7b0cdcc34489cbef88ad50415e3435e89f7b601cab785f6efa43c",
+      "bytes": 240776
+    },
+    "T07-backup-light.png": {
+      "width": 1080,
+      "height": 2400,
+      "sha256": "dfb38ee3bbed862500d518b26f31465c54a66f16394a3b3546f478c55d7602d1",
+      "bytes": 190969
+    },
+    "T09-appearance-light.png": {
+      "width": 1080,
+      "height": 2400,
+      "sha256": "5083fe3fc3d168215e3d1a477776bec3b92c481228632a66cc41a666739e755b",
+      "bytes": 302515
+    },
+    "T10-backup-preflight-light.png": {
+      "width": 1080,
+      "height": 2400,
+      "sha256": "bd45a1e657e11dd474ea0d7bbe7f56a61c724f50a8c004c79ac3bb3e03460424",
+      "bytes": 298858
+    },
+    "T11-backup-import-result-light.png": {
+      "width": 1080,
+      "height": 2400,
+      "sha256": "ab45a9ed04a243765ff54133226db3cc9f353d8990b18fd4431e6130ee336d6b",
+      "bytes": 209203
+    },
+    "T12-backup-invalid-light.png": {
+      "width": 1080,
+      "height": 2400,
+      "sha256": "19a3a690e321b21adf2a0fc2d7e0ef0271232b6ab1bbce0401581fd70e94d286",
+      "bytes": 199757
+    },
+    "T13-backup-oversize-light.png": {
+      "width": 1080,
+      "height": 2400,
+      "sha256": "4e18477e089e2df0e05fce025eb3158dc483dd49d7a0a7b831ce784837381b51",
+      "bytes": 213635
+    },
+    "TAB01-list-light.png": {
+      "width": 2560,
+      "height": 1600,
+      "sha256": "131ea047a16e0b0baf43d03a047f31dd7c1b3417d1b0f5484cfe588da55e6756",
+      "bytes": 187273
+    },
+    "TAB02-dashboard-light.png": {
+      "width": 2560,
+      "height": 1600,
+      "sha256": "f073cc2cbe5311afcab0ef0360ce00e70bd0f49ceeb76da2c88310bf3b858976",
+      "bytes": 173638
+    },
+    "TAB03-dual-pane-list-light.png": {
+      "width": 2560,
+      "height": 1600,
+      "sha256": "b7ca3f2c5b1d9c7de573869118003111c53e4e3ff5edec6e631d805fa5f26d8a",
+      "bytes": 234414
+    },
+    "TAB04-dual-pane-detail-light.png": {
+      "width": 2560,
+      "height": 1600,
+      "sha256": "2c11a6cc623a8e70b28a6ecfeb06191aeff3237c7201487293facd4b4e083314",
+      "bytes": 310743
+    },
+    "TAB05-font2-dual-pane-light.png": {
+      "width": 2560,
+      "height": 1600,
+      "sha256": "f4c1101323150b9e52da434260198e4c4cede540d1120ed92ee422384c7e8126",
+      "bytes": 232052
+    }
+  }
+}

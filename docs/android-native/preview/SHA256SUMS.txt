@@ -1,1 +1,1 @@
-c41568ac0c662952a68bdd1d2c95b2012808dba7fd237c4cb81f69fcaa3d26f2  SubsTracker-2.0.0-native.preview.1-qa.apk
+7cb7b15ac4189516330d1251eb9becccd7aa455fcc279267c9e2194dce969f1b  SubsTracker-2.0.0-native.preview.2-qa.apk
