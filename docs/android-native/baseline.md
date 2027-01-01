@@ -6,7 +6,7 @@
 - 起点分支：`feat/android-r2/ci`
 - 起点 SHA：`75c8c697296b3ecd33840b71e394fbd7404e74b5`（远端最新，握手包记录为基线）
 - 交接快照 SHA：`f09d431744dc0cd925e20baf3afc746d7e03d564`（远端已不可 fetch，包内 reference/r2 为筛选快照）
-- 开发分支：`feat/android-native-compose`（从 75c8c69 创建，未合并、未 push、未发布）
+- 开发分支：`feat/android-native-compose`（从 75c8c69 创建，已推送独立分支，未合并、未发布）
 - 旧 Flutter 工程保持可构建；原生工程只写入 `android-native/**`、`docs/android-native/**`、`.github/workflows/android-native-ci.yml`。
 
 ## 工具链与环境

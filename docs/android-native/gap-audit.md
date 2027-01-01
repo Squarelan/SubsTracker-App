@@ -4,11 +4,12 @@
 
 `docs/android-native/acceptance.csv` 共 114 项（原始交接 matrix/acceptance.csv）：
 
-- `PASS`：3 项（MODE-M02/M03 向量、NATIVE-18 预览包检查）
-- `部分通过`：13 项（R2-D01..D04、C03、U01、U05、U06、U07、I01、I07、I10、MODE-M05）
-- `未执行`：98 项
+- `PASS` / `PASS(向量)`：4 项（MODE-M02/M03 向量、NATIVE-18 预览包检查、NATIVE-20 固定签名与覆盖安装）
+- `部分通过`（含限定项）：19 项（R2-D01..D04、C03、U01、U05、U06、U07、I01、I07、I10、MODE-M05，以及基线检查/版本解析/深浅色/API 单测等已备脚本或单测项）
+- `未执行（…）`：69 项（真实服务端/跨端契约 53、真机或系统交互 10、Release 样本/折叠屏/多窗口/TalkBack/107×3/非生产鉴权各 1）
+- `BLOCKED（…）`：22 项（真机系统认证/外部观察 13、同签升级/迁移故障注入 4、性能 1、真机通知 Widget/重启 2、折叠屏输入法 1、系统栏真机 ROM 1）
 
-未执行项并不等同于未实现：其中大量条目需要真实服务端、实体设备、同签升级、跨端 iOS/Web 联动或 GitHub Actions 远端矩阵。逐项核对代码后的结论如下。
+已无裸 `未执行` 状态：每行都补充了「实现核对 / 阻塞类别 / 后续动作」。未执行与 BLOCKED 项并不等同于未实现：大量条目需要真实服务端、实体设备、同签升级、跨端 iOS/Web 联动或 107×3 实机采集。逐项核对代码后的结论如下。
 
 ## 2. 页面与业务实现核对
 
@@ -18,21 +19,22 @@
 | S01–S03 列表/筛选/详情 | `SubscriptionsScreen`, `SubscriptionFilterSheet`, `SubscriptionDetailScreen` | 已实现；instrumentation 覆盖计数/筛选/搜索/行点击/删除取消确认；双栏选中高亮 |
 | S04–S09 新建/编辑/计算器/日期/续订/付款 | `SubscriptionFormScreen`, `RenewSheet`, `PaymentEditorDialog`, `ReminderRulesEditorSheet` | 已实现；图标与续订弹层有 instrumentation；真实服务端付款/回读场景未执行 |
 | H01–H02 归档/回收站/恢复 | `SubscriptionHistoryScreen` + `loadHistory/restoreFromHistory` | 已实现分页、搜索、恢复确认；仅合成 Mock 验证，未逐项覆盖全部恢复异常 |
-| D01 仪表盘 | `DashboardScreen` | 已实现统计卡、环图/图例复位、类型条、临期/已付列表；宽度≥720dp 时临期/已付双列（列表区），统计卡仍 2×2；钻取全链路未端到端 |
-| L01 日志 | `LogsScreen` + `LogRedactor` | 已实现通知/调度分段、筛选、游标加载、脱敏复制；平板当前为详情弹层而非双栏 |
-| T01–T10 设置 | Account/Schedule/Channels(11渠道32字段)/Mcp/Backup/LocalNotify/Appearance/GlassLab/Update | 全部页面已实现；渠道试发、MCP 页面、备份 SAF 合并/非法/超限、外观实时预览已实测；更新下载安装仅模拟/构建验证 |
+| D01 仪表盘 | `DashboardScreen` | 已实现统计卡、环图/图例复位、类型条、临期/已付列表；宽度≥900dp 时 4 张统计卡并排、分类环图/类型分布双列；钻取全链路未端到端 |
+| L01 日志 | `LogsScreen` + `LogRedactor` | 已实现通知/调度分段、筛选、游标加载、脱敏复制；≥1080dp 时列表 + 右侧脱敏详情侧栏（TAB07） |
+| T01–T10 设置 | Account/Schedule/Channels(11渠道32字段)/Mcp/Backup/LocalNotify/Appearance/GlassLab/Update | 全部页面已实现；通知渠道 ≥1080dp 为列表+详情双栏（TAB08）；渠道试发、MCP 页面、备份 SAF 合并/非法/超限、外观实时预览已实测；更新下载安装仅模拟/构建验证 |
 | R01–R02 提醒规则与排程 | `ReminderRulesEditorSheet`, `ReminderPlanner`, `AndroidSchedulerGateway`, `ReminderAlarmReceiver` | 已实现规则编辑/预设/确认/排程/账本去重；真机通知送达、精确闹钟、重启后触发未执行 |
 | I01–I02 图标 | `IconCatalog/Resolver`, `IconPickerSheet`, `IconOutboxFlusher`, `IconConflictDialog` | 36 符号/10 色/24 向量单测；图标选择与离线队列/WorkManager/冲突处理已实现；三端并发冲突未端到端 |
-| W01–W02 平板/Widget | `AdaptiveLayout`, `SideRail`, `MainShell` 双栏, `Widgets.kt` | 侧栏 720×600、196/80dp、可用宽≥880dp 双栏、订阅列表+详情/编辑双栏、2× 字号顶栏高度自适应已实现；折叠屏铰链避让与日志/设置全量主从仍待补 |
+| W01–W02 平板/Widget | `AdaptiveLayout`, `SideRail`, `MainShell` 双栏, `Widgets.kt` | 侧栏 720×600、196/80dp、可用宽≥880dp 双栏、订阅列表+详情/编辑双栏、日志侧详情、通知渠道双栏、2× 字号顶栏高度自适应已实现（TAB03–TAB08）；折叠屏铰链安全区与旋转/多窗口仍待补 |
 | N01–N02 主壳/深链 | `AppNavigator`, `SubsTrackerRoot` | 独立四栈、隐藏入口、深链解析/跨实例确认已实现；多窗口/重复深链未执行 |
 
-## 3. 13 项部分通过的原因
+## 3. 19 项部分通过（含限定）的原因
 
 - R2-D01..D04：领域日期/仪表盘/备份/版本测试已过；完整 UI 边界与真实服务端时区/DST 联动未全量执行。
-- R2-C03：已有 11.1s 录屏与 31 张截图；完整 107 截图 × 3 轮与自动采集管线未执行。
-- R2-U01/U05/U06/U07：核心表单/弹层、Telegram 试发、MCP 页面、备份复制/SAF、外观预览已实测；11 渠道逐项、三端并发、重启读回与敏感复制确认未全量执行。
-- R2-I01/I07/I10：24 图标向量、图标选择、断网 outbox→WorkManager→revision 回读、合法/非法/超限备份已测；三端同步、替换/密钥/跨服恢复与冲突未执行。
+- R2-C03：已有 36 张截图、`check_frames.py` 基线与重复/空白检查、18/107 检查点映射；完整 107 截图 × 3 轮与实机 11 项未执行。
+- R2-U01/U05/U06/U07：核心表单/弹层、Telegram 试发、MCP 页面、备份复制/SAF、外观预览、5 条 API 流程契约（四模式续订、历史恢复、图标冲突重提、备份替换/密钥、提醒/渠道/cursor）已测；11 渠道逐项、三端并发、重启读回与敏感复制确认未全量执行。
+- R2-I01/I07/I10：24 图标向量、图标选择、断网 outbox→WorkManager→revision 回读、合法/非法/超限备份、图标冲突 409 后最新 revision/new mutation 重提已测；三端同步、替换/密钥/跨服恢复未执行。
 - MODE-M05：未知模式/无效日期领域逻辑已测，服务端缺失能力组合未实联。
+- 其余限定部分通过项（基线检查、版本/校验解析、深浅色/中文、API 单测）：已具备脚本或单测证据，完整实机/多端验证仍待补。
 
 ## 4. 本轮补齐的业务/工程缺口
 
@@ -42,15 +44,21 @@
 4. 提醒账本接通：`AndroidSchedulerGateway` 读取 consumed/interval 账本参与规划并写入新排程；`ReminderAlarmReceiver` 按 ledgerKey 去重并记录 firedAt；本地通知开关可停止排程。
 5. Widget 隐私与升级：私有快照保存时清空实例/名称/金额/条目；2×2 与 4×2 渲染对 isPrivate 全脱敏；`MY_PACKAGE_REPLACED` 先清旧快照并刷新组件。
 6. 玻璃专项测试：新增 `GlassRenderingTest`（4 条），校验 BASIC/BLUR_ONLY/FULL 能力矩阵、模拟器降级路径、AGSL RuntimeShader 探针与 GlassLab 当前路径/原因；CI glass 任务改用该类并强制校验实际执行通过。
-7. 平板与大字：`AdaptiveLayout` + `SideRail`，720×600 启用侧栏、1080 展开 196dp、双栏可用宽≥880dp；订阅列表+详情/编辑双栏与同 ID 高亮；顶栏高度随 fontScale 调整，2× 字号实测无标题/副标题重叠（`screenshots/TAB03–TAB05`）。
+7. 平板与大字：`AdaptiveLayout` + `SideRail`，720×600 启用侧栏、1080 展开 196dp、双栏可用宽≥880dp；订阅列表+详情/编辑双栏与同 ID 高亮；仪表盘 ≥900dp 四卡并排与图表双列，日志 ≥1080dp 侧详情，通知渠道列表+详情双栏；顶栏高度随 fontScale 调整，2× 字号实测无标题/副标题重叠（`screenshots/TAB03–TAB08`）。
+8. 流程契约测试：`HttpApiTest` 新增 5 条 MockWebServer 契约（四模式创建/续订、历史分页/410 恢复、图标 409 重提、备份 replace/includeSecrets、提醒预设/渠道试发/通知 cursor）；JVM 共 42 tests（domain 16、data 21、logs 2、app 3）。
+9. 固定预览签名与覆盖安装：`android-native/keystore/preview-test.jks`（测试专用）统一用于 debug/qa/benchmark/release；versionCode 3002 / `preview.2`；API35 模拟器验证 preview.1(3001)→preview.2(3002) `adb install -r` 成功、证书 SHA-256 不变。
+10. 截图基线与 107 检查点：新增 `android-native/tools/check_frames.py`、`captures.csv`、`capture-status.csv`（18/107 已映射：自动 18/96、真机 0/11）、`screenshots-baseline.json`（36 张）、空白/低方差/字节重复/缩略图重复/基线漂移检查；CI 新增 `frames` job。
+11. acceptance.csv：114 行全部处理，无裸未执行；新增实现核对/阻塞类别/后续动作列。
+12. CI 扩展：build job 运行 JVM 42 tests + 根 lint + QA APK；API24 AuthJourneyTest；API35 与 tablet API35 运行全量 15 条 instrumentation；glass API31/33/36 运行 GlassRenderingTest；frames job 校验截图。
 
 ## 4.1 CI 远端验证
 
-GitHub Actions run 53130174254（commit 8994a67）全部 7 个 job 通过：build（JVM 37 tests、根 lint、QA APK）、smoke API24/35、glass API31/33/36、tablet API35。
+GitHub Actions run `53141027362`（commit `d4485a0`）8/8 job 通过：build（JVM 42 tests、根 lint、QA APK）、frames（36 张基线检查）、smoke API24（AuthJourney 2/2）、smoke API35（全量 15/15）、glass API31/33/36（各 4/4）、tablet API35（全量 15/15）。上一轮 53138734121（56f2520）仅 API35 smoke 因续订弹层按钮在 1080×1920 被错误提示顶出视口失败，已改用 OnClick 语义触发并在本地 1080×1920 验证 `SubscriptionSheetsTest` 3/3。更早 run 53130174254（8994a67）7/7 全绿。
 
 ## 5. 仍待验收/后续缺口
 
 - 实体机（玻璃 FULL AGSL/RenderEffect、应用锁外部观察、真实通知/Widget、同签升级）。
 - 真实 HTTPS 服务端与生产签名。
-- 平板日志/设置主从双栏、折叠屏铰链安全区、旋转/多窗口；TalkBack 全量。
-- 107 截图×3 轮自动化采集与 `check_frames.py` 管线。
+- 折叠屏铰链安全区、旋转/多窗口；TalkBack 全量。
+- 剩余 89 个检查点（自动 78 + 真机 11）采集与 107 截图 × 3 轮重复/基线对比；当前自动检查覆盖 18/96、真机 0/11。
+- 真实服务端/跨端 UI 全流程 E2E（当前为 API 契约 + 模拟器 UI 级）。

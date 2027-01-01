@@ -4,15 +4,15 @@
 
 - 起点：`75c8c697296b3ecd33840b71e394fbd7404e74b5`（`feat/android-r2/ci`）。
 - 开发分支：`feat/android-native-compose`。
-- 实现提交：`9b244bd16bac17dbd813eb3f03a60912c6851207`（初始原生重构）+ `c5577e9112de161376a75768d8c041f3aeb6b0ba`（WorkManager 图标队列）+ `d5ceabc280e31755f9ebe5446892342b6b440f03`（API24 URLEncoder 兼容修复）+ `d7ccdc4f56644168ccff992c0904a4c9fd7f9eb1`（R8 保留规则）+ `874c5dc862c6569d41794ce229bb9451699c77f5`（订阅列表/删除测试）+ `7359aa78c25e84f85abe35bcf2962a2963c8705c`（图标/续订弹层测试）+ `58a1c556331300e8ec3414ad645c5c687e1efcba`（旧偏好迁移测试）。
+- 实现提交：`9b244bd16bac17dbd813eb3f03a60912c6851207`（初始原生重构）+ `c5577e9112de161376a75768d8c041f3aeb6b0ba`（WorkManager 图标队列）+ `d5ceabc280e31755f9ebe5446892342b6b440f03`（API24 URLEncoder 兼容修复）+ `d7ccdc4f56644168ccff992c0904a4c9fd7f9eb1`（R8 保留规则）+ `874c5dc862c6569d41794ce229bb9451699c77f5`（订阅列表/删除测试）+ `7359aa78c25e84f85abe35bcf2962a2963c8705c`（图标/续订弹层测试）+ `58a1c556331300e8ec3414ad645c5c687e1efcba`（旧偏好迁移测试）+ `5791be86c8acbca542bb98b05ca627f29e107673`（CI setup v4、迁移顺序、玻璃测试、库模块 desugaring）+ `36eeca12280c0d62cbbe3dc16518769db2c72988`（平板侧栏/双栏/2× 字号）+ `8994a67312eea9cb040d6dda1c2c6a3852136e43`（CI 单行脚本/迁移 v2）+ `ecffd3afa2993ab478d8fda0dfbc290838ebfa68`（固定预览签名/宽屏布局/流程契约/截图基线）+ `76e10489cbe313599634b915eef2770f02dd759e`（CI 单行 if）+ `56f252075eb83356c96d0c233e918efff32923b8`（侧栏 padding/宽屏截图/弹层点击滚动）+ `d4485a08900fd84e7e001f3e3a63cbf555d81a6a`（弹层按钮语义点击）。
 - 相对起点只新增：`.github/workflows/android-native-ci.yml`、`android-native/**`、`docs/android-native/**`。`lib/`、旧 `android/`、`ios/`、`web/`、`pubspec*`、既有 workflow 均为 0 改动（`git diff --name-only 75c8c69..HEAD` 可复核）。
-- 未 push、未合并、未打 tag、未发布、未部署。旧 Flutter 工程保留。
+- 已推送独立分支 `origin/feat/android-native-compose`；未合并、未打 tag、未发布、未部署。旧 Flutter 工程保留。
 
 ## 2. QA 预览 APK
 
 | 项 | 值 |
 |---|---|
-| 路径 | `docs/android-native/preview/SubsTracker-2.0.0-native.preview.1-qa.apk` |
+| 路径 | `docs/android-native/preview/SubsTracker-2.0.0-native.preview.2-qa.apk` |
 | SHA-256 | `7cb7b15ac4189516330d1251eb9becccd7aa455fcc279267c9e2194dce969f1b` |
 | 大小 | 28,175,319 字节 |
 | 包名 / versionCode / versionName | `dev.sqdevs.substracker.native.qa` / 3002 / `2.0.0-native.preview.2-qa` |
@@ -46,7 +46,7 @@
 ## 6. Release / Benchmark R8（d7ccdc4）
 
 - 首次 `:app:minifyReleaseWithR8` 因缺少 `app/proguard-rules.pro` 失败；补充 kotlinx.serialization/OkHttp keep 规则后 `assembleRelease`（3.3MB）与 `assembleBenchmark`（18.9MB）PASS。
-- release APK 包名 `dev.sqdevs.substracker`、versionCode 3001、minSdk 24、targetSdk 36、无 Flutter/WebView/密钥条目；仍使用 debug 测试签名（非生产），禁止明文 HTTP。
+- release APK 包名 `dev.sqdevs.substracker`、versionCode 3002、minSdk 24、targetSdk 36、无 Flutter/WebView/密钥条目；使用固定预览测试签名（非生产），禁止明文 HTTP。
 - 在 API31 模拟器配合本地 HTTPS mock（测试 CA 写入系统信任库）验证 release/R8 登录、刷新与 10 条列表，mock 记录 login/bootstrap/dashboard 200（`RELEASE-https-list-api31.png`、`release-https-runtime.txt`）；真实 HTTPS 服务端与生产签名未验证。
 
 ## 7. 复审整改（8994a67）
@@ -60,10 +60,11 @@
 - `preview.1(3001)` 由原 debug 证书 `f7333023…` 签名；已将同一测试密钥固定为 `android-native/keystore/preview-test.jks`，`qa/debug/benchmark/release` 变体统一改用 `preview` signingConfig。
 - 版本提升为 versionCode 3002 / `2.0.0-native.preview.2`；API35 模拟器先装 preview.1(3001) 再 `adb install -r` preview.2(3002)，安装成功且 `dumpsys package` 显示 3002，签名保持不变。
 - 后续预览仅需保持该密钥并递增 versionCode 即可覆盖安装；生产签名独立授权，绝不使用该测试密钥。
-- 截图基线：`tools/check_frames.py` 校验 107 检查点映射、33 张 PNG 基线、空白/低方差/字节重复/缩略图重复/基线漂移；CI `frames` job 成功（当前覆盖 18/107，89 项待采集，不冒充完成）。
+- 截图基线：`tools/check_frames.py` 校验 107 检查点映射、36 张 PNG 基线、空白/低方差/字节重复/缩略图重复/基线漂移；CI `frames` job 成功（当前覆盖 18/107，89 项待采集，不冒充完成）。
+- 远端矩阵：GitHub Actions run `53141027362`（commit `d4485a0`）8/8 job 通过：build（JVM 42 tests/lint/QA APK）、frames、smoke API24、smoke API35（全量 15 条）、glass API31/33/36、tablet API35（全量 15 条）。证据 `evidence/logs/github-actions-run-53141027362.json` 与 `TEST-ci-*.xml`。
 
 ## 9. 证据真实性
 
 
-- 所有 PASS 只覆盖本机 API 24/31/33/35/36 手机、API 35 平板模拟器及合成 Mock/MockWebServer；真机、真实服务端、同签升级、通知/Widget 实机、GitHub Actions 全量矩阵均未通过或未执行，已在 `verification.md`、`acceptance.csv`、`progress.csv` 明确标注。
+- 所有 PASS 只覆盖本机及 GitHub Actions KVM 的 API 24/31/33/35/36 手机、API 35 平板模拟器及合成 Mock/MockWebServer；真机、真实服务端、旧正式签名同签升级、通知/Widget 实机、107×3 截图全量仍受阻或未执行，已在 `verification.md`、`acceptance.csv`、`progress.csv` 明确标注。GitHub Actions 当前 8-job 矩阵（run 53141027362）已全绿。
 - 玻璃在模拟器被强制降级为 `BASIC`，模拟器截图不计为 AGSL/RenderEffect 原生折射通过。

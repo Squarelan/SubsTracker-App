@@ -1,10 +1,10 @@
 {
   "exampleOnly": false,
-  "commit": "ecffd3afa2993ab478d8fda0dfbc290838ebfa68",
+  "commit": "d4485a08900fd84e7e001f3e3a63cbf555d81a6a",
   "applicationId": "dev.sqdevs.substracker.native.debug (UI screenshots) / dev.sqdevs.substracker.native.qa (instrumentation + APK)",
   "variant": "debug + qa",
   "runId": "local-emulators-api24-31-33-35-36-phone-tablet-20270101",
-  "attempt": 11,
+  "attempt": 12,
   "api": 35,
   "theme": "light + dark (system uimode)",
   "seed": 20261231,
@@ -110,6 +110,10 @@
     "docs/android-native/capture-status.csv",
     "docs/android-native/captures.csv",
     "docs/android-native/evidence/screenshots-baseline.json",
-    "docs/android-native/evidence/screenshots-check-report.json"
+    "docs/android-native/evidence/screenshots-check-report.json",
+    "docs/android-native/evidence/logs/github-actions-run-53141027362.json",
+    "docs/android-native/evidence/logs/TEST-ci-smoke-api35-d4485a0.xml",
+    "docs/android-native/evidence/logs/TEST-ci-tablet-api35-d4485a0.xml",
+    "docs/android-native/evidence/logs/TEST-ci-smoke-api24-d4485a0.xml"
   ]
 }
