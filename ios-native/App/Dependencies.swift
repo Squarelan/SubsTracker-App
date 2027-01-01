@@ -170,6 +170,7 @@ final class AppDependencies: ObservableObject {
     @MainActor
     @discardableResult
     func performStartupSequence(lockController: AppLockController) async -> LegacyMigrationOutcome? {
+        await coordinator.setIconCleaner(iconStore)
         var migrationOutcome: LegacyMigrationOutcome?
         if let migrationCoordinator {
             let outcome = migrationCoordinator.runIfNeeded()

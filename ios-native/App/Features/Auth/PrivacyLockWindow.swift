@@ -11,6 +11,7 @@ struct PrivacyLockWindowHost: UIViewRepresentable {
     let isLoggingOut: Bool
     let isRetryRequired: Bool
     let forcedDarkMode: Bool
+    let preferredColorScheme: ColorScheme?
     let onUnlock: () -> Void
     let onLogoutConfirmed: () -> Void
 
@@ -30,14 +31,16 @@ struct PrivacyLockWindowHost: UIViewRepresentable {
         // iPadOS Scenes never steal or hide each other's privacy/lock overlay windows.
         let scene = uiView.window?.windowScene
 
+        let effectiveScheme: ColorScheme? = forcedDarkMode ? .dark : preferredColorScheme
         let content = overlayContent
-            .preferredColorScheme(forcedDarkMode ? .dark : nil)
+            .preferredColorScheme(effectiveScheme)
 
         context.coordinator.update(
             hostView: uiView,
             scene: scene,
             visible: isCurtainVisible,
             forcedDarkMode: forcedDarkMode,
+            preferredColorScheme: effectiveScheme,
             rootView: AnyView(content)
         )
     }
@@ -69,6 +72,7 @@ struct PrivacyLockWindowHost: UIViewRepresentable {
             scene: UIWindowScene?,
             visible: Bool,
             forcedDarkMode: Bool,
+            preferredColorScheme: ColorScheme?,
             rootView: AnyView
         ) {
             desiredVisible = visible
@@ -90,7 +94,7 @@ struct PrivacyLockWindowHost: UIViewRepresentable {
                             guard let self, self.pendingRetry, self.desiredVisible else { return }
                             self.pendingRetry = false
                             if let hostView, let resolvedScene = hostView.window?.windowScene {
-                                self.update(hostView: hostView, scene: resolvedScene, visible: true, forcedDarkMode: forcedDarkMode, rootView: rootView)
+                                self.update(hostView: hostView, scene: resolvedScene, visible: true, forcedDarkMode: forcedDarkMode, preferredColorScheme: preferredColorScheme, rootView: rootView)
                             }
                         }
                     }
@@ -98,9 +102,14 @@ struct PrivacyLockWindowHost: UIViewRepresentable {
                 }
 
                 pendingRetry = false
-                let targetStyle: UIUserInterfaceStyle = forcedDarkMode
-                    ? .dark
-                    : (hostView.window?.overrideUserInterfaceStyle ?? .unspecified)
+                let targetStyle: UIUserInterfaceStyle
+                if forcedDarkMode || preferredColorScheme == .dark {
+                    targetStyle = .dark
+                } else if preferredColorScheme == .light {
+                    targetStyle = .light
+                } else {
+                    targetStyle = hostView.window?.overrideUserInterfaceStyle ?? .unspecified
+                }
                 if overlayWindow == nil || overlayWindow?.windowScene !== scene {
                     let win = UIWindow(windowScene: scene)
                     win.windowLevel = .alert + 1

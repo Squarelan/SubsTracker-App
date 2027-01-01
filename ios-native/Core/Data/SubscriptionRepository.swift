@@ -65,7 +65,7 @@ public struct SubscriptionRepository: Sendable {
             items.append(URLQueryItem(name: "cursor", value: cursor))
         }
         if let query, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            items.append(URLQueryItem(name: "query", value: query.trimmingCharacters(in: .whitespacesAndNewlines)))
+            items.append(URLQueryItem(name: "q", value: query.trimmingCharacters(in: .whitespacesAndNewlines)))
         }
         let (data, _) = try await client.sendData(
             method: "GET",
@@ -117,9 +117,13 @@ public struct SubscriptionRepository: Sendable {
         return try decodeSubscriptionEnvelope(data, fallbackMessage: "续订失败")
     }
 
-    public func toggleStatus(id: String, isActive: Bool) async throws {
+    public func toggleStatus(id: String, isActive: Bool, deleteConfirmed: Bool = false) async throws {
         let encoded = Endpoint.encodeSegment(id)
-        let body = try JSONSerialization.data(withJSONObject: ["isActive": isActive])
+        var payload: [String: Any] = ["isActive": isActive]
+        if deleteConfirmed {
+            payload["deleteConfirmed"] = true
+        }
+        let body = try JSONSerialization.data(withJSONObject: payload)
         let (data, _) = try await client.sendData(method: "POST", path: "/api/subscriptions/\(encoded)/toggle-status", body: body)
         try checkOptionalSuccess(data, fallbackMessage: "状态切换失败")
     }

@@ -114,4 +114,158 @@ final class SubscriptionLifecycleTests: XCTestCase {
         XCTAssertTrue(up.isOnce)
         XCTAssertEqual(up.canRenew, false)
     }
+
+    func testOnceAutoDeleteConfirmationMatchesServerContract() {
+        let now = ISO8601DateFormatter().date(from: "2027-01-10T04:00:00Z")!
+        let tz = "Asia/Shanghai"
+
+        // 1. Create once(delete) future -> required(false, .create)
+        var createDraft = SubscriptionDraft(timezone: tz, now: now)
+        createDraft.name = "新券"
+        createDraft.subscriptionMode = "once"
+        createDraft.expiryAction = "delete"
+        createDraft.startDateString = "2027-01-01"
+        createDraft.expiryDateString = "2027-01-20"
+        XCTAssertEqual(
+            createDraft.onceAutoDeleteConfirmation(isEdit: false, editing: nil, timezone: tz, now: now),
+            .required(isAlreadyExpired: false, reason: .create)
+        )
+
+        // 2. Edit cycle -> once(delete) -> required(.switchedMode)
+        let cycleSub = Subscription(id: "c1", name: "月卡", subscriptionMode: "cycle", expiryDate: "2027-01-25")
+        XCTAssertEqual(
+            createDraft.onceAutoDeleteConfirmation(isEdit: true, editing: cycleSub, timezone: tz, now: now),
+            .required(isAlreadyExpired: false, reason: .switchedMode)
+        )
+
+        // 3. Edit once(keep) -> once(delete) -> required(.switchedToDelete)
+        let onceKeepSub = Subscription(id: "ok1", name: "券", subscriptionMode: "once", expiryDate: "2027-01-25", expiryAction: "keep")
+        XCTAssertEqual(
+            createDraft.onceAutoDeleteConfirmation(isEdit: true, editing: onceKeepSub, timezone: tz, now: now),
+            .required(isAlreadyExpired: false, reason: .switchedToDelete)
+        )
+
+        // 4. Edit once(delete) unchanged expiry -> .none
+        let onceDelActive = Subscription(id: "od1", name: "券", subscriptionMode: "once", expiryDate: "2027-01-20", isActive: true, expiryAction: "delete")
+        XCTAssertEqual(
+            createDraft.onceAutoDeleteConfirmation(isEdit: true, editing: onceDelActive, timezone: tz, now: now),
+            .none
+        )
+
+        // 5. Edit once(delete) advancing expiry earlier -> required(.advancedExpiry)
+        var advancedDraft = createDraft
+        advancedDraft.expiryDateString = "2027-01-15"
+        XCTAssertEqual(
+            advancedDraft.onceAutoDeleteConfirmation(isEdit: true, editing: onceDelActive, timezone: tz, now: now),
+            .required(isAlreadyExpired: false, reason: .advancedExpiry)
+        )
+
+        // 6. Edit disabled already-expired once(delete) -> active -> required(true, .reactivatedExpired)
+        let disabledExpired = Subscription(id: "od2", name: "过期券", subscriptionMode: "once", expiryDate: "2027-01-05", isActive: false, expiryAction: "delete")
+        var reactDraft = createDraft
+        reactDraft.expiryDateString = "2027-01-05"
+        reactDraft.isActive = true
+        XCTAssertEqual(
+            reactDraft.onceAutoDeleteConfirmation(isEdit: true, editing: disabledExpired, timezone: tz, now: now),
+            .required(isAlreadyExpired: true, reason: .reactivatedExpired)
+        )
+
+        // 7. deleteConfirmed == true -> .none
+        reactDraft.deleteConfirmed = true
+        XCTAssertEqual(
+            reactDraft.onceAutoDeleteConfirmation(isEdit: true, editing: disabledExpired, timezone: tz, now: now),
+            .none
+        )
+
+        // Helper for toggle-status
+        XCTAssertTrue(
+            SubscriptionDraft.needsExpiredOnceReactivationConfirm(
+                subscription: disabledExpired,
+                nextActive: true,
+                timezone: tz,
+                now: now
+            )
+        )
+        XCTAssertFalse(
+            SubscriptionDraft.needsExpiredOnceReactivationConfirm(
+                subscription: onceDelActive,
+                nextActive: true,
+                timezone: tz,
+                now: now
+            )
+        )
+    }
+
+    func testOnceDraftValidationRejectsExpiryBeforeStartAndAfterExpiryRule() {
+        let now = ISO8601DateFormatter().date(from: "2027-01-10T04:00:00Z")!
+        var draft = SubscriptionDraft(timezone: "Asia/Shanghai", now: now)
+        draft.name = "测试券"
+        draft.subscriptionMode = "once"
+        draft.startDateString = "2027-01-20"
+        draft.expiryDateString = "2027-01-10"
+        draft.rules = [ReminderRule(id: "r-after", type: "after_expiry", value: 1, unit: "days")]
+
+        let errors = draft.validate()
+        XCTAssertNotNil(errors["expiry"])
+        XCTAssertNotNil(errors["reminderRules"])
+    }
+
+    func testHistoryQueryUsesQParamAndToggleStatusEncodesDeleteConfirmed() async throws {
+        final class RequestLog: @unchecked Sendable {
+            let lock = NSLock()
+            var urls: [URL] = []
+            var bodies: [Data] = []
+        }
+        let log = RequestLog()
+        StubURLProtocol.setHandler { req in
+            var body = req.httpBody ?? Data()
+            if body.isEmpty, let stream = req.httpBodyStream {
+                stream.open()
+                defer { stream.close() }
+                let bufferSize = 4096
+                let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: bufferSize)
+                defer { buffer.deallocate() }
+                while stream.hasBytesAvailable {
+                    let read = stream.read(buffer, maxLength: bufferSize)
+                    if read > 0 { body.append(buffer, count: read) } else { break }
+                }
+            }
+            log.lock.lock()
+            if let u = req.url { log.urls.append(u) }
+            log.bodies.append(body)
+            log.lock.unlock()
+
+            let payload: String
+            if req.url?.path.contains("subscription-history") == true {
+                payload = #"{"state":"trashed","items":[],"nextCursor":null,"retentionDays":7,"timezone":"Asia/Shanghai"}"#
+            } else {
+                payload = #"{"success":true}"#
+            }
+            return (HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!, Data(payload.utf8))
+        }
+
+        let creds = InMemoryCredentialStore(initial: [
+            "s1": AuthSession(token: "tok", expiresAt: Date().addingTimeInterval(3600 * 24), expiresInSeconds: 86400)
+        ])
+        let client = APIClient(
+            serverID: "s1",
+            baseURL: "https://interop.example.invalid",
+            tokenStore: creds,
+            session: StubURLProtocol.makeSession(),
+            epoch: 1
+        )
+        let repo = SubscriptionRepository(client: client)
+
+        _ = try await repo.listHistory(state: "trashed", query: "流媒体")
+        try await repo.toggleStatus(id: "once-1", isActive: true, deleteConfirmed: true)
+
+        XCTAssertEqual(log.urls.count, 2)
+        let histItems = URLComponents(url: log.urls[0], resolvingAgainstBaseURL: false)?.queryItems ?? []
+        XCTAssertEqual(histItems.first(where: { $0.name == "q" })?.value, "流媒体")
+        XCTAssertNil(histItems.first(where: { $0.name == "query" }))
+
+        let toggleObj = try XCTUnwrap(JSONSerialization.jsonObject(with: log.bodies[1]) as? [String: Any])
+        XCTAssertEqual(toggleObj["isActive"] as? Bool, true)
+        XCTAssertEqual(toggleObj["deleteConfirmed"] as? Bool, true)
+    }
 }

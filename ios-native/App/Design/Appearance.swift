@@ -140,6 +140,7 @@ extension SettingsSectionID {
         case .localNotify: return .red
         case .navigation: return .black
         case .integration: return .indigo
+        case .history: return .brown
         case .backup: return .teal
         case .about: return .gray
         }

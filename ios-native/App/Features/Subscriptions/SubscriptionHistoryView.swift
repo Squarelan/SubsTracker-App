@@ -4,6 +4,7 @@ import SubsTrackerCore
 struct SubscriptionHistoryView: View {
     @StateObject private var store = SubscriptionHistoryStore()
     @State private var selectedState: String
+    @State private var searchQuery: String = ""
     @State private var pendingRestore: SubscriptionHistoryItem?
     @State private var feedbackMessage: String?
     @State private var feedbackIsError = false
@@ -13,6 +14,7 @@ struct SubscriptionHistoryView: View {
     let snapshotStore: SnapshotStore
     let stamp: SessionStamp?
     let nowProvider: @Sendable () -> Date
+    var onRestored: (() async -> Void)? = nil
 
     init(
         initialState: String = "archived",
@@ -20,7 +22,8 @@ struct SubscriptionHistoryView: View {
         bootstrapStore: BootstrapStore,
         snapshotStore: SnapshotStore,
         stamp: SessionStamp?,
-        nowProvider: @escaping @Sendable () -> Date
+        nowProvider: @escaping @Sendable () -> Date,
+        onRestored: (() async -> Void)? = nil
     ) {
         self._selectedState = State(initialValue: initialState == "trashed" ? "trashed" : "archived")
         self.coordinator = coordinator
@@ -28,6 +31,7 @@ struct SubscriptionHistoryView: View {
         self.snapshotStore = snapshotStore
         self.stamp = stamp
         self.nowProvider = nowProvider
+        self.onRestored = onRestored
     }
 
     private var timezone: String {
@@ -79,7 +83,9 @@ struct SubscriptionHistoryView: View {
                     EmptyStateView(
                         systemImage: selectedState == "trashed" ? "trash" : "archivebox",
                         title: selectedState == "trashed" ? "回收站为空" : "暂无已归档订阅",
-                        description: "一次性订阅过期后按所选策略进入此处"
+                        description: searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            ? "一次性订阅过期后按所选策略进入此处"
+                            : "未找到匹配「\(searchQuery)」的记录"
                     )
                 }
             } else {
@@ -88,13 +94,40 @@ struct SubscriptionHistoryView: View {
                         historyRow(item)
                     }
                 }
+                if let cursor = store.nextCursor, !cursor.isEmpty {
+                    Section {
+                        Button {
+                            store.loadMore(stamp: stamp, coordinator: coordinator)
+                        } label: {
+                            HStack {
+                                Spacer()
+                                if store.isLoadingMore {
+                                    ProgressView()
+                                        .padding(.trailing, 6)
+                                    Text("加载中…")
+                                } else {
+                                    Text("加载更多")
+                                }
+                                Spacer()
+                            }
+                        }
+                        .disabled(store.isLoadingMore)
+                        .accessibilityIdentifier("history_load_more_button")
+                    }
+                }
             }
         }
         .listStyle(.insetGrouped)
         .navigationTitle(selectedState == "trashed" ? "回收站" : "已归档")
         .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $searchQuery, prompt: "搜索归档或回收站订阅")
+        .onSubmit(of: .search) { reload() }
         .refreshable { reload() }
-        .task(id: "\(selectedState)-\(stamp?.serverID ?? "")") {
+        .task(id: "\(selectedState)-\(stamp?.serverID ?? "")-\(searchQuery)") {
+            if !searchQuery.isEmpty {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                if Task.isCancelled { return }
+            }
             reload()
         }
         .alert(
@@ -159,7 +192,7 @@ struct SubscriptionHistoryView: View {
     }
 
     private func reload() {
-        store.load(state: selectedState, stamp: stamp, coordinator: coordinator)
+        store.load(state: selectedState, query: searchQuery, stamp: stamp, coordinator: coordinator)
     }
 
     private func performRestore(_ item: SubscriptionHistoryItem) {
@@ -174,9 +207,15 @@ struct SubscriptionHistoryView: View {
                     snapshotStore: snapshotStore,
                     nowProvider: nowProvider
                 )
+                if let onRestored {
+                    await onRestored()
+                }
             case .failure(let error):
                 if let apiErr = error as? APIError, apiErr.statusCode == 410 {
                     feedbackMessage = "已超过 7 天恢复期限，记录已清理"
+                    reload()
+                } else if let apiErr = error as? APIError, apiErr.statusCode == 409 {
+                    feedbackMessage = "记录状态已变更，列表已刷新：\(apiErr.localizedDescription)"
                     reload()
                 } else {
                     feedbackMessage = "恢复失败：\(error.localizedDescription)"

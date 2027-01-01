@@ -10,6 +10,10 @@ public protocol WidgetClearing: Sendable {
     func clearSnapshot() async
 }
 
+public protocol IconSyncClearing: Sendable {
+    func clearForServer(_ serverID: String) async
+}
+
 public actor SessionCoordinator {
     private let profileStore: ProfileStore
     private let credentialStore: CredentialStore
@@ -19,6 +23,7 @@ public actor SessionCoordinator {
     private let widgetCleaner: WidgetClearing?
     private let notificationCleaner: NotificationClearing?
     private let legacyRevoker: LegacyCredentialRevoking?
+    private var iconCleaner: (any IconSyncClearing)?
     private let nowProvider: @Sendable () -> Date
 
     private var epoch: Int = 0
@@ -40,6 +45,7 @@ public actor SessionCoordinator {
         widgetCleaner: WidgetClearing? = nil,
         notificationCleaner: NotificationClearing? = nil,
         legacyRevoker: LegacyCredentialRevoking? = nil,
+        iconCleaner: (any IconSyncClearing)? = nil,
         nowProvider: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.profileStore = profileStore
@@ -50,7 +56,12 @@ public actor SessionCoordinator {
         self.widgetCleaner = widgetCleaner
         self.notificationCleaner = notificationCleaner
         self.legacyRevoker = legacyRevoker
+        self.iconCleaner = iconCleaner
         self.nowProvider = nowProvider
+    }
+
+    public func setIconCleaner(_ cleaner: (any IconSyncClearing)?) {
+        self.iconCleaner = cleaner
     }
 
     private func nextMutationGen() -> Int {
@@ -366,6 +377,7 @@ public actor SessionCoordinator {
         if changedIdentity {
             try? credentialStore.clearSession(serverID: original.id)
             snapshotStore.clear(serverID: original.id)
+            await iconCleaner?.clearForServer(original.id)
             resetRequestSequences(forServerID: original.id)
         }
         legacyRevoker?.revokeLegacyCredentials(serverID: original.id)
@@ -413,6 +425,7 @@ public actor SessionCoordinator {
         try? credentialStore.clearSession(serverID: serverID)
         legacyRevoker?.revokeLegacyCredentials(serverID: serverID)
         snapshotStore.clear(serverID: serverID)
+        await iconCleaner?.clearForServer(serverID)
 
         if wasActive {
             await widgetCleaner?.clearSnapshot()

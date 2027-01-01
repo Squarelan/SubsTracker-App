@@ -222,6 +222,7 @@ struct SubscriptionIconPicker: View {
     let matchFields: [String]
     let apply: (SubscriptionIcon) -> Void
     let onSavePreference: ((SubscriptionIconPreference, Int?) async -> IconSaveOutcome)?
+    let onAcceptServerConflict: ((SubscriptionIconState) -> Void)?
 
     init(
         choice: SubscriptionIcon,
@@ -229,7 +230,8 @@ struct SubscriptionIconPicker: View {
         matchFields: [String] = [],
         initialPreference: SubscriptionIconPreference? = nil,
         apply: @escaping (SubscriptionIcon) -> Void,
-        onSavePreference: ((SubscriptionIconPreference, Int?) async -> IconSaveOutcome)? = nil
+        onSavePreference: ((SubscriptionIconPreference, Int?) async -> IconSaveOutcome)? = nil,
+        onAcceptServerConflict: ((SubscriptionIconState) -> Void)? = nil
     ) {
         let resolvedPref = initialPreference ?? choice.toPreference()
         _preference = State(initialValue: resolvedPref)
@@ -237,6 +239,7 @@ struct SubscriptionIconPicker: View {
         self.matchFields = matchFields.isEmpty ? [automatic.symbol ?? ""] : matchFields
         self.apply = apply
         self.onSavePreference = onSavePreference
+        self.onAcceptServerConflict = onAcceptServerConflict
     }
 
     private var previewResolved: ResolvedSubscriptionIcon {
@@ -411,6 +414,7 @@ struct SubscriptionIconPicker: View {
             .alert("图标已被其他设备更新", isPresented: $showingConflict) {
                 Button("采用服务器版本", role: .cancel) {
                     if let serverState = conflictServerState {
+                        onAcceptServerConflict?(serverState)
                         apply(SubscriptionIcon(preference: serverState.icon))
                     }
                     dismiss()

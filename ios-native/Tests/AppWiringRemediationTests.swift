@@ -1144,6 +1144,48 @@ final class AppWiringRemediationTests: XCTestCase {
         cloneG2.unlockRetryAfterManualConfirmation(stamp: stamp)
         XCTAssertTrue(cloneG2.canSubmit)
     }
+
+    func testSettingsSectionIncludesHistoryForIPadSplitAndWidgetPrivacyToggles() throws {
+        XCTAssertTrue(SettingsSectionID.allCases.contains(.history))
+        XCTAssertEqual(SettingsSectionID.history.title, "已归档与回收站")
+
+        let defaults = makeDefaults("widget-privacy-toggle")
+        let writer = WidgetWriter(
+            appGroupID: "group.test.privacy",
+            userDefaultsProvider: { defaults }
+        )
+        let now = ISO8601DateFormatter().date(from: "2027-01-10T04:00:00Z")!
+        let sub = Subscription(
+            id: "sub-secret",
+            name: "私密订阅",
+            subscriptionMode: "cycle",
+            expiryDate: "2027-01-12T00:00:00Z",
+            amount: 99,
+            currency: "CNY",
+            isActive: true
+        )
+        let bootstrap = BootstrapData(
+            version: "3.0.0",
+            serverTime: "2027-01-10T04:00:00Z",
+            timezone: "Asia/Shanghai",
+            config: SafeConfig(),
+            categories: [],
+            subscriptions: [sub]
+        )
+
+        XCTAssertTrue(writer.sync(bootstrap: bootstrap, now: now, serverID: "s1", serverName: "Home", isLocked: true))
+        let lockedRaw = try XCTUnwrap(defaults.string(forKey: WidgetSnapshotPayload.storageKey))
+        let lockedPayload = try XCTUnwrap(WidgetSnapshotPayload.decodeJSON(lockedRaw))
+        XCTAssertEqual(lockedPayload.isPrivate, true)
+        XCTAssertEqual(lockedPayload.upcomingItems.map(\.id), ["locked"])
+        XCTAssertFalse(lockedPayload.upcomingItems.contains(where: { $0.name == "私密订阅" }))
+
+        XCTAssertTrue(writer.sync(bootstrap: bootstrap, now: now, serverID: "s1", serverName: "Home", isLocked: false))
+        let openRaw = try XCTUnwrap(defaults.string(forKey: WidgetSnapshotPayload.storageKey))
+        let openPayload = try XCTUnwrap(WidgetSnapshotPayload.decodeJSON(openRaw))
+        XCTAssertEqual(openPayload.isPrivate, false)
+        XCTAssertEqual(openPayload.upcomingItems.first?.name, "私密订阅")
+    }
 }
 
 private final class MockNotificationClient: UserNotificationClient, @unchecked Sendable {

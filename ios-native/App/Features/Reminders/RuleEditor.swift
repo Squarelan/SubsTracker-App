@@ -22,6 +22,7 @@ struct RuleEditor: View {
     }
 
     let mode: Mode
+    let allowAfterExpiry: Bool
 
     @State private var rules: [ReminderRule]
     @State private var templates: [ReminderRuleTemplate] = []
@@ -34,8 +35,9 @@ struct RuleEditor: View {
     @State private var statusMessage: String?
     @State private var statusIsError = false
 
-    init(draftRules: Binding<[ReminderRule]>) {
+    init(draftRules: Binding<[ReminderRule]>, allowAfterExpiry: Bool = true) {
         self.mode = .draft(rules: draftRules)
+        self.allowAfterExpiry = allowAfterExpiry
         self._rules = State(initialValue: draftRules.wrappedValue)
     }
 
@@ -45,6 +47,7 @@ struct RuleEditor: View {
         stamp: SessionStamp?,
         coordinator: SessionCoordinator,
         bootstrapStore: BootstrapStore,
+        allowAfterExpiry: Bool = true,
         onSaved: @escaping ([ReminderRule]) -> Void
     ) {
         self.mode = .live(
@@ -55,6 +58,7 @@ struct RuleEditor: View {
             bootstrapStore: bootstrapStore,
             onSaved: onSaved
         )
+        self.allowAfterExpiry = allowAfterExpiry
         self._rules = State(initialValue: initialRules)
         self._templates = State(initialValue: bootstrapStore.data?.config.reminderRuleTemplates ?? [])
     }
@@ -147,7 +151,8 @@ struct RuleEditor: View {
             } header: {
                 Text("规则列表")
             } footer: {
-                Text(isLive ? "点击规则可编辑；保存后将同步到服务端并更新设备提醒。" : "当前仅修改表单草稿，随订阅保存一同提交。")
+                let base = isLive ? "点击规则可编辑；保存后将同步到服务端并更新设备提醒。" : "当前仅修改表单草稿，随订阅保存一同提交。"
+                Text(allowAfterExpiry ? base : "\(base) 一次性订阅仅支持到期前或到期当天提醒。")
             }
 
             if isLive {
@@ -216,6 +221,7 @@ struct RuleEditor: View {
             RuleItemSheet(
                 rule: rule,
                 isNew: isCreatingNewRule,
+                allowAfterExpiry: allowAfterExpiry,
                 onSave: { updated in
                     if let idx = rules.firstIndex(where: { $0.id == updated.id }) {
                         rules[idx] = updated
@@ -470,6 +476,7 @@ private struct RuleItemSheet: View {
 
     let ruleID: String
     let isNew: Bool
+    let allowAfterExpiry: Bool
     let createdAt: String?
     let acknowledgedAt: String?
     let onSave: (ReminderRule) -> Void
@@ -483,13 +490,15 @@ private struct RuleItemSheet: View {
     @State private var repeatUntil: String
     @State private var isEnabled: Bool
 
-    init(rule: ReminderRule, isNew: Bool, onSave: @escaping (ReminderRule) -> Void) {
+    init(rule: ReminderRule, isNew: Bool, allowAfterExpiry: Bool = true, onSave: @escaping (ReminderRule) -> Void) {
         self.ruleID = rule.id
         self.isNew = isNew
+        self.allowAfterExpiry = allowAfterExpiry
         self.createdAt = rule.createdAt
         self.acknowledgedAt = rule.acknowledgedAt
         self.onSave = onSave
-        self._type = State(initialValue: rule.type)
+        let initialType = (!allowAfterExpiry && rule.type == "after_expiry") ? "before_expiry" : rule.type
+        self._type = State(initialValue: initialType)
         self._value = State(initialValue: max(0, rule.value))
         self._unit = State(initialValue: rule.unit == "hours" ? "hours" : "days")
         self._matchMode = State(initialValue: rule.matchMode ?? "exact")
@@ -502,10 +511,12 @@ private struct RuleItemSheet: View {
     var body: some View {
         let form = Form {
             Section("触发条件") {
-                Picker("类型", selection: $type) {
+                Picker("触发类型", selection: $type) {
                     Text("到期前").tag("before_expiry")
                     Text("到期当天").tag("on_expiry")
-                    Text("逾期后").tag("after_expiry")
+                    if allowAfterExpiry {
+                        Text("逾期后").tag("after_expiry")
+                    }
                 }
                 .accessibilityIdentifier("rule_editor_type_picker")
 

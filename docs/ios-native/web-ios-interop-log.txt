@@ -1,0 +1,176 @@
+SubsTracker Isolated Web+iOS Contract Interop Verification
+Timestamp: 2027-01-01T22:06:36+08:00
+Web Branch: refactor/icon-sync-v1 (f9b8b05289e2eae614ef65cab6a9ed6f5772675c)
+iOS Branch: fix/ios-r2-parity (pre-commit base f09c1118ef23e216877b0e85e4987843d1ae78df)
+Environment: Isolated local Miniflare / Vitest (no production hosts or bindings)
+----------------------------------------
+node.exe : npm notice run subscription-manager@3.0.0 npx
+At C:\nvm4w\nodejs\npx.ps1:16 char:5
++     & "$basedir/node$exe"  "$basedir/node_modules/npm/bin/npx-cli.js" ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (npm notice run ...nager@3.0.0 npx:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+npm notice run ^"vitest^" run tests/core/subscription-modes.test.js tests/api/subscription-lifecycle.test.js tests/api/
+subscription-icons.test.js --no-file-parallelism --reporter=verbose
+
+[1m[7m[36m RUN [39m[27m[22m [36mv2.1.9 [39m[90mE:/Tools/SubsTracker-Web-R2[39m
+
+[vpw:inf] Starting isolated runtimes for vitest.config.js...
+ [32m✓[39m tests/core/subscription-modes.test.js[2m > [22msubscription-modes core contract (M01–M07)[2m > [22mmatches all 24 transition vectors verbatim
+ [32m✓[39m tests/core/subscription-modes.test.js[2m > [22msubscription-modes core contract (M01–M07)[2m > [22mvalidates all 6 canonical create payloads cleanly
+ [32m✓[39m tests/core/subscription-modes.test.js[2m > [22msubscription-modes core contract (M01–M07)[2m > [22mrejects all 10 invalid patches with 422
+ [32m✓[39m tests/core/subscription-modes.test.js[2m > [22msubscription-modes core contract (M01–M07)[2m > [22mdefaults omitted once expiryAction to keep on create and switch
+ [32m✓[39m tests/core/subscription-modes.test.js[2m > [22msubscription-modes core contract (M01–M07)[2m > [22mhandles all 12 directed mode transitions safely
+ [32m✓[39m tests/core/subscription-modes.test.js[2m > [22msubscription-modes core contract (M01–M07)[2m > [22mrequires explicit initialPaymentDate for future-dated paid nonrecurring create (M24)
+ [32m✓[39m tests/core/subscription-modes.test.js[2m > [22msubscription-modes core contract (M01–M07)[2m > [22mprojects unknown mode as read-only and never defaults to cycle (M05)
+ [32m✓[39m tests/core/subscription-modes.test.js[2m > [22msubscription-modes core contract (M01–M07)[2m > [22mrequires deleteConfirmed when advancing expiryDate earlier or reactivating expired once(delete)
+ [32m✓[39m tests/core/subscription-modes.test.js[2m > [22msubscription-modes core contract (M01–M07)[2m > [22mvalidates leap days and timezone conversion strictly
+[90mstdout[2m | tests/api/subscription-icons.test.js[2m > [22m[2mSubscription Icon Coordinator & API (W2)[2m > [22m[2mdeclares capability in bootstrap and supports GET/PUT icon lifecycle with optimistic concurrency and idempotency
+[22m[39m[migrate] 开始执行: subscriptions_v3 - 把单 Key subscriptions 拆成 sub:{id} + sub_index
+[migrate:subscriptions_v3] 已迁移 0 条订阅
+[migrate] 完成: subscriptions_v3
+[migrate] 开始执行: reminder_rules_v3 - 把订阅自带的 reminderUnit/reminderValue 转成 reminder_rules:{subId}
+
+[90mstdout[2m | tests/api/subscription-lifecycle.test.js[2m > [22m[2msubscription modes API, lifecycle, ledger, backup & rollback (M01–M45)[2m > [22m[2mexposes capability on bootstrap and isolates legacy clients (M01/M04/M44)
+[22m[39m[migrate] 开始执行: subscriptions_v3 - 把单 Key subscriptions 拆成 sub:{id} + sub_index
+[migrate:subscriptions_v3] 已迁移 0 条订阅
+[migrate] 完成: subscriptions_v3
+[migrate] 开始执行: reminder_rules_v3 - 把订阅自带的 reminderUnit/reminderValue 转成 reminder_rules:{subId}
+
+[90mstdout[2m | tests/api/subscription-icons.test.js[2m > [22m[2mSubscription Icon Coordinator & API (W2)[2m > [22m[2mdeclares capability in bootstrap and supports GET/PUT icon lifecycle with optimistic concurrency and idempotency
+[22m[39m[migrate:reminder_rules_v3] 已为 0 个订阅生成默认提醒规则
+[migrate] 完成: reminder_rules_v3
+[migrate] 开始执行: scheduler_logs_v3 - 把旧 scheduler_status_history 合并到 sched_log:{iso}
+[migrate] 完成: scheduler_logs_v3
+
+[90mstdout[2m | tests/api/subscription-lifecycle.test.js[2m > [22m[2msubscription modes API, lifecycle, ledger, backup & rollback (M01–M45)[2m > [22m[2mexposes capability on bootstrap and isolates legacy clients (M01/M04/M44)
+[22m[39m[migrate:reminder_rules_v3] 已为 0 个订阅生成默认提醒规则
+[migrate] 完成: reminder_rules_v3
+[migrate] 开始执行: scheduler_logs_v3 - 把旧 scheduler_status_history 合并到 sched_log:{iso}
+[migrate] 完成: scheduler_logs_v3
+
+ [32m✓[39m tests/api/subscription-lifecycle.test.js[2m > [22msubscription modes API, lifecycle, ledger, backup & rollback (M01–M45)[2m > [22mexposes capability on bootstrap and isolates legacy clients (M01/M04/M44)
+ [32m✓[39m tests/api/subscription-icons.test.js[2m > [22mSubscription Icon Coordinator & API (W2)[2m > [22mdeclares capability in bootstrap and supports GET/PUT icon lifecycle with optimistic concurrency and idempotency[33m 324[2mms[22m[39m
+ [32m✓[39m tests/api/subscription-lifecycle.test.js[2m > [22msubscription modes API, lifecycle, ledger, backup & rollback (M01–M45)[2m > [22mhandles full once lifecycle: trash -> restore (keep) -> conflict -> purge while preserving spend (M12–M16/M21)
+ [32m✓[39m tests/api/subscription-lifecycle.test.js[2m > [22msubscription modes API, lifecycle, ledger, backup & rollback (M01–M45)[2m > [22mrejects duplicate mutationId with altered payload and detects revision conflict (M35)
+ [32m✓[39m tests/api/subscription-lifecycle.test.js[2m > [22msubscription modes API, lifecycle, ledger, backup & rollback (M01–M45)[2m > [22mexports and validates backup with subscriptionLifecycleV1 (M25–M27)
+ [32m✓[39m tests/api/subscription-lifecycle.test.js[2m > [22msubscription modes API, lifecycle, ledger, backup & rollback (M01–M45)[2m > [22mrenders mode editor, history modal, and purged payment badge in Web views (M28–M38)
+ [32m✓[39m tests/api/subscription-lifecycle.test.js[2m > [22msubscription modes API, lifecycle, ledger, backup & rollback (M01–M45)[2m > [22mrequires deleteConfirmed when toggling expired disabled once(delete) back active and syncs Lifecycle DO
+ [32m✓[39m tests/api/subscription-icons.test.js[2m > [22mSubscription Icon Coordinator & API (W2)[2m > [22mbatch-reads 500+ subscriptions cleanly across SQL chunks[33m 1393[2mms[22m[39m
+workerd/jsg/setup.c++:526: info: CODE_MOVED for unknown code block?
+[90mstdout[2m | tests/api/subscription-icons.test.js[2m > [22m[2mSubscription Icon Coordinator & API (W2)[2m > [22m[2mbatch-reads 5,000 subscriptions across SQL chunks without per-item fanout
+[22m[39m[I14-5000] batch-read 5000 subscriptions completed in 3114ms
+
+ [32m✓[39m tests/api/subscription-icons.test.js[2m > [22mSubscription Icon Coordinator & API (W2)[2m > [22mbatch-reads 5,000 subscriptions across SQL chunks without per-item fanout[33m 14592[2mms[22m[39m
+ [32m✓[39m tests/api/subscription-icons.test.js[2m > [22mSubscription Icon Coordinator & API (W2)[2m > [22mtombstones deleted subscriptions and unburies with higher revision on backup restore
+ [32m✓[39m tests/api/subscription-icons.test.js[2m > [22mSubscription Icon Coordinator & API (W2)[2m > [22mpre-validates backup icons with zero business writes and supports replace/merge/legacy semantics
+ [32m✓[39m tests/api/subscription-icons.test.js[2m > [22mSubscription Icon Coordinator & API (W2)[2m > [22mdegrades gracefully when ICON_COORDINATOR binding is missing
+[90mstderr[2m | tests/api/subscription-icons.test.js[2m > [22m[2mSubscription Icon Coordinator & API (W2)[2m > [
+22m[2mdegrades gracefully when icon batch-read times out without blocking list or bootstrap
+[22m[39m[icons] 批量读取图标状态失败，降级为不可用: Error: icon_coordinator_timeout:/batch-read:50ms
+    at /E:/Tools/SubsTracker-Web-R2/src/data/subscription-icons.repo.js:75:14
+
+[90mstderr[2m | tests/api/subscription-icons.test.js[2m > [22m[2mSubscription Icon Coordinator & API (W2)[2m > [
+22m[2mdegrades gracefully when icon batch-read times out without blocking list or bootstrap
+[22m[39m[icons] 批量读取图标状态失败，降级为不可用: Error: icon_coordinator_timeout:/batch-read:50ms
+    at /E:/Tools/SubsTracker-Web-R2/src/data/subscription-icons.repo.js:75:14
+
+[90mstderr[2m | tests/api/subscription-icons.test.js[2m > [22m[2mSubscription Icon Coordinator & API (W2)[2m > [
+22m[2mdegrades gracefully when icon batch-read times out without blocking list or bootstrap
+[22m[39m[icons] 读取单条图标失败: Error: icon_coordinator_timeout:/get:50ms
+    at /E:/Tools/SubsTracker-Web-R2/src/data/subscription-icons.repo.js:75:14
+
+ [32m✓[39m tests/api/subscription-icons.test.js[2m > [22mSubscription Icon Coordinator & API (W2)[2m > [22mdegrades gracefully when icon batch-read times out without blocking list or bootstrap[33m 309[2mms[22m[39m
+[90mstderr[2m | tests/api/subscription-icons.test.js[2m > [22m[2mSubscription Icon Coordinator & API (W2)[2m > [
+22m[2misolates DO storage exceptions and HTTP 500 errors without corrupting subscription reads or CRUD
+[22m[39m[icons] 批量读取图标状态失败，降级为不可用: Error: DO storage fault: sqlite busy
+    at Object.fetch (/E:/Tools/SubsTracker-Web-R2/tests/api/subscription-icons.test.js:535:19)
+    at /E:/Tools/SubsTracker-Web-R2/src/data/subscription-icons.repo.js:54:33
+    at callCoordinator (/E:/Tools/SubsTracker-Web-R2/src/data/subscription-icons.repo.js:62:5)
+    at Module.attachIconStatesToSubscriptions (/E:/Tools/SubsTracker-Web-R2/src/data/subscription-icons.repo.js:137:38)
+    at Module.handleMobileBootstrap (/E:/Tools/SubsTracker-Web-R2/src/api/handlers/mobile.js:50:33)
+    at dispatch (E:/Tools/SubsTracker-Web-R2/node_modules/[4mhono[24m/dist/compose.js:22:17)
+    at /E:/Tools/SubsTracker-Web-R2/src/app.js:49:3
+    at dispatch (E:/Tools/SubsTracker-Web-R2/node_modules/[4mhono[24m/dist/compose.js:22:17)
+    at E:/Tools/SubsTracker-Web-R2/node_modules/[4mhono[24m/dist/hono-base.js:306:25
+    at /E:/Tools/SubsTracker-Web-R2/tests/api/subscription-icons.test.js:555:23
+
+[90mstderr[2m | tests/api/subscription-icons.test.js[2m > [22m[2mSubscription Icon Coordinator & API (W2)[2m > [
+22m[2misolates DO storage exceptions and HTTP 500 errors without corrupting subscription reads or CRUD
+[22m[39m[icons] 读取单条图标失败: Error: DO storage fault: sqlite busy
+    at Object.fetch (/E:/Tools/SubsTracker-Web-R2/tests/api/subscription-icons.test.js:535:19)
+    at /E:/Tools/SubsTracker-Web-R2/src/data/subscription-icons.repo.js:54:33
+    at callCoordinator (/E:/Tools/SubsTracker-Web-R2/src/data/subscription-icons.repo.js:62:5)
+    at Module.getSubscriptionIconState (/E:/Tools/SubsTracker-Web-R2/src/data/subscription-icons.repo.js:181:36)
+    at Module.handleSubscriptions (/E:/Tools/SubsTracker-Web-R2/src/api/handlers/subscriptions.js:231:56)
+    at Module.handleApiRequest (/E:/Tools/SubsTracker-Web-R2/src/api/router.js:89:32)
+    at dispatch (E:/Tools/SubsTracker-Web-R2/node_modules/[4mhono[24m/dist/compose.js:22:17)
+    at /E:/Tools/SubsTracker-Web-R2/src/app.js:49:3
+    at dispatch (E:/Tools/SubsTracker-Web-R2/node_modules/[4mhono[24m/dist/compose.js:22:17)
+    at E:/Tools/SubsTracker-Web-R2/node_modules/[4mhono[24m/dist/hono-base.js:306:25
+
+[90mstderr[2m | tests/api/subscription-icons.test.js[2m > [22m[2mSubscription Icon Coordinator & API (W2)[2m > [
+22m[2misolates DO storage exceptions and HTTP 500 errors without corrupting subscription reads or CRUD
+[22m[39m[icons] 写入图标失败: Error: DO storage fault: sqlite busy
+    at Object.fetch (/E:/Tools/SubsTracker-Web-R2/tests/api/subscription-icons.test.js:535:19)
+    at /E:/Tools/SubsTracker-Web-R2/src/data/subscription-icons.repo.js:54:33
+    at callCoordinator (/E:/Tools/SubsTracker-Web-R2/src/data/subscription-icons.repo.js:62:5)
+    at Module.putSubscriptionIconState (/E:/Tools/SubsTracker-Web-R2/src/data/subscription-icons.repo.js:207:36)
+    at Module.handleSubscriptions (/E:/Tools/SubsTracker-Web-R2/src/api/handlers/subscriptions.js:254:55)
+    at Module.handleApiRequest (/E:/Tools/SubsTracker-Web-R2/src/api/router.js:89:32)
+    at dispatch (E:/Tools/SubsTracker-Web-R2/node_modules/[4mhono[24m/dist/compose.js:22:17)
+    at /E:/Tools/SubsTracker-Web-R2/src/app.js:49:3
+    at dispatch (E:/Tools/SubsTracker-Web-R2/node_modules/[4mhono[24m/dist/compose.js:22:17)
+    at E:/Tools/SubsTracker-Web-R2/node_modules/[4mhono[24m/dist/hono-base.js:306:25
+
+[90mstderr[2m | tests/api/subscription-icons.test.js[2m > [22m[2mSubscription Icon Coordinator & API (W2)[2m > [
+22m[2misolates DO storage exceptions and HTTP 500 errors without corrupting subscription reads or CRUD
+[22m[39m[icons] 批量读取图标状态失败，降级为不可用: Error: batch-read failed with status 500
+    at Module.attachIconStatesToSubscriptions (/E:/Tools/SubsTracker-Web-R2/src/data/subscription-icons.repo.js:139:15)
+    at Module.handleMobileBootstrap (/E:/Tools/SubsTracker-Web-R2/src/api/handlers/mobile.js:50:5)
+    at dispatch (E:/Tools/SubsTracker-Web-R2/node_modules/[4mhono[24m/dist/compose.js:22:17)
+    at /E:/Tools/SubsTracker-Web-R2/src/app.js:49:3
+    at dispatch (E:/Tools/SubsTracker-Web-R2/node_modules/[4mhono[24m/dist/compose.js:22:17)
+    at E:/Tools/SubsTracker-Web-R2/node_modules/[4mhono[24m/dist/hono-base.js:306:25
+    at /E:/Tools/SubsTracker-Web-R2/tests/api/subscription-icons.test.js:555:23
+    at E:/Tools/SubsTracker-Web-R2/node_modules/[4m@vitest[24m/runner/dist/index.js:533:5
+    at runTest (E:/Tools/SubsTracker-Web-R2/node_modules/[4m@vitest[24m/runner/dist/index.js:1056:11)
+    at runSuite (E:/Tools/SubsTracker-Web-R2/node_modules/[4m@vitest[24m/runner/dist/index.js:1205:15)
+
+[90mstderr[2m | tests/api/subscription-icons.test.js[2m > [22m[2mSubscription Icon Coordinator & API (W2)[2m > [
+22m[2misolates DO storage exceptions and HTTP 500 errors without corrupting subscription reads or CRUD
+[22m[39m[icons] delete-begin 失败: Error: DO storage fault: sqlite busy
+    at Object.fetch (/E:/Tools/SubsTracker-Web-R2/tests/api/subscription-icons.test.js:535:19)
+    at /E:/Tools/SubsTracker-Web-R2/src/data/subscription-icons.repo.js:54:33
+    at callCoordinator (/E:/Tools/SubsTracker-Web-R2/src/data/subscription-icons.repo.js:62:5)
+    at Module.beginDeleteIcon (/E:/Tools/SubsTracker-Web-R2/src/data/subscription-icons.repo.js:252:11)
+    at Module.handleSubscriptions (/E:/Tools/SubsTracker-Web-R2/src/api/handlers/subscriptions.js:383:35)
+    at Module.handleApiRequest (/E:/Tools/SubsTracker-Web-R2/src/api/router.js:89:32)
+    at dispatch (E:/Tools/SubsTracker-Web-R2/node_modules/[4mhono[24m/dist/compose.js:22:17)
+    at /E:/Tools/SubsTracker-Web-R2/src/app.js:49:3
+    at dispatch (E:/Tools/SubsTracker-Web-R2/node_modules/[4mhono[24m/dist/compose.js:22:17)
+    at E:/Tools/SubsTracker-Web-R2/node_modules/[4mhono[24m/dist/hono-base.js:306:25
+
+[90mstderr[2m | tests/api/subscription-icons.test.js[2m > [22m[2mSubscription Icon Coordinator & API (W2)[2m > [
+22m[2misolates DO storage exceptions and HTTP 500 errors without corrupting subscription reads or CRUD
+[22m[39m[icons] delete-commit 失败: Error: DO storage fault: sqlite busy
+    at Object.fetch (/E:/Tools/SubsTracker-Web-R2/tests/api/subscription-icons.test.js:535:19)
+    at /E:/Tools/SubsTracker-Web-R2/src/data/subscription-icons.repo.js:54:33
+    at callCoordinator (/E:/Tools/SubsTracker-Web-R2/src/data/subscription-icons.repo.js:62:5)
+    at Module.commitDeleteIcon (/E:/Tools/SubsTracker-Web-R2/src/data/subscription-icons.repo.js:270:11)
+    at Module.handleSubscriptions (/E:/Tools/SubsTracker-Web-R2/src/api/handlers/subscriptions.js:386:37)
+    at Module.handleApiRequest (/E:/Tools/SubsTracker-Web-R2/src/api/router.js:89:32)
+    at dispatch (E:/Tools/SubsTracker-Web-R2/node_modules/[4mhono[24m/dist/compose.js:22:17)
+    at /E:/Tools/SubsTracker-Web-R2/src/app.js:49:3
+    at dispatch (E:/Tools/SubsTracker-Web-R2/node_modules/[4mhono[24m/dist/compose.js:22:17)
+    at E:/Tools/SubsTracker-Web-R2/node_modules/[4mhono[24m/dist/hono-base.js:306:25
+
+ [32m✓[39m tests/api/subscription-icons.test.js[2m > [22mSubscription Icon Coordinator & API (W2)[2m > [22misolates DO storage exceptions and HTTP 500 errors without corrupting subscription reads or CRUD
+
+[2m Test Files [22m [1m[32m3 passed[39m[22m[90m (3)[39m
+[2m      Tests [22m [1m[32m23 passed[39m[22m[90m (23)[39m
+[2m   Start at [22m 22:06:38
+[2m   Duration [22m 19.30s[2m (transform 241ms, setup 0ms, collect 1.24s, tests 18.35s, environment 1ms, prepare 964ms)[22m
+
+[vpw:dbg] Shutting down runtimes...

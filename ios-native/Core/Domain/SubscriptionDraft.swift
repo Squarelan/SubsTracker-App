@@ -105,6 +105,19 @@ public struct PaymentUpdatePayload: Encodable, Equatable, Sendable {
     }
 }
 
+public enum OnceAutoDeleteReason: Equatable, Sendable {
+    case create
+    case switchedMode
+    case switchedToDelete
+    case advancedExpiry
+    case reactivatedExpired
+}
+
+public enum OnceAutoDeleteConfirmation: Equatable, Sendable {
+    case none
+    case required(isAlreadyExpired: Bool, reason: OnceAutoDeleteReason)
+}
+
 public struct SubscriptionDraft: Equatable, Sendable {
     public let mode: SubscriptionFormMode
     public let editingID: String?
@@ -274,11 +287,86 @@ public struct SubscriptionDraft: Equatable, Sendable {
             if isRecurring && useLunar && !(LunarCalendar.minYear...LunarCalendar.maxYear).contains(expSolar.year) {
                 errors["expiry"] = "农历仅支持 1900–2100 年"
             }
+            if isOnce, let start = startDateString?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !start.isEmpty, let startSolar = SolarDate.parse(start), expSolar.yyyyMMdd < startSolar.yyyyMMdd {
+                errors["expiry"] = "到期日期不能早于开始日期"
+            }
+        }
+        if isOnce && rules.contains(where: { $0.type == "after_expiry" }) {
+            errors["reminderRules"] = "一次性模式不支持到期后重复提醒规则"
         }
         if let start = startDateString, !start.isEmpty, SolarDate.parse(start) == nil {
             errors["start"] = "开始日期格式无效（YYYY-MM-DD）"
         }
         return errors
+    }
+
+    private static func normalizedDayKey(_ raw: String?, timezone: String) -> String? {
+        guard let raw else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let display = CalendarDay.displayDate(trimmed, timezone: timezone)
+        return (display.count == 10 && display != "—") ? display : nil
+    }
+
+    /// Mirrors server `normalizeMode()` confirmation contract for `once` + `expiryAction == "delete"`.
+    public func onceAutoDeleteConfirmation(
+        isEdit: Bool,
+        editing: Subscription?,
+        timezone: String,
+        now: Date
+    ) -> OnceAutoDeleteConfirmation {
+        guard subscriptionMode == "once",
+              (expiryAction ?? "keep") == "delete",
+              !deleteConfirmed else {
+            return .none
+        }
+        let todayDay = CalendarDay.formatYYYYMMDD(now, timezone: timezone)
+        let nextExpiryDay = Self.normalizedDayKey(expiryDateString, timezone: timezone)
+        let isExpiredNow = nextExpiryDay.map { $0 < todayDay } ?? false
+
+        if !isEdit || editing == nil {
+            return .required(isAlreadyExpired: isExpiredNow, reason: .create)
+        }
+        guard let editing else {
+            return .required(isAlreadyExpired: isExpiredNow, reason: .create)
+        }
+        if editing.subscriptionMode != "once" {
+            return .required(isAlreadyExpired: isExpiredNow, reason: .switchedMode)
+        }
+        if (editing.expiryAction ?? "keep") != "delete" {
+            return .required(isAlreadyExpired: isExpiredNow, reason: .switchedToDelete)
+        }
+        let prevDay = Self.normalizedDayKey(editing.expiryDay, timezone: timezone)
+            ?? Self.normalizedDayKey(editing.expiryDate, timezone: timezone)
+        if let prevDay, let nextExpiryDay, nextExpiryDay < prevDay {
+            return .required(isAlreadyExpired: isExpiredNow, reason: .advancedExpiry)
+        }
+        if !editing.isActive && isActive && isExpiredNow {
+            return .required(isAlreadyExpired: true, reason: .reactivatedExpired)
+        }
+        return .none
+    }
+
+    /// Returns true when toggling a disabled, already-expired `once(delete)` subscription back active
+    /// requires explicit user confirmation (`deleteConfirmed: true`), matching server `toggle-status`.
+    public static func needsExpiredOnceReactivationConfirm(
+        subscription: Subscription,
+        nextActive: Bool,
+        timezone: String,
+        now: Date
+    ) -> Bool {
+        guard !subscription.isActive,
+              nextActive,
+              subscription.isOnce,
+              subscription.expiryAction == "delete" else {
+            return false
+        }
+        let todayDay = CalendarDay.formatYYYYMMDD(now, timezone: timezone)
+        let expiryDay = normalizedDayKey(subscription.expiryDay, timezone: timezone)
+            ?? normalizedDayKey(subscription.expiryDate, timezone: timezone)
+        guard let expiryDay else { return false }
+        return expiryDay < todayDay
     }
 
     public func toPayload() -> SubscriptionWritePayload {

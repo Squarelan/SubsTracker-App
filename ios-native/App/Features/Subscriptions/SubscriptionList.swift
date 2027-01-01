@@ -36,6 +36,7 @@ struct SubscriptionList: View {
     @State private var isFlushingIcons = false
     @State private var pendingDelete: DeleteTargetSnapshot?
     @State private var pendingVerifyDelete: DeleteTargetSnapshot?
+    @State private var pendingExpiredOnceActivate: Subscription?
     @State private var isDeleting = false
 
     private var effectiveData: BootstrapData? {
@@ -285,6 +286,25 @@ struct SubscriptionList: View {
             }
         } message: { target in
             Text(target.message)
+        }
+        .alert(
+            "启用已过期的一次性订阅？",
+            isPresented: Binding(
+                get: { pendingExpiredOnceActivate != nil },
+                set: { if !$0 { pendingExpiredOnceActivate = nil } }
+            ),
+            presenting: pendingExpiredOnceActivate
+        ) { target in
+            Button("确认启用", role: .destructive) {
+                pendingExpiredOnceActivate = nil
+                executeToggleStatus(target, targetState: true, deleteConfirmed: true)
+            }
+            .accessibilityIdentifier("list_confirm_expired_once_activate_button")
+            Button("取消", role: .cancel) {
+                pendingExpiredOnceActivate = nil
+            }
+        } message: { _ in
+            Text("该一次性订阅已过期，启用后可能立即移入回收站（7 天内可恢复），是否继续？")
         }
         .alert(
             "图标版本冲突",
@@ -683,6 +703,20 @@ struct SubscriptionList: View {
     private func toggleStatus(_ sub: Subscription) {
         actionError = nil
         let targetState = !sub.isActive
+        if SubscriptionDraft.needsExpiredOnceReactivationConfirm(
+            subscription: sub,
+            nextActive: targetState,
+            timezone: timezone,
+            now: nowProvider()
+        ) {
+            pendingExpiredOnceActivate = sub
+            return
+        }
+        executeToggleStatus(sub, targetState: targetState, deleteConfirmed: false)
+    }
+
+    private func executeToggleStatus(_ sub: Subscription, targetState: Bool, deleteConfirmed: Bool) {
+        actionError = nil
         Task {
             guard let stamp,
                   await coordinator.isCurrent(stamp: stamp),
@@ -690,7 +724,11 @@ struct SubscriptionList: View {
                 return
             }
             do {
-                try await SubscriptionRepository(client: client).toggleStatus(id: sub.id, isActive: targetState)
+                try await SubscriptionRepository(client: client).toggleStatus(
+                    id: sub.id,
+                    isActive: targetState,
+                    deleteConfirmed: deleteConfirmed
+                )
                 guard await coordinator.isCurrent(stamp: stamp) else { return }
                 actionFeedback = targetState ? "已启用「\(sub.name)」" : "已停用「\(sub.name)」"
                 onDataMutated?()
@@ -768,9 +806,6 @@ struct SubscriptionList: View {
                         Text(sub.category)
                     }
                     Text(sub.periodLabel)
-                    if sub.isOnce {
-                        Text("一次性")
-                    }
                     if sub.useLunar && !sub.isLifetime && !sub.isOnce {
                         Text("农历")
                     }

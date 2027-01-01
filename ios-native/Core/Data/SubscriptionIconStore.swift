@@ -77,7 +77,7 @@ private struct ServerIconSyncBucket: Codable {
 
 /// Persistent per-server icon sync queue, confirmed revision cache, and 409 conflict store.
 @MainActor
-public final class SubscriptionIconStore: ObservableObject {
+public final class SubscriptionIconStore: ObservableObject, IconSyncClearing {
     @Published public private(set) var revisionTick: Int = 0
 
     private let defaults: UserDefaults

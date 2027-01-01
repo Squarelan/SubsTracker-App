@@ -17,9 +17,10 @@ struct SubscriptionEditor: View {
 
     @State private var draft: SubscriptionDraft
     @State private var icon: SubscriptionIcon
-    private let originalIcon: SubscriptionIcon
+    @State private var originalIcon: SubscriptionIcon
     private let editingSubscription: Subscription?
     private let initialFingerprint: String
+    private let referenceNow: Date
 
     @State private var saveGuard: SubscriptionSaveGuard
     @State private var guardState: WriteOutcomeState = .idle
@@ -27,6 +28,7 @@ struct SubscriptionEditor: View {
     @State private var showingDiscardConfirm = false
     @State private var showingManualOverrideConfirm = false
     @State private var showingOnceDeleteConfirm = false
+    @State private var onceDeleteConfirmIsExpired = false
     @State private var showingLifetimeClearConfirm = false
     @State private var remoteDeleted = false
     @State private var savedSubPendingIcon: Subscription?
@@ -61,8 +63,15 @@ struct SubscriptionEditor: View {
             now: now
         )
         self.editingSubscription = editingSubscription
-        let stored = SubscriptionIcon.load(stamp?.serverID, editingSubscription?.id ?? cloneFrom?.id)
-        self.originalIcon = stored
+        self.referenceNow = now
+        let remoteIconPref = editingSubscription?.iconState?.icon ?? cloneFrom?.iconState?.icon
+        let stored: SubscriptionIcon
+        if let remoteIconPref {
+            stored = SubscriptionIcon(preference: remoteIconPref)
+        } else {
+            stored = SubscriptionIcon.load(stamp?.serverID, editingSubscription?.id ?? cloneFrom?.id)
+        }
+        self._originalIcon = State(initialValue: stored)
         self._icon = State(initialValue: stored)
         self.mode = initial.mode
         self.timezone = timezone
@@ -269,10 +278,28 @@ struct SubscriptionEditor: View {
 
             if draft.subscriptionMode != "lifetime" {
                 reminderRulesSection
+                if let ruleErr = validationErrors["reminderRules"] {
+                    Section {
+                        Text(ruleErr).font(.caption).foregroundStyle(.red)
+                    }
+                }
             }
 
             advancedSection
         }
+        .onAppear {
+            if let editingSubscription,
+               let effective = iconStore.effectiveState(serverID: stamp?.serverID, subscription: editingSubscription) {
+                let effectiveIcon = SubscriptionIcon(preference: effective.icon)
+                if icon == originalIcon {
+                    icon = effectiveIcon
+                    originalIcon = effectiveIcon
+                }
+            }
+        }
+        .onChange(of: draft.expiryDateString) { _, _ in draft.deleteConfirmed = false }
+        .onChange(of: draft.expiryAction) { _, _ in draft.deleteConfirmed = false }
+        .onChange(of: draft.isActive) { _, _ in draft.deleteConfirmed = false }
         .navigationTitle(navTitle)
         .navigationBarTitleDisplayMode(.inline)
         .interactiveDismissDisabled(isDirty || isSubmitting)
@@ -317,7 +344,11 @@ struct SubscriptionEditor: View {
             .accessibilityIdentifier("editor_confirm_once_delete_button")
             Button("取消", role: .cancel) {}
         } message: {
-            Text("到期次日将按实例时区移入回收站，7 天内可恢复，历史实付始终保留。")
+            Text(
+                onceDeleteConfirmIsExpired
+                    ? "该一次性订阅已过期，确认后保存可能立即移入回收站（7 天内可恢复），是否继续？"
+                    : "到期次日将按实例时区移入回收站，7 天内可恢复，历史实付始终保留。"
+            )
         }
         .alert("切换为永久买断？", isPresented: $showingLifetimeClearConfirm) {
             Button("继续切换") {
@@ -400,7 +431,7 @@ struct SubscriptionEditor: View {
                 case .category:
                     addCategorySheet
                 case .rules:
-                    RuleEditor(draftRules: $draft.rules)
+                    RuleEditor(draftRules: $draft.rules, allowAfterExpiry: draft.subscriptionMode != "once")
                 case .calculator:
                     MathKeypadSheet(initialExpression: draft.amountText, currency: draft.currency) {
                         draft.amountText = $0
@@ -491,6 +522,10 @@ struct SubscriptionEditor: View {
             let pref = icon.toPreference()
             if bootstrapStore.data?.supportsSubscriptionIcons == true {
                 guardState = .submitting
+                let expectedRev = iconStore.effectiveState(serverID: stamp.serverID, subscription: editingSubscription)?.revision
+                    ?? editingSubscription.iconState?.revision
+                    ?? 0
+                let mutationID = UUID().uuidString.lowercased()
                 Task {
                     guard await coordinator.isCurrent(stamp: stamp),
                           let client = await coordinator.currentClient() else {
@@ -498,24 +533,49 @@ struct SubscriptionEditor: View {
                         return
                     }
                     do {
-                        _ = try await SubscriptionRepository(client: client).putIcon(
+                        let state = try await SubscriptionRepository(client: client).putIcon(
                             subID: editingSubscription.id,
-                            expectedRevision: editingSubscription.iconState?.revision ?? 0,
-                            mutationID: UUID().uuidString.lowercased(),
+                            expectedRevision: expectedRev,
+                            mutationID: mutationID,
                             icon: pref
                         )
                         SubscriptionIcon().save(stamp.serverID, editingSubscription.id)
+                        iconStore.saveConfirmed(serverID: stamp.serverID, subscriptionID: editingSubscription.id, state: state)
                         guardState = .committed(editingSubscription)
                         onSaved(editingSubscription)
                         dismiss()
                     } catch let conflict as IconConflictError {
-                        guardState = .failed(conflict.message)
+                        iconStore.recordConflict(
+                            serverID: stamp.serverID,
+                            record: IconConflictRecord(
+                                subscriptionID: editingSubscription.id,
+                                localIcon: pref,
+                                localMutationID: mutationID,
+                                localExpectedRevision: expectedRev,
+                                serverState: conflict.serverState,
+                                message: conflict.message
+                            )
+                        )
+                        savedSubPendingIcon = editingSubscription
+                        iconSyncErrorMessage = "图标存在版本冲突，请选择保留版本"
+                        guardState = .idle
+                        iconConflictError = conflict
                     } catch {
-                        guardState = .failed(error.localizedDescription)
+                        iconStore.queuePending(
+                            serverID: stamp.serverID,
+                            subscriptionID: editingSubscription.id,
+                            expectedRevision: expectedRev,
+                            icon: pref,
+                            mutationID: mutationID
+                        )
+                        savedSubPendingIcon = editingSubscription
+                        iconSyncErrorMessage = "图标已加入待同步队列，网络恢复后自动补传（\(error.localizedDescription)）"
+                        guardState = .idle
                     }
                 }
             } else {
                 icon.save(stamp.serverID, editingSubscription.id)
+                onSaved(editingSubscription)
                 dismiss()
             }
             return
@@ -527,12 +587,15 @@ struct SubscriptionEditor: View {
             return
         }
 
-        if draft.subscriptionMode == "once", (draft.expiryAction ?? "keep") == "delete", !draft.deleteConfirmed {
-            let needsConfirm = mode != .edit || editingSubscription?.subscriptionMode != "once" || editingSubscription?.expiryAction != "delete"
-            if needsConfirm {
-                showingOnceDeleteConfirm = true
-                return
-            }
+        if case .required(let isAlreadyExpired, _) = draft.onceAutoDeleteConfirmation(
+            isEdit: mode == .edit,
+            editing: editingSubscription,
+            timezone: timezone,
+            now: referenceNow
+        ) {
+            onceDeleteConfirmIsExpired = isAlreadyExpired
+            showingOnceDeleteConfirm = true
+            return
         }
         if draft.subscriptionMode == "lifetime", mode == .edit,
            let orig = editingSubscription, orig.subscriptionMode != "lifetime",
@@ -655,13 +718,14 @@ struct SubscriptionEditor: View {
             draft.autoRenew = false
             draft.useLunar = false
             draft.endOfMonth = false
+            draft.rules.removeAll { $0.type == "after_expiry" }
             if prev != "once" {
                 let isEditExistingNonOnce = mode == .edit && editingSubscription?.subscriptionMode != "once"
                 draft.expiryAction = isEditExistingNonOnce ? "keep" : (draft.expiryAction ?? "delete")
                 draft.deleteConfirmed = false
             }
             if draft.expiryDateString.isEmpty {
-                draft.expiryDateString = CalendarDay.formatYYYYMMDD(Date().addingTimeInterval(30 * 86_400), timezone: timezone)
+                draft.expiryDateString = CalendarDay.formatYYYYMMDD(referenceNow.addingTimeInterval(30 * 86_400), timezone: timezone)
             }
         } else if next == "lifetime" {
             draft.autoRenew = false

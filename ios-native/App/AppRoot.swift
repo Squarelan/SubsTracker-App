@@ -102,10 +102,40 @@ struct AppRoot: View {
                     lockController: deps.lockController,
                     sceneID: sceneID,
                     forcedDarkMode: deps.forcedDarkMode,
+                    preferredColorScheme: deps.forcedDarkMode ? .dark : deps.navPrefs.themeMode.colorScheme,
                     onUnlock: triggerUnlock,
                     onLogoutConfirmed: logoutWhileLocked
                 )
             )
+            .onChange(of: deps.biometricLockEnabled) { _, locked in
+                Task {
+                    if let profile = activeProfile,
+                       let stamp = activeStamp,
+                       let data = bootstrapStore.data {
+                        _ = await deps.syncDeviceRemindersAndWidget(
+                            bootstrap: data,
+                            serverID: profile.id,
+                            serverName: profile.name,
+                            stamp: stamp
+                        )
+                    } else if locked {
+                        deps.widgetWriter.write(
+                            payload: WidgetSnapshotPayload(
+                                schemaVersion: 1,
+                                updatedAt: ISO8601DateFormatter().string(from: deps.nowProvider()),
+                                timezone: "Asia/Shanghai",
+                                currencySymbol: "¥",
+                                monthlyRecurring: 0,
+                                monthlyPaid: 0,
+                                activeCount: 0,
+                                expiringSoonCount: 0,
+                                isPrivate: true,
+                                upcomingItems: []
+                            )
+                        )
+                    }
+                }
+            }
             .task {
                 if !deps.isUITestFixture {
                     let coordinator = deps.coordinator
@@ -117,11 +147,14 @@ struct AppRoot: View {
                                   bootStore.data?.supportsSubscriptionIcons == true else {
                                 return
                             }
-                            _ = await iconStore.flushPending(
+                            let summary = await iconStore.flushPending(
                                 stamp: stamp,
                                 coordinator: coordinator,
                                 supportsRemote: true
                             )
+                            if summary.applied > 0 {
+                                deps.notifyDataMutated()
+                            }
                         }
                     }
                 }
@@ -157,11 +190,14 @@ struct AppRoot: View {
                         stamp: stamp
                     )
                     if data.supportsSubscriptionIcons {
-                        _ = await deps.iconStore.flushPending(
+                        let summary = await deps.iconStore.flushPending(
                             stamp: stamp,
                             coordinator: deps.coordinator,
                             supportsRemote: true
                         )
+                        if summary.applied > 0 {
+                            deps.notifyDataMutated()
+                        }
                     }
                 }
             }
@@ -198,11 +234,14 @@ struct AppRoot: View {
                     if let stamp = activeStamp,
                        bootstrapStore.data?.supportsSubscriptionIcons == true {
                         Task {
-                            _ = await deps.iconStore.flushPending(
+                            let summary = await deps.iconStore.flushPending(
                                 stamp: stamp,
                                 coordinator: deps.coordinator,
                                 supportsRemote: true
                             )
+                            if summary.applied > 0 {
+                                deps.notifyDataMutated()
+                            }
                         }
                     }
                     consumePendingDeepLinkIfReady(columnMode: layout.columnMode)
@@ -829,6 +868,7 @@ private struct PrivacyLockWindowBridge: View {
     @ObservedObject var lockController: AppLockController
     let sceneID: UUID
     let forcedDarkMode: Bool
+    let preferredColorScheme: ColorScheme?
     let onUnlock: () -> Void
     let onLogoutConfirmed: () -> Void
 
@@ -841,6 +881,7 @@ private struct PrivacyLockWindowBridge: View {
             isLoggingOut: lockController.isLoggingOut,
             isRetryRequired: lockController.isRetryRequired,
             forcedDarkMode: forcedDarkMode,
+            preferredColorScheme: preferredColorScheme,
             onUnlock: onUnlock,
             onLogoutConfirmed: onLogoutConfirmed
         )

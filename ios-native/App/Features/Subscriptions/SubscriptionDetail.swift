@@ -228,6 +228,7 @@ struct SubscriptionDetail: View {
     @State private var pendingDelete: DeleteTargetSnapshot?
     @State private var pendingVerifyDelete: DeleteTargetSnapshot?
     @State private var isMutating = false
+    @State private var pendingExpiredOnceActivate: Subscription?
     @State private var feedbackMessage: String?
     @State private var feedbackIsError = false
     @State private var canRetryReconcileOnly = false
@@ -413,6 +414,7 @@ struct SubscriptionDetail: View {
                     stamp: stamp,
                     coordinator: coordinator,
                     bootstrapStore: bootstrapStore,
+                    allowAfterExpiry: !sub.isOnce,
                     onSaved: { _ in
                         Task {
                             await refreshAfterMutationAndReconcile(message: "提醒规则已保存")
@@ -435,6 +437,13 @@ struct SubscriptionDetail: View {
                     },
                     onSavePreference: { pref, overrideRev in
                         await saveIconStandalone(sub: sub, preference: pref, overrideRevision: overrideRev)
+                    },
+                    onAcceptServerConflict: { _ in
+                        if let stamp {
+                            iconStore.resolveConflictAcceptServer(serverID: stamp.serverID, subscriptionID: sub.id)
+                            showFeedback("已采用服务器图标版本", isError: false)
+                            Task { await refreshAfterMutation() }
+                        }
                     }
                 )
             }
@@ -472,6 +481,25 @@ struct SubscriptionDetail: View {
             }
         } message: { target in
             Text(target.message)
+        }
+        .alert(
+            "启用已过期的一次性订阅？",
+            isPresented: Binding(
+                get: { pendingExpiredOnceActivate != nil },
+                set: { if !$0 { pendingExpiredOnceActivate = nil } }
+            ),
+            presenting: pendingExpiredOnceActivate
+        ) { target in
+            Button("确认启用", role: .destructive) {
+                pendingExpiredOnceActivate = nil
+                executeToggleStatus(target, next: true, deleteConfirmed: true)
+            }
+            .accessibilityIdentifier("detail_confirm_expired_once_activate_button")
+            Button("取消", role: .cancel) {
+                pendingExpiredOnceActivate = nil
+            }
+        } message: { _ in
+            Text("该一次性订阅已过期，启用后可能立即移入回收站（7 天内可恢复），是否继续？")
         }
         .onChange(of: stamp) { _, next in
             if let pending = pendingDelete, pending.stamp != next {
@@ -570,11 +598,12 @@ struct SubscriptionDetail: View {
             return .failed("当前会话已失效，请重新登录")
         }
         let expectedRev = overrideRevision ?? sub.iconState?.revision ?? 0
+        let mutationID = UUID().uuidString.lowercased()
         do {
             let saved = try await SubscriptionRepository(client: client).putIcon(
                 subID: sub.id,
                 expectedRevision: expectedRev,
-                mutationID: UUID().uuidString.lowercased(),
+                mutationID: mutationID,
                 icon: preference
             )
             guard await coordinator.isCurrent(stamp: stamp) else {
@@ -591,7 +620,7 @@ struct SubscriptionDetail: View {
                 record: IconConflictRecord(
                     subscriptionID: sub.id,
                     localIcon: preference,
-                    localMutationID: UUID().uuidString.lowercased(),
+                    localMutationID: mutationID,
                     localExpectedRevision: expectedRev,
                     serverState: conflict.serverState,
                     message: conflict.message
@@ -603,7 +632,8 @@ struct SubscriptionDetail: View {
                 serverID: stamp.serverID,
                 subscriptionID: sub.id,
                 expectedRevision: expectedRev,
-                icon: preference
+                icon: preference,
+                mutationID: mutationID
             )
             return .failed("图标暂未上传，已加入待同步队列：\(error.localizedDescription)")
         }
@@ -611,8 +641,22 @@ struct SubscriptionDetail: View {
 
     private func toggleStatus(_ sub: Subscription) {
         guard !isMutating else { return }
-        isMutating = true
         let next = !sub.isActive
+        if SubscriptionDraft.needsExpiredOnceReactivationConfirm(
+            subscription: sub,
+            nextActive: next,
+            timezone: timezone,
+            now: nowProvider()
+        ) {
+            pendingExpiredOnceActivate = sub
+            return
+        }
+        executeToggleStatus(sub, next: next, deleteConfirmed: false)
+    }
+
+    private func executeToggleStatus(_ sub: Subscription, next: Bool, deleteConfirmed: Bool) {
+        guard !isMutating else { return }
+        isMutating = true
         Task {
             guard let stamp,
                   await coordinator.isCurrent(stamp: stamp),
@@ -621,7 +665,11 @@ struct SubscriptionDetail: View {
                 return
             }
             do {
-                try await SubscriptionRepository(client: client).toggleStatus(id: sub.id, isActive: next)
+                try await SubscriptionRepository(client: client).toggleStatus(
+                    id: sub.id,
+                    isActive: next,
+                    deleteConfirmed: deleteConfirmed
+                )
                 guard await coordinator.isCurrent(stamp: stamp) else { return }
                 showFeedback(next ? "已启用「\(sub.name)」" : "已停用「\(sub.name)」", isError: false)
                 await refreshAfterMutation()

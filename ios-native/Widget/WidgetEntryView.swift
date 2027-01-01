@@ -65,9 +65,11 @@ struct WidgetEntryView: View {
                     Text(first.name)
                         .font(.headline)
                         .lineLimit(1)
+                        .privacySensitive()
                     Text(first.expiryDate)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
+                        .privacySensitive()
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -80,9 +82,11 @@ struct WidgetEntryView: View {
                     Text("\(payload.currencySymbol)\(String(format: "%.0f", payload.monthlyRecurring))")
                         .font(.title2.weight(.bold))
                         .monospacedDigit()
+                        .privacySensitive()
                     Text("月均 · 活跃 \(payload.activeCount)")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
+                        .privacySensitive()
                 }
                 Divider()
                 VStack(alignment: .leading, spacing: 4) {
@@ -91,11 +95,13 @@ struct WidgetEntryView: View {
                             Text(item.name)
                                 .font(.caption.weight(.medium))
                                 .lineLimit(1)
+                                .privacySensitive()
                             Spacer()
                             Text(item.expiryDate)
                                 .font(.caption2)
                                 .foregroundStyle(item.isOverdue ? .red : .secondary)
                                 .monospacedDigit()
+                                .privacySensitive()
                         }
                     }
                 }
@@ -110,6 +116,7 @@ struct WidgetEntryView: View {
                 Text("\(payload.expiringSoonCount)")
                     .font(.largeTitle.weight(.bold))
                     .monospacedDigit()
+                    .privacySensitive()
                 Text("7 天内到期")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -117,6 +124,7 @@ struct WidgetEntryView: View {
                 Text("活跃 \(payload.activeCount)")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
+                    .privacySensitive()
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }

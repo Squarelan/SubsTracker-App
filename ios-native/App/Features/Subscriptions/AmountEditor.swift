@@ -43,6 +43,7 @@ struct AmountInputSection: View {
                     .autocorrectionDisabled()
                     .accessibilityIdentifier("editor_amount_field")
                 Button {
+                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                     openKeypad()
                 } label: {
                     Label("打开算式键盘", systemImage: "plus.forwardslash.minus").labelStyle(.iconOnly)
@@ -158,6 +159,8 @@ struct MathKeypadSheet: View {
         }
 
         NavigationStack { content }
+            .presentationDetents([.fraction(0.68), .large])
+            .presentationDragIndicator(.visible)
     }
 
     private var keypad: some View {

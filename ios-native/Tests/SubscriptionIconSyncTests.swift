@@ -328,4 +328,41 @@ final class SubscriptionIconSyncTests: XCTestCase {
         XCTAssertNil(iconStore.pendingMutation(serverID: "srv-a", subscriptionID: "sub-net"))
         XCTAssertEqual(iconStore.confirmedState(serverID: "srv-a", subscriptionID: "sub-net")?.revision, 2)
     }
+
+    func testCrossInstanceIconCleanupOnRemovePreservesOnSwitch() async {
+        let profileStore = ProfileStore(defaults: defaults, namespace: "prof-clean")
+        let credStore = InMemoryCredentialStore(initial: [
+            "srv-a": AuthSession(token: "tok-a", expiresAt: Date().addingTimeInterval(3600 * 24), expiresInSeconds: 86400),
+            "srv-b": AuthSession(token: "tok-b", expiresAt: Date().addingTimeInterval(3600 * 24), expiresInSeconds: 86400)
+        ])
+        let srvA = ServerProfile(id: "srv-a", name: "A", baseUrl: "https://a.example.invalid", username: "admin")
+        let srvB = ServerProfile(id: "srv-b", name: "B", baseUrl: "https://b.example.invalid", username: "admin")
+        profileStore.upsert(srvA)
+        profileStore.upsert(srvB)
+        profileStore.setActiveServerID("srv-a")
+
+        let iconStore = SubscriptionIconStore(defaults: defaults, namespace: "clean-icon")
+        iconStore.queuePending(serverID: "srv-a", subscriptionID: "s1", expectedRevision: 0, icon: .symbol("cloud", color: "blue"), mutationID: "m-a")
+        iconStore.queuePending(serverID: "srv-b", subscriptionID: "s1", expectedRevision: 0, icon: .symbol("music", color: "green"), mutationID: "m-b")
+
+        let coord = SessionCoordinator(
+            profileStore: profileStore,
+            credentialStore: credStore,
+            snapshotStore: SnapshotStore(defaults: defaults, namespace: "snap-clean"),
+            authRepository: AuthRepository(session: StubURLProtocol.makeSession()),
+            urlSession: StubURLProtocol.makeSession(),
+            iconCleaner: iconStore
+        )
+        await coord.restoreSession()
+
+        // Switching servers MUST preserve srv-a pending icon queue
+        await coord.switchServer(to: srvB)
+        XCTAssertNotNil(iconStore.pendingMutation(serverID: "srv-a", subscriptionID: "s1"))
+        XCTAssertNotNil(iconStore.pendingMutation(serverID: "srv-b", subscriptionID: "s1"))
+
+        // Removing srv-a MUST wipe srv-a icon data while leaving srv-b untouched
+        await coord.removeServer(id: "srv-a")
+        XCTAssertNil(iconStore.pendingMutation(serverID: "srv-a", subscriptionID: "s1"))
+        XCTAssertNotNil(iconStore.pendingMutation(serverID: "srv-b", subscriptionID: "s1"))
+    }
 }

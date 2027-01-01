@@ -12,6 +12,7 @@ public enum SettingsSectionID: String, CaseIterable, Identifiable, Hashable, Sen
     case localNotify
     case navigation
     case integration
+    case history
     case backup
     case about
 
@@ -25,6 +26,7 @@ public enum SettingsSectionID: String, CaseIterable, Identifiable, Hashable, Sen
         case .localNotify: return "本地通知与小组件"
         case .navigation: return "外观与导航"
         case .integration: return "MCP 与第三方 API"
+        case .history: return "已归档与回收站"
         case .backup: return "备份与恢复"
         case .about: return "版本与更新"
         }
@@ -38,6 +40,7 @@ public enum SettingsSectionID: String, CaseIterable, Identifiable, Hashable, Sen
         case .localNotify: return "bell.fill"
         case .navigation: return "circle.lefthalf.filled"
         case .integration: return "chevron.left.forwardslash.chevron.right"
+        case .history: return "archivebox.fill"
         case .backup: return "icloud.fill"
         case .about: return "info.circle"
         }

@@ -207,10 +207,14 @@ struct SettingsView: View {
                             bootstrapStore: bootstrapStore,
                             snapshotStore: deps.snapshotStore,
                             stamp: activeStamp,
-                            nowProvider: deps.nowProvider
+                            nowProvider: deps.nowProvider,
+                            onRestored: {
+                                deps.notifyDataMutated()
+                                _ = await onSyncDeviceReminders()
+                            }
                         )
                     } label: {
-                        Label("已归档与回收站", systemImage: "archivebox")
+                        settingsLabel(.history)
                     }
                     .accessibilityIdentifier("settings_history_link")
 
@@ -459,6 +463,7 @@ struct SettingsSplitContentColumn: View {
 
             Section("数据与集成") {
                 settingsRow(.integration, enabled: effectiveConfig != nil)
+                settingsRow(.history, enabled: true)
                 settingsRow(.backup, enabled: true)
             }
 
@@ -713,6 +718,19 @@ struct SettingsSplitDetailColumn: View {
                     } else {
                         loadingPlaceholder
                     }
+                case .history:
+                    SubscriptionHistoryView(
+                        initialState: "archived",
+                        coordinator: deps.coordinator,
+                        bootstrapStore: bootstrapStore,
+                        snapshotStore: deps.snapshotStore,
+                        stamp: activeStamp,
+                        nowProvider: deps.nowProvider,
+                        onRestored: {
+                            deps.notifyDataMutated()
+                            _ = await onSyncDeviceReminders()
+                        }
+                    )
                 case .backup:
                     BackupView(
                         coordinator: deps.coordinator,
