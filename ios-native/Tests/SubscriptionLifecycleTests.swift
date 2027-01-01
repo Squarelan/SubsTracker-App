@@ -213,10 +213,10 @@ final class SubscriptionLifecycleTests: XCTestCase {
     func testHistoryQueryUsesQParamAndToggleStatusEncodesDeleteConfirmed() async throws {
         final class RequestLog: @unchecked Sendable {
             let lock = NSLock()
-            var urls: [URL] = []
-            var bodies: [Data] = []
+            var entries: [(url: URL, body: Data)] = []
         }
         let log = RequestLog()
+        let testHost = "interop-\(UUID().uuidString.lowercased()).invalid"
         StubURLProtocol.setHandler { req in
             var body = req.httpBody ?? Data()
             if body.isEmpty, let stream = req.httpBodyStream {
@@ -230,10 +230,11 @@ final class SubscriptionLifecycleTests: XCTestCase {
                     if read > 0 { body.append(buffer, count: read) } else { break }
                 }
             }
-            log.lock.lock()
-            if let u = req.url { log.urls.append(u) }
-            log.bodies.append(body)
-            log.lock.unlock()
+            if req.url?.host == testHost, let u = req.url {
+                log.lock.lock()
+                log.entries.append((url: u, body: body))
+                log.lock.unlock()
+            }
 
             let payload: String
             if req.url?.path.contains("subscription-history") == true {
@@ -249,7 +250,7 @@ final class SubscriptionLifecycleTests: XCTestCase {
         ])
         let client = APIClient(
             serverID: "s1",
-            baseURL: "https://interop.example.invalid",
+            baseURL: "https://\(testHost)",
             tokenStore: creds,
             session: StubURLProtocol.makeSession(),
             epoch: 1
@@ -259,12 +260,17 @@ final class SubscriptionLifecycleTests: XCTestCase {
         _ = try await repo.listHistory(state: "trashed", query: "流媒体")
         try await repo.toggleStatus(id: "once-1", isActive: true, deleteConfirmed: true)
 
-        XCTAssertEqual(log.urls.count, 2)
-        let histItems = URLComponents(url: log.urls[0], resolvingAgainstBaseURL: false)?.queryItems ?? []
+        log.lock.lock()
+        let captured = log.entries
+        log.lock.unlock()
+
+        let histEntry = try XCTUnwrap(captured.first(where: { $0.url.path == "/api/subscription-history" }), "captured: \(captured.map(\.url.absoluteString))")
+        let histItems = URLComponents(url: histEntry.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         XCTAssertEqual(histItems.first(where: { $0.name == "q" })?.value, "流媒体")
         XCTAssertNil(histItems.first(where: { $0.name == "query" }))
 
-        let toggleObj = try XCTUnwrap(JSONSerialization.jsonObject(with: log.bodies[1]) as? [String: Any])
+        let toggleEntry = try XCTUnwrap(captured.first(where: { $0.url.path == "/api/subscriptions/once-1/toggle-status" }), "captured: \(captured.map(\.url.absoluteString))")
+        let toggleObj = try XCTUnwrap(JSONSerialization.jsonObject(with: toggleEntry.body) as? [String: Any])
         XCTAssertEqual(toggleObj["isActive"] as? Bool, true)
         XCTAssertEqual(toggleObj["deleteConfirmed"] as? Bool, true)
     }
