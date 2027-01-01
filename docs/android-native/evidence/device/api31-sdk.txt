@@ -1,0 +1,10 @@
+ro.build.version.sdk:
+31
+ro.build.version.release:
+12
+ro.product.model:
+Android SDK built for x86_64
+wm size:
+Physical size: 1080x2400
+wm density:
+Physical density: 420

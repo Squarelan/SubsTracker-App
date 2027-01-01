@@ -19,7 +19,7 @@
 - 工程根：`android-native/`（`:domain`、`:data`、`:design`、`:platform`、`:migration`、5 个 `:feature:*`、`:app`、`:benchmark`；minSdk 24 / compileSdk 37 / targetSdk 36；AGP 9.4.1、Kotlin 2.4.20、Compose BOM 2026.09.00、Miuix 0.9.4）
 - 预览 APK：`docs/android-native/preview/SubsTracker-2.0.0-native.preview.1-qa.apk`
 - 校验和：`docs/android-native/preview/SHA256SUMS.txt` → `c41568ac0c662952a68bdd1d2c95b2012808dba7fd237c4cb81f69fcaa3d26f2`
-- 截图索引：`docs/android-native/screenshots.html`（26 张，含浅色/深色、登录、列表、详情、表单、图标、续订、仪表盘、日志、设置、调度、渠道、MCP、备份预检/恢复/拒绝、离线图标队列、玻璃降级诊断、平板列表/仪表盘、API24 列表）
+- 截图索引：`docs/android-native/screenshots.html`（27 张，含浅色/深色、登录、列表、详情、表单、图标、续订、仪表盘、日志、设置、调度、渠道、MCP、备份预检/恢复/拒绝、离线图标队列、玻璃降级诊断、平板列表/仪表盘、API24/API33 列表）
 - 录屏：`docs/android-native/evidence/recording/native-tour-api35.mp4`（H.264 540×1200，11.1s）
 - 证据：`docs/android-native/evidence/`，入口 `evidence/manifest.json`
 - 验收表：`docs/android-native/acceptance.csv`（114 行；3 PASS、11 部分通过，其余未执行）
@@ -44,7 +44,7 @@
 | JVM 单测 | PASS | 37 tests：domain 16、data 16（MockWebServer 9 + 图标 outbox 7）、logs 2、app 3（LifecycleGuard 4999/5000/5001ms） |
 | Lint | PASS | `:app:lintDebug` 0 errors |
 | 构建/打包 | PASS | `assembleDebug`、`assembleQa`、`assembleQaAndroidTest` |
-| API 24 手机（Android 7.0 模拟器） | PASS（局部） | `connectedQaAndroidTest` 4 tests PASS；真实登录/刷新/10 条列表无崩溃；修复 `URLEncoder.encode(String, Charset)` API33 依赖 |
+| API 24/31/33/36 手机（模拟器） | PASS（局部） | 各 4 tests PASS（API24 Android 7.0、API31 12、API33 13、API36 16）；API24 真实登录/刷新/列表并修复 `URLEncoder.encode(String, Charset)` API33 依赖；API33 真实登录/刷新/10 条列表 |
 | 手机（API 35 模拟器） | PASS（局部） | `connectedQaAndroidTest` 4 tests；人工 UI 冒烟登录/续订回读/图标/日期/渠道试发/MCP/备份复制/外观/暗色；断网图标队列→回网 flush→杀进程后 WorkManager 拉起进程重试（Mock） |
 | 平板（API 35 1280×800dp AVD） | PASS（局部） | `connectedQaAndroidTest` 4 tests PASS；登录/列表/仪表盘截图；当前为单列铺宽，未做双栏主从 |
 | 性能 | BLOCKED | 无实体设备 release-like 与同机 R2 对比 |
@@ -61,7 +61,7 @@
 1. 实体机玻璃/状态栏/三键导航、应用锁外部观察、真实通知与 Widget 深链。
 2. 同签升级、旧任务/Widget/备份迁移崩溃注入。
 3. 真实服务端联调（能力差异、旧服务端降级、429/503 抖动）与真实 Release 更新校验安装。
-4. GitHub Actions 未 push 未运行；API 31/33/36 与 107 截图×3 轮全量流水线未执行。
+4. GitHub Actions 未 push 未运行；107 截图×3 轮全量流水线未执行（本地 API 24/31/33/35/36 手机 + API35 平板已跑通 4 条 instrumentation）。
 5. 备份替换/含密钥/跨服导入与冲突未端到端；平板双栏主从、折叠屏/旋转/2 倍字体未验收。
 
 ## 6. 状态汇报（按 08 模板）

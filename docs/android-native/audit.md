@@ -40,8 +40,9 @@
 - 在 Android 7.0（API 24）模拟器真实登录后复现 `WidgetSnapshot.fromAppData` 的 `NoSuchMethodError: URLEncoder.encode(String, Charset)`。
 - 将 `WidgetSnapshot`、`ReminderPlanner`、`HttpApi` 共 5 处改为 API 1 可用的 `URLEncoder.encode(value, "UTF-8")`。
 - 复验：API 24 登录/刷新/10 条列表正常；API 24 `connectedQaAndroidTest` 4 tests PASS；JVM 37 tests、lint、QA APK 构建 PASS。
+- API 矩阵：API 24/31/33/35/36 手机与 API 35 平板 AVD 各 4 条 instrumentation PASS（合计 24 次执行，0 failures/errors/skipped）；API33 另验证登录/刷新/列表无崩溃。
 
 ## 6. 证据真实性
 
-- 所有 PASS 只覆盖本机 API 35 手机/平板与 API 24 模拟器及合成 Mock/MockWebServer；真机、真实服务端、同签升级、通知/Widget 实机、GitHub Actions 全量矩阵均未通过或未执行，已在 `verification.md`、`acceptance.csv`、`progress.csv` 明确标注。
+- 所有 PASS 只覆盖本机 API 24/31/33/35/36 手机、API 35 平板模拟器及合成 Mock/MockWebServer；真机、真实服务端、同签升级、通知/Widget 实机、GitHub Actions 全量矩阵均未通过或未执行，已在 `verification.md`、`acceptance.csv`、`progress.csv` 明确标注。
 - 玻璃在模拟器被强制降级为 `BASIC`，模拟器截图不计为 AGSL/RenderEffect 原生折射通过。

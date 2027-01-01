@@ -18,6 +18,7 @@
 | 手机模拟器 instrumentation | `./gradlew :app:connectedQaAndroidTest`（API 35 `st_api35`，1080×2400@420dpi） | PASS（4 tests：AuthJourneyTest×2、DashboardRenderingTest、GlassEnvironmentTest；`evidence/logs/TEST-st_api35(AVD) - 15.xml`） |
 | 平板模拟器 instrumentation | 同上（API 35 `st_tablet_api35`，2560×1600@320dpi = 1280×800dp） | PASS（4 tests；`evidence/logs/TEST-st_tablet_api35(AVD) - 15.xml`） |
 | API 24 手机 instrumentation + 运行时 | 同上（API 24 `st_api24`，Android 7.0，1080×2400@420dpi） | PASS（4 tests；`evidence/logs/TEST-st_api24(AVD) - 7.0.xml`；真实登录/刷新/列表截图 `API24-list-light.png`） |
+| API 31/33/36 手机 instrumentation | 同上（`st_api31`/`st_api33`/`st_api36`，1080×2400@420dpi） | 各 PASS（4 tests；对应 `evidence/logs/TEST-st_api31/33/36*.xml`；API33 另验证真实登录/刷新/列表 `API33-list-light.png`） |
 
 ## 2. 模拟器人工/截图/录屏覆盖（已执行）
 
@@ -64,7 +65,7 @@
 
 ## 4. 结论
 
-- 可编译、可安装、可运行的独立原生工程已交付，核心 R2 业务流程、契约单测（JVM 37 tests、手机/平板各 4 条 instrumentation）、模拟器 UI 冒烟、26 张截图、录屏与预览 APK 均完成。
+- 可编译、可安装、可运行的独立原生工程已交付，核心 R2 业务流程、契约单测（JVM 37 tests、手机/平板各 4 条 instrumentation）、模拟器 UI 冒烟、27 张截图、录屏与预览 APK 均完成（instrumentation 共 24 次执行，6 个 AVD 全 PASS）。
 - 真机玻璃（AGSL/RenderEffect）、应用锁外部观察、同签升级、真实通知/Widget、真实服务端/更新与全量 CI 矩阵保持 BLOCKED/未执行，原因与下一步见 `08-release` 与 `progress.csv`。
 
 ## 5. 提交与快照
