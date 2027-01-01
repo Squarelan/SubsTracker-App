@@ -36,7 +36,7 @@ import org.junit.Test
 private class ProtocolSessionStore : SessionStore {
     var session: AuthSession? = AuthSession("tok", "2099-01-01T00:00:00Z", 999999)
     override suspend fun readSession(serverId: String) = session
-    override suspend fun saveSession(serverId: String, session: AuthSession) { this.session = session }
+    override suspend fun saveSession(serverId: String, session: AuthSession): Boolean { this.session = session; return true }
     override suspend fun clearSession(serverId: String) { session = null }
 }
 

@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.sp
 import dev.sqdevs.substracker.design.glass.GlassQualityTier
 import dev.sqdevs.substracker.design.glass.GlassSurface
 import dev.sqdevs.substracker.design.glass.LocalBackdropSource
+import dev.sqdevs.substracker.design.glass.LocalNavigationPreferences
 import dev.sqdevs.substracker.design.glass.LocalGlassEnvironment
 import dev.sqdevs.substracker.design.glass.UseGlassBackdrop
 import dev.sqdevs.substracker.design.theme.AppTheme
@@ -84,10 +85,15 @@ fun GlassAction(
     val dark = AppTheme.isDark
     val glassAllowed = source != null && env.tier.allowsBackdrop && !env.reduceMotion
     UseGlassBackdrop(source, active = glassAllowed)
+    val foregroundDark = dev.sqdevs.substracker.design.glass.LocalGlassForegroundDark.current
+    val navPrefs = LocalNavigationPreferences.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
     val spec = dev.sqdevs.substracker.domain.logic.GlassSpecResolver.resolve(
-        dev.sqdevs.substracker.domain.logic.GlassSurfaceRole.ICON_BUTTON,
-        dark, dev.sqdevs.substracker.domain.model.NavigationPreferences.DEFAULT,
-        glassAllowed, env.reduceMotion,
+        if (accent) dev.sqdevs.substracker.domain.logic.GlassSurfaceRole.SAVE_BUTTON
+        else dev.sqdevs.substracker.domain.logic.GlassSurfaceRole.ICON_BUTTON,
+        dark, navPrefs,
+        glassAllowed, env.reduceMotion, isPressed = pressed && enabled,
     )
     val density = LocalDensity.current
     val visualSize = size.coerceIn(40.dp, 44.dp)
@@ -96,11 +102,9 @@ fun GlassAction(
     val optical = glassAllowed && source?.controller?.active == true
     val tintColor = tint ?: when {
         accent -> colors.accent
-        optical -> if (dark) Color.White else Color(0xFF101318)
+        optical -> if (foregroundDark) Color(0xFF101318) else Color.White
         else -> colors.onBackground
     }
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed && enabled) 0.94f else 1f, label = "glassActionScale")
     Box(modifier.size(touchSize)) {
         Box(

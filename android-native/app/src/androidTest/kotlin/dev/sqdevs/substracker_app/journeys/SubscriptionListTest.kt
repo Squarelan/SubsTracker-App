@@ -10,6 +10,8 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import dev.sqdevs.substracker.design.glass.ShellChrome
@@ -80,10 +82,17 @@ class SubscriptionListTest {
             }
         }
         rule.waitForIdle()
+        // I05: list defaults to active subscriptions; the quick bar exposes ACTIVE/SOON/OVERDUE/INACTIVE.
         rule.onNodeWithText("即将到期").assertIsDisplayed()
         rule.onNodeWithText("已逾期订阅").assertIsDisplayed()
-        rule.onNodeWithText("停用订阅").assertIsDisplayed()
         rule.onNodeWithText("Netflix 家庭组").assertIsDisplayed()
+        rule.onNodeWithText("停用订阅").assertDoesNotExist()
+        rule.onNodeWithText("全部").assertDoesNotExist()
+
+        rule.onNodeWithText("已停用").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("停用订阅").assertIsDisplayed()
+        rule.onNodeWithText("即将到期").assertDoesNotExist()
 
         rule.onNodeWithText("7 天内").performClick()
         rule.waitForIdle()
@@ -96,8 +105,10 @@ class SubscriptionListTest {
         rule.onNodeWithText("已逾期订阅").assertIsDisplayed()
         rule.onNodeWithText("即将到期").assertDoesNotExist()
 
-        rule.onNodeWithText("全部").performClick()
+        rule.onNodeWithText("活跃").performClick()
         rule.waitForIdle()
+        rule.onNodeWithText("Netflix 家庭组").assertIsDisplayed()
+        rule.onNodeWithText("停用订阅").assertDoesNotExist()
         rule.onNode(hasSetTextAction()).performTextInput("Netflix")
         rule.waitForIdle()
         rule.onNodeWithText("Netflix 家庭组").assertIsDisplayed()
@@ -108,6 +119,38 @@ class SubscriptionListTest {
 
         rule.onNodeWithText("即将到期").performClick()
         assertEquals("sub-soon", opened)
+    }
+
+    @Test fun filterSheetIncludeAllRevealsInactiveAndResetReturnsToActive() {
+        val subs = sample()
+        rule.setContent {
+            Host {
+                SubscriptionsScreen(
+                    subscriptions = subs, categories = listOf("影音", "网络", "工具"),
+                    timezone = zone, serverName = "Test", lastSyncAt = null, syncing = false, offline = false,
+                    syncError = null, chrome = ShellChrome(glassEnabled = false, reduceMotion = true),
+                    actions = noopActions(), onRefresh = {}, onAdd = {}, onOpen = {},
+                    onOpenServers = {}, onOpenHistory = {},
+                )
+            }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithText("停用订阅").assertDoesNotExist()
+        rule.onNodeWithContentDescription("筛选").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("状态范围").assertIsDisplayed()
+        rule.onNodeWithText("全部（含已停用）").performClick()
+        rule.onNodeWithText("应用（全部）").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("停用订阅").assertIsDisplayed()
+        rule.onNodeWithText("Netflix 家庭组").assertIsDisplayed()
+        // Filter reset returns to active-only scope.
+        rule.onNodeWithContentDescription("筛选").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("活跃/临期快捷栏").performClick()
+        rule.onNodeWithText("应用（快捷筛选）").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("停用订阅").assertDoesNotExist()
     }
 
     @Test fun deleteSheetRequiresConfirmAndCancelDoesNothing() {
@@ -139,7 +182,8 @@ class SubscriptionListTest {
         rule.waitForIdle()
         rule.onNodeWithText("删除订阅").performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("删除").performClick()
+        // Swipe rows also expose a hidden "删除" action, so pick the dialog's last confirm button.
+        rule.onAllNodesWithText("删除").onLast().performClick()
         rule.waitForIdle()
         assertEquals(listOf("sub-netflix"), deleted)
     }

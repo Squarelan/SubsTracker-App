@@ -102,7 +102,7 @@ interface UpdateGateway {
 
 interface SessionStore {
     suspend fun readSession(serverId: String): AuthSession?
-    suspend fun saveSession(serverId: String, session: AuthSession)
+    suspend fun saveSession(serverId: String, session: AuthSession): Boolean
     suspend fun clearSession(serverId: String)
 }
 
@@ -138,6 +138,8 @@ interface BiometricGateway {
 }
 
 interface SchedulerGateway {
+    /** Invalidates pending local alarms immediately (logout/switch profile/removal). */
+    suspend fun clearPlan() {}
     suspend fun reconcile(): SchedulerStatus
     suspend fun requestPermissionsState(): PermissionState
     fun openNotificationSettings()

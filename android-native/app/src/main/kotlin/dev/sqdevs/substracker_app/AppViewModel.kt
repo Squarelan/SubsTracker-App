@@ -56,6 +56,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val state: StateFlow<AppUiState> = _state.asStateFlow()
     private var snackbarJob: Job? = null
     private var pendingLockToggle: Boolean? = null
+    // Instance/session generation: every switch/login/logout/removal increments it so late
+    // responses from an old server can never write state, caches, widgets or 401 handling.
+    private var instanceEpoch = 0L
+    private val restoreMutations = mutableMapOf<String, String>()
+    private fun bumpEpoch() { instanceEpoch++ }
+    private fun isCurrent(serverId: String?, epoch: Long): Boolean =
+        epoch == instanceEpoch && _state.value.activeServerId == serverId
 
     init {
         viewModelScope.launch {
@@ -89,6 +96,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val themeMode = graph.settings.loadString("subs_theme_mode") ?: "system"
         StartupThemeCache.save(getApplication(), themeMode, themePreset.id)
         val glassEnabled = graph.settings.loadBoolean("subs_theme_glass", true)
+        val reduceMotion = graph.settings.loadBoolean("subs_reduce_motion", false)
         val navRaw = graph.settings.loadString("subs_navigation_v1")
         val navPrefs = NavigationPreferences.decode(navRaw)
         val savedRaw = graph.settings.loadString("subs_navigation_saved_preset_v1")
@@ -98,7 +106,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val lockEnabled = graph.settings.loadBoolean("subs_biometric_lock_enabled", false)
         graph.lifecycleGuard.setLockEnabled(lockEnabled)
         _state.update {
-            it.copy(themePreset = themePreset, themeMode = themeMode, glassEnabled = glassEnabled,
+            it.copy(themePreset = themePreset, themeMode = themeMode, glassEnabled = glassEnabled, reduceMotion = reduceMotion,
                 navPrefs = navPrefs, savedNavPreset = savedPreset, savedNavPresetName = savedPresetName,
                 update = it.update.copy(ignoredVersion = ignoredUpdate),
                 lockPolicy = LockPolicy(lockEnabled, 5000L, graph.biometric.canAuthenticate()))
@@ -379,8 +387,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         baseUrl = normalized, username = username.trim(),
                         lastSyncedAt = existing?.lastSyncedAt?.takeIf { sameIdentity },
                     )
-                    // Persist credentials only for the new identity partition.
-                    graph.sessions.saveSession(newId, result.value)
+                    // Persist credentials only for the new identity partition and verify the
+                    // encrypted read-back before switching the active profile/session.
+                    if (!graph.sessions.saveSession(newId, result.value)) {
+                        _state.update { it.copy(loginBusy = false, loginError = "会话安全保存失败，请重新认证") }
+                        return@launch
+                    }
                     graph.profiles.upsertProfile(profile)
                     if (existing != null && existing.id != newId) {
                         graph.sessions.clearSession(existing.id)
@@ -391,6 +403,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         editingProfileId != null && existing == null -> oldActive ?: newId
                         else -> newId
                     }
+                    bumpEpoch()
                     graph.profiles.setActive(active)
                     val profiles = graph.profiles.profiles()
                     _state.update {
@@ -456,6 +469,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun removeProfile(profileId: String) {
         viewModelScope.launch {
             val active = _state.value.activeServerId
+            if (profileId == active) {
+                bumpEpoch()
+                // Invalidate reminders/widget before dropping the session/cache.
+                runCatching { graph.scheduler.clearPlan() }
+                runCatching { graph.widget.clear(profileId) }
+                NativeWidgetInstaller.updateAll(getApplication())
+            }
             graph.sessions.clearSession(profileId)
             graph.profiles.removeProfile(profileId)
             val remaining = graph.profiles.profiles()
@@ -463,11 +483,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val next = remaining.firstOrNull()
                 graph.profiles.setActive(next?.id)
                 val session = next?.let { graph.sessions.readSession(it.id) }
+                val cached = next?.let { graph.http.cached(it.id) }
                 _state.update {
                     it.copy(profiles = remaining, activeServerId = next?.id, hasSession = session != null,
-                        bootstrap = null, dashboard = null,
+                        bootstrap = cached, dashboard = null, pendingIcons = emptyMap(), iconConflicts = emptyMap(),
+                        syncing = false, dashboardLoading = false, syncError = null, serverVersion = null,
                         phase = if (session != null) StartupPhase.READY else StartupPhase.NEED_LOGIN,
-                        loginVisible = session == null)
+                        loginVisible = session == null,
+                        loginPrefill = if (session == null) next?.let { p -> LoginPrefill(p.id, p.name, p.baseUrl, p.username, false, true) } else null)
                 }
                 if (session != null) loadActive()
             } else {
@@ -481,13 +504,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (profileId == _state.value.activeServerId) return
         val p = _state.value.profiles.firstOrNull { it.id == profileId } ?: return
         viewModelScope.launch {
+            bumpEpoch()
             graph.profiles.setActive(profileId)
             val session = graph.sessions.readSession(profileId)
             val cached = graph.http.cached(profileId)
+            val pending = graph.dao.iconOutbox(profileId).mapNotNull { item ->
+                runCatching { item.subscriptionId to json.decodeFromString(SubscriptionIconPreference.serializer(), item.iconJson) }.getOrNull()
+            }.toMap()
             _state.update {
                 it.copy(activeServerId = profileId, hasSession = session != null, bootstrap = cached, dashboard = null,
-                    syncError = null, offline = false, phase = if (session != null) StartupPhase.READY else StartupPhase.NEED_LOGIN,
-                    loginVisible = session == null,
+                    dashboardLoading = false, syncing = false, pendingIcons = pending, iconConflicts = emptyMap(),
+                    serverVersion = null, syncError = null, offline = false,
+                    phase = if (session != null) StartupPhase.READY else StartupPhase.NEED_LOGIN,
+                    loginVisible = session == null, loginError = null,
                     loginPrefill = if (session == null) LoginPrefill(profileId, p.name, p.baseUrl, p.username, false, true) else null)
             }
             if (session != null) loadActive()
@@ -496,19 +525,32 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun logoutCurrent() {
         viewModelScope.launch {
+            bumpEpoch()
             val active = _state.value.activeServerId
+            // Invalidate local plans and sanitize widgets before clearing the session.
+            runCatching { graph.scheduler.clearPlan() }
+            runCatching { graph.widget.clear(active) }
+            NativeWidgetInstaller.updateAll(getApplication())
             if (active != null) graph.http.logout(active)
             _state.update { it.copy(hasSession = false, phase = StartupPhase.NEED_LOGIN, loginVisible = true,
-                bootstrap = null, dashboard = null, syncError = null, pendingDeepLink = it.pendingDeepLink,
+                bootstrap = null, dashboard = null, syncing = false, dashboardLoading = false,
+                pendingIcons = emptyMap(), iconConflicts = emptyMap(), serverVersion = null,
+                syncError = null, pendingDeepLink = it.pendingDeepLink,
                 loginPrefill = it.activeProfile()?.let { p -> LoginPrefill(p.id, p.name, p.baseUrl, p.username, false, true) }) }
         }
     }
 
     fun logoutAll() {
         viewModelScope.launch {
+            bumpEpoch()
+            runCatching { graph.scheduler.clearPlan() }
+            runCatching { graph.widget.clear(null) }
+            NativeWidgetInstaller.updateAll(getApplication())
             _state.value.profiles.forEach { graph.sessions.clearSession(it.id) }
             _state.update { it.copy(hasSession = false, phase = StartupPhase.NEED_LOGIN, loginVisible = true,
-                bootstrap = null, dashboard = null, syncError = null,
+                bootstrap = null, dashboard = null, syncing = false, dashboardLoading = false,
+                pendingIcons = emptyMap(), iconConflicts = emptyMap(), serverVersion = null,
+                syncError = null,
                 loginPrefill = it.activeProfile()?.let { p -> LoginPrefill(p.id, p.name, p.baseUrl, p.username, false, true) }) }
         }
     }
@@ -517,7 +559,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun loadActive() {
         val active = _state.value.activeServerId ?: return
+        val epoch = instanceEpoch
         val cached = graph.http.cached(active)
+        if (!isCurrent(active, epoch)) return
         if (cached != null) _state.update { it.copy(bootstrap = cached, phase = StartupPhase.READY) }
         refreshAll()
     }
@@ -525,13 +569,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshAll(manual: Boolean = false) {
         if (!_state.value.hasSession) return
         val active = _state.value.activeServerId ?: return
+        val epoch = instanceEpoch
         viewModelScope.launch {
             _state.update { it.copy(syncing = true, syncError = null) }
             val bootstrapJob = async { runCatching { graph.http.fetchBootstrap(active) } }
             val dashboardJob = async { runCatching { graph.http.fetchDashboard(active) } }
             val b = bootstrapJob.await().getOrNull()
+            if (!isCurrent(active, epoch)) return@launch
             when (b) {
                 is ApiResult.Success -> {
+                    if (!isCurrent(active, epoch)) return@launch
                     graph.http.saveCache(active, b.value)
                     val profile = graph.profiles.profiles().firstOrNull { it.id == active }
                     if (profile != null) {
@@ -545,10 +592,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     // version check in parallel is cheap; failures keep last known.
                     val version = runCatching { graph.http.checkVersion(active) }.getOrNull()
-                    if (version is ApiResult.Success) _state.update { it.copy(serverVersion = version.value) }
-                    flushIconOutbox()
+                    if (version is ApiResult.Success && isCurrent(active, epoch)) _state.update { it.copy(serverVersion = version.value) }
+                    flushIconOutbox(active, epoch)
                 }
                 ApiResult.Unauthenticated -> {
+                    if (!isCurrent(active, epoch)) return@launch
                     graph.sessions.clearSession(active)
                     _state.update {
                         it.copy(hasSession = false, phase = StartupPhase.NEED_LOGIN, loginVisible = true, syncing = false,
@@ -563,7 +611,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(syncing = false, syncError = (b as? ApiResult<*>)?.messageOrNull() ?: "同步失败，已保留缓存数据")
                 }
             }
-            when (val d = dashboardJob.await().getOrNull()) {
+            val d = dashboardJob.await().getOrNull()
+            if (!isCurrent(active, epoch)) return@launch
+            when (d) {
                 is ApiResult.Success -> _state.update { it.copy(dashboard = d.value, dashboardError = null, dashboardLoading = false) }
                 ApiResult.Unauthenticated -> Unit
                 ApiResult.Offline, null -> _state.update { it.copy(dashboardLoading = false, dashboardError = "网络连接失败，仪表盘数据暂未更新") }
@@ -576,9 +626,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshDashboard() {
         val active = _state.value.activeServerId ?: return
         if (_state.value.dashboardLoading) return
+        val epoch = instanceEpoch
         viewModelScope.launch {
             _state.update { it.copy(dashboardLoading = true, dashboardError = null) }
-            when (val d = graph.http.fetchDashboard(active)) {
+            val d = graph.http.fetchDashboard(active)
+            if (!isCurrent(active, epoch)) return@launch
+            when (d) {
                 is ApiResult.Success -> {
                     _state.update { it.copy(dashboard = d.value, dashboardError = null, dashboardLoading = false) }
                     updateWidgetAndSchedule()
@@ -603,13 +656,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     // ---------------- subscription writes ----------------
 
-    private fun replaceSubscription(updated: Subscription) {
+    private fun replaceSubscription(updated: Subscription, serverId: String? = _state.value.activeServerId, epoch: Long = instanceEpoch) {
+        if (!isCurrent(serverId, epoch)) return
         _state.update { s ->
             val b = s.bootstrap ?: return@update s
             val list = b.subscriptions.map { if (it.id == updated.id) updated else it }
             s.copy(bootstrap = b.copy(subscriptions = list))
         }
         viewModelScope.launch {
+            if (!isCurrent(serverId, epoch)) return@launch
             val s = _state.value
             val b = s.bootstrap ?: return@launch
             val active = s.activeServerId ?: return@launch
@@ -620,9 +675,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun createSubscription(payload: JsonObject, icon: SubscriptionIconPreference? = null, onResult: (Boolean, Subscription?, String?) -> Unit) {
         val active = _state.value.activeServerId ?: return onResult(false, null, "未登录")
+        val epoch = instanceEpoch
         viewModelScope.launch {
             when (val r = graph.http.create(active, payload)) {
                 is ApiResult.Success -> {
+                    if (!isCurrent(active, epoch)) return@launch onResult(false, null, "实例已切换，结果已忽略")
                     var sub = r.value
                     var warning: String? = null
                     if (icon != null && !icon.isAutoDefault) {
@@ -631,7 +688,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                             else -> warning = "订阅已创建，但图标保存失败，可在详情中重试"
                         }
                     }
-                    replaceSubscription(sub)
+                    if (!isCurrent(active, epoch)) return@launch onResult(false, null, "实例已切换，结果已忽略")
+                    replaceSubscription(sub, active, epoch)
                     _state.update { it.copy(bootstrap = it.bootstrap?.copy(subscriptions = (it.bootstrap?.subscriptions ?: emptyList()).let { l -> if (l.any { x -> x.id == sub.id }) l else l + sub })) }
                     refreshAll()
                     onResult(true, sub, warning)
@@ -646,20 +704,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         onResult: (Boolean, Subscription?, String?) -> Unit,
     ) {
         val active = _state.value.activeServerId ?: return onResult(false, null, "未登录")
+        val epoch = instanceEpoch
         viewModelScope.launch {
             var current = _state.value.bootstrap?.subscriptions?.firstOrNull { it.id == id }
             var warning: String? = null
             if (payload != null) {
                 when (val r = graph.http.update(active, id, payload)) {
-                    is ApiResult.Success -> { current = r.value; replaceSubscription(current) }
+                    is ApiResult.Success -> { if (!isCurrent(active, epoch)) return@launch onResult(false, null, "实例已切换，结果已忽略"); current = r.value; replaceSubscription(current, active, epoch) }
                     else -> { onResult(false, null, r.messageOrNull() ?: "保存失败，请稍后重试"); return@launch }
                 }
             }
             if (iconDirty && icon != null && current != null) {
                 val expected = current.iconState?.revision ?: current.revision
                 when (val ir = graph.http.putIcon(active, id, expected, UUID.randomUUID().toString(), icon)) {
-                    is ApiResult.Success -> { current = current.copy(iconState = ir.value); replaceSubscription(current) }
+                    is ApiResult.Success -> { if (!isCurrent(active, epoch)) return@launch onResult(false, null, "实例已切换，结果已忽略"); current = current.copy(iconState = ir.value); replaceSubscription(current, active, epoch) }
                     is ApiResult.Conflict -> {
+                        if (!isCurrent(active, epoch)) return@launch onResult(false, null, "实例已切换，结果已忽略")
                         val state = parseConflictState(ir.payload)
                         _state.update { it.copy(iconConflicts = it.iconConflicts + (id to (state ?: SubscriptionIconState(expected + 1, icon)))) }
                         onResult(true, current, "业务信息已保存，图标与远端版本冲突，请处理")
@@ -668,7 +728,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     else -> warning = "业务信息已保存，但图标保存失败，可在详情中重试"
                 }
             }
-            if (current != null) replaceSubscription(current)
+            if (!isCurrent(active, epoch)) return@launch onResult(false, null, "实例已切换，结果已忽略")
+            if (current != null) replaceSubscription(current, active, epoch)
             refreshAll()
             onResult(true, current, warning)
         }
@@ -686,9 +747,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun changeIcon(id: String, icon: SubscriptionIconPreference, expectedRevision: Int, onConflict: (SubscriptionIconState?) -> Unit = {}, onDone: (Boolean, String?) -> Unit) {
         val active = _state.value.activeServerId ?: return onDone(false, "未登录")
+        val epoch = instanceEpoch
         viewModelScope.launch {
             when (val ir = graph.http.putIcon(active, id, expectedRevision, UUID.randomUUID().toString(), icon)) {
                 is ApiResult.Success -> {
+                    if (!isCurrent(active, epoch)) return@launch onDone(false, "实例已切换，结果已忽略")
                     _state.update { s ->
                         val b = s.bootstrap ?: return@update s
                         s.copy(bootstrap = b.copy(subscriptions = b.subscriptions.map {
@@ -698,12 +761,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     onDone(true, null)
                 }
                 is ApiResult.Conflict -> {
+                    if (!isCurrent(active, epoch)) return@launch onDone(false, "实例已切换，结果已忽略")
                     val state = parseConflictState(ir.payload)
                     _state.update { it.copy(iconConflicts = it.iconConflicts + (id to (state ?: SubscriptionIconState(expectedRevision + 1, icon)))) }
                     onConflict(state)
                     onDone(false, ir.message)
                 }
                 ApiResult.Offline, is ApiResult.UnknownWrite -> {
+                    if (!isCurrent(active, epoch)) return@launch onDone(false, "实例已切换，结果已忽略")
                     // Keep one pending write per subscription: the latest user choice wins.
                     graph.dao.deleteIconOutboxForSubscription(active, id)
                     graph.dao.putIconOutbox(IconOutboxEntity(UUID.randomUUID().toString(), active, id, expectedRevision, UUID.randomUUID().toString(),
@@ -719,7 +784,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun resolveIconConflict(id: String, useRemote: Boolean, localIcon: SubscriptionIconPreference, serverState: SubscriptionIconState, onDone: (Boolean, String?) -> Unit) {
         val active = _state.value.activeServerId ?: return onDone(false, "未登录")
+        val epoch = instanceEpoch
         viewModelScope.launch {
+            if (!isCurrent(active, epoch)) return@launch onDone(false, "实例已切换，结果已忽略")
             if (useRemote) {
                 graph.dao.deleteIconOutboxForSubscription(active, id)
                 _state.update { s ->
@@ -732,6 +799,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 when (val r = graph.http.putIcon(active, id, serverState.revision, UUID.randomUUID().toString(), localIcon)) {
                     is ApiResult.Success -> {
+                        if (!isCurrent(active, epoch)) return@launch onDone(false, "实例已切换，结果已忽略")
                         graph.dao.deleteIconOutboxForSubscription(active, id)
                         _state.update { s ->
                             val b = s.bootstrap ?: return@update s
@@ -747,10 +815,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private suspend fun flushIconOutbox() {
+    private suspend fun flushIconOutbox(expectedServer: String? = null, expectedEpoch: Long = instanceEpoch) {
         val active = _state.value.activeServerId ?: return
+        if (expectedServer != null && (!isCurrent(expectedServer, expectedEpoch) || active != expectedServer)) return
         if (graph.sessions.readSession(active) == null) return
         val report = graph.iconOutboxFlusher.flush(active)
+        if (!isCurrent(active, expectedEpoch)) return
         val conflictStates = report.conflicts.mapNotNull { (id, payload) ->
             parseConflictState(payload)?.let { id to it }
         }.toMap()
@@ -772,9 +842,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteSubscription(id: String, onDone: (Boolean, String?) -> Unit) {
         val active = _state.value.activeServerId ?: return onDone(false, "未登录")
+        val epoch = instanceEpoch
         viewModelScope.launch {
             when (val r = graph.http.delete(active, id)) {
                 is ApiResult.Success -> {
+                    if (!isCurrent(active, epoch)) return@launch onDone(false, "实例已切换，结果已忽略")
                     _state.update { s ->
                         val b = s.bootstrap ?: return@update s
                         s.copy(bootstrap = b.copy(subscriptions = b.subscriptions.filterNot { it.id == id }),
@@ -791,9 +863,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleSubscription(id: String, isActive: Boolean, deleteConfirmed: Boolean = false, onDone: (Boolean, String?) -> Unit) {
         val active = _state.value.activeServerId ?: return onDone(false, "未登录")
+        val epoch = instanceEpoch
         viewModelScope.launch {
             when (val r = graph.http.toggleStatus(active, id, isActive, deleteConfirmed)) {
                 is ApiResult.Success -> {
+                    if (!isCurrent(active, epoch)) return@launch onDone(false, "实例已切换，结果已忽略")
                     _state.update { s ->
                         val b = s.bootstrap ?: return@update s
                         s.copy(bootstrap = b.copy(subscriptions = b.subscriptions.map { if (it.id == id) it.copy(isActive = isActive) else it }))
@@ -807,9 +881,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun testNotify(id: String, onDone: (Boolean, String?) -> Unit) {
         val active = _state.value.activeServerId ?: return onDone(false, "未登录")
+        val epoch = instanceEpoch
         viewModelScope.launch {
             when (val r = graph.http.testNotify(active, id)) {
-                is ApiResult.Success -> onDone(true, r.value)
+                is ApiResult.Success -> { if (!isCurrent(active, epoch)) return@launch onDone(false, "实例已切换，结果已忽略"); onDone(true, r.value) }
                 else -> onDone(false, r.messageOrNull() ?: "测试发送失败")
             }
         }
@@ -817,9 +892,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun renew(id: String, paymentDate: String?, amount: Double?, multiplier: Int, note: String?, onDone: (Boolean, Subscription?, String?) -> Unit) {
         val active = _state.value.activeServerId ?: return onDone(false, null, "未登录")
+        val epoch = instanceEpoch
         viewModelScope.launch {
             when (val r = graph.http.renew(active, id, paymentDate, amount, multiplier, note)) {
-                is ApiResult.Success -> { replaceSubscription(r.value); refreshAll(); onDone(true, r.value, null) }
+                is ApiResult.Success -> { if (!isCurrent(active, epoch)) return@launch onDone(false, null, "实例已切换，结果已忽略"); replaceSubscription(r.value, active, epoch); refreshAll(); onDone(true, r.value, null) }
                 is ApiResult.UnknownWrite -> onDone(false, null, "请求结果未知，请勿重复提交；请刷新详情核对到期日与付款记录")
                 else -> onDone(false, null, r.messageOrNull() ?: "续订失败")
             }
@@ -828,9 +904,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updatePayment(subId: String, paymentId: String, payload: JsonObject, onDone: (Boolean, String?) -> Unit) {
         val active = _state.value.activeServerId ?: return onDone(false, "未登录")
+        val epoch = instanceEpoch
         viewModelScope.launch {
             when (val r = graph.http.updatePayment(active, subId, paymentId, payload)) {
-                is ApiResult.Success -> { refreshSubscriptionAndAll(subId); onDone(true, null) }
+                is ApiResult.Success -> { if (!isCurrent(active, epoch)) return@launch onDone(false, "实例已切换，结果已忽略"); refreshSubscriptionAndAll(subId, active, epoch); onDone(true, null) }
                 else -> onDone(false, r.messageOrNull() ?: "更新付款记录失败")
             }
         }
@@ -838,24 +915,30 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deletePayment(subId: String, paymentId: String, onDone: (Boolean, String?) -> Unit) {
         val active = _state.value.activeServerId ?: return onDone(false, "未登录")
+        val epoch = instanceEpoch
         viewModelScope.launch {
             when (val r = graph.http.deletePayment(active, subId, paymentId)) {
-                is ApiResult.Success -> { refreshSubscriptionAndAll(subId); onDone(true, null) }
+                is ApiResult.Success -> { if (!isCurrent(active, epoch)) return@launch onDone(false, "实例已切换，结果已忽略"); refreshSubscriptionAndAll(subId, active, epoch); onDone(true, null) }
                 else -> onDone(false, r.messageOrNull() ?: "删除付款记录失败")
             }
         }
     }
 
-    private fun refreshSubscriptionAndAll(subId: String) {
-        viewModelScope.launch { refreshDetail(subId); refreshAll() }
+    private fun refreshSubscriptionAndAll(subId: String, expectedServer: String, expectedEpoch: Long) {
+        viewModelScope.launch {
+            if (!isCurrent(expectedServer, expectedEpoch)) return@launch
+            refreshDetail(subId) { if (isCurrent(expectedServer, expectedEpoch)) refreshAll() }
+        }
     }
 
     fun refreshDetail(id: String, onDone: (Subscription?) -> Unit = {}) {
         val active = _state.value.activeServerId ?: return
+        val epoch = instanceEpoch
         viewModelScope.launch {
             when (val r = graph.http.get(active, id)) {
-                is ApiResult.Success -> { replaceSubscription(r.value); onDone(r.value) }
+                is ApiResult.Success -> { if (!isCurrent(active, epoch)) return@launch; replaceSubscription(r.value, active, epoch); onDone(r.value) }
                 is ApiResult.Invalid -> {
+                    if (!isCurrent(active, epoch)) return@launch
                     if (r.message.contains("不存在") || r.message.contains("已删除")) {
                         _state.update { s ->
                             val b = s.bootstrap ?: return@update s
@@ -872,9 +955,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun replaceReminders(subId: String, rules: List<ReminderRule>, onDone: (Boolean, List<ReminderRule>?, String?) -> Unit) {
         val active = _state.value.activeServerId ?: return onDone(false, null, "未登录")
+        val epoch = instanceEpoch
         viewModelScope.launch {
             when (val r = graph.http.replaceReminders(active, subId, rules)) {
-                is ApiResult.Success -> { refreshDetail(subId) { refreshAll() }; onDone(true, r.value, null) }
+                is ApiResult.Success -> { if (!isCurrent(active, epoch)) return@launch onDone(false, null, "实例已切换，结果已忽略"); refreshDetail(subId) { if (isCurrent(active, epoch)) refreshAll() }; onDone(true, r.value, null) }
                 else -> onDone(false, null, r.messageOrNull() ?: "保存提醒规则失败")
             }
         }
@@ -882,9 +966,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun acknowledgeRule(subId: String, ruleId: String, onDone: (Boolean, String?) -> Unit) {
         val active = _state.value.activeServerId ?: return onDone(false, "未登录")
+        val epoch = instanceEpoch
         viewModelScope.launch {
             when (val r = graph.http.acknowledgeRule(active, subId, ruleId)) {
-                is ApiResult.Success -> { refreshDetail(subId) { refreshAll() }; onDone(true, null) }
+                is ApiResult.Success -> { if (!isCurrent(active, epoch)) return@launch onDone(false, "实例已切换，结果已忽略"); refreshDetail(subId) { if (isCurrent(active, epoch)) refreshAll() }; onDone(true, null) }
                 else -> onDone(false, r.messageOrNull() ?: "确认失败")
             }
         }
@@ -892,9 +977,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun applyPresetReminders(subId: String, onDone: (Boolean, String?) -> Unit) {
         val active = _state.value.activeServerId ?: return onDone(false, "未登录")
+        val epoch = instanceEpoch
         viewModelScope.launch {
             when (val r = graph.http.applyPresetReminders(active, subId)) {
-                is ApiResult.Success -> { refreshDetail(subId) { refreshAll() }; onDone(true, null) }
+                is ApiResult.Success -> { if (!isCurrent(active, epoch)) return@launch onDone(false, "实例已切换，结果已忽略"); refreshDetail(subId) { if (isCurrent(active, epoch)) refreshAll() }; onDone(true, null) }
                 else -> onDone(false, r.messageOrNull() ?: "应用模板失败")
             }
         }
@@ -902,9 +988,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun createCategory(name: String, onDone: (Boolean, String?) -> Unit) {
         val active = _state.value.activeServerId ?: return onDone(false, "未登录")
+        val epoch = instanceEpoch
         viewModelScope.launch {
             when (val r = graph.http.createCategory(active, name)) {
-                is ApiResult.Success -> { refreshAll(); onDone(true, null) }
+                is ApiResult.Success -> { if (!isCurrent(active, epoch)) return@launch onDone(false, "实例已切换，结果已忽略"); refreshAll(); onDone(true, null) }
                 else -> onDone(false, r.messageOrNull() ?: "新增分类失败")
             }
         }
@@ -914,16 +1001,26 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun loadHistory(stateName: String, cursor: String?, query: String?, onResult: (ApiResult<SubscriptionHistoryPage>) -> Unit) {
         val active = _state.value.activeServerId ?: return onResult(ApiResult.Failure("未登录"))
-        viewModelScope.launch { onResult(graph.http.history(active, stateName, cursor, query, 30)) }
+        val epoch = instanceEpoch
+        viewModelScope.launch {
+            val r = graph.http.history(active, stateName, cursor, query, 30)
+            onResult(if (isCurrent(active, epoch)) r else ApiResult.Failure("实例已切换，结果已忽略"))
+        }
     }
 
     fun restoreFromHistory(id: String, expectedRevision: Int, onDone: (Boolean, String?) -> Unit) {
         val active = _state.value.activeServerId ?: return onDone(false, "未登录")
+        val mutationKey = "$active|$id|$expectedRevision"
+        val mutationId = restoreMutations.getOrPut(mutationKey) { UUID.randomUUID().toString() }
+        val epoch = instanceEpoch
         viewModelScope.launch {
-            when (val r = graph.http.restore(active, id, expectedRevision, UUID.randomUUID().toString())) {
-                is ApiResult.Success -> { refreshAll(); onDone(true, "已恢复") }
-                is ApiResult.Conflict -> onDone(false, "版本冲突：记录已被其他操作更新，请刷新后重试")
-                is ApiResult.Invalid -> onDone(false, r.message.ifBlank { "恢复失败或已过期" })
+            val r = graph.http.restore(active, id, expectedRevision, mutationId)
+            if (!isCurrent(active, epoch)) return@launch onDone(false, "实例已切换，结果已忽略")
+            when (r) {
+                is ApiResult.Success -> { restoreMutations.remove(mutationKey); refreshAll(); onDone(true, "已恢复") }
+                is ApiResult.Conflict -> { restoreMutations.remove(mutationKey); onDone(false, "版本冲突：记录已被其他操作更新，请刷新后重试") }
+                is ApiResult.Invalid -> { restoreMutations.remove(mutationKey); onDone(false, r.message.ifBlank { "恢复失败或已过期" }) }
+                is ApiResult.UnknownWrite, ApiResult.Offline -> onDone(false, r.messageOrNull() ?: "结果未知，请核对后重试（同一恢复请求不会重复创建）")
                 else -> onDone(false, r.messageOrNull() ?: "恢复失败")
             }
         }
@@ -931,25 +1028,38 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun loadNotifyLogs(subId: String?, channel: String?, status: String?, cursor: String?, onResult: (ApiResult<NotifyLogsPage>) -> Unit) {
         val active = _state.value.activeServerId ?: return onResult(ApiResult.Failure("未登录"))
-        viewModelScope.launch { onResult(graph.http.notifyLogs(active, subId, channel, status, 50, cursor)) }
+        val epoch = instanceEpoch
+        viewModelScope.launch {
+            val r = graph.http.notifyLogs(active, subId, channel, status, 50, cursor)
+            onResult(if (isCurrent(active, epoch)) r else ApiResult.Failure("实例已切换，结果已忽略"))
+        }
     }
 
     fun loadSchedulerLogs(onResult: (ApiResult<List<dev.sqdevs.substracker.domain.model.SchedulerLogEntry>>) -> Unit) {
         val active = _state.value.activeServerId ?: return onResult(ApiResult.Failure("未登录"))
-        viewModelScope.launch { onResult(graph.http.schedulerLogs(active, 30)) }
+        val epoch = instanceEpoch
+        viewModelScope.launch {
+            val r = graph.http.schedulerLogs(active, 30)
+            onResult(if (isCurrent(active, epoch)) r else ApiResult.Failure("实例已切换，结果已忽略"))
+        }
     }
 
     // ---------------- config / settings ----------------
 
     fun updateConfig(payload: JsonObject, onDone: (Boolean, String?) -> Unit) {
         val active = _state.value.activeServerId ?: return onDone(false, "未登录")
+        val epoch = instanceEpoch
         viewModelScope.launch {
             when (val r = graph.http.update(active, payload)) {
                 is ApiResult.Success -> {
+                    if (!isCurrent(active, epoch)) return@launch onDone(false, "实例已切换，结果已忽略")
                     refreshAll()
                     onDone(true, if (r.value != null) "已保存，登录令牌已轮换" else null)
                 }
-                ApiResult.Unauthenticated -> { onDone(false, "登录已过期，请重新登录"); _state.update { it.copy(hasSession = false, phase = StartupPhase.NEED_LOGIN, loginVisible = true) } }
+                ApiResult.Unauthenticated -> {
+                    if (!isCurrent(active, epoch)) return@launch onDone(false, "实例已切换，结果已忽略")
+                    onDone(false, "登录已过期，请重新登录"); _state.update { it.copy(hasSession = false, phase = StartupPhase.NEED_LOGIN, loginVisible = true) }
+                }
                 else -> onDone(false, r.messageOrNull() ?: "保存配置失败")
             }
         }
@@ -962,9 +1072,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (payload.isEmpty()) { onDone(false, "新用户名和新密码不能同时为空"); return }
         val active = _state.value.activeServerId ?: return onDone(false, "未登录")
+        val epoch = instanceEpoch
         viewModelScope.launch {
             when (val r = graph.http.update(active, payload)) {
                 is ApiResult.Success -> {
+                    if (!isCurrent(active, epoch)) return@launch onDone(false, "实例已切换，结果已忽略")
                     if (newUsername.isNotBlank()) {
                         val p = graph.profiles.profiles().firstOrNull { it.id == active }
                         if (p != null) {
@@ -982,9 +1094,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun testChannel(type: String, overrides: Map<String, Any?>, onDone: (Boolean, String?) -> Unit) {
         val active = _state.value.activeServerId ?: return onDone(false, "未登录")
+        val epoch = instanceEpoch
         viewModelScope.launch {
             when (val r = graph.http.testChannel(active, type, overrides)) {
-                is ApiResult.Success -> onDone(true, r.value)
+                is ApiResult.Success -> { if (!isCurrent(active, epoch)) return@launch onDone(false, "实例已切换，结果已忽略"); onDone(true, r.value) }
                 else -> onDone(false, r.messageOrNull() ?: "测试发送失败")
             }
         }
@@ -992,9 +1105,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun exportBackup(includeSecrets: Boolean, onDone: (String?) -> Unit) {
         val active = _state.value.activeServerId ?: return onDone(null)
+        val epoch = instanceEpoch
         viewModelScope.launch {
             when (val r = graph.http.exportBackup(active, includeSecrets)) {
-                is ApiResult.Success -> onDone(r.value)
+                is ApiResult.Success -> onDone(if (isCurrent(active, epoch)) r.value else null)
                 else -> { showSnackbar(r.messageOrNull() ?: "导出失败"); onDone(null) }
             }
         }
@@ -1004,9 +1118,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val active = _state.value.activeServerId ?: return onDone(false, "未登录")
         val validation = validateBackupJson(text)
         if (!validation.ok) { onDone(false, validation.error ?: "备份文件无效"); return }
+        val epoch = instanceEpoch
         viewModelScope.launch {
             when (val r = graph.http.importBackup(active, validation.backup!!, mode, includeSecrets)) {
                 is ApiResult.Success -> {
+                    if (!isCurrent(active, epoch)) return@launch onDone(false, "实例已切换，结果已忽略")
                     refreshAll()
                     val v = r.value
                     val iconText = v.icons?.let { " 图标 ${it.applied}/${it.skipped}/${it.conflicts}/${it.failed}" } ?: ""

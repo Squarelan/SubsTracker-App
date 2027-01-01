@@ -8,6 +8,7 @@ import android.graphics.RuntimeShader
 import android.graphics.Shader as AndroidShader
 import android.os.Build
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -36,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asComposeRenderEffect
@@ -59,6 +61,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.sqdevs.substracker.domain.logic.GlassResolvedSpec
 import dev.sqdevs.substracker.domain.logic.GlassSurfaceRole
+import dev.sqdevs.substracker.domain.model.NavigationPreferences
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import top.yukonga.miuix.kmp.shader.isRuntimeShaderSupported
 import kotlin.math.roundToInt
 
@@ -82,6 +87,13 @@ data class GlassEnvironment(
 
 val LocalGlassEnvironment = staticCompositionLocalOf { GlassEnvironment(GlassQualityTier.BASIC, 24, "unknown", reason = "default") }
 val LocalBackdropSource = staticCompositionLocalOf<GlassBackdropSource?> { null }
+/** Persistent root chrome support: one dock host and one content backdrop source across routes. */
+val LocalNavigationPreferences = staticCompositionLocalOf { NavigationPreferences.DEFAULT }
+val LocalAppChromeHost = staticCompositionLocalOf { false }
+val LocalChromeBackdropSource = staticCompositionLocalOf<GlassBackdropSource?> { null }
+val LocalDockCollapse = androidx.compose.runtime.compositionLocalOf { mutableFloatStateOf(0f) }
+/** True when glass foreground should be dark over a bright sampled backdrop (null/fallback = theme). */
+val LocalGlassForegroundDark = androidx.compose.runtime.compositionLocalOf { false }
 
 fun detectGlassEnvironment(context: Context, glassEnabled: Boolean, reduceMotion: Boolean): GlassEnvironment {
     val api = Build.VERSION.SDK_INT
@@ -256,6 +268,39 @@ fun BackdropHost(
     }
 }
 
+/** Pure low-frequency luminance sampling math (no per-frame full-screen readback). */
+object ReadabilityMath {
+    /** 5x5 low-frequency grid over the un-contaminated content layer, skipping the outer 4% border. */
+    fun grid(width: Int, height: Int, columns: Int = 5, rows: Int = 5): List<Pair<Int, Int>> {
+        if (width <= 0 || height <= 0) return emptyList()
+        val xPad = (width * 0.04f).toInt()
+        val yPad = (height * 0.04f).toInt()
+        val x0 = xPad.coerceAtMost(width - 1); val x1 = (width - 1 - xPad).coerceAtLeast(x0)
+        val y0 = yPad.coerceAtMost(height - 1); val y1 = (height - 1 - yPad).coerceAtLeast(y0)
+        val cols = columns.coerceAtLeast(1); val rws = rows.coerceAtLeast(1)
+        val points = ArrayList<Pair<Int, Int>>(cols * rws)
+        for (r in 0 until rws) for (c in 0 until cols) {
+            val x = if (cols == 1) (x0 + x1) / 2 else x0 + ((x1 - x0) * c) / (cols - 1)
+            val y = if (rws == 1) (y0 + y1) / 2 else y0 + ((y1 - y0) * r) / (rws - 1)
+            points += x to y
+        }
+        return points
+    }
+
+    /** Perceived brightness in [0,1] from sRGB components in [0,1]. */
+    fun perceivedLuma(r: Float, g: Float, b: Float): Float = 0.2126f * r + 0.7152f * g + 0.0722f * b
+
+    /** Robust low-frequency mean: trims the brightest and darkest 20% so a single card cannot flip it. */
+    fun trimmedMean(samples: List<Float>): Float? {
+        if (samples.isEmpty()) return null
+        val sorted = samples.sorted()
+        val trim = (sorted.size * 0.2f).toInt().coerceAtMost((sorted.size - 1) / 2)
+        val slice = sorted.subList(trim, sorted.size - trim)
+        if (slice.isEmpty()) return null
+        return slice.average().toFloat()
+    }
+}
+
 /** Hysteresis readability estimator, 350ms first settle / 1.5s steady throttle. */
 @Stable
 class GlassReadabilityController(initialDark: Boolean) {
@@ -264,23 +309,81 @@ class GlassReadabilityController(initialDark: Boolean) {
     var lastSwitchAt: Long = 0L
         private set
     private var firstStableAt: Long? = null
+    private var settling = true
+    val isSettling: Boolean get() = settling
 
     fun update(luma: Float?, nowMs: Long): Boolean {
         if (luma == null || luma.isNaN()) return darkForeground
-        val canSwitch = firstStableAt == null || nowMs - lastSwitchAt >= 1500
+        val stableAt = firstStableAt
+        if (stableAt == null) {
+            // First observation starts a 350ms stability window; never switch on a single sample.
+            firstStableAt = nowMs + 350
+            settling = true
+            return darkForeground
+        }
+        if (nowMs < stableAt) return darkForeground
+        settling = false
+        val canSwitch = lastSwitchAt == 0L || nowMs - lastSwitchAt >= 1500
         if (luma > 0.58f && !darkForeground && canSwitch) {
             darkForeground = true; lastSwitchAt = nowMs
         } else if (luma < 0.42f && darkForeground && canSwitch) {
             darkForeground = false; lastSwitchAt = nowMs
         }
-        if (firstStableAt == null) firstStableAt = nowMs + 350
         return darkForeground
     }
-    fun clear() { firstStableAt = null }
+    fun clear() { firstStableAt = null; settling = true }
 }
 
 @Composable
 fun rememberReadabilityController(initialDark: Boolean): GlassReadabilityController = remember { GlassReadabilityController(initialDark) }
+
+private suspend fun sampleContentLuma(layer: GraphicsLayer): Float? {
+    if (Build.VERSION.SDK_INT < 26) return null
+    val image = layer.toImageBitmap()
+    val bitmap = image.asAndroidBitmap()
+    if (bitmap.width <= 0 || bitmap.height <= 0) return null
+    val values = ReadabilityMath.grid(bitmap.width, bitmap.height).mapNotNull { (x, y) ->
+        runCatching {
+            val pixel = bitmap.getPixel(x, y)
+            ReadabilityMath.perceivedLuma(
+                android.graphics.Color.red(pixel) / 255f,
+                android.graphics.Color.green(pixel) / 255f,
+                android.graphics.Color.blue(pixel) / 255f,
+            )
+        }.getOrNull()
+    }
+    return ReadabilityMath.trimmedMean(values)
+}
+
+/**
+ * Low-frequency content backdrop sampling with hysteresis. Only runs while the backdrop layer is
+ * actively recording (FULL/BLUR_ONLY glass); weak devices/tiers keep the theme fallback, and
+ * invalidation/lifecycle changes clear the stability window so a single contrast edge cannot flicker.
+ */
+@Composable
+fun rememberReadabilityDark(source: GlassBackdropSource?, fallbackDark: Boolean): Boolean {
+    val controller = remember(source) { GlassReadabilityController(fallbackDark) }
+    var dark by remember(source) { mutableStateOf(fallbackDark) }
+    LaunchedEffect(source, fallbackDark) {
+        controller.clear(); dark = fallbackDark
+    }
+    val epoch = source?.samplingEpoch ?: 0
+    LaunchedEffect(source, epoch) {
+        val s = source ?: return@LaunchedEffect
+        controller.clear()
+        while (isActive) {
+            if (!s.controller.active) {
+                delay(500)
+                continue
+            }
+            val now = SystemClock.uptimeMillis()
+            val luma = runCatching { sampleContentLuma(s.layer) }.getOrNull()
+            if (luma != null) dark = controller.update(luma, now)
+            delay(if (controller.isSettling) 400 else 1500)
+        }
+    }
+    return if (source != null && source.controller.active) dark else fallbackDark
+}
 
 // ---------------------------------------------------------------------------
 // AGSL optical lens (independent implementation of rounded-rect SDF refraction,
@@ -445,34 +548,50 @@ fun GlassSurface(
         Box(
             Modifier.matchParentSize().clip(shape)
                 .background(
-                    if (opticalActive) (tintColor ?: Color.White).copy(alpha = spec.tintAlpha)
+                    if (opticalActive) (tintColor ?: if (dev.sqdevs.substracker.design.theme.AppTheme.isDark) Color.Black else Color.White).copy(alpha = spec.tintAlpha)
                     else tintColor?.copy(alpha = 0.24f)
                         ?: fallbackGlassColor(dev.sqdevs.substracker.design.theme.AppTheme.isDark, spec.tintAlpha, dev.sqdevs.substracker.design.theme.AppTheme.colors.cardSurface)
                 )
-                .then(Modifier.glassRim(shape, spec.highlightAlpha))
+                .then(Modifier.glassRim(shape, spec.highlightAlpha, innerShadowAlpha = spec.innerShadowAlpha))
         )
+        // Readability scrim is part of the glass material (keeps labels legible over bright cards).
+        if (spec.readabilityScrimAlpha > 0.001f) {
+            Box(
+                Modifier.matchParentSize().clip(shape).background(
+                    (if (dev.sqdevs.substracker.design.theme.AppTheme.isDark) Color.Black else Color.White)
+                        .copy(alpha = spec.readabilityScrimAlpha)
+                )
+            )
+        }
         Box(Modifier.matchParentSize(), content = content)
     }
 }
 
 /** Clear outer rim highlight; never a hard top/bottom divider line. */
-fun Modifier.glassRim(shape: Shape, highlightAlpha: Float, strokeWidthDp: Float = 0.75f): Modifier = drawWithContent {
+fun Modifier.glassRim(shape: Shape, highlightAlpha: Float, strokeWidthDp: Float = 0.75f, innerShadowAlpha: Float = 0f): Modifier = drawWithContent {
     drawContent()
-    if (highlightAlpha <= 0f) return@drawWithContent
+    if (highlightAlpha <= 0f && innerShadowAlpha <= 0f) return@drawWithContent
     val outline = shape.createOutline(size, layoutDirection, this)
     val path = Path().apply { addOutline(outline) }
-    val brush = Brush.linearGradient(
-        0f to Color.White.copy(alpha = (highlightAlpha * 0.72f).coerceIn(0f, 0.9f)),
-        0.45f to Color.White.copy(alpha = (highlightAlpha * 0.10f).coerceIn(0f, 0.3f)),
-        1f to Color.White.copy(alpha = (highlightAlpha * 0.46f).coerceIn(0f, 0.7f)),
-        start = Offset(0f, 0f), end = Offset(size.width, size.height),
-    )
-    // Note: drawContent already painted children; draw only the thin rim path.
-    drawPath(path, brush, style = Stroke(width = strokeWidthDp.dp.toPx()))
+    val strokePx = strokeWidthDp.dp.toPx()
+    if (innerShadowAlpha > 0.001f) {
+        drawPath(path, Color.Black.copy(alpha = innerShadowAlpha.coerceIn(0f, 0.4f)), style = Stroke(width = strokePx * 2.2f))
+    }
+    if (highlightAlpha > 0f) {
+        val brush = Brush.linearGradient(
+            0f to Color.White.copy(alpha = (highlightAlpha * 0.72f).coerceIn(0f, 0.9f)),
+            0.45f to Color.White.copy(alpha = (highlightAlpha * 0.10f).coerceIn(0f, 0.3f)),
+            1f to Color.White.copy(alpha = (highlightAlpha * 0.46f).coerceIn(0f, 0.7f)),
+            start = Offset(0f, 0f), end = Offset(size.width, size.height),
+        )
+        drawPath(path, brush, style = Stroke(width = strokePx))
+    }
 }
 
 fun fallbackGlassColor(isDark: Boolean, tintAlpha: Float, background: Color): Color =
-    background.copy(alpha = if (isDark) tintAlpha.coerceAtLeast(0.86f) else tintAlpha.coerceAtLeast(0.92f))
+    // BASIC/degraded tier: fully opaque surface (rim highlight still conveys glass); never let
+    // underlying list words bleed through when no blur is available.
+    background
 
 /** Blur-only RenderEffect for progressive feathering (API 31+, returns null on older devices). */
 fun buildBlurEffectFor(blurRadiusDp: Float, density: Density, tier: GlassQualityTier): RenderEffect? {

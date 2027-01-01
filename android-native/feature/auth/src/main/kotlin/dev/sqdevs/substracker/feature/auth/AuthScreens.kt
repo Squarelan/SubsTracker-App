@@ -166,7 +166,9 @@ fun LoginScreen(
         if (baseUrl.isBlank()) { localError = "请输入服务器地址"; return }
         if (editTargetProfile != null) {
             val sameIdentity = ServerProfile.normalizeBaseUrl(baseUrl) == editTargetProfile.baseUrl && username.trim() == editTargetProfile.username
-            if (sameIdentity) {
+            // Same identity + empty password is an explicit rename (zero network). Any entered
+            // password, or a changed address/username, is an authentication request.
+            if (sameIdentity && password.isBlank()) {
                 onRenameProfile(editTargetProfile.id, name)
                 return
             }
@@ -245,7 +247,7 @@ fun LoginScreen(
                 Spacer(Modifier.height(10.dp)); ErrorBanner(shownError)
             }
             Spacer(Modifier.height(18.dp))
-            AppButton(if (busy) "正在登录…" else if (editTargetProfile != null && ServerProfile.normalizeBaseUrl(baseUrl) == editTargetProfile.baseUrl && username.trim() == editTargetProfile.username) "保存名称" else "登录", {
+            AppButton(if (busy) "正在登录…" else if (editTargetProfile != null && ServerProfile.normalizeBaseUrl(baseUrl) == editTargetProfile.baseUrl && username.trim() == editTargetProfile.username && password.isBlank()) "保存名称" else "登录", {
                 submit()
             }, Modifier.fillMaxWidth(), enabled = !busy)
             if (hasOfflineCache) {

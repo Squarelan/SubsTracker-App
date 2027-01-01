@@ -2,6 +2,7 @@ package dev.sqdevs.substracker.feature.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +19,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Article
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.Subscriptions
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
@@ -34,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -122,20 +128,15 @@ fun AppearanceScreen(
 
     val env = LocalGlassEnvironment.current
     val previewSource = rememberGlassBackdropSource(draftGlass && env.tier.allowsBackdrop, env.tier)
-    val previewItems = remember(draftNav) {
-        draftNav.visibleOrder.map { id ->
-            DockItem(id, draftNav.labelFor(id), when (id) {
-                DockId.SUBSCRIPTIONS -> androidx.compose.material.icons.Icons.Rounded.Settings // replaced below
-                else -> androidx.compose.material.icons.Icons.Rounded.Settings
-            })
-        }
-    }
     val icons = mapOf(
-        DockId.SUBSCRIPTIONS to androidx.compose.material.icons.Icons.Rounded.Settings,
-        DockId.DASHBOARD to androidx.compose.material.icons.Icons.Rounded.Settings,
-        DockId.LOGS to androidx.compose.material.icons.Icons.Rounded.Settings,
+        DockId.SUBSCRIPTIONS to androidx.compose.material.icons.Icons.Rounded.Subscriptions,
+        DockId.DASHBOARD to androidx.compose.material.icons.Icons.Rounded.Dashboard,
+        DockId.LOGS to androidx.compose.material.icons.Icons.Rounded.Article,
         DockId.SETTINGS to androidx.compose.material.icons.Icons.Rounded.Settings,
     )
+    val previewItems = remember(draftNav) {
+        draftNav.visibleOrder.map { id -> DockItem(id, draftNav.labelFor(id), icons[id] ?: androidx.compose.material.icons.Icons.Rounded.Settings) }
+    }
 
     ScreenScaffold(
         title = "外观与导航", subtitle = null, collapse = 1f, largeTitle = false,
@@ -289,6 +290,23 @@ fun AppearanceScreen(
                                     draftNav = draftNav.copy(hidden = if (hidden) draftNav.hidden - id else draftNav.hidden + id)
                                 }.padding(8.dp))
                         }
+                        val dragDensity = androidx.compose.ui.platform.LocalDensity.current
+                        var dragAccum by remember(id) { mutableStateOf(0f) }
+                        Icon(
+                            Icons.Rounded.DragHandle, "拖动排序", tint = colors.secondaryText,
+                            modifier = Modifier.pointerInput(id, draftNav.order) {
+                                detectDragGesturesAfterLongPress { change, dragAmount ->
+                                    change.consume()
+                                    dragAccum += dragAmount.y
+                                    val threshold = 44.dp.toPx()
+                                    if (dragAccum > threshold && index < draftNav.order.lastIndex) {
+                                        val list = draftNav.order.toMutableList(); val moved = list.removeAt(index); list.add(index + 1, moved); draftNav = draftNav.copy(order = list); dragAccum = 0f
+                                    } else if (dragAccum < -threshold && index > 0) {
+                                        val list = draftNav.order.toMutableList(); val moved = list.removeAt(index); list.add(index - 1, moved); draftNav = draftNav.copy(order = list); dragAccum = 0f
+                                    }
+                                }
+                            }.padding(8.dp).size(19.dp),
+                        )
                         Icon(Icons.Rounded.ArrowUpward, "上移", tint = if (index == 0) colors.tertiaryText else colors.onBackground,
                             modifier = Modifier.clip(CircleShape).clickable(enabled = index > 0) {
                                 val list = draftNav.order.toMutableList(); val removed = list.removeAt(index); list.add(index - 1, removed); draftNav = draftNav.copy(order = list)

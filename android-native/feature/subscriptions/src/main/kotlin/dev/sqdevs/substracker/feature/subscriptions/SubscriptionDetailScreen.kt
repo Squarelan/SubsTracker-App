@@ -46,6 +46,7 @@ import dev.sqdevs.substracker.domain.logic.ExpiryAction
 import dev.sqdevs.substracker.domain.logic.SubscriptionMode
 import dev.sqdevs.substracker.domain.logic.formatAmount
 import dev.sqdevs.substracker.domain.logic.formatExpiryCountdown
+import dev.sqdevs.substracker.domain.logic.resolveCalendarDay
 import dev.sqdevs.substracker.domain.model.PaymentRecord
 import dev.sqdevs.substracker.domain.model.Subscription
 import dev.sqdevs.substracker.domain.model.SubscriptionIconPreference
@@ -144,7 +145,7 @@ fun SubscriptionDetailScreen(
             }
             selectedPayment?.let { payment ->
                 PaymentEditorDialog(
-                    sub = sub, payment = payment, onDismiss = { paymentId = null },
+                    sub = sub, payment = payment, timezone = timezone, onDismiss = { paymentId = null },
                     onSave = { payload ->
                         actions.onUpdatePayment(sub, payment.id, payload) { ok, _ -> if (ok) paymentId = null }
                     },
@@ -237,7 +238,7 @@ fun SubscriptionDetailScreen(
                 InfoLine("类型 / 分类", listOf(sub.customType, sub.category).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "未设置" })
                 InfoLine("订阅模式", modeLabel)
                 InfoLine("计费周期", sub.periodLabel)
-                InfoLine("开始日期", sub.startDate?.let { it.take(10) } ?: "未设置")
+                InfoLine("开始日期", sub.startDate?.let { resolveCalendarDay(it, timezone)?.formatted ?: it.take(10) } ?: "未设置")
                 InfoLine("到期日期", sub.expiryLabel)
                 if (sub.isRecurring) {
                     InfoLine("自动续订", if (sub.autoRenew) "开启" else "关闭")
@@ -287,7 +288,7 @@ fun SubscriptionDetailScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text(payment.date.take(10).ifBlank { "日期待确认" }, color = colors.onBackground, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                Text((resolveCalendarDay(payment.date, timezone)?.formatted ?: payment.date.take(10)).ifBlank { "日期待确认" }, color = colors.onBackground, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                                 Text(listOf(payment.note, payment.id.take(10)).filter { it.isNotBlank() }.joinToString(" · "), color = colors.secondaryText, fontSize = 11.sp)
                             }
                             Text(formatAmount(payment.amount, payment.currency), color = colors.onBackground, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)

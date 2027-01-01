@@ -65,7 +65,14 @@ fun ScreenScaffold(
     val environment = remember(glassEnabled, reduceMotion, dark) {
         detectGlassEnvironment(context, glassEnabled, reduceMotion)
     }
-    val source = rememberGlassBackdropSource(glassEnabled, environment.tier)
+    val externalHost = LocalAppChromeHost.current
+    val sharedSource = LocalChromeBackdropSource.current
+    val source = sharedSource ?: rememberGlassBackdropSource(glassEnabled, environment.tier)
+    val inheritedForegroundDark = LocalGlassForegroundDark.current
+    val adaptiveForegroundDark = if (externalHost) inheritedForegroundDark
+        else rememberReadabilityDark(source, !dark)
+    val dockCollapseState = LocalDockCollapse.current
+    LaunchedEffect(collapse) { dockCollapseState.floatValue = collapse }
     // System back and the top-left navigation icon share the same handler (dirty guards included).
     BackHandler(enabled = onBack != null) { onBack?.invoke() }
     LaunchedEffect(source, navPrefs.preset, navPrefs.material, navPrefs.height, navPrefs.widthPercent, dark) {
@@ -78,7 +85,11 @@ fun ScreenScaffold(
     val headerExtra = if (largeTitle) 72.dp * fontScale else 0.dp
     val baseTop = statusTop + headerCompact + headerExtra + 4.dp
 
-    androidx.compose.runtime.CompositionLocalProvider(LocalGlassEnvironment provides environment) {
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalGlassEnvironment provides environment,
+        LocalNavigationPreferences provides navPrefs,
+        LocalGlassForegroundDark provides adaptiveForegroundDark,
+    ) {
         BoxWithConstraints(Modifier.fillMaxSize().background(colors.background)) {
             val useSideRail = showDock && dockItems.isNotEmpty() &&
                 AdaptiveLayout.shouldUseSideRail(maxWidth.value, maxHeight.value)
@@ -109,7 +120,7 @@ fun ScreenScaffold(
                                 { GlassAction(Icons.Rounded.ArrowBack, "返回", handler) }
                             },
                             actions = actions,
-                            foregroundDarkOverride = headerForegroundDark,
+                            foregroundDarkOverride = headerForegroundDark ?: adaptiveForegroundDark,
                             largeTitle = largeTitle,
                             modifier = Modifier.align(Alignment.TopCenter),
                         )
@@ -123,7 +134,7 @@ fun ScreenScaffold(
                                     expanded = expandedRail,
                                     modifier = Modifier.align(Alignment.CenterStart).padding(start = 10.dp),
                                 )
-                            } else {
+                            } else if (!externalHost) {
                                 Box(
                                     Modifier.align(Alignment.BottomCenter).padding(bottom = navBottom + navPrefs.bottomGap.dp)
                                 ) {

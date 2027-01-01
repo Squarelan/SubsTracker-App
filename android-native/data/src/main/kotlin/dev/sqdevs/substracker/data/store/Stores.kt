@@ -81,9 +81,17 @@ class KeystoreSessionStore(private val context: Context) : SessionStore {
         return runCatching { json.decodeFromString<AuthSession>(plain) }.getOrNull()
     }
 
-    override suspend fun saveSession(serverId: String, session: AuthSession) {
-        val encrypted = encrypt(json.encodeToString(session)) ?: return
-        prefs().edit().putString("session_$serverId", encrypted).apply()
+    override suspend fun saveSession(serverId: String, session: AuthSession): Boolean {
+        // Encrypt and verify read-back before reporting success; never fall back to plaintext.
+        val encrypted = encrypt(json.encodeToString(session)) ?: return false
+        val committed = prefs().edit().putString("session_$serverId", encrypted).commit()
+        if (!committed) return false
+        val readBack = readSession(serverId)
+        if (readBack?.token != session.token) {
+            prefs().edit().remove("session_$serverId").commit()
+            return false
+        }
+        return true
     }
 
     override suspend fun clearSession(serverId: String) {

@@ -38,18 +38,18 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val app = context.applicationContext as? SubsTrackerApplication
-                if (app != null && !ledgerKey.isNullOrBlank()) {
-                    val existing = app.graph.dao.reminderLedgerEntry(ledgerKey)
-                    if (existing?.firedAt != null) return@launch // same occurrence already delivered
-                    val now = System.currentTimeMillis()
-                    app.graph.dao.putReminderLedger(ReminderLedgerEntity(
-                        key = ledgerKey, serverId = serverId ?: existing?.serverId ?: "",
-                        subscriptionId = subscriptionId ?: existing?.subscriptionId ?: "",
-                        ruleId = ruleId ?: existing?.ruleId ?: "legacy",
-                        scheduledAt = existing?.scheduledAt ?: now, requestedAt = existing?.requestedAt ?: now,
-                        firedAt = now, planVersion = existing?.planVersion ?: 1,
-                    ))
+                if (app != null) {
+                    // Old occurrences must not fire after switching instances, logout, removal or
+                    // subscription deletion: verify active instance and subscription presence.
+                    if (!serverId.isNullOrBlank() && app.graph.profiles.activeServerId() != serverId) return@launch
+                    val subId = subscriptionId
+                    if (!subId.isNullOrBlank()) {
+                        val cached = app.graph.http.cached(serverId ?: app.graph.profiles.activeServerId() ?: "")
+                        if (cached != null && cached.subscriptions.none { it.id == subId }) return@launch
+                    }
                 }
+                val existingLedger = if (app != null && !ledgerKey.isNullOrBlank()) app.graph.dao.reminderLedgerEntry(ledgerKey) else null
+                if (existingLedger?.firedAt != null) return@launch // same occurrence already delivered
                 AndroidSchedulerGateway.ensureChannel(context)
                 val uri = runCatching { Uri.parse(deepLink) }.getOrNull() ?: Uri.parse("substracker://dashboard")
                 val open = Intent(Intent.ACTION_VIEW, uri).apply {
@@ -69,8 +69,20 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                     .setAutoCancel(true)
                     .setContentIntent(pi)
                     .build()
-                runCatching {
+                val delivered = runCatching {
                     NotificationManagerCompat.from(context).notify((subscriptionId.hashCode() xor serverId.hashCode()) and 0x7fffffff, notification)
+                }.isSuccess
+                // Only record the occurrence as fired after the system accepted the notification,
+                // so a blocked/failed delivery can be retried instead of being silently swallowed.
+                if (delivered && app != null && !ledgerKey.isNullOrBlank()) {
+                    val now = System.currentTimeMillis()
+                    app.graph.dao.putReminderLedger(ReminderLedgerEntity(
+                        key = ledgerKey, serverId = serverId ?: existingLedger?.serverId ?: "",
+                        subscriptionId = subscriptionId ?: existingLedger?.subscriptionId ?: "",
+                        ruleId = ruleId ?: existingLedger?.ruleId ?: "legacy",
+                        scheduledAt = existingLedger?.scheduledAt ?: now, requestedAt = existingLedger?.requestedAt ?: now,
+                        firedAt = now, planVersion = existingLedger?.planVersion ?: 1,
+                    ))
                 }
             } finally { pending.finish() }
         }

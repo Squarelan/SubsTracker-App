@@ -37,6 +37,7 @@ import dev.sqdevs.substracker.design.theme.AppTheme
 import dev.sqdevs.substracker.domain.logic.ExprParser
 import dev.sqdevs.substracker.domain.logic.ExprResult
 import dev.sqdevs.substracker.domain.logic.formatAmount
+import dev.sqdevs.substracker.domain.logic.resolveCalendarDay
 import dev.sqdevs.substracker.domain.model.PaymentRecord
 import dev.sqdevs.substracker.domain.model.ReminderRule
 import dev.sqdevs.substracker.domain.model.Subscription
@@ -208,12 +209,13 @@ private fun RuleEditor(
 fun PaymentEditorDialog(
     sub: Subscription,
     payment: PaymentRecord,
+    timezone: String = "Asia/Shanghai",
     onDismiss: () -> Unit,
     onSave: (JsonObject) -> Unit,
     onDelete: () -> Unit,
 ) {
     val colors = AppTheme.colors
-    var date by remember(payment.id) { mutableStateOf(payment.date.take(10)) }
+    var date by remember(payment.id) { mutableStateOf(resolveCalendarDay(payment.date, timezone)?.formatted ?: payment.date.take(10)) }
     var amountText by remember(payment.id) { mutableStateOf("%.2f".format(payment.amount)) }
     var note by remember(payment.id) { mutableStateOf(payment.note) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -244,7 +246,7 @@ fun PaymentEditorDialog(
     if (confirmDelete) {
         AppDialog(
             show = true, title = "删除付款记录？", destructive = true, confirmText = "删除",
-            summary = "删除 ${payment.date.take(10)} · ${formatAmount(payment.amount, payment.currency)}（${payment.note.ifBlank { "无备注" }}）可能影响实付统计；不会在本地推测回退到期日。",
+            summary = "删除 ${resolveCalendarDay(payment.date, timezone)?.formatted ?: payment.date.take(10)} · ${formatAmount(payment.amount, payment.currency)}（${payment.note.ifBlank { "无备注" }}）可能影响实付统计；不会在本地推测回退到期日。",
             onConfirm = { confirmDelete = false; onDelete() }, onDismiss = { confirmDelete = false },
         )
     }

@@ -31,8 +31,11 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +69,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SubscriptionsScreen(
     subscriptions: List<Subscription>,
@@ -92,7 +96,8 @@ fun SubscriptionsScreen(
     val colors = AppTheme.colors
     val listState = rememberLazyListState()
     var query by rememberSaveable { mutableStateOf("") }
-    var quickName by rememberSaveable { mutableStateOf(SubscriptionQuickFilter.ALL.name) }
+    var quickName by rememberSaveable { mutableStateOf(SubscriptionQuickFilter.ACTIVE.name) }
+    var includeAll by rememberSaveable { mutableStateOf(false) }
     var modeCsv by rememberSaveable { mutableStateOf("") }
     var categoryFilter by rememberSaveable { mutableStateOf<String?>(null) }
     var typeFilter by rememberSaveable { mutableStateOf<String?>(null) }
@@ -112,50 +117,66 @@ fun SubscriptionsScreen(
         modes = modeCsv.split(',').filter { it.isNotBlank() }.toSet(),
         category = categoryFilter, customType = typeFilter,
         sort = SubscriptionSort.entries.firstOrNull { it.name == sortName } ?: SubscriptionSort.EXPIRY_ASC,
+        includeAll = includeAll,
     )
-    val now = Instant.now()
-    val singleCurrency = subscriptions.map { it.currency.uppercase() }.distinct().size <= 1
-    val matches = remember(subscriptions, query, quick, filter, timezone, singleCurrency) {
-        subscriptions.asSequence()
-            .filter { sub ->
-                when (quick) {
+    val minuteBucket = System.currentTimeMillis() / 60_000L
+    val now = Instant.ofEpochMilli(minuteBucket * 60_000L)
+    val singleCurrency = remember(subscriptions) { subscriptions.map { it.currency.uppercase() }.distinct().size <= 1 }
+    // A24: per-subscription derived model (days/countdown/search text/type/category) is computed
+    // once per data/time version, so scrolling or chip toggles never re-parse dates per comparison.
+    val rowModels = remember(subscriptions, timezone, minuteBucket) {
+        subscriptions.map { sub ->
+            SubscriptionRowModel(
+                sub = sub,
+                days = sub.daysRemaining(timezone, now),
+                expiringSoon = sub.isExpiringSoon(timezone, now),
+                overdue = sub.isOverdue(timezone, now),
+                searchText = (sub.name + "\n" + sub.category + "\n" + sub.notes + "\n" + sub.customType).lowercase(),
+            )
+        }
+    }
+    val matches = remember(rowModels, query, quick, includeAll, filter, singleCurrency) {
+        val q = query.trim().lowercase()
+        rowModels.asSequence()
+            .filter { model ->
+                includeAll || when (quick) {
                     SubscriptionQuickFilter.ALL -> true
-                    SubscriptionQuickFilter.ACTIVE -> sub.isActive
-                    SubscriptionQuickFilter.SOON -> sub.isExpiringSoon(timezone, now)
-                    SubscriptionQuickFilter.OVERDUE -> sub.isOverdue(timezone, now)
-                    SubscriptionQuickFilter.INACTIVE -> !sub.isActive
+                    SubscriptionQuickFilter.ACTIVE -> model.sub.isActive
+                    SubscriptionQuickFilter.SOON -> model.expiringSoon
+                    SubscriptionQuickFilter.OVERDUE -> model.overdue
+                    SubscriptionQuickFilter.INACTIVE -> !model.sub.isActive
                 }
             }
-            .filter { sub ->
-                val q = query.trim().lowercase()
-                q.isEmpty() || sub.name.lowercase().contains(q) || sub.category.lowercase().contains(q) || sub.notes.lowercase().contains(q)
-            }
-            .filter { sub -> filter.modes.isEmpty() || filter.modes.contains(sub.subscriptionMode.ifBlank { "cycle" }) }
-            .filter { sub -> filter.category == null || sub.category == filter.category }
-            .filter { sub -> filter.customType == null || sub.customType == filter.customType }
+            .filter { model -> q.isEmpty() || model.searchText.contains(q) }
+            .filter { model -> filter.modes.isEmpty() || filter.modes.contains(model.sub.subscriptionMode.ifBlank { "cycle" }) }
+            .filter { model -> filter.category == null || model.sub.category == filter.category }
+            .filter { model -> filter.customType == null || model.sub.customType == filter.customType }
             .toList()
             .let { list ->
                 when (if (filter.sort == SubscriptionSort.AMOUNT_DESC && !singleCurrency) SubscriptionSort.EXPIRY_ASC else filter.sort) {
-                    SubscriptionSort.EXPIRY_ASC -> list.sortedWith(compareBy<Subscription> { it.daysRemaining(timezone, now) ?: Int.MAX_VALUE }.thenBy { it.id })
-                    SubscriptionSort.NAME_ASC -> list.sortedWith(compareBy<Subscription> { it.name.lowercase() }.thenBy { it.id })
-                    SubscriptionSort.AMOUNT_DESC -> list.sortedWith(compareByDescending<Subscription> { it.amount ?: -1.0 }.thenBy { it.name }.thenBy { it.id })
+                    SubscriptionSort.EXPIRY_ASC -> list.sortedWith(compareBy<SubscriptionRowModel> { it.days ?: Int.MAX_VALUE }.thenBy { it.sub.id })
+                    SubscriptionSort.NAME_ASC -> list.sortedWith(compareBy<SubscriptionRowModel> { it.sub.name.lowercase() }.thenBy { it.sub.id })
+                    SubscriptionSort.AMOUNT_DESC -> list.sortedWith(compareByDescending<SubscriptionRowModel> { it.sub.amount ?: -1.0 }.thenBy { it.sub.name }.thenBy { it.sub.id })
                 }
             }
     }
-    val counts = remember(subscriptions, timezone) {
+    val counts = remember(rowModels) {
         mapOf(
-            SubscriptionQuickFilter.ALL to subscriptions.size,
-            SubscriptionQuickFilter.ACTIVE to subscriptions.count { it.isActive },
-            SubscriptionQuickFilter.SOON to subscriptions.count { it.isExpiringSoon(timezone, now) },
-            SubscriptionQuickFilter.OVERDUE to subscriptions.count { it.isOverdue(timezone, now) },
-            SubscriptionQuickFilter.INACTIVE to subscriptions.count { !it.isActive },
+            SubscriptionQuickFilter.ALL to rowModels.size,
+            SubscriptionQuickFilter.ACTIVE to rowModels.count { it.sub.isActive },
+            SubscriptionQuickFilter.SOON to rowModels.count { it.expiringSoon },
+            SubscriptionQuickFilter.OVERDUE to rowModels.count { it.overdue },
+            SubscriptionQuickFilter.INACTIVE to rowModels.count { !it.sub.isActive },
         )
     }
     val density = androidx.compose.ui.platform.LocalDensity.current
     val collapsePx = with(density) { 72.dp.toPx() }
-    val collapse = remember(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
-        smoothstep(0f, 1f, if (listState.firstVisibleItemIndex > 0) 1f else (listState.firstVisibleItemScrollOffset / collapsePx).coerceIn(0f, 1f))
+    val collapseState = remember(listState, collapsePx) {
+        derivedStateOf {
+            smoothstep(0f, 1f, if (listState.firstVisibleItemIndex > 0) 1f else (listState.firstVisibleItemScrollOffset / collapsePx).coerceIn(0f, 1f))
+        }
     }
+    val collapse = collapseState.value
     LaunchedEffect(chrome.scrollToTopTick) {
         if (chrome.scrollToTopTick > 0) listState.animateScrollToItem(0)
     }
@@ -202,7 +223,11 @@ fun SubscriptionsScreen(
                 onDismiss = { showFilter = false },
                 onApply = { f ->
                     modeCsv = f.modes.joinToString(",")
-                    categoryFilter = f.category; typeFilter = f.customType; sortName = f.sort.name; showFilter = false
+                    categoryFilter = f.category; typeFilter = f.customType; sortName = f.sort.name
+                    includeAll = f.includeAll
+                    if (f.includeAll) quickName = SubscriptionQuickFilter.ALL.name
+                    else if (quickName == SubscriptionQuickFilter.ALL.name) quickName = SubscriptionQuickFilter.ACTIVE.name
+                    showFilter = false
                 },
             )
             if (showSearchSheet) {
@@ -290,30 +315,30 @@ fun SubscriptionsScreen(
             }
         },
     ) { padding ->
+        PullToRefreshBox(
+            isRefreshing = syncing,
+            onRefresh = onRefresh,
+            modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()),
+        ) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = padding.calculateStartPadding(layoutDirection), end = padding.calculateEndPadding(layoutDirection), top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding()),
+            contentPadding = PaddingValues(start = padding.calculateStartPadding(layoutDirection), end = padding.calculateEndPadding(layoutDirection), top = 0.dp, bottom = padding.calculateBottomPadding()),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            item(key = "search") {
-                if (chrome.prefs.search.name == "DETACHED") {
-                    if (query.isNotBlank()) {
-                        Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.cardSurface).padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text("搜索：$query · ${matches.size} 条", color = colors.onBackground, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                            Text("清除", color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.clickable { query = "" }.padding(6.dp))
-                        }
+            if (chrome.prefs.search.name == "TOP") {
+                item(key = "searchTop") { SubscriptionSearchField(query, { query = it }) }
+            }
+            if (chrome.prefs.search.name == "DETACHED" && query.isNotBlank()) {
+                item(key = "searchSummary") {
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.cardSurface).padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("搜索：$query · ${matches.size} 条", color = colors.onBackground, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        Text("清除", color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable { query = "" }.padding(6.dp))
                     }
-                } else {
-                    AppTextField(query, { query = it }, "搜索名称、分类或备注", Modifier.fillMaxWidth(),
-                        trailing = if (query.isNotEmpty()) {
-                            { androidx.compose.material3.Icon(Icons.Rounded.Close, "清空搜索", tint = colors.secondaryText,
-                                modifier = Modifier.clickable { query = "" }.padding(8.dp).size(20.dp)) }
-                        } else null)
                 }
             }
             if (offline || !syncError.isNullOrBlank()) {
@@ -327,11 +352,11 @@ fun SubscriptionsScreen(
                     Modifier.fillMaxWidth().padding(vertical = 8.dp).horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    SubscriptionQuickFilter.entries.forEach { q ->
-                        val selected = quick == q
+                    SubscriptionQuickFilter.entries.filter { it != SubscriptionQuickFilter.ALL }.forEach { q ->
+                        val selected = !includeAll && quick == q
                         Row(
                             Modifier.clip(RoundedCornerShape(50)).background(if (selected) colors.accent else colors.fill2)
-                                .clickable { quickName = q.name }.padding(horizontal = 12.dp, vertical = 8.dp),
+                                .clickable { includeAll = false; quickName = q.name }.padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(q.label, color = if (selected) androidx.compose.ui.graphics.Color.White else colors.onBackground, fontSize = 13.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
@@ -341,19 +366,27 @@ fun SubscriptionsScreen(
                     }
                 }
             }
+            if (chrome.prefs.search.name == "INLINE") {
+                item(key = "searchInline") { SubscriptionSearchField(query, { query = it }) }
+            }
             if (subscriptions.isEmpty()) {
                 item(key = "empty") { EmptyState("还没有订阅", "点击右上角 + 创建第一条订阅，或从服务器实例同步。", "新建订阅", onAdd) }
             } else if (matches.isEmpty()) {
                 item(key = "nomatch") {
                     EmptyState("没有匹配的订阅", "搜索或筛选条件过窄，可清空搜索和筛选后重试。", "清空搜索与筛选", {
-                        query = ""; quickName = SubscriptionQuickFilter.ALL.name; modeCsv = ""; categoryFilter = null; typeFilter = null; sortName = SubscriptionSort.EXPIRY_ASC.name
+                        query = ""; quickName = SubscriptionQuickFilter.ACTIVE.name; includeAll = false; modeCsv = ""; categoryFilter = null; typeFilter = null; sortName = SubscriptionSort.EXPIRY_ASC.name
                     })
                 }
             } else {
-                items(matches, key = { it.id }) { sub ->
-                    SubscriptionRow(
+                items(matches, key = { it.sub.id }) { model ->
+                    val sub = model.sub
+                    SwipeableSubscriptionRow(
                         sub = sub, timezone = timezone,
                         onClick = { onOpen(sub.id) }, onMore = { actionsSubId = sub.id },
+                        onRenew = { renewSubId = sub.id },
+                        onEdit = { actions.onEdit(sub) },
+                        onToggle = { actions.onToggle(sub, !sub.isActive) { _, _ -> } },
+                        onDelete = { deleteSubId = sub.id },
                         pendingIcon = actions.pendingIcons.containsKey(sub.id) || actions.iconConflicts.containsKey(sub.id),
                         highlight = sub.id == selectedId,
                     )
@@ -361,6 +394,7 @@ fun SubscriptionsScreen(
             }
             item(key = "tail") { Spacer(Modifier.height(16.dp)) }
         }
+    }
     }
 }
 
@@ -375,4 +409,23 @@ private fun MoreRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title
         Spacer(Modifier.width(12.dp))
         Text(title, color = colors.onBackground, fontSize = 15.sp, fontWeight = FontWeight.Medium)
     }
+}
+
+
+private data class SubscriptionRowModel(
+    val sub: Subscription,
+    val days: Int?,
+    val expiringSoon: Boolean,
+    val overdue: Boolean,
+    val searchText: String,
+)
+
+@Composable
+private fun SubscriptionSearchField(query: String, onChange: (String) -> Unit) {
+    val colors = AppTheme.colors
+    AppTextField(query, onChange, "搜索名称、类型、分类或备注", Modifier.fillMaxWidth(),
+        trailing = if (query.isNotEmpty()) {
+            { androidx.compose.material3.Icon(Icons.Rounded.Close, "清空搜索", tint = colors.secondaryText,
+                modifier = Modifier.clickable { onChange("") }.padding(8.dp).size(20.dp)) }
+        } else null)
 }

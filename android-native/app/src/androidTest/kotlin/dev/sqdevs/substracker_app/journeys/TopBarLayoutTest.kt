@@ -160,7 +160,7 @@ class TopBarLayoutTest {
                 profiles = profiles, activeServerId = "srv-a", activeName = "家庭实例",
                 activeBaseUrl = "https://subs.example.test", activeUsername = "admin",
                 lastSyncAt = null, syncing = false, offline = false, serverVersion = "1.2.3",
-                appVersion = "2.0.0-native.preview.4", lockEnabled = false, updateAvailable = false, chrome = chrome,
+                appVersion = "2.0.0-native.preview.5", lockEnabled = false, updateAvailable = false, chrome = chrome,
                 onRefresh = {}, onAddInstance = {}, onSwitchInstance = {}, onEditInstance = {}, onRemoveInstance = {},
                 onOpenAccount = {}, onOpenSchedule = {}, onOpenChannels = {}, onOpenMcp = {}, onOpenBackup = {},
                 onOpenLocalNotify = {}, onOpenAppearance = {}, onOpenUpdate = {}, onOpenGlassLab = {},
@@ -210,7 +210,7 @@ class TopBarLayoutTest {
                 onSendTestNotification = {}, onRefreshWidget = {},
             )
             "update" -> UpdateScreen(
-                currentVersion = "2.0.0-native.preview.4", currentBuild = 3004, serverVersion = "1.2.3",
+                currentVersion = "2.0.0-native.preview.5", currentBuild = 3005, serverVersion = "1.2.3",
                 update = UpdateUiState(), chrome = chrome, onBack = {}, onCheck = {}, onIgnore = {}, onDownload = { _, _, _ -> }, onInstall = { _, cb -> cb(false, null) },
             )
             "glasslab" -> GlassLabScreen(chrome = chrome, onBack = {})

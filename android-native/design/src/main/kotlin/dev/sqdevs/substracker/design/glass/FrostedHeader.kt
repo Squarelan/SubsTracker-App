@@ -177,10 +177,13 @@ fun FrostedHeader(
         Column(Modifier.fillMaxWidth()) {
             Spacer(Modifier.height(statusTop))
             BoxWithConstraints(Modifier.fillMaxWidth().height(compactHeight)) {
-                val compactActions = maxWidth < 420.dp || fontScale >= 1.5f
+                val compactActions = maxWidth < 380.dp || fontScale >= 1.5f
                 val primary = actions.filter { !it.secondary }
                 val visible = if (!compactActions) actions else primary.take(1).ifEmpty { actions.take(1) }
-                val overflow = actions.filterNot { it in visible }
+                // If a page already exposes its own single "更多" menu, never append a second
+                // overflow three-dot; hidden secondary actions are reachable through that menu.
+                val hasExistingMore = compactActions && visible.any { it.label == "更多" || it.icon == Icons.Rounded.MoreVert }
+                val overflow = if (hasExistingMore) emptyList() else actions.filterNot { it in visible }
                 Row(
                     Modifier.fillMaxWidth().height(compactHeight).padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,

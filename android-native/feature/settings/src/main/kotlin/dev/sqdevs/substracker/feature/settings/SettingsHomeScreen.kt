@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
@@ -98,6 +99,7 @@ fun SettingsHomeScreen(
     onOpenMcp: () -> Unit,
     onOpenBackup: () -> Unit,
     onOpenLocalNotify: () -> Unit,
+    onOpenArchivedTrash: () -> Unit = {},
     onOpenAppearance: () -> Unit,
     onOpenUpdate: () -> Unit,
     onOpenGlassLab: () -> Unit,
@@ -218,6 +220,7 @@ fun SettingsHomeScreen(
             }
             item(key = "data") {
                 SectionCard(title = "集成与数据") {
+                    PreferenceRow("已归档与回收站", "同一页分段查看已归档与回收站，搜索/恢复均以服务端为准", Icons.Rounded.DeleteSweep, colors.accent, onClick = onOpenArchivedTrash)
                     PreferenceRow("MCP 与第三方 API", "令牌、端点与客户端配置示例", Icons.Rounded.Code, Color(0xFF494BC2), onClick = onOpenMcp)
                     PreferenceRow("备份与恢复", "导出默认不含密钥；导入 5MiB 上限与预检", Icons.Rounded.Backup, Color(0xFF147D4A), onClick = onOpenBackup)
                 }

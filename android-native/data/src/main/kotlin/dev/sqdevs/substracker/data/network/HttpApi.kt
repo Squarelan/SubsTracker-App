@@ -143,7 +143,7 @@ class HttpApi(
             val latest = sessions.readSession(serverId)
             if (latest?.token != session.token) return latest
             val fresh = parseSession(obj)
-            sessions.saveSession(serverId, fresh)
+            if (!sessions.saveSession(serverId, fresh)) return null
             return fresh
         }
     }
@@ -563,7 +563,7 @@ class HttpApi(
             if (!newToken.isNullOrEmpty()) {
                 val rotated = parseSession(obj)
                 val current = token(serverId)
-                if (current == null || current.token != rotated.token) sessions.saveSession(serverId, rotated)
+                if (current == null || current.token != rotated.token) { if (!sessions.saveSession(serverId, rotated)) return@execute ApiResult.ProtocolError("会话轮换保存失败，请重新登录") }
                 ApiResult.Success(rotated)
             } else ApiResult.Success(null)
         }

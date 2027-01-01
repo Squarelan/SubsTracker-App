@@ -8,7 +8,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -22,7 +27,11 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Subscriptions
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import dev.sqdevs.substracker.design.components.AppButton
 import dev.sqdevs.substracker.design.components.AppDialog
@@ -55,6 +64,17 @@ import dev.sqdevs.substracker.design.glass.FoldLayoutPolicy
 import dev.sqdevs.substracker.design.glass.LocalFoldInfo
 import dev.sqdevs.substracker.design.glass.DockItem
 import dev.sqdevs.substracker.design.glass.ScreenScaffold
+import dev.sqdevs.substracker.design.glass.LiquidDock
+import dev.sqdevs.substracker.design.glass.LocalBackdropSource
+import dev.sqdevs.substracker.design.glass.LocalAppChromeHost
+import dev.sqdevs.substracker.design.glass.LocalChromeBackdropSource
+import dev.sqdevs.substracker.design.glass.LocalNavigationPreferences
+import dev.sqdevs.substracker.design.glass.LocalDockCollapse
+import dev.sqdevs.substracker.design.glass.LocalGlassEnvironment
+import dev.sqdevs.substracker.design.glass.LocalGlassForegroundDark
+import dev.sqdevs.substracker.design.glass.rememberReadabilityDark
+import dev.sqdevs.substracker.design.glass.detectGlassEnvironment
+import dev.sqdevs.substracker.design.glass.rememberGlassBackdropSource
 import dev.sqdevs.substracker.design.glass.SideRail
 import dev.sqdevs.substracker.design.glass.ShellChrome
 import dev.sqdevs.substracker.design.theme.AppTheme
@@ -226,6 +246,7 @@ fun MainShell(
                     onCreate = { payload, icon, cb -> vm.createSubscription(payload, icon) { ok, s, w -> cb(ok, s, w) } },
                     onUpdate = { id, payload, icon, dirty, cb -> vm.updateSubscription(id, payload, icon, dirty) { ok, s, w -> cb(ok, s, w) } },
                     onCreateCategory = { name, cb -> vm.createCategory(name) { ok, msg -> cb(ok, msg) } },
+                    serverId = state.activeServerId ?: "",
                 )
             }
             is AppRoute.SubscriptionClone -> {
@@ -237,6 +258,7 @@ fun MainShell(
                     onCreate = { payload, icon, cb -> vm.createSubscription(payload, icon) { ok, s, w -> cb(ok, s, w) } },
                     onUpdate = { id, payload, icon, dirty, cb -> vm.updateSubscription(id, payload, icon, dirty) { ok, s, w -> cb(ok, s, w) } },
                     onCreateCategory = { name, cb -> vm.createCategory(name) { ok, msg -> cb(ok, msg) } },
+                    serverId = state.activeServerId ?: "",
                 )
             }
             else -> ScreenScaffold(
@@ -302,6 +324,26 @@ fun MainShell(
         }
     }
 
+    val windowConfig = LocalConfiguration.current
+    val useSideRailRoot = AdaptiveLayout.shouldUseSideRail(windowConfig.screenWidthDp.toFloat(), windowConfig.screenHeightDp.toFloat())
+    val rootDockRoute = route == AppRoute.Subscriptions || route == AppRoute.Dashboard || route == AppRoute.Logs || route == AppRoute.Settings
+    val dockNavBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val dockCollapseState = remember { mutableFloatStateOf(0f) }
+    val dockEnvironment = remember(state.glassEnabled, state.reduceMotion, state.themeMode, state.themePreset) {
+        detectGlassEnvironment(context, state.glassEnabled, state.reduceMotion)
+    }
+    val dockSource = rememberGlassBackdropSource(state.glassEnabled && !state.reduceMotion, dockEnvironment.tier)
+    val adaptiveForegroundDark = rememberReadabilityDark(dockSource, !AppTheme.isDark)
+    Box(Modifier.fillMaxSize()) {
+    CompositionLocalProvider(
+        LocalAppChromeHost provides true,
+        LocalChromeBackdropSource provides dockSource,
+        LocalNavigationPreferences provides state.navPrefs,
+        LocalDockCollapse provides dockCollapseState,
+        LocalGlassEnvironment provides dockEnvironment,
+        LocalGlassForegroundDark provides adaptiveForegroundDark,
+    ) {
+    Box(Modifier.fillMaxSize()) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val subDual = nav.currentTab == DockId.SUBSCRIPTIONS && isSubPaneRoute(route)
         val settingsDual = nav.currentTab == DockId.SETTINGS && isSettingsPaneRoute(route)
@@ -363,8 +405,8 @@ fun MainShell(
                 }
             }
         } else {
-    stateHolder.SaveableStateProvider(nav.stateKey) {
-        key(nav.stateKey) {
+    stateHolder.SaveableStateProvider(nav.stateKey + ":" + (state.activeServerId ?: "")) {
+        key(nav.stateKey + ":" + (state.activeServerId ?: "")) {
             when (route) {
                 AppRoute.Subscriptions -> SubscriptionsListPane(Modifier.fillMaxSize(), showDock = true)
                 AppRoute.Dashboard -> DashboardScreen(
@@ -399,6 +441,7 @@ fun MainShell(
                     onOpenMcp = { nav.push(AppRoute.Mcp) },
                     onOpenBackup = { nav.push(AppRoute.Backup) },
                     onOpenLocalNotify = { nav.push(AppRoute.LocalNotify) },
+                    onOpenArchivedTrash = { nav.push(AppRoute.History("trashed")) },
                     onOpenAppearance = { nav.push(AppRoute.Appearance) },
                     onOpenUpdate = { nav.push(AppRoute.Update) },
                     onOpenGlassLab = { nav.push(AppRoute.GlassLab) },
@@ -420,6 +463,7 @@ fun MainShell(
                     onCreate = { payload, icon, cb -> vm.createSubscription(payload, icon) { ok, s, w -> cb(ok, s, w) } },
                     onUpdate = { id, payload, icon, dirty, cb -> vm.updateSubscription(id, payload, icon, dirty) { ok, s, w -> cb(ok, s, w) } },
                     onCreateCategory = { name, cb -> vm.createCategory(name) { ok, msg -> cb(ok, msg) } },
+                    serverId = state.activeServerId ?: "",
                 )
                 is AppRoute.SubscriptionEdit -> {
                     val sub = subscriptions.firstOrNull { it.id == route.id }
@@ -430,6 +474,7 @@ fun MainShell(
                         onCreate = { payload, icon, cb -> vm.createSubscription(payload, icon) { ok, s, w -> cb(ok, s, w) } },
                         onUpdate = { id, payload, icon, dirty, cb -> vm.updateSubscription(id, payload, icon, dirty) { ok, s, w -> cb(ok, s, w) } },
                         onCreateCategory = { name, cb -> vm.createCategory(name) { ok, msg -> cb(ok, msg) } },
+                        serverId = state.activeServerId ?: "",
                     )
                 }
                 is AppRoute.SubscriptionClone -> {
@@ -441,6 +486,7 @@ fun MainShell(
                         onCreate = { payload, icon, cb -> vm.createSubscription(payload, icon) { ok, s, w -> cb(ok, s, w) } },
                         onUpdate = { id, payload, icon, dirty, cb -> vm.updateSubscription(id, payload, icon, dirty) { ok, s, w -> cb(ok, s, w) } },
                         onCreateCategory = { name, cb -> vm.createCategory(name) { ok, msg -> cb(ok, msg) } },
+                        serverId = state.activeServerId ?: "",
                     )
                 }
                 is AppRoute.History -> SubscriptionHistoryScreen(
@@ -528,6 +574,44 @@ fun MainShell(
         }
     }
         }
+    }
+    // One persistent interactive dock for every route: animates between tabs without being
+    // recreated by page key changes; hidden pages remove pointer/semantics but keep state.
+    val dockVisible = rootDockRoute && !useSideRailRoot
+    val collapsed = dockCollapseState.floatValue
+    val effectiveScroll = state.navPrefs.effectiveScroll
+    val dockCompact = effectiveScroll == dev.sqdevs.substracker.domain.model.DockScrollMode.COMPACT && collapsed > 0.25f
+    val dockHidden = effectiveScroll == dev.sqdevs.substracker.domain.model.DockScrollMode.HIDE && collapsed > 0.35f
+    val persistentPrefs = state.navPrefs.copy(
+        height = if (dockCompact) (state.navPrefs.height * 0.72f).toInt().coerceAtLeast(48) else state.navPrefs.height,
+        sideMargin = if (state.navPrefs.floating) state.navPrefs.sideMargin else 0,
+        bottomGap = if (state.navPrefs.floating) state.navPrefs.bottomGap else 0,
+    )
+    Box(
+        Modifier.align(Alignment.BottomCenter)
+            .padding(bottom = dockNavBottom + if (state.navPrefs.floating) state.navPrefs.bottomGap.dp else 0.dp)
+            .graphicsLayer { alpha = if (dockVisible && !dockHidden) 1f else 0f }
+            .then(if (dockVisible && !dockHidden) Modifier else Modifier.clearAndSetSemantics {})
+            .pointerInput(dockVisible, dockHidden) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        if (!dockVisible || dockHidden) event.changes.forEach { it.consume() }
+                    }
+                }
+            },
+    ) {
+        CompositionLocalProvider(LocalBackdropSource provides dockSource) {
+            LiquidDock(
+                items = dockItems, selectedIndex = selectedIdx,
+                onSelect = { idx -> dockItems.getOrNull(idx)?.let { nav.selectTab(it.id) } },
+                onReselect = { idx -> dockItems.getOrNull(idx)?.let { nav.reselectTab(it.id) } },
+                prefs = persistentPrefs,
+            )
+    }
+    }
+    }
+    }
     }
     pendingToggleConfirm?.let { (sub, active, cb) ->
         AppDialog(

@@ -95,8 +95,9 @@ data class SubscriptionFilter(
     val category: String? = null,
     val customType: String? = null,
     val sort: SubscriptionSort = SubscriptionSort.EXPIRY_ASC,
+    val includeAll: Boolean = false,
 ) {
-    val activeCount: Int get() = modes.size + (if (category != null) 1 else 0) + (if (customType != null) 1 else 0) + (if (sort != SubscriptionSort.EXPIRY_ASC) 1 else 0)
+    val activeCount: Int get() = modes.size + (if (category != null) 1 else 0) + (if (customType != null) 1 else 0) + (if (sort != SubscriptionSort.EXPIRY_ASC) 1 else 0) + (if (includeAll) 1 else 0)
 }
 
 @Composable
@@ -387,8 +388,16 @@ fun SubscriptionFilterSheet(
     var category by remember(show) { mutableStateOf(initial.category) }
     var customType by remember(show) { mutableStateOf(initial.customType) }
     var sort by remember(show) { mutableStateOf(initial.sort) }
+    var includeAll by remember(show) { mutableStateOf(initial.includeAll) }
     AppSheet(show = true, title = "筛选与排序", onDismiss = onDismiss) {
         Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {
+            Text("状态范围", color = colors.secondaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ModeChip("活跃/临期快捷栏", !includeAll) { includeAll = false }
+                ModeChip("全部（含已停用）", includeAll) { includeAll = true }
+            }
+            Spacer(Modifier.height(12.dp))
             Text("模式", color = colors.secondaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(6.dp))
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -440,10 +449,10 @@ fun SubscriptionFilterSheet(
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 AppButton("重置", {
-                    modes = emptySet(); category = null; customType = null; sort = SubscriptionSort.EXPIRY_ASC
+                    modes = emptySet(); category = null; customType = null; sort = SubscriptionSort.EXPIRY_ASC; includeAll = false
                 }, Modifier.weight(1f), secondary = true)
-                AppButton("应用", {
-                    onApply(SubscriptionFilter(modes, category, customType, if (multiCurrency && sort == SubscriptionSort.AMOUNT_DESC) SubscriptionSort.EXPIRY_ASC else sort))
+                AppButton("应用（${if (includeAll) "全部" else "快捷筛选"}）", {
+                    onApply(SubscriptionFilter(modes, category, customType, if (multiCurrency && sort == SubscriptionSort.AMOUNT_DESC) SubscriptionSort.EXPIRY_ASC else sort, includeAll))
                 }, Modifier.weight(1f))
             }
             Spacer(Modifier.height(10.dp))

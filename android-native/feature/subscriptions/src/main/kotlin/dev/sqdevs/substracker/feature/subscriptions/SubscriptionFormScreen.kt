@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -58,6 +59,7 @@ import dev.sqdevs.substracker.domain.logic.evaluateOnceDeleteConfirmation
 import dev.sqdevs.substracker.domain.logic.SubscriptionMode
 import dev.sqdevs.substracker.domain.logic.currencySymbol
 import dev.sqdevs.substracker.domain.logic.formatAmount
+import dev.sqdevs.substracker.domain.logic.resolveCalendarDay
 import dev.sqdevs.substracker.domain.logic.resolveSubscriptionIcon
 import dev.sqdevs.substracker.domain.model.ReminderRule
 import dev.sqdevs.substracker.domain.model.Subscription
@@ -101,6 +103,7 @@ fun SubscriptionFormScreen(
     onCreate: (JsonObject, SubscriptionIconPreference?, (Boolean, Subscription?, String?) -> Unit) -> Unit,
     onUpdate: (String, JsonObject?, SubscriptionIconPreference?, Boolean, (Boolean, Subscription?, String?) -> Unit) -> Unit,
     onCreateCategory: (String, (Boolean, String?) -> Unit) -> Unit,
+    serverId: String = "",
 ) {
     val colors = AppTheme.colors
     val focusManager = LocalFocusManager.current
@@ -121,15 +124,15 @@ fun SubscriptionFormScreen(
         add("cycle"); add("reset"); if (supportsOnce) add("once"); if (supportsLifetime) add("lifetime")
         if (initial != null && initial.subscriptionMode !in this) add(initial.subscriptionMode)
     }
-    var name by remember(initial?.id) { mutableStateOf(initial?.name ?: "") }
-    var iconChoice by remember(initial?.id) { mutableStateOf(initial?.iconState?.icon) }
+    var name by remember(serverId, initial?.id) { mutableStateOf(initial?.name ?: "") }
+    var iconChoice by remember(serverId, initial?.id) { mutableStateOf(initial?.iconState?.icon) }
     var iconDirty by remember(initial?.id) { mutableStateOf(false) }
     var businessDirty by remember(initial?.id) { mutableStateOf(false) }
-    var mode by remember(initial?.id) { mutableStateOf(initial?.subscriptionMode ?: "cycle") }
+    var mode by remember(serverId, initial?.id) { mutableStateOf(initial?.subscriptionMode ?: "cycle") }
     var customType by remember(initial?.id) { mutableStateOf(initial?.customType ?: "") }
     var category by remember(initial?.id) { mutableStateOf(initial?.category ?: "") }
-    var startDate by remember(initial?.id) { mutableStateOf(initial?.startDate?.take(10) ?: "") }
-    var expiryDate by remember(initial?.id) { mutableStateOf(initial?.expiryDay?.takeIf { it.isNotBlank() } ?: initial?.expiryDate?.take(10) ?: "") }
+    var startDate by remember(serverId, initial?.id) { mutableStateOf(initial?.startDate?.let { resolveCalendarDay(it, timezone)?.formatted ?: it.take(10) } ?: "") }
+    var expiryDate by remember(serverId, initial?.id) { mutableStateOf(initial?.expiryDay?.takeIf { it.isNotBlank() } ?: initial?.expiryDate?.let { resolveCalendarDay(it, timezone)?.formatted ?: it.take(10) } ?: "") }
     var periodValueText by remember(initial?.id) { mutableStateOf((initial?.periodValue ?: 1).toString()) }
     var periodUnit by remember(initial?.id) { mutableStateOf(initial?.periodUnit ?: "month") }
     var endOfMonth by remember(initial?.id) { mutableStateOf(initial?.endOfMonth ?: false) }
@@ -137,11 +140,11 @@ fun SubscriptionFormScreen(
     var useLunar by remember(initial?.id) { mutableStateOf(initial?.useLunar ?: false) }
     var expiryAction by remember(initial?.id) { mutableStateOf(initial?.expiryAction ?: "keep") }
     var retentionDays by remember(initial?.id) { mutableStateOf(initial?.retentionDays ?: 7) }
-    var amountText by remember(initial?.id) { mutableStateOf(initial?.amount?.let { if (it % 1.0 == 0.0) it.toLong().toString() else "%.2f".format(it) } ?: "") }
+    var amountText by remember(serverId, initial?.id) { mutableStateOf(initial?.amount?.let { if (it % 1.0 == 0.0) it.toLong().toString() else "%.2f".format(it) } ?: "") }
     var currency by remember(initial?.id) { mutableStateOf(initial?.currency?.uppercase() ?: "CNY") }
     var isActive by remember(initial?.id) { mutableStateOf(initial?.isActive ?: true) }
     var notes by remember(initial?.id) { mutableStateOf(initial?.notes ?: "") }
-    var rules by remember(initial?.id) {
+    var rules by remember(serverId, initial?.id) {
         mutableStateOf(initial?.reminderRules?.map { if (isClone) it.copy(id = "", acknowledgedAt = null, createdAt = null) else it } ?: emptyList())
     }
     var modeDrafts by remember(initial?.id) { mutableStateOf(emptyMap<String, ModeDraft>()) }
@@ -154,7 +157,7 @@ fun SubscriptionFormScreen(
     var showDiscard by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var deleteConfirmReason by remember { mutableStateOf<DeleteConfirmReason?>(null) }
-    var deleteConfirmed by remember(initial?.id) { mutableStateOf(false) }
+    var deleteConfirmed by remember(serverId, initial?.id) { mutableStateOf(false) }
     var submitError by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
 
@@ -573,20 +576,60 @@ private fun AmountCalculatorDialog(initial: String, onDismiss: () -> Unit, onUse
     var expr by remember { mutableStateOf(initial) }
     val result = if (expr.isBlank()) null else ExprParser.evaluate(expr)
     AppDialog(
-        show = true, title = "金额计算器", summary = "支持 + - × ÷、括号、小数、一元负号与全角符号；精确十进制、不使用 eval。",
+        show = true, title = "金额计算器", summary = "支持 + - × ÷、括号、小数与全角符号；精确十进制，不使用 eval。",
         confirmText = "使用结果", dismissText = "取消",
-        onConfirm = { if (result is ExprResult.Success) onUse(result.formatted) },
+        onConfirm = {
+            val r = result
+            if (r is ExprResult.Success) onUse(r.formatted)
+        },
         onDismiss = onDismiss,
     ) {
-        AppTextField(expr, { expr = it }, "金额或算式", Modifier.fillMaxWidth())
-        Spacer(Modifier.height(8.dp))
-        when (result) {
-            is ExprResult.Success -> Text("= ${result.formatted}", color = colors.onBackground, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            is ExprResult.Failure -> Text(result.error, color = colors.danger, fontSize = 13.sp)
-            null -> Text("请输入金额或算式", color = colors.secondaryText, fontSize = 13.sp)
+        Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+            Text(expr.ifBlank { "0" }, color = colors.onBackground, fontSize = 24.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+            when (result) {
+                is ExprResult.Success -> Text("= ${result.formatted}", color = colors.accent, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                is ExprResult.Failure -> Text(result.error, color = colors.danger, fontSize = 13.sp)
+                null -> Text("请输入金额或算式", color = colors.secondaryText, fontSize = 13.sp)
+            }
+            Spacer(Modifier.height(8.dp))
+            val rows = listOf(
+                listOf("(", ")", "⌫", "C"),
+                listOf("7", "8", "9", "÷"),
+                listOf("4", "5", "6", "×"),
+                listOf("1", "2", "3", "−"),
+                listOf("0", ".", "+", ""),
+            )
+            rows.forEach { row ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    row.forEach { key ->
+                        if (key.isEmpty()) {
+                            Spacer(Modifier.weight(1f))
+                        } else {
+                            Box(
+                                Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
+                                    .background(if (key in listOf("⌫", "C")) colors.fill2 else colors.cardSurface)
+                                    .clickable {
+                                        expr = when (key) {
+                                            "C" -> ""
+                                            "⌫" -> expr.dropLast(1)
+                                            else -> expr + key
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    key, color = if (key in listOf("⌫", "C")) colors.danger else colors.onBackground,
+                                    fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text("取消保留父表单原金额；只有点击「使用结果」才会把计算结果写回。", color = colors.tertiaryText, fontSize = 11.sp)
         }
-        Spacer(Modifier.height(8.dp))
-        InfoBanner("取消不会修改父表单；点击「使用结果」才会把计算结果写入金额。")
     }
 }
 

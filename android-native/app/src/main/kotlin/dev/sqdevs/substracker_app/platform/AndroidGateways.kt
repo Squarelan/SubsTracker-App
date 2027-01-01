@@ -81,6 +81,27 @@ class AndroidSchedulerGateway(private val context: Context) : SchedulerGateway {
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
     private val prefs = context.getSharedPreferences("native_reminder_plan", Context.MODE_PRIVATE)
 
+    private fun cancelPreviousAlarms() {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+        val previous = prefs.getStringSet("alarm_entries", emptySet())?.toSet() ?: emptySet()
+        previous.forEach { entry ->
+            val parts = entry.split('|', limit = 3)
+            val code = parts.getOrNull(0)?.toIntOrNull() ?: return@forEach
+            val intent = Intent(context, ReminderAlarmReceiver::class.java).apply {
+                parts.getOrNull(1)?.let { setAction(it) }
+                parts.getOrNull(2)?.let { setData(Uri.parse(it)) }
+            }
+            val pi = PendingIntent.getBroadcast(context, code, intent, pendingFlags())
+            alarmManager?.cancel(pi)
+            pi.cancel()
+        }
+        prefs.edit().putStringSet("alarm_entries", emptySet()).putLong("last_run", System.currentTimeMillis()).apply()
+    }
+
+    override suspend fun clearPlan() {
+        cancelPreviousAlarms()
+    }
+
     override suspend fun requestPermissionsState(): PermissionState {
         val notifications = NotificationManagerCompat.from(context).areNotificationsEnabled()
         val alarms = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
@@ -126,29 +147,22 @@ class AndroidSchedulerGateway(private val context: Context) : SchedulerGateway {
 
     override suspend fun reconcile(): SchedulerStatus {
         ensureChannel(context)
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
         val app = context.applicationContext as? SubsTrackerApplication ?: return SchedulerStatus()
         val graph = app.graph
-        val activeId = graph.profiles.activeServerId() ?: return SchedulerStatus(lastRun = Instant.now().toString())
-        val cached = graph.dao.cache(activeId, "bootstrap")?.json ?: return SchedulerStatus(lastRun = Instant.now().toString())
-        val bootstrapData = runCatching { json.decodeFromString(BootstrapData.serializer(), cached) }.getOrNull()
-            ?: return SchedulerStatus(lastRun = Instant.now().toString())
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
-        // Cancel previously scheduled request codes from our ledger.
-        fun cancelPrevious() {
-            val previous = prefs.getStringSet("alarm_entries", emptySet())?.toSet() ?: emptySet()
-            previous.forEach { entry ->
-                val parts = entry.split('|', limit = 3)
-                val code = parts.getOrNull(0)?.toIntOrNull() ?: return@forEach
-                val intent = Intent(context, ReminderAlarmReceiver::class.java).apply {
-                    parts.getOrNull(1)?.let { setAction(it) }
-                    parts.getOrNull(2)?.let { setData(Uri.parse(it)) }
-                }
-                val pi = PendingIntent.getBroadcast(context, code, intent, pendingFlags())
-                alarmManager?.cancel(pi)
-                pi.cancel()
-            }
-            prefs.edit().putStringSet("alarm_entries", emptySet()).putLong("last_run", System.currentTimeMillis()).apply()
+        val activeId = graph.profiles.activeServerId()
+        if (activeId == null) {
+            cancelPreviousAlarms(); return SchedulerStatus(lastRun = Instant.now().toString())
         }
+        val cached = graph.dao.cache(activeId, "bootstrap")?.json
+        if (cached == null) {
+            cancelPreviousAlarms(); return SchedulerStatus(lastRun = Instant.now().toString())
+        }
+        val bootstrapData = runCatching { json.decodeFromString(BootstrapData.serializer(), cached) }.getOrNull()
+        if (bootstrapData == null) {
+            cancelPreviousAlarms(); return SchedulerStatus(lastRun = Instant.now().toString())
+        }
+        fun cancelPrevious() { cancelPreviousAlarms() }
         // Migrated legacy preference can disable local scheduling without affecting server push.
         if (!DataStoreSettingsStore(context).loadBoolean("subs_local_notifications_enabled", true)) {
             cancelPrevious()

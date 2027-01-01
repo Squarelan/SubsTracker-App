@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,20 +17,22 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -52,6 +55,7 @@ import dev.sqdevs.substracker.domain.port.ApiResult
 import dev.sqdevs.substracker.domain.port.messageOrNull
 import dev.sqdevs.substracker.domain.model.Subscription
 import dev.sqdevs.substracker.domain.model.SubscriptionHistoryPage
+import kotlinx.coroutines.delay
 import java.time.Instant
 
 @Composable
@@ -65,8 +69,11 @@ fun SubscriptionHistoryScreen(
     onRestore: (id: String, expectedRevision: Int, (Boolean, String?) -> Unit) -> Unit,
 ) {
     val colors = AppTheme.colors
-    val isTrash = stateName == "trashed"
+    var segment by rememberSaveable(stateName) { mutableStateOf(stateName) }
+    val isTrash = segment == "trashed"
     var query by remember { mutableStateOf("") }
+    var requestSeq by remember { mutableIntStateOf(0) }
+    val seenCursors = remember { mutableSetOf<String>() }
     var appliedQuery by remember { mutableStateOf("") }
     var items by remember { mutableStateOf<List<Subscription>>(emptyList()) }
     var cursor by remember { mutableStateOf<String?>(null) }
@@ -82,15 +89,17 @@ fun SubscriptionHistoryScreen(
     val collapsePx = with(density) { 56.dp.toPx() }
 
     fun loadFirst(q: String) {
-        if (loading) return
-        loading = true; error = null; loaded = true
+        val seq = ++requestSeq
+        loading = true; error = null; loaded = true; seenCursors.clear()
         load(null, q.ifBlank { null }) { result ->
+            if (seq != requestSeq) return@load
             loading = false
             when (result) {
                 is ApiResult.Success -> {
                     items = result.value.items
                     nextCursor = result.value.nextCursor
                     cursor = result.value.nextCursor
+                    result.value.nextCursor?.let { seenCursors.add(it) }
                 }
                 else -> {
                     error = when (result) {
@@ -104,31 +113,43 @@ fun SubscriptionHistoryScreen(
         }
     }
     fun loadMore() {
-        val c = cursor ?: return
-        if (loadingMore || nextCursor == null) return
+        val c = nextCursor ?: return
+        if (loadingMore || loading || c.isBlank()) return
+        if (c in seenCursors) { nextCursor = null; return }
         loadingMore = true; error = null
         load(c, appliedQuery.ifBlank { null }) { result ->
             loadingMore = false
             when (result) {
                 is ApiResult.Success -> {
                     val existing = items.map { it.id }.toSet()
-                    items = items + result.value.items.filterNot { it.id in existing }
-                    nextCursor = result.value.nextCursor
-                    cursor = result.value.nextCursor
+                    val fresh = result.value.items.filterNot { it.id in existing }
+                    items = items + fresh
+                    val next = result.value.nextCursor
+                    if (next == null || next == c || next in seenCursors || fresh.isEmpty()) {
+                        nextCursor = null
+                    } else {
+                        nextCursor = next
+                        seenCursors.add(next)
+                    }
                 }
                 else -> error = result.messageOrNull() ?: "加载更多失败"
             }
         }
     }
 
-    LaunchedEffect(stateName, serverName) { loadFirst("") }
+    LaunchedEffect(segment, serverName) { appliedQuery = ""; query = ""; loadFirst("") }
+    LaunchedEffect(query) {
+        if (query == appliedQuery) return@LaunchedEffect
+        delay(250)
+        if (query != appliedQuery) { appliedQuery = query; loadFirst(query) }
+    }
 
     val collapse = remember(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
         smoothstep(0f, 1f, if (listState.firstVisibleItemIndex > 0) 1f else (listState.firstVisibleItemScrollOffset / collapsePx).coerceIn(0f, 1f))
     }
 
     ScreenScaffold(
-        title = if (isTrash) "回收站" else "已归档",
+        title = "已归档与回收站",
         subtitle = serverName, collapse = collapse, largeTitle = false,
         glassEnabled = chrome.glassEnabled, reduceMotion = chrome.reduceMotion,
         showDock = false, navPrefs = chrome.prefs,
@@ -138,7 +159,7 @@ fun SubscriptionHistoryScreen(
                 AppDialog(
                     show = true, title = if (isTrash) "恢复此订阅？" else "取消归档？",
                     summary = "实例：$serverName\n订阅：${sub.name}（${sub.id.take(12)}）\n" +
-                        (if (isTrash) "剩余清理时间以服务端 purgeAt 为准；若已过期，恢复会按保留记录处理，不补发通知、不重扣款。" else "归档没有 7 天期限，恢复后重新加入订阅列表。"),
+                        (if (isTrash) "剩余清理时间：${sub.purgeAt?.let { p -> runCatching { val sec = java.time.Duration.between(Instant.now(), Instant.parse(p)).seconds; if (sec > 0) "${sec / 3600} 小时 ${(sec % 3600) / 60} 分" else "已到期（以服务端为准）" }.getOrDefault("以服务端为准") } ?: "以服务端为准"}；恢复后按保留记录处理，不补发通知、不重扣款。" else "归档没有 7 天期限，恢复后重新加入订阅列表。"),
                     confirmText = if (restoring) "恢复中…" else "恢复",
                     onConfirm = {
                         if (restoring) return@AppDialog
@@ -147,7 +168,7 @@ fun SubscriptionHistoryScreen(
                             restoring = false
                             restoreTarget = null
                             if (ok) { items = items.filterNot { it.id == sub.id } }
-                            error = if (ok) null else (msg ?: "恢复失败")
+                            else { error = msg ?: "恢复失败"; loadFirst(appliedQuery) }
                         }
                     },
                     onDismiss = { if (!restoring) restoreTarget = null },
@@ -161,6 +182,21 @@ fun SubscriptionHistoryScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            item(key = "segments") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    listOf("archived" to "已归档", "trashed" to "回收站").forEach { (key, label) ->
+                        val selected = segment == key
+                        Text(
+                            label, color = if (selected) Color.White else colors.onBackground, fontSize = 13.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            modifier = Modifier.clip(RoundedCornerShape(50))
+                                .background(if (selected) colors.accent else colors.fill2)
+                                .clickable { if (segment != key) { segment = key; items = emptyList(); cursor = null; nextCursor = null; loaded = false } }
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+            }
             item(key = "search") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AppTextField(query, { query = it }, "搜索名称、分类或备注", Modifier.weight(1f))

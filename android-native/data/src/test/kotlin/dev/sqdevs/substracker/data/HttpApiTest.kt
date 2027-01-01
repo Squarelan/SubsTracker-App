@@ -29,7 +29,7 @@ import org.junit.Test
 private class FakeSessionStore(initial: AuthSession? = null) : SessionStore {
     var session: AuthSession? = initial
     override suspend fun readSession(serverId: String) = session
-    override suspend fun saveSession(serverId: String, session: AuthSession) { this.session = session }
+    override suspend fun saveSession(serverId: String, session: AuthSession): Boolean { this.session = session; return true }
     override suspend fun clearSession(serverId: String) { session = null }
 }
 

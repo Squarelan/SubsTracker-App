@@ -10,6 +10,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.sqdevs.substracker.domain.logic.WidgetSnapshot
+import dev.sqdevs.substracker.domain.model.ServerProfile
 import dev.sqdevs.substracker.domain.logic.WidgetUpcomingItem
 import dev.sqdevs.substracker_app.NativeWidgetStore
 import dev.sqdevs.substracker_app.R
@@ -100,6 +101,12 @@ class SystemIntegrationTest {
         val subId = "sub-integration"
         val serverId = "srv-integration"
         val ledgerKey = "once:integration-test-key-${System.currentTimeMillis()}"
+        val app = context.applicationContext as SubsTrackerApplication
+        // A04: the occurrence only fires for the currently active instance.
+        runBlocking {
+            app.graph.profiles.upsertProfile(ServerProfile(serverId, "Integration", "https://integration.example.test", "admin"))
+            app.graph.profiles.setActive(serverId)
+        }
         val intent = Intent(context, ReminderAlarmReceiver::class.java).apply {
             action = "dev.sqdevs.substracker.INTEGRATION.${System.currentTimeMillis()}"
             putExtra("title", "续订测试提醒")
@@ -117,7 +124,6 @@ class SystemIntegrationTest {
         assertNotNull("reminder notification not posted", posted)
         assertEquals("续订测试提醒", posted!!.extras.getString(Notification.EXTRA_TITLE))
         assertTrue(posted.extras.getString(Notification.EXTRA_TEXT)!!.contains("Netflix 家庭组"))
-        val app = context.applicationContext as SubsTrackerApplication
         var firedAt: Long? = null
         val deadline = System.currentTimeMillis() + 3000
         while (System.currentTimeMillis() < deadline) {
@@ -132,6 +138,35 @@ class SystemIntegrationTest {
         Thread.sleep(500)
         val second = runBlocking { app.graph.dao.reminderLedgerEntry(ledgerKey) }
         assertEquals(firstFiredAt, second?.firedAt)
+    }
+
+    @Test fun reminderReceiverDropsOccurrenceAfterSwitchingInstance() {
+        val app = context.applicationContext as SubsTrackerApplication
+        runBlocking {
+            app.graph.profiles.upsertProfile(ServerProfile("srv-active", "Active", "https://active.example.test", "admin"))
+            app.graph.profiles.setActive("srv-active")
+        }
+        val ledgerKey = "once:inactive-${System.currentTimeMillis()}"
+        val subId = "sub-inactive"
+        val serverId = "srv-inactive"
+        val intent = Intent(context, ReminderAlarmReceiver::class.java).apply {
+            action = "dev.sqdevs.substracker.INACTIVE.${System.currentTimeMillis()}"
+            putExtra("title", "旧实例提醒")
+            putExtra("body", "不应发送")
+            putExtra("deepLink", "substracker://sub/$subId?serverId=$serverId")
+            putExtra("serverId", serverId)
+            putExtra("subscriptionId", subId)
+            putExtra("ruleId", "rule-1")
+            putExtra("ledgerKey", ledgerKey)
+            putExtra("requestCode", 4243)
+        }
+        context.sendBroadcast(intent)
+        Thread.sleep(800)
+        val id = (subId.hashCode() xor serverId.hashCode()) and 0x7fffffff
+        val manager = context.getSystemService(NotificationManager::class.java)!!
+        assertNull("stale instance occurrence must not post", manager.activeNotifications.firstOrNull { it.id == id })
+        val ledger = runBlocking { app.graph.dao.reminderLedgerEntry(ledgerKey) }
+        assertNull("dropped occurrence must not mark ledger fired", ledger?.firedAt)
     }
 
     private fun awaitNotification(id: Int): Notification? {

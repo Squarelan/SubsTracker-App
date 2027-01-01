@@ -142,7 +142,7 @@ jobs:
               files += list(pathlib.Path(base).rglob('*.xml'))
           tests = [t for f in files for t in ET.parse(f).iter('testcase')]
           bad = [t.attrib.get('name') for t in tests if t.find('skipped') is not None or t.find('failure') is not None or t.find('error') is not None]
-          expected = 41 if os.environ.get('API') == '35' else 2
+          expected = 52 if os.environ.get('API') == '35' else 2
           if len(tests) < expected or bad:
               raise SystemExit(f'No passing smoke suite: tests={len(tests)} expected>={expected} bad={bad}')
           print(f'executed {len(tests)} passing tests across {len(files)} xml files')

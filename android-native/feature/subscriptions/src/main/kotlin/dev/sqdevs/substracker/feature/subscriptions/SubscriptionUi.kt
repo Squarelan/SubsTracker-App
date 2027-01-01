@@ -1,6 +1,11 @@
 package dev.sqdevs.substracker.feature.subscriptions
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,8 +25,15 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
@@ -50,6 +62,8 @@ import dev.sqdevs.substracker.domain.model.SubscriptionIconPreference
 import dev.sqdevs.substracker.domain.model.SubscriptionIconState
 import kotlinx.serialization.json.JsonObject
 import java.time.Instant
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 data class RenewRequest(val paymentDate: String?, val amount: Double?, val multiplier: Int, val note: String?)
 
@@ -116,6 +130,86 @@ fun SubscriptionIconBadge(
     }
 }
 
+/** Swipe reveal actions: LTR reveals renew only for renewable items; RTL reveals edit/toggle/delete. Whole swipe never executes an action. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun SwipeableSubscriptionRow(
+    sub: Subscription,
+    timezone: String,
+    onClick: () -> Unit,
+    onMore: () -> Unit,
+    onRenew: () -> Unit,
+    onEdit: () -> Unit,
+    onToggle: () -> Unit,
+    onDelete: () -> Unit,
+    pendingIcon: Boolean = false,
+    highlight: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val colors = AppTheme.colors
+    val density = LocalDensity.current
+    val leftReveal = if (sub.canRenew) 88.dp else 0.dp
+    val rightReveal = 192.dp
+    val leftPx = with(density) { leftReveal.toPx() }
+    val rightPx = with(density) { rightReveal.toPx() }
+    var offsetX by remember(sub.id) { mutableFloatStateOf(0f) }
+    Box(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))) {
+        // Only compose the reveal actions while the row is actually displaced; an idle row never
+        // draws action backgrounds (prevents any corner bleeding at the rounded clip).
+        if (offsetX != 0f) Row(Modifier.matchParentSize(), verticalAlignment = Alignment.CenterVertically) {
+            if (sub.canRenew) {
+                SwipeAction("续订", colors.accent, modifier = Modifier.width(leftReveal).fillMaxHeight()) { offsetX = 0f; onRenew() }
+            }
+            Spacer(Modifier.weight(1f))
+            SwipeAction("编辑", colors.fill2, colors.onBackground, Modifier.width(64.dp).fillMaxHeight()) { offsetX = 0f; onEdit() }
+            SwipeAction(if (sub.isActive) "停用" else "启用", colors.amberSoft, colors.amber, Modifier.width(64.dp).fillMaxHeight()) { offsetX = 0f; onToggle() }
+            SwipeAction("删除", colors.danger, Color.White, Modifier.width(64.dp).fillMaxHeight()) { offsetX = 0f; onDelete() }
+        }
+        Box(
+            Modifier.fillMaxWidth()
+                .offset { IntOffset(offsetX.roundToInt(), 0) }
+                .clip(RoundedCornerShape(18.dp))
+                .background(colors.background)
+                .pointerInput(sub.id, leftPx, rightPx) {
+                    detectHorizontalDragGestures(
+                        onHorizontalDrag = { change, amount ->
+                            change.consume()
+                            val next = (offsetX + amount).coerceIn(-rightPx, leftPx)
+                            offsetX = next
+                        },
+                        onDragEnd = {
+                            offsetX = when {
+                                offsetX > leftPx * 0.45f && leftPx > 0f -> leftPx
+                                offsetX < -rightPx * 0.45f -> -rightPx
+                                else -> 0f
+                            }
+                        },
+                        onDragCancel = { offsetX = 0f },
+                    )
+                },
+        ) {
+            SubscriptionRow(
+                sub = sub, timezone = timezone, onClick = onClick, onMore = onMore,
+                pendingIcon = pendingIcon, highlight = highlight, onLongClick = onMore,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SwipeAction(
+    label: String,
+    background: Color,
+    foreground: Color = Color.White,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Box(modifier.background(background).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+        Text(label, color = foreground, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SubscriptionRow(
     sub: Subscription,
@@ -125,6 +219,7 @@ fun SubscriptionRow(
     pendingIcon: Boolean = false,
     highlight: Boolean = false,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val colors = AppTheme.colors
     val now = Instant.now()
@@ -148,7 +243,7 @@ fun SubscriptionRow(
         modifier.fillMaxWidth().heightIn(min = 64.dp)
             .clip(RoundedCornerShape(18.dp))
             .background(if (highlight) colors.accent.copy(alpha = 0.10f) else Color.Transparent)
-            .clickable(role = Role.Button, onClick = onClick)
+            .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 6.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
