@@ -7,6 +7,7 @@ android {
     compileSdk = 37
     defaultConfig { minSdk = 24 }
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -15,6 +16,7 @@ android {
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
 dependencies {
+    coreLibraryDesugaring(libs.desugar.jdk.libs)
     api(project(":domain"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.fragment.ktx)

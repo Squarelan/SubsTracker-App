@@ -81,6 +81,8 @@ fun SubscriptionsScreen(
     onOpenHistory: (String) -> Unit,
     hiddenTabs: List<dev.sqdevs.substracker.domain.model.DockId> = emptyList(),
     onOpenHiddenTab: (dev.sqdevs.substracker.domain.model.DockId) -> Unit = {},
+    showDock: Boolean = true,
+    selectedId: String? = null,
 ) {
     val colors = AppTheme.colors
     val listState = rememberLazyListState()
@@ -173,7 +175,7 @@ fun SubscriptionsScreen(
         collapse = collapse,
         glassEnabled = chrome.glassEnabled,
         reduceMotion = chrome.reduceMotion,
-        showDock = true,
+        showDock = showDock,
         dockItems = chrome.dockItems,
         selectedDockIndex = chrome.selectedDockIndex,
         onDockSelect = chrome.onDockSelect,
@@ -348,6 +350,7 @@ fun SubscriptionsScreen(
                         sub = sub, timezone = timezone,
                         onClick = { onOpen(sub.id) }, onMore = { actionsSubId = sub.id },
                         pendingIcon = actions.pendingIcons.containsKey(sub.id) || actions.iconConflicts.containsKey(sub.id),
+                        highlight = sub.id == selectedId,
                     )
                 }
             }

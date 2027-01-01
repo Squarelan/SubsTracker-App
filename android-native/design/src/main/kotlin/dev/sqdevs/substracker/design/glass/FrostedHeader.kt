@@ -80,8 +80,9 @@ fun FrostedHeader(
     val t = collapse.coerceIn(0f, 1f)
     val visibleT = smoothstep(0.35f, 1f, t)
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val compactHeight = 56.dp
-    val largeExtra: Dp = if (largeTitle) 72.dp else 0.dp
+    val fontScale = density.fontScale.coerceIn(1f, 2f)
+    val compactHeight = 56.dp * fontScale.coerceIn(1f, 1.6f)
+    val largeExtra: Dp = if (largeTitle) 72.dp * fontScale else 0.dp
     val height = statusTop + compactHeight + largeExtra * (1f - t)
     val headerHeightPx = with(density) { height.toPx() }
     val featherPx = with(density) { 24.dp.toPx() }

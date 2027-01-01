@@ -1,5 +1,11 @@
 package dev.sqdevs.substracker_app.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.SaveableStateHolder
@@ -8,8 +14,12 @@ import androidx.compose.material.icons.rounded.Article
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Subscriptions
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import dev.sqdevs.substracker.design.components.AppButton
+import dev.sqdevs.substracker.design.components.EmptyState
 import dev.sqdevs.substracker.design.components.GlassAction
 import androidx.compose.material.icons.rounded.ArrowBack
 import dev.sqdevs.substracker.domain.model.DockId
@@ -32,8 +42,12 @@ import dev.sqdevs.substracker.feature.subscriptions.SubscriptionDetailScreen
 import dev.sqdevs.substracker.feature.subscriptions.SubscriptionFormScreen
 import dev.sqdevs.substracker.feature.subscriptions.SubscriptionHistoryScreen
 import dev.sqdevs.substracker.feature.subscriptions.SubscriptionsScreen
+import dev.sqdevs.substracker.design.glass.AdaptiveLayout
 import dev.sqdevs.substracker.design.glass.DockItem
+import dev.sqdevs.substracker.design.glass.ScreenScaffold
+import dev.sqdevs.substracker.design.glass.SideRail
 import dev.sqdevs.substracker.design.glass.ShellChrome
+import dev.sqdevs.substracker.design.theme.AppTheme
 import dev.sqdevs.substracker_app.AppUiState
 import dev.sqdevs.substracker_app.activeProfile
 import dev.sqdevs.substracker_app.displayName
@@ -158,6 +172,103 @@ fun MainShell(
     )
 
     val route = nav.currentRoute
+    fun isSubPaneRoute(r: AppRoute): Boolean =
+        r is AppRoute.Subscriptions || r is AppRoute.SubscriptionDetail || r is AppRoute.SubscriptionNew ||
+            r is AppRoute.SubscriptionEdit || r is AppRoute.SubscriptionClone
+
+    @Composable
+    fun SubscriptionPaneContent(r: AppRoute) {
+        when (r) {
+            is AppRoute.SubscriptionDetail -> {
+                val sub = subscriptions.firstOrNull { it.id == r.id }
+                SubscriptionDetailScreen(
+                    subscriptionId = r.id, sub = sub, serverName = serverName, timezone = timezone,
+                    chrome = chrome, actions = actions,
+                    onBack = { nav.pop() }, onEdit = { nav.push(AppRoute.SubscriptionEdit(it.id)) },
+                    onRefresh = { vm.refreshDetail(r.id) }, onDeleted = { nav.pop() },
+                )
+            }
+            AppRoute.SubscriptionNew -> SubscriptionFormScreen(
+                editingId = null, existing = null, cloneSource = null, categories = categories,
+                timezone = timezone, capability = capability, chrome = chrome,
+                onBack = { nav.pop() }, onSaved = { _, warning -> vm.showSnackbar(warning ?: "订阅已创建"); nav.pop() },
+                onCreate = { payload, icon, cb -> vm.createSubscription(payload, icon) { ok, s, w -> cb(ok, s, w) } },
+                onUpdate = { id, payload, icon, dirty, cb -> vm.updateSubscription(id, payload, icon, dirty) { ok, s, w -> cb(ok, s, w) } },
+                onCreateCategory = { name, cb -> vm.createCategory(name) { ok, msg -> cb(ok, msg) } },
+            )
+            is AppRoute.SubscriptionEdit -> {
+                val sub = subscriptions.firstOrNull { it.id == r.id }
+                SubscriptionFormScreen(
+                    editingId = r.id, existing = sub, cloneSource = null, categories = categories,
+                    timezone = timezone, capability = capability, chrome = chrome,
+                    onBack = { nav.pop() }, onSaved = { _, warning -> vm.showSnackbar(warning ?: "订阅已保存"); nav.pop() },
+                    onCreate = { payload, icon, cb -> vm.createSubscription(payload, icon) { ok, s, w -> cb(ok, s, w) } },
+                    onUpdate = { id, payload, icon, dirty, cb -> vm.updateSubscription(id, payload, icon, dirty) { ok, s, w -> cb(ok, s, w) } },
+                    onCreateCategory = { name, cb -> vm.createCategory(name) { ok, msg -> cb(ok, msg) } },
+                )
+            }
+            is AppRoute.SubscriptionClone -> {
+                val src = subscriptions.firstOrNull { it.id == r.id }
+                SubscriptionFormScreen(
+                    editingId = null, existing = null, cloneSource = src, categories = categories,
+                    timezone = timezone, capability = capability, chrome = chrome,
+                    onBack = { nav.pop() }, onSaved = { _, warning -> vm.showSnackbar(warning ?: "副本已创建"); nav.pop() },
+                    onCreate = { payload, icon, cb -> vm.createSubscription(payload, icon) { ok, s, w -> cb(ok, s, w) } },
+                    onUpdate = { id, payload, icon, dirty, cb -> vm.updateSubscription(id, payload, icon, dirty) { ok, s, w -> cb(ok, s, w) } },
+                    onCreateCategory = { name, cb -> vm.createCategory(name) { ok, msg -> cb(ok, msg) } },
+                )
+            }
+            else -> ScreenScaffold(
+                title = "订阅详情", subtitle = serverName, collapse = 1f, largeTitle = false,
+                glassEnabled = state.glassEnabled, reduceMotion = state.reduceMotion,
+                showDock = false, navPrefs = state.navPrefs,
+            ) { padding ->
+                Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                    EmptyState("选择左侧订阅查看详情", "平板双栏会保持同一选中 ID；返回仍回到订阅页。")
+                }
+            }
+        }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val dualPane = AdaptiveLayout.shouldUseDualPane(
+            maxWidth.value, maxHeight.value,
+            nav.currentTab == DockId.SUBSCRIPTIONS && isSubPaneRoute(route),
+        )
+        if (dualPane) {
+            val railWidth = AdaptiveLayout.sideRailWidthForDualPaneDp(maxWidth.value).dp
+            Box(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxSize().padding(start = railWidth)) {
+                    Box(Modifier.weight(0.40f).fillMaxHeight()) {
+                        SubscriptionsScreen(
+                            subscriptions = subscriptions, categories = categories, timezone = timezone,
+                            serverName = serverName, lastSyncAt = state.lastSyncAt, syncing = state.syncing,
+                            offline = state.offline, syncError = state.syncError, chrome = chrome, actions = actions,
+                            onRefresh = { vm.refreshAll() }, onAdd = { nav.push(AppRoute.SubscriptionNew) },
+                            onOpen = { nav.push(AppRoute.SubscriptionDetail(it)) },
+                            onOpenServers = { vm.showLogin() },
+                            onOpenHistory = { nav.push(AppRoute.History(it)) },
+                            hiddenTabs = dev.sqdevs.substracker.domain.model.DockId.canonicalOrder.filter { it in state.navPrefs.hidden },
+                            onOpenHiddenTab = { nav.openHiddenTab(it) },
+                            showDock = false,
+                            selectedId = (route as? AppRoute.SubscriptionDetail)?.id
+                                ?: (route as? AppRoute.SubscriptionEdit)?.id
+                                ?: (route as? AppRoute.SubscriptionClone)?.id,
+                        )
+                    }
+                    Box(Modifier.weight(0.60f).fillMaxHeight()) {
+                        SubscriptionPaneContent(route)
+                    }
+                }
+                SideRail(
+                    items = dockItems, selectedIndex = selectedIdx,
+                    onSelect = { idx -> dockItems.getOrNull(idx)?.let { nav.selectTab(it.id) } },
+                    onReselect = { idx -> dockItems.getOrNull(idx)?.let { nav.reselectTab(it.id) } },
+                    expanded = railWidth.value >= 196f,
+                    modifier = Modifier.align(Alignment.CenterStart).padding(start = 10.dp),
+                )
+            }
+        } else {
     stateHolder.SaveableStateProvider(nav.stateKey) {
         key(nav.stateKey) {
             when (route) {
@@ -330,6 +441,8 @@ fun MainShell(
                 )
                 AppRoute.GlassLab -> GlassLabScreen(chrome = chrome, onBack = { nav.pop() })
             }
+        }
+    }
         }
     }
 }
