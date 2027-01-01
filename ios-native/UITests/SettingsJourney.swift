@@ -161,9 +161,7 @@ final class SettingsJourney: XCTestCase {
         XCTAssertTrue(restoreAlert.staticTexts.containing(NSPredicate(format: "label CONTAINS '不会再次自动删除'")).firstMatch.exists)
         snap("r2-08-trash-restore-confirm")
 
-        let confirmBtn = restoreAlert.buttons["history_confirm_restore_button"].exists
-            ? restoreAlert.buttons["history_confirm_restore_button"]
-            : restoreAlert.buttons["确认恢复"]
+        let confirmBtn = restoreAlert.buttons["确认恢复"].firstMatch
         XCTAssertTrue(confirmBtn.waitForExistence(timeout: 4))
         confirmBtn.tap()
 

@@ -271,9 +271,7 @@ final class SubscriptionWriteJourney: XCTestCase {
         XCTAssertTrue(reactAlert.staticTexts.containing(NSPredicate(format: "label CONTAINS '移入回收站'")).firstMatch.exists)
         snap("r2-03-once-expired-reactivate-confirm")
 
-        let confirmActivate = reactAlert.buttons["detail_confirm_expired_once_activate_button"].exists
-            ? reactAlert.buttons["detail_confirm_expired_once_activate_button"]
-            : reactAlert.buttons["确认启用"]
+        let confirmActivate = reactAlert.buttons["确认启用"].firstMatch
         XCTAssertTrue(confirmActivate.waitForExistence(timeout: 4))
         confirmActivate.tap()
 
@@ -309,7 +307,7 @@ final class SubscriptionWriteJourney: XCTestCase {
         XCTAssertTrue(conflictAlert.buttons["保留本机覆盖"].exists)
         snap("r2-05-icon-conflict-409")
 
-        conflictAlert.buttons["保留本机覆盖"].tap()
+        conflictAlert.buttons["保留本机覆盖"].firstMatch.tap()
         XCTAssertTrue(playChoice.waitForNonExistence(timeout: 10))
         let syncedBanner = app.staticTexts["detail_feedback_banner"]
         XCTAssertTrue(syncedBanner.waitForExistence(timeout: 8))
@@ -345,16 +343,14 @@ final class SubscriptionWriteJourney: XCTestCase {
         snap("r2-01-once-delete-confirm")
 
         // Cancel must keep user inside editor without submitting
-        onceAlert.buttons["取消"].tap()
+        onceAlert.buttons["取消"].firstMatch.tap()
         XCTAssertTrue(onceAlert.waitForNonExistence(timeout: 6))
         XCTAssertTrue(saveBtn.exists, "Canceling once auto-delete alert must stay in editor")
 
         // Save again and confirm auto-delete
         saveBtn.tap()
         XCTAssertTrue(onceAlert.waitForExistence(timeout: 8))
-        let confirmDeleteBtn = onceAlert.buttons["editor_confirm_once_delete_button"].exists
-            ? onceAlert.buttons["editor_confirm_once_delete_button"]
-            : onceAlert.buttons["确认自动删除"]
+        let confirmDeleteBtn = onceAlert.buttons["确认自动删除"].firstMatch
         XCTAssertTrue(confirmDeleteBtn.waitForExistence(timeout: 4))
         confirmDeleteBtn.tap()
 
