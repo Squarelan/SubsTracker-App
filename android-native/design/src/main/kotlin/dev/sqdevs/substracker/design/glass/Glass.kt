@@ -589,9 +589,7 @@ fun Modifier.glassRim(shape: Shape, highlightAlpha: Float, strokeWidthDp: Float 
 }
 
 fun fallbackGlassColor(isDark: Boolean, tintAlpha: Float, background: Color): Color =
-    // BASIC/degraded tier: fully opaque surface (rim highlight still conveys glass); never let
-    // underlying list words bleed through when no blur is available.
-    background
+    background.copy(alpha = if (isDark) tintAlpha.coerceAtLeast(0.86f) else tintAlpha.coerceAtLeast(0.92f))
 
 /** Blur-only RenderEffect for progressive feathering (API 31+, returns null on older devices). */
 fun buildBlurEffectFor(blurRadiusDp: Float, density: Density, tier: GlassQualityTier): RenderEffect? {
