@@ -128,327 +128,361 @@ struct SubscriptionEditor: View {
     }
 
     var body: some View {
-        let form = Form {
-            if remoteDeleted {
-                Section {
-                    Label("该订阅已在服务端删除，已保留当前草稿内容供复制参考，禁止覆盖新建。", systemImage: "exclamationmark.triangle.fill")
-                        .font(.footnote)
-                        .foregroundStyle(.red)
-                }
-            }
-
-            if let pendingSub = savedSubPendingIcon, let msg = iconSyncErrorMessage {
-                Section {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Label(msg, systemImage: "icloud.and.arrow.up")
-                            .font(.footnote)
-                            .foregroundStyle(.orange)
-                            .accessibilityIdentifier("editor_icon_pending_banner")
-                        HStack(spacing: 12) {
-                            Button(isRetryingIcon ? "同步中…" : "立即重试图标") {
-                                retryPendingIcon(for: pendingSub)
-                            }
-                            .disabled(isRetryingIcon)
-                            Button("稍后自动同步并关闭") {
-                                onSaved(pendingSub)
-                                dismiss()
-                            }
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-            }
-
-            if case .failed(let msg) = guardState {
-                Section {
-                    Label(msg, systemImage: "exclamationmark.triangle.fill")
-                        .font(.footnote)
-                        .foregroundStyle(.red)
-                        .accessibilityIdentifier("editor_error_banner")
-                }
-            } else if case .unknown(let info) = guardState {
-                Section {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Label(info.message, systemImage: "questionmark.circle.fill")
-                            .font(.footnote)
-                            .foregroundStyle(.orange)
-                            .accessibilityIdentifier("editor_unknown_banner")
-
-                        if let detail = info.verificationMessage {
-                            Text(detail)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-
-                        HStack(spacing: 12) {
-                            Button {
-                                verifyReadBack()
-                            } label: {
-                                if info.isVerifying {
-                                    ProgressView()
-                                } else {
-                                    Text("刷新核对")
-                                        .fontWeight(.semibold)
-                                }
-                            }
-                            .disabled(info.isVerifying)
-                            .accessibilityIdentifier("editor_verify_button")
-
-                            if info.requiresManualOverride {
-                                Button("解锁重试", role: .destructive) {
-                                    showingManualOverrideConfirm = true
-                                }
-                                .font(.footnote)
-                                .disabled(info.isVerifying)
-                                .accessibilityIdentifier("editor_manual_unlock_button")
-                            }
-                        }
-                    }
-                }
-            }
-
-            Section("基本信息") {
-                VStack(alignment: .leading, spacing: 4) {
-                    TextField("订阅名称（必填）", text: $draft.name)
-                        .accessibilityIdentifier("editor_name_field")
-                    if let err = validationErrors["name"] {
-                        Text(err).font(.caption).foregroundStyle(.red)
-                    }
-                }
-
-                Button {
-                    tool = .icon
-                } label: {
-                    HStack {
-                        SubscriptionBadge(choice: icon, automatic: automaticIcon)
-                        Text("订阅图标").foregroundStyle(.primary)
-                        Spacer()
-                        Text(icon == SubscriptionIcon() ? "自动" : "自定义").foregroundStyle(.secondary)
-                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
-                    }
-                }
-                .accessibilityIdentifier("subscription_icon_button")
-
-                TextField("自定义类型（可选，如 云存储 / AI）", text: $draft.customType)
-                    .accessibilityIdentifier("editor_type_field")
-
-                Picker("分类", selection: $draft.category) {
-                    Text("未分类").tag("")
-                    ForEach(availableCategories, id: \.self) { cat in
-                        Text(cat).tag(cat)
-                    }
-                }
-                .accessibilityIdentifier("editor_category_picker")
-
-                Button {
-                    newCategoryName = ""
-                    categoryError = nil
-                    tool = .category
-                } label: {
-                    Label("新增分类", systemImage: "folder.badge.plus")
-                }
-                .disabled(categoryBusy || isSubmitting)
-                .accessibilityIdentifier("editor_add_category_button")
-
-                if let categoryError {
-                    Text(categoryError)
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                }
-            }
-
-            AmountInputSection(
-                amountText: $draft.amountText,
-                currency: $draft.currency,
-                openKeypad: { tool = .calculator }
-            )
-            if let amtErr = validationErrors["amount"] {
-                Section {
-                    Text(amtErr).font(.caption).foregroundStyle(.red)
-                }
-            }
-
-            calendarSection
-            if let pErr = validationErrors["period"] ?? validationErrors["expiry"] ?? validationErrors["start"] {
-                Section {
-                    Text(pErr).font(.caption).foregroundStyle(.red)
-                }
-            }
-
-            if draft.subscriptionMode != "lifetime" {
-                reminderRulesSection
-                if let ruleErr = validationErrors["reminderRules"] {
-                    Section {
-                        Text(ruleErr).font(.caption).foregroundStyle(.red)
-                    }
-                }
-            }
-
-            advancedSection
+        let baseForm = Form {
+            editorTopSections
+            editorInfoSection
+            editorAmountSection
+            editorCalendarSection
+            editorReminderAndAdvancedSections
         }
-        .onAppear {
-            if let editingSubscription,
-               let effective = iconStore.effectiveState(serverID: stamp?.serverID, subscription: editingSubscription) {
-                let effectiveIcon = SubscriptionIcon(preference: effective.icon)
-                if icon == originalIcon {
-                    icon = effectiveIcon
-                    originalIcon = effectiveIcon
-                }
-            }
-        }
-        .onChange(of: draft.expiryDateString) { _, _ in draft.deleteConfirmed = false }
-        .onChange(of: draft.expiryAction) { _, _ in draft.deleteConfirmed = false }
-        .onChange(of: draft.isActive) { _, _ in draft.deleteConfirmed = false }
-        .navigationTitle(navTitle)
-        .navigationBarTitleDisplayMode(.inline)
-        .interactiveDismissDisabled(isDirty || isSubmitting)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                SystemToolbarAction(.cancel, "取消") {
-                    if isDirty && !isSubmitting {
-                        showingDiscardConfirm = true
-                    } else if !isSubmitting {
-                        dismiss()
-                    }
-                }
-                    .disabled(isSubmitting)
-                    .accessibilityIdentifier("editor_cancel_button")
-                    .keyboardShortcut(.cancelAction)
-            }
-            ToolbarItem(placement: .confirmationAction) {
-                SystemToolbarAction(.confirm, "保存", busy: isSubmitting) {
-                    submit()
-                }
-                    .disabled(saveDisabled)
-                    .accessibilityIdentifier("editor_save_button")
-                    .keyboardShortcut("s", modifiers: .command)
-            }
-        }
-        .alert(
-            "放弃未保存的更改？",
-            isPresented: $showingDiscardConfirm
-        ) {
-            Button("放弃更改", role: .destructive) {
-                dismiss()
-            }
-            Button("继续编辑", role: .cancel) {}
-        } message: {
-            Text("当前表单包含未保存的修改。若已新增分类，该分类已独立保存在服务端。")
-        }
-        .alert("到期后移入回收站？", isPresented: $showingOnceDeleteConfirm) {
-            Button("确认自动删除", role: .destructive) {
-                draft.deleteConfirmed = true
-                submitConfirmed()
-            }
-            .accessibilityIdentifier("editor_confirm_once_delete_button")
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text(
-                onceDeleteConfirmIsExpired
-                    ? "该一次性订阅已过期，确认后保存可能立即移入回收站（7 天内可恢复），是否继续？"
-                    : "到期次日将按实例时区移入回收站，7 天内可恢复，历史实付始终保留。"
-            )
-        }
-        .alert("切换为永久买断？", isPresented: $showingLifetimeClearConfirm) {
-            Button("继续切换") {
-                submitConfirmed()
-            }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("切换为永久模式将清空到期日与提醒规则，是否继续？")
-        }
-        .alert("确认重复风险并解锁重试？", isPresented: $showingManualOverrideConfirm) {
-            Button("取消", role: .cancel) {}
-            Button("我已核实，解锁重试", role: .destructive) {
-                saveGuard.unlockRetryAfterManualConfirmation(stamp: stamp)
-                guardState = saveGuard.state
-            }
-        } message: {
-            Text("系统尚未确认上一笔提交是否已在服务端落库（可能存在延迟或外部变更）。再次提交可能导致重复创建或覆盖，请核实后再解锁。")
-        }
-        .alert(
-            "图标版本冲突",
-            isPresented: Binding(
-                get: { iconConflictError != nil },
-                set: { if !$0 { iconConflictError = nil } }
-            ),
-            presenting: iconConflictError
-        ) { conflict in
-            Button("采用服务器版本", role: .cancel) {
-                if let pendingSub = savedSubPendingIcon, let stamp {
-                    iconStore.resolveConflictAcceptServer(serverID: stamp.serverID, subscriptionID: pendingSub.id)
-                    iconConflictError = nil
-                    onSaved(pendingSub)
-                    dismiss()
-                } else {
-                    iconConflictError = nil
-                }
-            }
-            Button("保留本机覆盖", role: .destructive) {
-                let targetSub = savedSubPendingIcon
-                iconConflictError = nil
-                if let targetSub, let stamp {
-                    Task {
-                        isRetryingIcon = true
-                        defer { isRetryingIcon = false }
-                        do {
-                            _ = try await iconStore.resolveConflictOverwrite(
-                                serverID: stamp.serverID,
-                                subscriptionID: targetSub.id,
-                                stamp: stamp,
-                                coordinator: coordinator
-                            )
-                            onSaved(targetSub)
-                            dismiss()
-                        } catch let nextConflict as IconConflictError {
-                            iconConflictError = nextConflict
-                        } catch {
-                            iconSyncErrorMessage = "订阅已保存，图标覆盖失败：\(error.localizedDescription)"
-                        }
-                    }
-                }
-            }
-        } message: { conflict in
-            Text(conflict.message)
-        }
-
-        let adaptiveForm = form
+        let observedForm = attachEditorObservers(to: baseForm)
+        let adaptiveForm = attachEditorAlerts(to: observedForm)
             .scrollDismissesKeyboard(.immediately)
             .centeredAdaptiveMaxWidth(layoutMetrics.editorFormMaxWidth)
             .background(Color(.systemGroupedBackground))
 
         NavigationStack { adaptiveForm }
             .sheet(item: $tool) { selection in
-                switch selection {
-                case .icon:
-                    SubscriptionIconPicker(
-                        choice: icon,
-                        automatic: automaticIcon,
-                        matchFields: [draft.name, draft.customType, draft.category],
-                        initialPreference: icon.toPreference()
-                    ) { icon = $0 }
-                case .category:
-                    addCategorySheet
-                case .rules:
-                    RuleEditor(draftRules: $draft.rules, allowAfterExpiry: draft.subscriptionMode != "once")
-                case .calculator:
-                    MathKeypadSheet(initialExpression: draft.amountText, currency: draft.currency) {
-                        draft.amountText = $0
+                editorToolSheet(selection)
+            }
+    }
+
+    @ViewBuilder
+    private var editorTopSections: some View {
+        if remoteDeleted {
+            Section {
+                Label("该订阅已在服务端删除，已保留当前草稿内容供复制参考，禁止覆盖新建。", systemImage: "exclamationmark.triangle.fill")
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+            }
+        }
+
+        if let pendingSub = savedSubPendingIcon, let msg = iconSyncErrorMessage {
+            Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label(msg, systemImage: "icloud.and.arrow.up")
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                        .accessibilityIdentifier("editor_icon_pending_banner")
+                    HStack(spacing: 12) {
+                        Button(isRetryingIcon ? "同步中…" : "立即重试图标") {
+                            retryPendingIcon(for: pendingSub)
+                        }
+                        .disabled(isRetryingIcon)
+                        Button("稍后自动同步并关闭") {
+                            onSaved(pendingSub)
+                            dismiss()
+                        }
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                     }
-                case .expiryDate:
-                    DualCalendarSheet(title: "选择到期日期", dateString: $draft.expiryDateString, preferLunar: draft.useLunar)
-                case .startDate:
-                    DualCalendarSheet(
-                        title: "选择开始日期",
-                        dateString: Binding(
-                            get: { draft.startDateString ?? draft.expiryDateString },
-                            set: { draft.startDateString = $0 }
-                        ),
-                        preferLunar: draft.useLunar
-                    )
                 }
             }
+        }
+
+        if case .failed(let msg) = guardState {
+            Section {
+                Label(msg, systemImage: "exclamationmark.triangle.fill")
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+                    .accessibilityIdentifier("editor_error_banner")
+            }
+        } else if case .unknown(let info) = guardState {
+            Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label(info.message, systemImage: "questionmark.circle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                        .accessibilityIdentifier("editor_unknown_banner")
+
+                    if let detail = info.verificationMessage {
+                        Text(detail)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    HStack(spacing: 12) {
+                        Button {
+                            verifyReadBack()
+                        } label: {
+                            if info.isVerifying {
+                                ProgressView()
+                            } else {
+                                Text("刷新核对")
+                                    .fontWeight(.semibold)
+                            }
+                        }
+                        .disabled(info.isVerifying)
+                        .accessibilityIdentifier("editor_verify_button")
+
+                        if info.requiresManualOverride {
+                            Button("解锁重试", role: .destructive) {
+                                showingManualOverrideConfirm = true
+                            }
+                            .font(.footnote)
+                            .disabled(info.isVerifying)
+                            .accessibilityIdentifier("editor_manual_unlock_button")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var editorInfoSection: some View {
+        Section("基本信息") {
+            VStack(alignment: .leading, spacing: 4) {
+                TextField("订阅名称（必填）", text: $draft.name)
+                    .accessibilityIdentifier("editor_name_field")
+                if let err = validationErrors["name"] {
+                    Text(err).font(.caption).foregroundStyle(.red)
+                }
+            }
+
+            Button {
+                tool = .icon
+            } label: {
+                HStack {
+                    SubscriptionBadge(choice: icon, automatic: automaticIcon)
+                    Text("订阅图标").foregroundStyle(.primary)
+                    Spacer()
+                    Text(icon == SubscriptionIcon() ? "自动" : "自定义").foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                }
+            }
+            .accessibilityIdentifier("subscription_icon_button")
+
+            TextField("自定义类型（可选，如 云存储 / AI）", text: $draft.customType)
+                .accessibilityIdentifier("editor_type_field")
+
+            Picker("分类", selection: $draft.category) {
+                Text("未分类").tag("")
+                ForEach(availableCategories, id: \.self) { cat in
+                    Text(cat).tag(cat)
+                }
+            }
+            .accessibilityIdentifier("editor_category_picker")
+
+            Button {
+                newCategoryName = ""
+                categoryError = nil
+                tool = .category
+            } label: {
+                Label("新增分类", systemImage: "folder.badge.plus")
+            }
+            .disabled(categoryBusy || isSubmitting)
+            .accessibilityIdentifier("editor_add_category_button")
+
+            if let categoryError {
+                Text(categoryError)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var editorAmountSection: some View {
+        AmountInputSection(
+            amountText: $draft.amountText,
+            currency: $draft.currency,
+            openKeypad: { tool = .calculator }
+        )
+        if let amtErr = validationErrors["amount"] {
+            Section {
+                Text(amtErr).font(.caption).foregroundStyle(.red)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var editorCalendarSection: some View {
+        calendarSection
+        if let pErr = validationErrors["period"] ?? validationErrors["expiry"] ?? validationErrors["start"] {
+            Section {
+                Text(pErr).font(.caption).foregroundStyle(.red)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var editorReminderAndAdvancedSections: some View {
+        if draft.subscriptionMode != "lifetime" {
+            reminderRulesSection
+            if let ruleErr = validationErrors["reminderRules"] {
+                Section {
+                    Text(ruleErr).font(.caption).foregroundStyle(.red)
+                }
+            }
+        }
+
+        advancedSection
+    }
+
+    private func attachEditorObservers<Content: View>(to content: Content) -> some View {
+        content
+            .onAppear {
+                if let editingSubscription,
+                   let effective = iconStore.effectiveState(serverID: stamp?.serverID, subscription: editingSubscription) {
+                    let effectiveIcon = SubscriptionIcon(preference: effective.icon)
+                    if icon == originalIcon {
+                        icon = effectiveIcon
+                        originalIcon = effectiveIcon
+                    }
+                }
+            }
+            .onChange(of: draft.expiryDateString) { _, _ in draft.deleteConfirmed = false }
+            .onChange(of: draft.expiryAction) { _, _ in draft.deleteConfirmed = false }
+            .onChange(of: draft.isActive) { _, _ in draft.deleteConfirmed = false }
+            .navigationTitle(navTitle)
+            .navigationBarTitleDisplayMode(.inline)
+            .interactiveDismissDisabled(isDirty || isSubmitting)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    SystemToolbarAction(.cancel, "取消") {
+                        if isDirty && !isSubmitting {
+                            showingDiscardConfirm = true
+                        } else if !isSubmitting {
+                            dismiss()
+                        }
+                    }
+                    .disabled(isSubmitting)
+                    .accessibilityIdentifier("editor_cancel_button")
+                    .keyboardShortcut(.cancelAction)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    SystemToolbarAction(.confirm, "保存", busy: isSubmitting) {
+                        submit()
+                    }
+                    .disabled(saveDisabled)
+                    .accessibilityIdentifier("editor_save_button")
+                    .keyboardShortcut("s", modifiers: .command)
+                }
+            }
+    }
+
+    private func attachEditorAlerts<Content: View>(to content: Content) -> some View {
+        content
+            .alert(
+                "放弃未保存的更改？",
+                isPresented: $showingDiscardConfirm
+            ) {
+                Button("放弃更改", role: .destructive) {
+                    dismiss()
+                }
+                Button("继续编辑", role: .cancel) {}
+            } message: {
+                Text("当前表单包含未保存的修改。若已新增分类，该分类已独立保存在服务端。")
+            }
+            .alert("到期后移入回收站？", isPresented: $showingOnceDeleteConfirm) {
+                Button("确认自动删除", role: .destructive) {
+                    draft.deleteConfirmed = true
+                    submitConfirmed()
+                }
+                .accessibilityIdentifier("editor_confirm_once_delete_button")
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text(
+                    onceDeleteConfirmIsExpired
+                        ? "该一次性订阅已过期，确认后保存可能立即移入回收站（7 天内可恢复），是否继续？"
+                        : "到期次日将按实例时区移入回收站，7 天内可恢复，历史实付始终保留。"
+                )
+            }
+            .alert("切换为永久买断？", isPresented: $showingLifetimeClearConfirm) {
+                Button("继续切换") {
+                    submitConfirmed()
+                }
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text("切换为永久模式将清空到期日与提醒规则，是否继续？")
+            }
+            .alert("确认重复风险并解锁重试？", isPresented: $showingManualOverrideConfirm) {
+                Button("取消", role: .cancel) {}
+                Button("我已核实，解锁重试", role: .destructive) {
+                    saveGuard.unlockRetryAfterManualConfirmation(stamp: stamp)
+                    guardState = saveGuard.state
+                }
+            } message: {
+                Text("系统尚未确认上一笔提交是否已在服务端落库（可能存在延迟或外部变更）。再次提交可能导致重复创建或覆盖，请核实后再解锁。")
+            }
+            .alert(
+                "图标版本冲突",
+                isPresented: Binding(
+                    get: { iconConflictError != nil },
+                    set: { if !$0 { iconConflictError = nil } }
+                ),
+                presenting: iconConflictError
+            ) { _ in
+                Button("采用服务器版本", role: .cancel) {
+                    if let pendingSub = savedSubPendingIcon, let stamp {
+                        iconStore.resolveConflictAcceptServer(serverID: stamp.serverID, subscriptionID: pendingSub.id)
+                        iconConflictError = nil
+                        onSaved(pendingSub)
+                        dismiss()
+                    } else {
+                        iconConflictError = nil
+                    }
+                }
+                Button("保留本机覆盖", role: .destructive) {
+                    let targetSub = savedSubPendingIcon
+                    iconConflictError = nil
+                    if let targetSub, let stamp {
+                        Task {
+                            isRetryingIcon = true
+                            defer { isRetryingIcon = false }
+                            do {
+                                _ = try await iconStore.resolveConflictOverwrite(
+                                    serverID: stamp.serverID,
+                                    subscriptionID: targetSub.id,
+                                    stamp: stamp,
+                                    coordinator: coordinator
+                                )
+                                onSaved(targetSub)
+                                dismiss()
+                            } catch let nextConflict as IconConflictError {
+                                iconConflictError = nextConflict
+                            } catch {
+                                iconSyncErrorMessage = "订阅已保存，图标覆盖失败：\(error.localizedDescription)"
+                            }
+                        }
+                    }
+                }
+            } message: { conflict in
+                Text(conflict.message)
+            }
+    }
+
+    @ViewBuilder
+    private func editorToolSheet(_ selection: Tool) -> some View {
+        switch selection {
+        case .icon:
+            SubscriptionIconPicker(
+                choice: icon,
+                automatic: automaticIcon,
+                matchFields: [draft.name, draft.customType, draft.category],
+                initialPreference: icon.toPreference()
+            ) { icon = $0 }
+        case .category:
+            addCategorySheet
+        case .rules:
+            RuleEditor(draftRules: $draft.rules, allowAfterExpiry: draft.subscriptionMode != "once")
+        case .calculator:
+            MathKeypadSheet(initialExpression: draft.amountText, currency: draft.currency) {
+                draft.amountText = $0
+            }
+        case .expiryDate:
+            DualCalendarSheet(title: "选择到期日期", dateString: $draft.expiryDateString, preferLunar: draft.useLunar)
+        case .startDate:
+            DualCalendarSheet(
+                title: "选择开始日期",
+                dateString: Binding(
+                    get: { draft.startDateString ?? draft.expiryDateString },
+                    set: { draft.startDateString = $0 }
+                ),
+                preferLunar: draft.useLunar
+            )
+        }
     }
 
     @ViewBuilder

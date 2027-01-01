@@ -143,7 +143,7 @@ struct SubscriptionList: View {
 
     @ViewBuilder
     private func listBody(snap: SubscriptionListSnapshot, items: [SubscriptionListItem], proxy: ScrollViewProxy) -> some View {
-        List {
+        let baseList = List {
             bannerSections()
 
             Section {
@@ -177,182 +177,198 @@ struct SubscriptionList: View {
 
             listContentSections(items: items)
         }
-        .listStyle(.insetGrouped)
-        .navigationTitle("订阅")
-        .navigationBarTitleDisplayMode(isEmbeddedInSplit ? .inline : .large)
-        .searchable(
-            text: $bootstrapStore.searchQuery,
-            isPresented: $isSearchPresented,
-            placement: .navigationBarDrawer(displayMode: .automatic),
-            prompt: "搜索名称、分类、类型或备注"
-        )
-        .background(
-            Button("") { isSearchPresented = true }
-                .keyboardShortcut("f", modifiers: .command)
-                .hidden()
-        )
-        .refreshable {
-            await bootstrapStore.invalidateAndRefresh(
-                coordinator: coordinator,
-                snapshotStore: snapshotStore,
-                nowProvider: nowProvider
+        let configuredList = baseList
+            .listStyle(.insetGrouped)
+            .navigationTitle("订阅")
+            .navigationBarTitleDisplayMode(isEmbeddedInSplit ? .inline : .large)
+            .searchable(
+                text: $bootstrapStore.searchQuery,
+                isPresented: $isSearchPresented,
+                placement: .navigationBarDrawer(displayMode: .automatic),
+                prompt: "搜索名称、分类、类型或备注"
             )
-        }
-        .toolbar { listToolbar() }
-        .sheet(isPresented: $showingFilterSheet) {
-            FilterSheet(
-                snapshot: snap,
-                activeQuery: bootstrapStore.searchQuery,
-                initialFilter: bootstrapStore.filter,
-                onApply: { next in
-                    bootstrapStore.filter = next
-                }
+            .background(
+                Button("") { isSearchPresented = true }
+                    .keyboardShortcut("f", modifiers: .command)
+                    .hidden()
             )
-        }
-        .sheet(isPresented: $showingCreateSheet) {
-            SubscriptionEditor(
-                timezone: timezone,
-                stamp: stamp,
-                coordinator: coordinator,
-                bootstrapStore: bootstrapStore,
-                unknownWriteTracker: unknownWriteTracker,
-                now: nowProvider(),
-                onSaved: { saved in
-                    handleSavedAndLocate(saved, message: "已创建「\(saved.name)」", proxy: proxy)
-                }
-            )
-        }
-        .sheet(item: Binding(
-            get: { cloneSource },
-            set: { cloneSource = $0 }
-        )) { src in
-            SubscriptionEditor(
-                cloneFrom: src,
-                timezone: timezone,
-                stamp: stamp,
-                coordinator: coordinator,
-                bootstrapStore: bootstrapStore,
-                unknownWriteTracker: unknownWriteTracker,
-                now: nowProvider(),
-                onSaved: { saved in
-                    handleSavedAndLocate(saved, message: "已克隆「\(saved.name)」", proxy: proxy)
-                }
-            )
-        }
-        .sheet(item: Binding(
-            get: { editingSubID.map { IdentifiedString(id: $0) } },
-            set: { editingSubID = $0?.id }
-        )) { wrapped in
-            EditLoader(
-                subscriptionID: wrapped.id,
-                timezone: timezone,
-                stamp: stamp,
-                coordinator: coordinator,
-                bootstrapStore: bootstrapStore,
-                unknownWriteTracker: unknownWriteTracker,
-                nowProvider: nowProvider,
-                onSaved: { saved in
-                    handleSavedAndLocate(saved, message: "已保存「\(saved.name)」", proxy: proxy)
-                }
-            )
-        }
-        .sheet(item: $renewingSub) { sub in
-            RenewSheet(
-                subscription: sub,
-                timezone: timezone,
-                stamp: stamp,
-                coordinator: coordinator,
-                unknownWriteTracker: unknownWriteTracker,
-                nowProvider: nowProvider,
-                onRenewed: { updated in
-                    handleSavedAndLocate(updated, message: "已续订「\(updated.name)」", proxy: proxy)
-                }
-            )
-        }
-        .alert(
-            "确定删除此订阅？",
-            isPresented: Binding(
-                get: { pendingDelete != nil && !isAppLocked },
-                set: { if !$0 { pendingDelete = nil } }
-            ),
-            presenting: pendingDelete
-        ) { target in
-            Button("确定删除", role: .destructive) {
-                pendingDelete = nil
-                executeDelete(target)
+            .refreshable {
+                await bootstrapStore.invalidateAndRefresh(
+                    coordinator: coordinator,
+                    snapshotStore: snapshotStore,
+                    nowProvider: nowProvider
+                )
             }
-            Button("取消", role: .cancel) {
-                pendingDelete = nil
+            .toolbar { listToolbar() }
+
+        let sheetedList = attachListSheets(to: configuredList, snap: snap, proxy: proxy)
+        attachListAlerts(to: sheetedList)
+    }
+
+    private func attachListSheets<Content: View>(
+        to content: Content,
+        snap: SubscriptionListSnapshot,
+        proxy: ScrollViewProxy
+    ) -> some View {
+        content
+            .sheet(isPresented: $showingFilterSheet) {
+                FilterSheet(
+                    snapshot: snap,
+                    activeQuery: bootstrapStore.searchQuery,
+                    initialFilter: bootstrapStore.filter,
+                    onApply: { next in
+                        bootstrapStore.filter = next
+                    }
+                )
             }
-        } message: { target in
-            Text(target.message)
-        }
-        .alert(
-            "启用已过期的一次性订阅？",
-            isPresented: Binding(
-                get: { pendingExpiredOnceActivate != nil },
-                set: { if !$0 { pendingExpiredOnceActivate = nil } }
-            ),
-            presenting: pendingExpiredOnceActivate
-        ) { target in
-            Button("确认启用", role: .destructive) {
-                pendingExpiredOnceActivate = nil
-                executeToggleStatus(target, targetState: true, deleteConfirmed: true)
+            .sheet(isPresented: $showingCreateSheet) {
+                SubscriptionEditor(
+                    timezone: timezone,
+                    stamp: stamp,
+                    coordinator: coordinator,
+                    bootstrapStore: bootstrapStore,
+                    unknownWriteTracker: unknownWriteTracker,
+                    now: nowProvider(),
+                    onSaved: { saved in
+                        handleSavedAndLocate(saved, message: "已创建「\(saved.name)」", proxy: proxy)
+                    }
+                )
             }
-            .accessibilityIdentifier("list_confirm_expired_once_activate_button")
-            Button("取消", role: .cancel) {
-                pendingExpiredOnceActivate = nil
+            .sheet(item: Binding(
+                get: { cloneSource },
+                set: { cloneSource = $0 }
+            )) { src in
+                SubscriptionEditor(
+                    cloneFrom: src,
+                    timezone: timezone,
+                    stamp: stamp,
+                    coordinator: coordinator,
+                    bootstrapStore: bootstrapStore,
+                    unknownWriteTracker: unknownWriteTracker,
+                    now: nowProvider(),
+                    onSaved: { saved in
+                        handleSavedAndLocate(saved, message: "已克隆「\(saved.name)」", proxy: proxy)
+                    }
+                )
             }
-        } message: { _ in
-            Text("该一次性订阅已过期，启用后可能立即移入回收站（7 天内可恢复），是否继续？")
-        }
-        .alert(
-            "图标版本冲突",
-            isPresented: Binding(
-                get: { activeIconConflict != nil },
-                set: { if !$0 { activeIconConflict = nil } }
-            ),
-            presenting: activeIconConflict
-        ) { conflict in
-            Button("采用服务器版本", role: .cancel) {
-                if let serverID = stamp?.serverID {
-                    iconStore.resolveConflictAcceptServer(serverID: serverID, subscriptionID: conflict.subscriptionID)
-                    actionFeedback = "已采用服务器图标版本"
+            .sheet(item: Binding(
+                get: { editingSubID.map { IdentifiedString(id: $0) } },
+                set: { editingSubID = $0?.id }
+            )) { wrapped in
+                EditLoader(
+                    subscriptionID: wrapped.id,
+                    timezone: timezone,
+                    stamp: stamp,
+                    coordinator: coordinator,
+                    bootstrapStore: bootstrapStore,
+                    unknownWriteTracker: unknownWriteTracker,
+                    nowProvider: nowProvider,
+                    onSaved: { saved in
+                        handleSavedAndLocate(saved, message: "已保存「\(saved.name)」", proxy: proxy)
+                    }
+                )
+            }
+            .sheet(item: $renewingSub) { sub in
+                RenewSheet(
+                    subscription: sub,
+                    timezone: timezone,
+                    stamp: stamp,
+                    coordinator: coordinator,
+                    unknownWriteTracker: unknownWriteTracker,
+                    nowProvider: nowProvider,
+                    onRenewed: { updated in
+                        handleSavedAndLocate(updated, message: "已续订「\(updated.name)」", proxy: proxy)
+                    }
+                )
+            }
+    }
+
+    private func attachListAlerts<Content: View>(to content: Content) -> some View {
+        content
+            .alert(
+                "确定删除此订阅？",
+                isPresented: Binding(
+                    get: { pendingDelete != nil && !isAppLocked },
+                    set: { if !$0 { pendingDelete = nil } }
+                ),
+                presenting: pendingDelete
+            ) { target in
+                Button("确定删除", role: .destructive) {
+                    pendingDelete = nil
+                    executeDelete(target)
                 }
-                activeIconConflict = nil
+                Button("取消", role: .cancel) {
+                    pendingDelete = nil
+                }
+            } message: { target in
+                Text(target.message)
             }
-            Button("保留本机覆盖", role: .destructive) {
-                activeIconConflict = nil
-                guard let stamp else { return }
-                Task {
-                    do {
-                        _ = try await iconStore.resolveConflictOverwrite(
-                            serverID: stamp.serverID,
-                            subscriptionID: conflict.subscriptionID,
-                            stamp: stamp,
-                            coordinator: coordinator
-                        )
-                        actionFeedback = "已用本机图标覆盖服务器"
-                        refresh()
-                    } catch {
-                        actionError = error.localizedDescription
+            .alert(
+                "启用已过期的一次性订阅？",
+                isPresented: Binding(
+                    get: { pendingExpiredOnceActivate != nil },
+                    set: { if !$0 { pendingExpiredOnceActivate = nil } }
+                ),
+                presenting: pendingExpiredOnceActivate
+            ) { target in
+                Button("确认启用", role: .destructive) {
+                    pendingExpiredOnceActivate = nil
+                    executeToggleStatus(target, targetState: true, deleteConfirmed: true)
+                }
+                .accessibilityIdentifier("list_confirm_expired_once_activate_button")
+                Button("取消", role: .cancel) {
+                    pendingExpiredOnceActivate = nil
+                }
+            } message: { _ in
+                Text("该一次性订阅已过期，启用后可能立即移入回收站（7 天内可恢复），是否继续？")
+            }
+            .alert(
+                "图标版本冲突",
+                isPresented: Binding(
+                    get: { activeIconConflict != nil },
+                    set: { if !$0 { activeIconConflict = nil } }
+                ),
+                presenting: activeIconConflict
+            ) { conflict in
+                Button("采用服务器版本", role: .cancel) {
+                    if let serverID = stamp?.serverID {
+                        iconStore.resolveConflictAcceptServer(serverID: serverID, subscriptionID: conflict.subscriptionID)
+                        actionFeedback = "已采用服务器图标版本"
+                    }
+                    activeIconConflict = nil
+                }
+                Button("保留本机覆盖", role: .destructive) {
+                    activeIconConflict = nil
+                    guard let stamp else { return }
+                    Task {
+                        do {
+                            _ = try await iconStore.resolveConflictOverwrite(
+                                serverID: stamp.serverID,
+                                subscriptionID: conflict.subscriptionID,
+                                stamp: stamp,
+                                coordinator: coordinator
+                            )
+                            actionFeedback = "已用本机图标覆盖服务器"
+                            refresh()
+                        } catch {
+                            actionError = error.localizedDescription
+                        }
                     }
                 }
+            } message: { conflict in
+                Text(conflict.message)
             }
-        } message: { conflict in
-            Text(conflict.message)
-        }
-        .onChange(of: stamp) { _, next in
-            if let pending = pendingDelete, pending.stamp != next {
-                pendingDelete = nil
+            .onChange(of: stamp) { _, next in
+                if let pending = pendingDelete, pending.stamp != next {
+                    pendingDelete = nil
+                }
+                pendingVerifyDelete = nil
             }
-            pendingVerifyDelete = nil
-        }
-        .onChange(of: isAppLocked) { _, locked in
-            if locked {
-                pendingDelete = nil
+            .onChange(of: isAppLocked) { _, locked in
+                if locked {
+                    pendingDelete = nil
+                }
             }
-        }
     }
 
     @ViewBuilder
