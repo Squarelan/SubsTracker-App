@@ -181,7 +181,7 @@ fun SubsTrackerRoot() {
                         busy = state.loginBusy,
                         error = state.loginError,
                         canCancel = state.hasSession || (state.phase == StartupPhase.READY && state.bootstrap != null),
-                        hasOfflineCache = state.bootstrap != null && !state.hasSession,
+                        hasOfflineCache = state.bootstrap != null && !state.hasSession && !state.lockPolicy.lockEnabled,
                         editingProfileId = prefill?.editingProfileId,
                         onLogin = { name, base, user, pass, editingId -> vm.login(name, base, user, pass, editingId) },
                         onCancel = { vm.hideLogin() },

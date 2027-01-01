@@ -114,6 +114,30 @@ fun detectGlassEnvironment(context: Context, glassEnabled: Boolean, reduceMotion
     return GlassEnvironment(tier, api, model, null, reason, 60, 0, reduceMotion)
 }
 
+
+/** Probes the AGSL RuntimeShader pipeline independently from the UI degradation policy. */
+object GlassAgsProbe {
+    fun isApiEligible(apiLevel: Int = Build.VERSION.SDK_INT): Boolean = apiLevel >= 33
+
+    fun compileLensShader(): Boolean {
+        if (Build.VERSION.SDK_INT < 33) return false
+        return runCatching { compileLensShader33() }.getOrDefault(false)
+    }
+
+    @RequiresApi(33)
+    private fun compileLensShader33(): Boolean {
+        val shader = RuntimeShader(LENS_SHADER)
+        shader.setFloatUniform("lensSize", 120f, 64f)
+        shader.setFloatUniform("lensOffset", 0f, 0f)
+        shader.setFloatUniform("cornerRadius", 32f)
+        shader.setFloatUniform("refractionHeight", 12f)
+        shader.setFloatUniform("refractionAmount", 8f)
+        shader.setFloatUniform("dispersion", 0.2f)
+        android.graphics.RenderEffect.createRuntimeShaderEffect(shader, "content")
+        return true
+    }
+}
+
 @Stable
 class GlassBackdropSource internal constructor(
     val layer: GraphicsLayer,

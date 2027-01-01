@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
       - name: Install SDK packages
         run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "platform-tools"
       - uses: gradle/actions/setup-gradle@v4
@@ -81,7 +81,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
       - run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
       - uses: gradle/actions/setup-gradle@v4
       - name: Enable KVM
@@ -134,15 +134,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: 'KVM glass · API 31', api: 31, profile: pixel_2, test: DashboardRenderingTest }
-          - { name: 'KVM glass · API 33', api: 33, profile: pixel_2, test: DashboardRenderingTest }
-          - { name: 'KVM glass · API 36', api: 36, profile: pixel_2, test: DashboardRenderingTest }
-          - { name: 'KVM tablet · API 35', api: 35, profile: pixel_c, test: DashboardRenderingTest }
+          - { name: 'KVM glass · API 31', api: 31, profile: pixel_2, test: GlassRenderingTest }
+          - { name: 'KVM glass · API 33', api: 33, profile: pixel_2, test: GlassRenderingTest }
+          - { name: 'KVM glass · API 36', api: 36, profile: pixel_2, test: GlassRenderingTest }
+          - { name: 'KVM tablet · API 35', api: 35, profile: pixel_c, test: GlassRenderingTest }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
       - run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
       - uses: gradle/actions/setup-gradle@v4
       - name: Enable KVM
@@ -164,6 +164,17 @@ jobs:
             adb shell wm density
             ./gradlew --no-daemon :app:connectedQaAndroidTest \
               -Pandroid.testInstrumentationRunnerArguments.class=dev.sqdevs.substracker_app.journeys.${{ matrix.test }}
+      - name: Require executed passing glass/tablet tests
+        run: |
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          files = list(pathlib.Path('app/build/outputs/androidTest-results').rglob('*.xml'))
+          tests = [t for f in files for t in ET.parse(f).iter('testcase')]
+          bad = [t.attrib.get('name') for t in tests if t.find('skipped') is not None or t.find('failure') is not None or t.find('error') is not None]
+          if not tests or bad:
+              raise SystemExit(f'No passing glass suite: tests={len(tests)} bad={bad}')
+          print(f'executed {len(tests)} passing tests across {len(files)} xml files')
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:

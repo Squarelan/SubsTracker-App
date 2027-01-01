@@ -20,6 +20,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import dev.sqdevs.substracker.data.db.CacheEntity
+import dev.sqdevs.substracker.data.db.ReminderLedgerEntity
 import dev.sqdevs.substracker.domain.logic.ScheduledLocalReminder
 import dev.sqdevs.substracker.domain.logic.buildLocalReminderPlan
 import dev.sqdevs.substracker.domain.model.BootstrapData
@@ -28,6 +29,7 @@ import dev.sqdevs.substracker.domain.port.BiometricGateway
 import dev.sqdevs.substracker.domain.port.PermissionState
 import dev.sqdevs.substracker.domain.port.SchedulerGateway
 import dev.sqdevs.substracker.domain.port.SchedulerStatus
+import dev.sqdevs.substracker.data.store.DataStoreSettingsStore
 import dev.sqdevs.substracker.domain.port.UpdateDownloadGateway
 import dev.sqdevs.substracker_app.MainActivity
 import dev.sqdevs.substracker_app.R
@@ -130,7 +132,36 @@ class AndroidSchedulerGateway(private val context: Context) : SchedulerGateway {
         val cached = graph.dao.cache(activeId, "bootstrap")?.json ?: return SchedulerStatus(lastRun = Instant.now().toString())
         val bootstrapData = runCatching { json.decodeFromString(BootstrapData.serializer(), cached) }.getOrNull()
             ?: return SchedulerStatus(lastRun = Instant.now().toString())
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+        // Cancel previously scheduled request codes from our ledger.
+        fun cancelPrevious() {
+            val previous = prefs.getStringSet("alarm_entries", emptySet())?.toSet() ?: emptySet()
+            previous.forEach { entry ->
+                val parts = entry.split('|', limit = 3)
+                val code = parts.getOrNull(0)?.toIntOrNull() ?: return@forEach
+                val intent = Intent(context, ReminderAlarmReceiver::class.java).apply {
+                    parts.getOrNull(1)?.let { setAction(it) }
+                    parts.getOrNull(2)?.let { setData(Uri.parse(it)) }
+                }
+                val pi = PendingIntent.getBroadcast(context, code, intent, pendingFlags())
+                alarmManager?.cancel(pi)
+                pi.cancel()
+            }
+            prefs.edit().putStringSet("alarm_entries", emptySet()).putLong("last_run", System.currentTimeMillis()).apply()
+        }
+        // Migrated legacy preference can disable local scheduling without affecting server push.
+        if (!DataStoreSettingsStore(context).loadBoolean("subs_local_notifications_enabled", true)) {
+            cancelPrevious()
+            return SchedulerStatus(planned = 0, scheduled = 0, failed = 0, lastRun = Instant.now().toString())
+        }
         val now = Instant.now()
+        val ledger = graph.dao.reminderLedger(activeId)
+        val consumedOnceKeys = ledger.asSequence()
+            .filter { it.key.startsWith("once:") && it.firedAt != null }
+            .map { it.key.removePrefix("once:") }.toSet()
+        val lastEmittedByIntervalKey = ledger.asSequence()
+            .filter { it.key.startsWith("interval:") && it.firedAt != null }
+            .associate { it.key.removePrefix("interval:") to Instant.ofEpochMilli(it.firedAt!!) }
         val plan = buildLocalReminderPlan(
             subscriptions = bootstrapData.subscriptions,
             notificationHours = bootstrapData.safeConfig.notificationHours,
@@ -139,27 +170,19 @@ class AndroidSchedulerGateway(private val context: Context) : SchedulerGateway {
             maxSlots = 120,
             notifyEveryAllowedHour = bootstrapData.safeConfig.notifyEveryAllowedHour,
             serverId = activeId,
+            consumedOnceKeys = consumedOnceKeys,
+            lastEmittedByIntervalKey = lastEmittedByIntervalKey,
         )
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
-        // Cancel previously scheduled request codes from our ledger.
-        val previous = prefs.getStringSet("alarm_entries", emptySet())?.toSet() ?: emptySet()
-        previous.forEach { entry ->
-            val parts = entry.split('|', limit = 3)
-            val code = parts.getOrNull(0)?.toIntOrNull() ?: return@forEach
-            val intent = Intent(context, ReminderAlarmReceiver::class.java).apply {
-                parts.getOrNull(1)?.let { setAction(it) }
-                parts.getOrNull(2)?.let { setData(Uri.parse(it)) }
-            }
-            val pi = PendingIntent.getBroadcast(context, code, intent, pendingFlags())
-            alarmManager?.cancel(pi)
-            pi.cancel()
-        }
+        cancelPrevious()
         var scheduled = 0
         val failed = mutableListOf<Int>()
         val newEntries = mutableSetOf<String>()
         val maxCode = 2000
         plan.forEachIndexed { index, reminder ->
             val code = 1000 + (index % maxCode)
+            val ledgerKey = reminder.onceKey?.let { "once:$it" }
+                ?: reminder.intervalKey?.let { "interval:$it" }
+                ?: "sched:${reminder.serverId ?: ""}|${reminder.subscriptionId}|${reminder.scheduledAt.epochSecond}"
             val intent = Intent(context, ReminderAlarmReceiver::class.java).apply {
                 action = "dev.sqdevs.substracker.REMINDER.${reminder.serverId ?: ""}.${reminder.subscriptionId}.${reminder.ruleId ?: "legacy"}.${reminder.scheduledAt.epochSecond}"
                 data = Uri.parse("substracker://reminder/${Uri.encode(reminder.subscriptionId)}/${reminder.scheduledAt.epochSecond}")
@@ -168,6 +191,8 @@ class AndroidSchedulerGateway(private val context: Context) : SchedulerGateway {
                 putExtra("deepLink", reminder.deepLink)
                 putExtra("serverId", reminder.serverId)
                 putExtra("subscriptionId", reminder.subscriptionId)
+                putExtra("ruleId", reminder.ruleId)
+                putExtra("ledgerKey", ledgerKey)
                 putExtra("requestCode", code)
             }
             val pi = PendingIntent.getBroadcast(context, code, intent, pendingFlags())
@@ -176,7 +201,17 @@ class AndroidSchedulerGateway(private val context: Context) : SchedulerGateway {
                 if (canExact) alarmManager?.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, reminder.scheduledAt.toEpochMilli(), pi)
                 else alarmManager?.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, reminder.scheduledAt.toEpochMilli(), pi)
             }.isSuccess
-            if (ok) { scheduled++; newEntries += "$code|${intent.action}|${intent.data}" } else failed += index
+            if (ok) {
+                scheduled++; newEntries += "$code|${intent.action}|${intent.data}"
+                val existing = graph.dao.reminderLedgerEntry(ledgerKey)
+                if (existing?.firedAt == null) {
+                    graph.dao.putReminderLedger(ReminderLedgerEntity(
+                        key = ledgerKey, serverId = activeId, subscriptionId = reminder.subscriptionId,
+                        ruleId = reminder.ruleId ?: "legacy", scheduledAt = reminder.scheduledAt.toEpochMilli(),
+                        requestedAt = now.toEpochMilli(), firedAt = null, planVersion = 1,
+                    ))
+                }
+            } else failed += index
         }
         prefs.edit().putStringSet("alarm_entries", newEntries).putLong("last_run", System.currentTimeMillis()).apply()
         return SchedulerStatus(planned = plan.size, scheduled = scheduled, failed = failed.size, lastRun = Instant.now().toString())

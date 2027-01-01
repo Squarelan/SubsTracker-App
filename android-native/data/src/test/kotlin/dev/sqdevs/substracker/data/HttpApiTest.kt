@@ -55,6 +55,7 @@ private class FakeDao : SubsDao {
     override suspend fun deleteIconOutbox(id: String) {}
     override suspend fun putReminderLedger(entity: ReminderLedgerEntity) {}
     override suspend fun reminderLedger(serverId: String) = emptyList<ReminderLedgerEntity>()
+    override suspend fun reminderLedgerEntry(key: String) = null
     override suspend fun putWriteJournal(entity: WriteJournalEntity) {}
     override suspend fun writeJournal(serverId: String) = emptyList<WriteJournalEntity>()
     override suspend fun putMigrationRun(entity: MigrationRunEntity) {}

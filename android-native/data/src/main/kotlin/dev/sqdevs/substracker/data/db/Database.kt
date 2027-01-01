@@ -149,6 +149,9 @@ interface SubsDao {
     @Query("SELECT * FROM reminder_ledger WHERE serverId = :serverId ORDER BY scheduledAt ASC")
     suspend fun reminderLedger(serverId: String): List<ReminderLedgerEntity>
 
+    @Query("SELECT * FROM reminder_ledger WHERE key = :key")
+    suspend fun reminderLedgerEntry(key: String): ReminderLedgerEntity?
+
     @Upsert
     suspend fun putWriteJournal(entity: WriteJournalEntity)
 

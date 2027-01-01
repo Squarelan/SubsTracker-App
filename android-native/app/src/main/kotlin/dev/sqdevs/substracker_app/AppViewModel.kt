@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import dev.sqdevs.substracker.data.db.CacheEntity
 import dev.sqdevs.substracker.data.db.IconOutboxEntity
 import dev.sqdevs.substracker.data.db.MigrationRunEntity
+import dev.sqdevs.substracker.data.db.ReminderLedgerEntity
 import dev.sqdevs.substracker.design.theme.AppThemePreset
 import dev.sqdevs.substracker.domain.logic.WidgetSnapshot
 import dev.sqdevs.substracker.domain.logic.validateBackupJson
@@ -28,6 +29,7 @@ import dev.sqdevs.substracker.domain.port.LockPolicy
 import dev.sqdevs.substracker.domain.port.messageOrNull
 import dev.sqdevs.substracker.domain.port.AppEvent
 import dev.sqdevs.substracker.migration.LegacyMigrationReader
+import dev.sqdevs.substracker.migration.LegacyReminderEntry
 import dev.sqdevs.substracker_app.platform.IconOutboxScheduler
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -76,7 +78,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun startup() {
-        // Load device preferences first so the first frame is already themed.
+        // Legacy import must complete before reading lock/theme/navigation preferences so the
+        // first unlocked frame already reflects migrated lock policy and privacy settings.
+        // lockBootShield stays true through this entire window.
+        runCatching { runLegacyMigration() }
+
         val themePreset = AppThemePreset.fromId(graph.settings.loadString("subs_theme_preset"))
         val themeMode = graph.settings.loadString("subs_theme_mode") ?: "system"
         val glassEnabled = graph.settings.loadBoolean("subs_theme_glass", true)
@@ -87,16 +93,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val savedPresetName = graph.settings.loadString("subs_navigation_saved_preset_name")
         val ignoredUpdate = graph.settings.loadString("subs_ignored_update_version")
         val lockEnabled = graph.settings.loadBoolean("subs_biometric_lock_enabled", false)
+        graph.lifecycleGuard.setLockEnabled(lockEnabled)
         _state.update {
             it.copy(themePreset = themePreset, themeMode = themeMode, glassEnabled = glassEnabled,
                 navPrefs = navPrefs, savedNavPreset = savedPreset, savedNavPresetName = savedPresetName,
                 update = it.update.copy(ignoredVersion = ignoredUpdate),
                 lockPolicy = LockPolicy(lockEnabled, 5000L, graph.biometric.canAuthenticate()))
         }
-        graph.lifecycleGuard.setLockEnabled(lockEnabled)
-
-        // Legacy import is local-only and idempotent; credentials are intentionally not read.
-        runCatching { runLegacyMigration() }
 
         var profiles = graph.profiles.profiles()
         var activeId = graph.profiles.activeServerId()?.takeIf { id -> profiles.any { it.id == id } }
@@ -106,59 +109,153 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
         val session = activeId?.let { graph.sessions.readSession(it) }
         val cached = activeId?.let { graph.http.cached(it) }
+        val pendingIcons = activeId?.let { serverId ->
+            graph.dao.iconOutbox(serverId).mapNotNull { item ->
+                runCatching {
+                    item.subscriptionId to json.decodeFromString(SubscriptionIconPreference.serializer(), item.iconJson)
+                }.getOrNull()
+            }.toMap()
+        } ?: emptyMap()
+        val lockNow = session != null && lockEnabled
         _state.update {
             it.copy(
                 profiles = profiles, activeServerId = activeId, hasSession = session != null,
-                bootstrap = cached, phase = if (session != null) StartupPhase.READY else StartupPhase.NEED_LOGIN,
+                // Never surface cached account data for a locked profile without a usable credential.
+                bootstrap = if (session == null && lockEnabled) null else cached,
+                pendingIcons = pendingIcons,
+                phase = if (session != null) StartupPhase.READY else StartupPhase.NEED_LOGIN,
                 loginVisible = session == null,
                 loginPrefill = profiles.firstOrNull { p -> p.id == activeId }?.let { p ->
                     LoginPrefill(p.id, p.name, p.baseUrl, p.username, false, false)
                 },
                 lockPolicy = it.lockPolicy.copy(lockEnabled = lockEnabled, credentialAvailable = graph.biometric.canAuthenticate()),
                 lastSyncAt = cached?.let { graph.dao.cache(activeId ?: "", "bootstrap")?.updatedAt },
-                lockBootShield = false,
+                lockBootShield = false, isLocked = lockNow,
+                lockReason = if (lockNow) LockReason.COLD_START else null,
+                authenticating = false, lockMessage = null,
             )
         }
         if (session == null) return
-        if (lockEnabled) {
-            lock(LockReason.COLD_START)
+        if (lockNow) {
+            updateWidgetAndSchedule()
         } else {
-            _state.update { it.copy(phase = StartupPhase.READY) }
             refreshAll()
         }
+    }
+
+    private fun legacyLedgerKey(entry: LegacyReminderEntry): String? = when {
+        !entry.onceKey.isNullOrBlank() -> "once:${entry.onceKey}"
+        !entry.intervalKey.isNullOrBlank() -> "interval:${entry.intervalKey}"
+        else -> null
+    }
+
+    private fun legacyLedgerTarget(entry: LegacyReminderEntry): Pair<String, String> {
+        val raw = entry.onceKey ?: entry.intervalKey ?: return "legacy" to "legacy"
+        val parts = raw.split('|')
+        val subId = parts.getOrNull(1)?.takeIf { it.isNotBlank() } ?: "legacy"
+        val ruleId = parts.getOrNull(2)?.takeIf { it.isNotBlank() } ?: "legacy"
+        return subId to ruleId
     }
 
     private suspend fun runLegacyMigration() {
         val latest = graph.dao.latestMigration()
         if (latest?.state == "ACTIVE") return
         val snapshot = LegacyMigrationReader(getApplication()).inspect()
-        val hasLegacy = snapshot.profiles.isNotEmpty() || snapshot.themeMode != null || snapshot.navigationRaw != null
+        val hasLegacy = snapshot.profiles.isNotEmpty() || snapshot.themeMode != null ||
+            snapshot.navigationRaw != null || snapshot.cachedBootstrapByServer.isNotEmpty() ||
+            snapshot.cachedDashboardByServer.isNotEmpty() || snapshot.pendingIconsByServer.isNotEmpty() ||
+            snapshot.reminderLedgerByServer.isNotEmpty() || snapshot.widgetSnapshotRaw != null ||
+            snapshot.updateIgnoredVersion != null || snapshot.localNotificationsEnabled != null ||
+            snapshot.reminderSyncAt != null || snapshot.biometricLockEnabled != null
         if (!hasLegacy) return
+        val warnings = snapshot.warnings.toMutableList()
         val id = "mig-" + UUID.randomUUID()
         val started = System.currentTimeMillis()
-        graph.dao.putMigrationRun(MigrationRunEntity(id, "flutter_shared_preferences", "STAGED", snapshot.profiles.size, 0, snapshot.warnings.joinToString("; "), started))
+        graph.dao.putMigrationRun(MigrationRunEntity(id, "flutter_shared_preferences", "STAGED", snapshot.profiles.size, 0, warnings.joinToString("; "), started))
         if (snapshot.profiles.any { it.id.isBlank() || it.baseUrl.isBlank() }) {
             graph.dao.putMigrationRun(MigrationRunEntity(id, "flutter_shared_preferences", "FAILED", snapshot.profiles.size, 0, "staged data failed verification", started, System.currentTimeMillis()))
             return
         }
+        graph.dao.putMigrationRun(MigrationRunEntity(id, "flutter_shared_preferences", "VERIFIED", snapshot.profiles.size, 0, warnings.joinToString("; "), started))
+
         val existing = graph.profiles.profiles().associateBy { it.id }
         snapshot.profiles.forEach { p -> if (!existing.containsKey(p.id)) graph.profiles.upsertProfile(p) }
         snapshot.cachedBootstrapByServer.forEach { (serverId, raw) ->
-            graph.dao.putCache(CacheEntity(serverId, "bootstrap", raw, System.currentTimeMillis()))
+            val ts = snapshot.bootstrapTimestampsByServer[serverId] ?: System.currentTimeMillis()
+            graph.dao.putCache(CacheEntity(serverId, "bootstrap", raw, ts))
+        }
+        snapshot.cachedDashboardByServer.forEach { (serverId, raw) ->
+            val ts = snapshot.dashboardTimestampsByServer[serverId] ?: System.currentTimeMillis()
+            graph.dao.putCache(CacheEntity(serverId, "dashboard", raw, ts))
         }
         val active = snapshot.activeServerId?.takeIf { id2 -> snapshot.profiles.any { it.id == id2 } } ?: snapshot.profiles.firstOrNull()?.id
-        if (!active.isNullOrBlank()) {
-            graph.profiles.setActive(active)
-            snapshot.themePreset?.let { graph.settings.saveString("subs_theme_preset", it) }
-            snapshot.themeMode?.let { graph.settings.saveString("subs_theme_mode", it) }
-            snapshot.glassEnabled?.let { graph.settings.saveBoolean("subs_theme_glass", it) }
-            snapshot.navigationRaw?.let { graph.settings.saveString("subs_navigation_v1", NavigationPreferences.decode(it).encode()) }
-            snapshot.savedPresetRaw?.let { graph.settings.saveString("subs_navigation_saved_preset_v1", NavigationPreferences.decode(it).encode()) }
-            snapshot.biometricLockEnabled?.let { graph.settings.saveBoolean("subs_biometric_lock_enabled", it) }
+        if (!active.isNullOrBlank()) graph.profiles.setActive(active)
+        snapshot.themePreset?.let { graph.settings.saveString("subs_theme_preset", it) }
+        snapshot.themeMode?.let { graph.settings.saveString("subs_theme_mode", it) }
+        snapshot.glassEnabled?.let { graph.settings.saveBoolean("subs_theme_glass", it) }
+        snapshot.navigationRaw?.let { graph.settings.saveString("subs_navigation_v1", NavigationPreferences.decode(it).encode()) }
+        snapshot.savedPresetRaw?.let { graph.settings.saveString("subs_navigation_saved_preset_v1", NavigationPreferences.decode(it).encode()) }
+        snapshot.biometricLockEnabled?.let { graph.settings.saveBoolean("subs_biometric_lock_enabled", it) }
+        snapshot.localNotificationsEnabled?.let { graph.settings.saveBoolean("subs_local_notifications_enabled", it) }
+        snapshot.updateIgnoredVersion?.let { graph.settings.saveString("subs_ignored_update_version", it) }
+        snapshot.updateLastCheckedMs?.let { graph.settings.saveString("subs_update_last_checked_ms", it.toString()) }
+        snapshot.reminderSyncAt?.let { graph.settings.saveString("subs_last_reminder_sync_at", it) }
+        snapshot.reminderSyncCount?.let { graph.settings.saveString("subs_last_reminder_sync_count", it.toString()) }
+
+        // Pending icon mutations keep original mutationId; deterministic PK makes crash-restart idempotent.
+        var pendingCount = 0
+        snapshot.pendingIconsByServer.forEach { (serverId, list) ->
+            list.forEach { item ->
+                val outboxId = "legacy:${item.mutationId}"
+                graph.dao.putIconOutbox(IconOutboxEntity(
+                    id = outboxId, serverId = serverId, subscriptionId = item.subscriptionId,
+                    expectedRevision = item.expectedRevision, mutationId = item.mutationId,
+                    iconJson = json.encodeToString(SubscriptionIconPreference.serializer(), item.icon),
+                    createdAt = if (item.createdAtMs > 0) item.createdAtMs else System.currentTimeMillis(),
+                    attempts = 0, lastError = "migrated from legacy",
+                ))
+                pendingCount++
+            }
         }
-        graph.dao.putMigrationRun(MigrationRunEntity(id, "flutter_shared_preferences", "ACTIVE", snapshot.profiles.size, 0,
-            (snapshot.warnings + listOf("凭据由系统安全存储持有，迁移后需重新登录")).joinToString("; "), started, System.currentTimeMillis()))
-        _state.update { it.copy(migrationNotice = "已从旧版导入 ${snapshot.profiles.size} 个实例，请重新登录以恢复凭据") }
+        if (pendingCount > 0) IconOutboxScheduler.enqueue(getApplication(), replace = true)
+
+        // Migrate legacy reminder ledger; consumed records suppress duplicate once/interval scheduling.
+        var ledgerCount = 0
+        snapshot.reminderLedgerByServer.forEach { (serverId, entries) ->
+            entries.forEach { entry ->
+                val key = legacyLedgerKey(entry) ?: "legacy:${entry.id}"
+                val (subId, ruleId) = legacyLedgerTarget(entry)
+                graph.dao.putReminderLedger(ReminderLedgerEntity(
+                    key = key, serverId = serverId, subscriptionId = subId, ruleId = ruleId,
+                    scheduledAt = entry.scheduledAtMs, requestedAt = entry.scheduledAtMs,
+                    firedAt = if (entry.status == "consumed") entry.scheduledAtMs else null, planVersion = 1,
+                ))
+                ledgerCount++
+            }
+        }
+
+        // Widget: publish a sanitized snapshot if lock is enabled; never leak old names/amounts.
+        var widgetNote = ""
+        snapshot.widgetSnapshotRaw?.let { raw ->
+            val parsed = WidgetSnapshot.decode(raw)
+            if (parsed == null) {
+                warnings += "旧 Widget 快照损坏，已跳过"
+            } else {
+                val safe = if (snapshot.biometricLockEnabled == true) {
+                    WidgetSnapshot.empty(parsed.timezone).copy(updatedAt = Instant.now().toString(), isPrivate = true)
+                } else parsed
+                NativeWidgetStore.save(getApplication(), safe)
+                NativeWidgetInstaller.updateAll(getApplication())
+                widgetNote = if (snapshot.biometricLockEnabled == true) "旧 Widget 快照已脱敏" else "旧 Widget 快照已迁移"
+            }
+        }
+        val oldIds = snapshot.scheduledNotificationIdsByServer.values.sumOf { it.size }
+        if (oldIds > 0) warnings += "旧本地通知 ID $oldIds 个已记录，升级后由原生排程重新登记"
+        if (widgetNote.isNotBlank()) warnings += widgetNote
+
+        graph.dao.putMigrationRun(MigrationRunEntity(id, "flutter_shared_preferences", "ACTIVE", snapshot.profiles.size, pendingCount,
+            (warnings + listOf("凭据由系统安全存储持有，迁移后需重新登录")).joinToString("; "), started, System.currentTimeMillis()))
+        _state.update { it.copy(migrationNotice = "已从旧版导入 ${snapshot.profiles.size} 个实例、${pendingCount} 条离线图标、${ledgerCount} 条提醒账本，请重新登录以恢复凭据") }
     }
 
     private fun lock(reason: LockReason) {
@@ -333,6 +430,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun clearLoginError() { _state.update { it.copy(loginError = null) } }
 
     fun useOfflineCache() {
+        if (_state.value.lockPolicy.lockEnabled) return
         val cached = _state.value.bootstrap ?: return
         _state.update {
             it.copy(phase = StartupPhase.READY, loginVisible = false, hasSession = false, offline = true,
