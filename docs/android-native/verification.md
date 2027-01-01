@@ -1,6 +1,6 @@
 # 验证与验收记录（截至 2027-01-01）
 
-> 所有 PASS 均绑定本机实际执行结果；未执行、部分通过、BLOCKED 均不冒充通过。提交：`9b244bd16bac17dbd813eb3f03a60912c6851207`（初始原生重构）+ `c5577e9112de161376a75768d8c041f3aeb6b0ba`（WorkManager 图标 outbox）（`feat/android-native-compose`，起点 `75c8c69`）；文档/证据提交见 `git log -1`。
+> 所有 PASS 均绑定本机实际执行结果；未执行、部分通过、BLOCKED 均不冒充通过。提交：`9b244bd16bac17dbd813eb3f03a60912c6851207`（初始原生重构）+ `c5577e9112de161376a75768d8c041f3aeb6b0ba`（WorkManager 图标 outbox）+ `d5ceabc280e31755f9ebe5446892342b6b440f03`（API24 URLEncoder 兼容修复）（`feat/android-native-compose`，起点 `75c8c69`）；文档/证据提交见 `git log -1`。
 
 ## 1. 自动检查（已执行）
 
@@ -17,6 +17,7 @@
 | 预览 APK 签名 | `apksigner verify --print-certs` | 测试签名 `C=US,O=Android,CN=Android Debug`，SHA-256 `f7333023…`，与正式签名不同；sha256 见 `preview/SHA256SUMS.txt` |
 | 手机模拟器 instrumentation | `./gradlew :app:connectedQaAndroidTest`（API 35 `st_api35`，1080×2400@420dpi） | PASS（4 tests：AuthJourneyTest×2、DashboardRenderingTest、GlassEnvironmentTest；`evidence/logs/TEST-st_api35(AVD) - 15.xml`） |
 | 平板模拟器 instrumentation | 同上（API 35 `st_tablet_api35`，2560×1600@320dpi = 1280×800dp） | PASS（4 tests；`evidence/logs/TEST-st_tablet_api35(AVD) - 15.xml`） |
+| API 24 手机 instrumentation + 运行时 | 同上（API 24 `st_api24`，Android 7.0，1080×2400@420dpi） | PASS（4 tests；`evidence/logs/TEST-st_api24(AVD) - 7.0.xml`；真实登录/刷新/列表截图 `API24-list-light.png`） |
 
 ## 2. 模拟器人工/截图/录屏覆盖（已执行）
 
@@ -42,6 +43,7 @@
 - 杀进程后 WorkManager：再次离线排队 purple，Home + `am kill` 确认进程退出；恢复网络后系统拉起进程，logcat `IconOutboxWorker` `Worker result SUCCESS`；服务端 revision 5 / purple，outbox 0。证据 `icon-outbox-manual-run.txt`、`workmanager-icon-outbox-emulator.log`。
 - SAF 备份导入：DocumentsUI 选择 379B 合法备份，预检 1/0/1、摘要匹配，合并恢复显示「恢复完成 · 订阅 1 · 规则 3 · 分类 5 图标 2/1/1/0」；非法 JSON 显示「文件不是合法 JSON」；5MiB+1 文件显示「备份文件超过 5MB 上限（已读取 5242881 字节并拒绝）」。截图 `T10`–`T13`，日志 `backup-saf-import-emulator.txt`。
 - 平板：`st_tablet_api35` 2560×1600@320dpi 上 4 条 instrumentation PASS；`TAB01-list-light.png`、`TAB02-dashboard-light.png`。当前为单列铺宽，未实现双栏主从。
+- API 24 运行时修复：Android 7.0 登录后复现 `NoSuchMethodError: URLEncoder.encode(String, Charset)`（API 33 才提供）；`WidgetSnapshot`/`ReminderPlanner`/`HttpApi` 改为 `encode(value, "UTF-8")` 后重建，API 24 自动登录、刷新列表 10 条无崩溃，4 条 instrumentation PASS；细节 `api24-runtime-fix.txt`。
 
 ## 3. 未通过 / 部分通过 / BLOCKED（不得算 PASS）
 
@@ -62,11 +64,11 @@
 
 ## 4. 结论
 
-- 可编译、可安装、可运行的独立原生工程已交付，核心 R2 业务流程、契约单测（JVM 37 tests、手机/平板各 4 条 instrumentation）、模拟器 UI 冒烟、25 张截图、录屏与预览 APK 均完成。
+- 可编译、可安装、可运行的独立原生工程已交付，核心 R2 业务流程、契约单测（JVM 37 tests、手机/平板各 4 条 instrumentation）、模拟器 UI 冒烟、26 张截图、录屏与预览 APK 均完成。
 - 真机玻璃（AGSL/RenderEffect）、应用锁外部观察、同签升级、真实通知/Widget、真实服务端/更新与全量 CI 矩阵保持 BLOCKED/未执行，原因与下一步见 `08-release` 与 `progress.csv`。
 
 ## 5. 提交与快照
 
-- 实现提交：`9b244bd16bac17dbd813eb3f03a60912c6851207`（初始原生重构）+ `c5577e9112de161376a75768d8c041f3aeb6b0ba`（WorkManager 图标 outbox 与 7 条单测）。
-- 预览 APK：`preview/SubsTracker-2.0.0-native.preview.1-qa.apk`，SHA-256 `9e2d7081b827be05a3c8c559a751617189321b0a56036bc26eb5ae309289e55a`（28,999,427 字节）。
+- 实现提交：`9b244bd16bac17dbd813eb3f03a60912c6851207`（初始原生重构）+ `c5577e9112de161376a75768d8c041f3aeb6b0ba`（WorkManager 图标 outbox 与 7 条单测）+ `d5ceabc280e31755f9ebe5446892342b6b440f03`（API24 URLEncoder 修复）。
+- 预览 APK：`preview/SubsTracker-2.0.0-native.preview.1-qa.apk`，SHA-256 `c41568ac0c662952a68bdd1d2c95b2012808dba7fd237c4cb81f69fcaa3d26f2`（28,999,427 字节）。
 - 截图拍摄说明：核心列表/详情/仪表盘/日志/设置/深色列表与 GlassLab 为最终构建拍摄；离线图标队列、备份预检/恢复/拒绝、平板截图均来自 c5577e9 最终构建；早期渠道/调度/MCP/备份/外观/表单/图标/续订/登录截图拍摄于 12dp 顶栏间距与降级指示器对比度微调前，页面内容与交互一致，未重拍的构图差异不视为功能缺陷。

@@ -4,7 +4,7 @@
 
 - 起点：`75c8c697296b3ecd33840b71e394fbd7404e74b5`（`feat/android-r2/ci`）。
 - 开发分支：`feat/android-native-compose`。
-- 实现提交：`9b244bd16bac17dbd813eb3f03a60912c6851207`（初始原生重构）+ `c5577e9112de161376a75768d8c041f3aeb6b0ba`（WorkManager 图标队列）。
+- 实现提交：`9b244bd16bac17dbd813eb3f03a60912c6851207`（初始原生重构）+ `c5577e9112de161376a75768d8c041f3aeb6b0ba`（WorkManager 图标队列）+ `d5ceabc280e31755f9ebe5446892342b6b440f03`（API24 URLEncoder 兼容修复）。
 - 相对起点只新增：`.github/workflows/android-native-ci.yml`、`android-native/**`、`docs/android-native/**`。`lib/`、旧 `android/`、`ios/`、`web/`、`pubspec*`、既有 workflow 均为 0 改动（`git diff --name-only 75c8c69..HEAD` 可复核）。
 - 未 push、未合并、未打 tag、未发布、未部署。旧 Flutter 工程保留。
 
@@ -13,7 +13,7 @@
 | 项 | 值 |
 |---|---|
 | 路径 | `docs/android-native/preview/SubsTracker-2.0.0-native.preview.1-qa.apk` |
-| SHA-256 | `9e2d7081b827be05a3c8c559a751617189321b0a56036bc26eb5ae309289e55a` |
+| SHA-256 | `c41568ac0c662952a68bdd1d2c95b2012808dba7fd237c4cb81f69fcaa3d26f2` |
 | 大小 | 28,999,427 字节 |
 | 包名 / versionCode / versionName | `dev.sqdevs.substracker.native.qa` / 3001 / `2.0.0-native.preview.1-qa` |
 | min / target / compile SDK | 24 / 36 / 37 |
@@ -35,7 +35,13 @@
 - SAF 备份端到端：DocumentsUI 选择合法 JSON 完成合并恢复并回显服务端统计（订阅 1/规则 3/分类 5/图标 2/1/1/0）；非法 JSON 与 5MiB+1 文件均在预检阶段拒绝。
 - 新增 API 35 平板 AVD（2560×1600@320dpi，1280×800dp）4 条 instrumentation 全 PASS，已保存平板列表/仪表盘截图。
 
-## 5. 证据真实性
+## 5. API 24 兼容修复（d5ceabc）
 
-- 所有 PASS 只覆盖本机 API 35 模拟器与合成 Mock/MockWebServer；真机、真实服务端、同签升级、通知/Widget 实机、GitHub Actions 全量矩阵均未通过或未执行，已在 `verification.md`、`acceptance.csv`、`progress.csv` 明确标注。
+- 在 Android 7.0（API 24）模拟器真实登录后复现 `WidgetSnapshot.fromAppData` 的 `NoSuchMethodError: URLEncoder.encode(String, Charset)`。
+- 将 `WidgetSnapshot`、`ReminderPlanner`、`HttpApi` 共 5 处改为 API 1 可用的 `URLEncoder.encode(value, "UTF-8")`。
+- 复验：API 24 登录/刷新/10 条列表正常；API 24 `connectedQaAndroidTest` 4 tests PASS；JVM 37 tests、lint、QA APK 构建 PASS。
+
+## 6. 证据真实性
+
+- 所有 PASS 只覆盖本机 API 35 手机/平板与 API 24 模拟器及合成 Mock/MockWebServer；真机、真实服务端、同签升级、通知/Widget 实机、GitHub Actions 全量矩阵均未通过或未执行，已在 `verification.md`、`acceptance.csv`、`progress.csv` 明确标注。
 - 玻璃在模拟器被强制降级为 `BASIC`，模拟器截图不计为 AGSL/RenderEffect 原生折射通过。

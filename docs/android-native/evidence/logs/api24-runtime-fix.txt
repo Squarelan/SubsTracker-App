@@ -1,0 +1,8 @@
+API 24（Android 7.0，default x86_64）真机运行时验收中发现并修复：
+- 现象：登录成功后刷新触发 WidgetSnapshot.fromAppData，API 24 抛出
+  java.lang.NoSuchMethodError: No static method encode(Ljava/lang/String;Ljava/nio/charset/Charset;)Ljava/lang/String; in class Ljava/net/URLEncoder;
+- 原因：URLEncoder.encode(String, Charset) 在 Android API 33 才可用；minSdk 24 需使用 encode(String, String)。
+- 修复：WidgetSnapshot.kt、ReminderPlanner.kt、HttpApi.kt 共 5 处改为 URLEncoder.encode(value, "UTF-8")。
+- 复验：重新构建 debug/qa 后安装 API 24 模拟器，沿用已保存会话自动登录并显示 10 条订阅列表无崩溃（screenshot API24-list-light.png）；
+  `connectedQaAndroidTest` 在 st_api24(AVD) 4 tests 全部 PASS（TEST-st_api24(AVD) - 7.0.xml）。
+- JVM 37 tests、lintDebug、assembleQa 均 PASS（jvm-build-and-tests.log、qa-lint-build-api24fix.log）。

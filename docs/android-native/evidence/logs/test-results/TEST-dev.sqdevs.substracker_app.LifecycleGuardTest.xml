@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="dev.sqdevs.substracker_app.LifecycleGuardTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2027-01-01T01:16:17.184Z" hostname="sq-new" time="0.039">
+<testsuite name="dev.sqdevs.substracker_app.LifecycleGuardTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2027-01-01T01:35:26.964Z" hostname="sq-new" time="0.094">
   <properties/>
-  <testcase name="lockDisabledNeverRelocksButStillCoversBackground" classname="dev.sqdevs.substracker_app.LifecycleGuardTest" time="0.014"/>
+  <testcase name="lockDisabledNeverRelocksButStillCoversBackground" classname="dev.sqdevs.substracker_app.LifecycleGuardTest" time="0.041"/>
   <testcase name="fiveThousandOneRelocksExactlyOnce" classname="dev.sqdevs.substracker_app.LifecycleGuardTest" time="0.001"/>
-  <testcase name="fourThousandNineHundredNinetyNineAndFiveThousandDoNotRelock" classname="dev.sqdevs.substracker_app.LifecycleGuardTest" time="0.022"/>
+  <testcase name="fourThousandNineHundredNinetyNineAndFiveThousandDoNotRelock" classname="dev.sqdevs.substracker_app.LifecycleGuardTest" time="0.046"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

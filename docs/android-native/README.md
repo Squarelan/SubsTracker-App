@@ -9,7 +9,7 @@
 | 仓库 | `Squarelan/SubsTracker-App` |
 | 分支 | `feat/android-native-compose`（独立分支） |
 | 起点 | `feat/android-r2/ci` @ `75c8c697296b3ecd33840b71e394fbd7404e74b5` |
-| 实现提交 | `9b244bd16bac17dbd813eb3f03a60912c6851207`（原生重构）+ `c5577e9112de161376a75768d8c041f3aeb6b0ba`（WorkManager 图标队列） |
+| 实现提交 | `9b244bd16bac17dbd813eb3f03a60912c6851207`（原生重构）+ `c5577e9112de161376a75768d8c041f3aeb6b0ba`（WorkManager 图标队列）+ `d5ceabc280e31755f9ebe5446892342b6b440f03`（API24 兼容修复） |
 | 当前 HEAD | 文档/证据提交，执行 `git -C /root/st-native rev-parse HEAD` |
 | 相对起点范围 | 仅新增 `android-native/**`、`docs/android-native/**`、`.github/workflows/android-native-ci.yml` |
 | 边界 | 未修改 `lib/`、旧 Flutter `android/`、`ios/`、`web/`、旧 CI；未 push、未合并、未发布、未打 tag、未部署 |
@@ -18,8 +18,8 @@
 
 - 工程根：`android-native/`（`:domain`、`:data`、`:design`、`:platform`、`:migration`、5 个 `:feature:*`、`:app`、`:benchmark`；minSdk 24 / compileSdk 37 / targetSdk 36；AGP 9.4.1、Kotlin 2.4.20、Compose BOM 2026.09.00、Miuix 0.9.4）
 - 预览 APK：`docs/android-native/preview/SubsTracker-2.0.0-native.preview.1-qa.apk`
-- 校验和：`docs/android-native/preview/SHA256SUMS.txt` → `9e2d7081b827be05a3c8c559a751617189321b0a56036bc26eb5ae309289e55a`
-- 截图索引：`docs/android-native/screenshots.html`（25 张，含浅色/深色、登录、列表、详情、表单、图标、续订、仪表盘、日志、设置、调度、渠道、MCP、备份预检/恢复/拒绝、离线图标队列、玻璃降级诊断、平板列表/仪表盘）
+- 校验和：`docs/android-native/preview/SHA256SUMS.txt` → `c41568ac0c662952a68bdd1d2c95b2012808dba7fd237c4cb81f69fcaa3d26f2`
+- 截图索引：`docs/android-native/screenshots.html`（26 张，含浅色/深色、登录、列表、详情、表单、图标、续订、仪表盘、日志、设置、调度、渠道、MCP、备份预检/恢复/拒绝、离线图标队列、玻璃降级诊断、平板列表/仪表盘、API24 列表）
 - 录屏：`docs/android-native/evidence/recording/native-tour-api35.mp4`（H.264 540×1200，11.1s）
 - 证据：`docs/android-native/evidence/`，入口 `evidence/manifest.json`
 - 验收表：`docs/android-native/acceptance.csv`（114 行；3 PASS、11 部分通过，其余未执行）
@@ -44,6 +44,7 @@
 | JVM 单测 | PASS | 37 tests：domain 16、data 16（MockWebServer 9 + 图标 outbox 7）、logs 2、app 3（LifecycleGuard 4999/5000/5001ms） |
 | Lint | PASS | `:app:lintDebug` 0 errors |
 | 构建/打包 | PASS | `assembleDebug`、`assembleQa`、`assembleQaAndroidTest` |
+| API 24 手机（Android 7.0 模拟器） | PASS（局部） | `connectedQaAndroidTest` 4 tests PASS；真实登录/刷新/10 条列表无崩溃；修复 `URLEncoder.encode(String, Charset)` API33 依赖 |
 | 手机（API 35 模拟器） | PASS（局部） | `connectedQaAndroidTest` 4 tests；人工 UI 冒烟登录/续订回读/图标/日期/渠道试发/MCP/备份复制/外观/暗色；断网图标队列→回网 flush→杀进程后 WorkManager 拉起进程重试（Mock） |
 | 平板（API 35 1280×800dp AVD） | PASS（局部） | `connectedQaAndroidTest` 4 tests PASS；登录/列表/仪表盘截图；当前为单列铺宽，未做双栏主从 |
 | 性能 | BLOCKED | 无实体设备 release-like 与同机 R2 对比 |
@@ -60,7 +61,7 @@
 1. 实体机玻璃/状态栏/三键导航、应用锁外部观察、真实通知与 Widget 深链。
 2. 同签升级、旧任务/Widget/备份迁移崩溃注入。
 3. 真实服务端联调（能力差异、旧服务端降级、429/503 抖动）与真实 Release 更新校验安装。
-4. GitHub Actions 未 push 未运行；API 24/31/33/36 与 107 截图×3 轮全量流水线未执行。
+4. GitHub Actions 未 push 未运行；API 31/33/36 与 107 截图×3 轮全量流水线未执行。
 5. 备份替换/含密钥/跨服导入与冲突未端到端；平板双栏主从、折叠屏/旋转/2 倍字体未验收。
 
 ## 6. 状态汇报（按 08 模板）
@@ -70,5 +71,5 @@
 - 分流：JVM PASS；手机（模拟器）PASS（局部）；平板（模拟器）PASS（局部）；性能 BLOCKED；真机 BLOCKED；联调 BLOCKED。
 - 玻璃/双机/认证/通知：模拟器 `BASIC` 降级；双机未测；自动认证仅边界单测；通知仅 Mock 试发成功。
 - 新装/同签覆盖/迁移保护：新装 PASS；同签覆盖 BLOCKED；旧 SharedPreferences 只读迁移代码已实现，崩溃注入未测。
-- 预览包与证据：`preview/SubsTracker-2.0.0-native.preview.1-qa.apk`（SHA-256 `9e2d7081…`）、`evidence/manifest.json`、`screenshots.html`、`verification.md`。
+- 预览包与证据：`preview/SubsTracker-2.0.0-native.preview.1-qa.apk`（SHA-256 `c41568ac…`）、`evidence/manifest.json`、`screenshots.html`、`verification.md`。
 - 下一步：在有真机的环境补 P02 玻璃与 P04 自动认证/通知证据；获 push 授权后触发 `android-native-ci.yml` 全量矩阵。

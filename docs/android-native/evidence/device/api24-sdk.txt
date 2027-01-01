@@ -1,0 +1,6 @@
+ro.build.version.sdk:
+24
+ro.product.model:
+Android SDK built for x86_64
+ro.build.version.release:
+7.0
