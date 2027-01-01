@@ -700,7 +700,7 @@ class HttpApi(
         )
     }
 
-    private fun enc(s: String): String = java.net.URLEncoder.encode(s, Charsets.UTF_8).replace("+", "%20")
+    private fun enc(s: String): String = java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 
     companion object {
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()

@@ -56,7 +56,7 @@ data class WidgetSnapshot(
                 if (sub.isOnce && days < 0) null else sub to days
             }.sortedBy { it.second }
             val expiring = dashboard?.activeSubscriptions?.expiringSoon ?: withDays.count { it.second in 0..7 }
-            val query = if (!serverId.isNullOrEmpty()) "?serverId=${URLEncoder.encode(serverId, Charsets.UTF_8)}" else ""
+            val query = if (!serverId.isNullOrEmpty()) "?serverId=${URLEncoder.encode(serverId, "UTF-8")}" else ""
             val items = withDays.take(5).map { (sub, days) ->
                 val choice = sub.iconState?.icon
                 val icon = if (hideSensitiveDetails) ResolvedSubscriptionIcon("symbol", "lock", "gray")
@@ -68,7 +68,7 @@ data class WidgetSnapshot(
                     expiryDate = sub.effectiveExpiryRaw?.let { resolveCalendarDay(it, timezone)?.formatted } ?: "",
                     amountText = if (hideSensitiveDetails && sub.amount != null) "***" else formatAmount(sub.amount, sub.currency),
                     currency = sub.currency.uppercase(), isOverdue = days < 0,
-                    deepLink = "substracker://sub/${URLEncoder.encode(sub.id, Charsets.UTF_8)}$query",
+                    deepLink = "substracker://sub/${URLEncoder.encode(sub.id, "UTF-8")}$query",
                     iconMode = icon.mode, iconValue = icon.value, iconColor = icon.color,
                 )
             }

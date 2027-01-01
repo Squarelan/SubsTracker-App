@@ -64,9 +64,9 @@ private fun deterministicNotificationId(scopeKey: String, subId: String, epochMi
 }
 
 private fun buildDeepLink(subId: String, serverId: String?): String {
-    val encoded = java.net.URLEncoder.encode(subId, Charsets.UTF_8).replace("+", "%20")
+    val encoded = java.net.URLEncoder.encode(subId, "UTF-8").replace("+", "%20")
     return if (serverId.isNullOrEmpty()) "substracker://sub/$encoded"
-    else "substracker://sub/$encoded?serverId=${java.net.URLEncoder.encode(serverId, Charsets.UTF_8)}"
+    else "substracker://sub/$encoded?serverId=${java.net.URLEncoder.encode(serverId, "UTF-8")}"
 }
 
 fun localDayKey(day: LocalDate): String = "%04d-%02d-%02d".format(day.year, day.monthValue, day.dayOfMonth)
