@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<testsuites tests="2" failures="0" errors="0" skipped="0" time="0.000" timestamp="2027-01-01T15:11:50" hostname="localhost">
+  <testsuite name="dev.sqdevs.substracker_app.journeys.AuthJourneyTest" tests="2" failures="0" errors="0" skipped="0" time="6.275" timestamp="2027-01-01T15:11:50" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="loginFormEditsAndRejectsEmptySubmit" classname="dev.sqdevs.substracker_app.journeys.AuthJourneyTest" time="5.008" />
+    <testcase name="emptySubmitNeverCallsNetwork" classname="dev.sqdevs.substracker_app.journeys.AuthJourneyTest" time="1.267" />
+  </testsuite>
+</testsuites>

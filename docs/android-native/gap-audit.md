@@ -5,11 +5,11 @@
 `docs/android-native/acceptance.csv` 共 114 项（原始交接 matrix/acceptance.csv）：
 
 - `PASS` / `PASS(向量)`：4 项（MODE-M02/M03 向量、NATIVE-18 预览包检查、NATIVE-20 固定签名与覆盖安装）
-- `部分通过`（含限定项）：19 项（R2-D01..D04、C03、U01、U05、U06、U07、I01、I07、I10、MODE-M05，以及基线检查/版本解析/深浅色/API 单测等已备脚本或单测项）
-- `未执行（…）`：69 项（真实服务端/跨端契约 53、真机或系统交互 10、Release 样本/折叠屏/多窗口/TalkBack/107×3/非生产鉴权各 1）
-- `BLOCKED（…）`：22 项（真机系统认证/外部观察 13、同签升级/迁移故障注入 4、性能 1、真机通知 Widget/重启 2、折叠屏输入法 1、系统栏真机 ROM 1）
+- `部分通过`（含限定项）：47 项（新增领域/契约/导航/折叠/无障碍/通知/Widget/自动采集等单测与注入证据；仍明确标注未完成的端到端部分）
+- `未执行（…）`：49 项（真实服务端/跨端契约与并发、真机系统交互、多窗口、真实 Release 样本、非生产鉴权等）
+- `BLOCKED（…）`：14 项（真机系统认证/外部观察 8、同签升级/迁移故障注入 4、性能 1、系统栏真机 ROM 1）
 
-已无裸 `未执行` 状态：每行都补充了「实现核对 / 阻塞类别 / 后续动作」。未执行与 BLOCKED 项并不等同于未实现：大量条目需要真实服务端、实体设备、同签升级、跨端 iOS/Web 联动或 107×3 实机采集。逐项核对代码后的结论如下。
+已无裸 `未执行` 状态：每行都补充了「实现核对 / 阻塞类别 / 后续动作」。原先把并发/调度类 K05–K08 过度标记为 BLOCKED，已改回“未执行（真实服务端并发/契约）”；40 项新测试证据已映射到对应行。未执行与 BLOCKED 项并不等同于未实现。逐项核对代码后的结论如下。
 
 ## 2. 页面与业务实现核对
 
@@ -30,7 +30,7 @@
 ## 3. 19 项部分通过（含限定）的原因
 
 - R2-D01..D04：领域日期/仪表盘/备份/版本测试已过；完整 UI 边界与真实服务端时区/DST 联动未全量执行。
-- R2-C03：已有 36 张截图、`check_frames.py` 基线与重复/空白检查、18/107 检查点映射；完整 107 截图 × 3 轮与实机 11 项未执行。
+- R2-C03：已有 36 张人工截图 + 30 检查点自动 light/dark × 3 轮（180 张），`check_frames.py` 集合/MAE/重复/深浅色检查通过，映射 34/107；剩余 62 自动 + 11 真机未采集。
 - R2-U01/U05/U06/U07：核心表单/弹层、Telegram 试发、MCP 页面、备份复制/SAF、外观预览、5 条 API 流程契约（四模式续订、历史恢复、图标冲突重提、备份替换/密钥、提醒/渠道/cursor）已测；11 渠道逐项、三端并发、重启读回与敏感复制确认未全量执行。
 - R2-I01/I07/I10：24 图标向量、图标选择、断网 outbox→WorkManager→revision 回读、合法/非法/超限备份、图标冲突 409 后最新 revision/new mutation 重提已测；三端同步、替换/密钥/跨服恢复未执行。
 - MODE-M05：未知模式/无效日期领域逻辑已测，服务端缺失能力组合未实联。
@@ -45,20 +45,23 @@
 5. Widget 隐私与升级：私有快照保存时清空实例/名称/金额/条目；2×2 与 4×2 渲染对 isPrivate 全脱敏；`MY_PACKAGE_REPLACED` 先清旧快照并刷新组件。
 6. 玻璃专项测试：新增 `GlassRenderingTest`（4 条），校验 BASIC/BLUR_ONLY/FULL 能力矩阵、模拟器降级路径、AGSL RuntimeShader 探针与 GlassLab 当前路径/原因；CI glass 任务改用该类并强制校验实际执行通过。
 7. 平板与大字：`AdaptiveLayout` + `SideRail`，720×600 启用侧栏、1080 展开 196dp、双栏可用宽≥880dp；订阅列表+详情/编辑双栏与同 ID 高亮；仪表盘 ≥900dp 四卡并排与图表双列，日志 ≥1080dp 侧详情，通知渠道列表+详情双栏；顶栏高度随 fontScale 调整，2× 字号实测无标题/副标题重叠（`screenshots/TAB03–TAB08`）。
-8. 流程契约测试：`HttpApiTest` 新增 5 条 MockWebServer 契约（四模式创建/续订、历史分页/410 恢复、图标 409 重提、备份 replace/includeSecrets、提醒预设/渠道试发/通知 cursor）；JVM 共 42 tests（domain 16、data 21、logs 2、app 3）。
-9. 固定预览签名与覆盖安装：`android-native/keystore/preview-test.jks`（测试专用）统一用于 debug/qa/benchmark/release；versionCode 3002 / `preview.2`；API35 模拟器验证 preview.1(3001)→preview.2(3002) `adb install -r` 成功、证书 SHA-256 不变。
-10. 截图基线与 107 检查点：新增 `android-native/tools/check_frames.py`、`captures.csv`、`capture-status.csv`（18/107 已映射：自动 18/96、真机 0/11）、`screenshots-baseline.json`（36 张）、空白/低方差/字节重复/缩略图重复/基线漂移检查；CI 新增 `frames` job。
+8. 流程契约测试：`HttpApiTest` 累计 17 条 MockWebServer 契约（四模式/续订、历史分页/410 恢复、图标 409 重提、备份 replace/includeSecrets、提醒/渠道/cursor、故障状态矩阵、类别/付款/提醒端点）；JVM 共 70 tests（domain 34、data 24、logs 2、app 10）。
+9. 预览签名隔离与覆盖安装：`preview-test.jks` 仅用于 debug/qa/benchmark；release 需外部 `RELEASE_*` 且拒绝 preview 文件，否则输出 unsigned。versionCode 3003 / `preview.3`；API35 验证 preview.2(3002)→preview.3(3003) `adb install -r` 成功、证书 SHA-256 不变；CI 断言 release 无 preview 证书。
+10. 截图基线与 107 检查点：`check_frames.py` + `import_frames.py`、`captures.csv`、`capture-status.csv`（34/107 已映射：自动 34/96、真机 0/11）、`screenshots-baseline.json`（36 张人工）、`AutoCaptureTest` 30 检查点 × light/dark ×3 轮（180 张，CI 拉取并核对 manifest/MAE）；CI 有 `frames` 与 `capture` job。
 11. acceptance.csv：114 行全部处理，无裸未执行；新增实现核对/阻塞类别/后续动作列。
-12. CI 扩展：build job 运行 JVM 42 tests + 根 lint + QA APK；API24 AuthJourneyTest；API35 与 tablet API35 运行全量 15 条 instrumentation；glass API31/33/36 运行 GlassRenderingTest；frames job 校验截图。
+12. CI 扩展：build job 运行 JVM 70 tests + 根 lint + QA APK + release 签名隔离断言；API24 AuthJourneyTest；API35 与 tablet API35 运行全量 22 条 instrumentation；API35 额外在 720×1280@320dpi 2× 字号与 1080×1920 2× 字号各跑 SubscriptionSheetsTest；glass API31/33/36 运行 GlassRenderingTest；frames job 校验截图；新增 KVM capture job 自动采集 30 检查点 × light/dark × 3 轮并校验 manifest/MAE。
+13. 弹层与签名整改 (7b5d479)：AppSheet 主体滚动 + 固定底部操作区（IME/窄屏/2× 字号）；RenewSheet/IconPicker 接入真实触摸测试；release 不再挂 preview 签名，外部未提供 RELEASE_* 时输出 unsigned APK；CI 断言 release 无 preview 证书指纹。
+14. 折叠/无障碍/系统测试 (57a94ec)：androidx.window FoldingFeature 垂直铰链双栏与 tabletop 策略；SideRail/LiquidDock TalkBack 语义；WidgetViews 可注入 + 私密脱敏；通知渠道/测试通知/ReminderAlarmReceiver 账本去重 instrumentation；新增领域 18、app 7、data 3 条 JVM 测试与 7 条 instrumentation；AutoCaptureTest 30 检查点 ×3 轮。
 
 ## 4.1 CI 远端验证
 
-GitHub Actions run `53141027362`（commit `d4485a0`）8/8 job 通过：build（JVM 42 tests、根 lint、QA APK）、frames（36 张基线检查）、smoke API24（AuthJourney 2/2）、smoke API35（全量 15/15）、glass API31/33/36（各 4/4）、tablet API35（全量 15/15）。上一轮 53138734121（56f2520）仅 API35 smoke 因续订弹层按钮在 1080×1920 被错误提示顶出视口失败，已改用 OnClick 语义触发并在本地 1080×1920 验证 `SubscriptionSheetsTest` 3/3。更早 run 53130174254（8994a67）7/7 全绿。
+GitHub Actions run `53154728661`（commit `dac1780`，预览 3003）9/9 job 通过：build（JVM 70 tests、lint、release 签名隔离检查、QA APK）、frames、KVM capture（30 检查点 light/dark×3）、smoke API24（2/2）、smoke API35（22 + 3 + 3 = 28）、glass API31/33/36（各 4/4）、tablet API35（22/22）。前一轮 run 53151695045（57a94ec）同样 9/9；更早 run 53148404231（7b5d479）8/8 通过（含紧凑/2× 字号弹层真实触摸与 release unsigned 检查）；run 53141027362（d4485a0）8/8 通过。
 
 ## 5. 仍待验收/后续缺口
 
 - 实体机（玻璃 FULL AGSL/RenderEffect、应用锁外部观察、真实通知/Widget、同签升级）。
 - 真实 HTTPS 服务端与生产签名。
-- 折叠屏铰链安全区、旋转/多窗口；TalkBack 全量。
-- 剩余 89 个检查点（自动 78 + 真机 11）采集与 107 截图 × 3 轮重复/基线对比；当前自动检查覆盖 18/96、真机 0/11。
+- 实体折叠屏旋转/分屏/IME、多窗口、TalkBack 全流程与键盘导航。
+- 剩余 73 个检查点（自动 62 + 真机 11）；当前自动三轮采集 30/96，总映射 34/107。
 - 真实服务端/跨端 UI 全流程 E2E（当前为 API 契约 + 模拟器 UI 级）。
+- 生产签名材料与真实 Release 升级安装；当前 release 按设计为 unsigned，等待外部 RELEASE_* 密钥。

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.sqdevs.substracker_app.AppNavigatorTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2027-01-01T14:07:12.883Z" hostname="sq-new" time="0.072">
+  <properties/>
+  <testcase name="replaceAndPopToRootDoNotLeakStackEntries" classname="dev.sqdevs.substracker_app.AppNavigatorTest" time="0.059"/>
+  <testcase name="fourIndependentStacksKeepDepthAndResetOnReselect" classname="dev.sqdevs.substracker_app.AppNavigatorTest" time="0.001"/>
+  <testcase name="hiddenTabPreservesReturnTabAndDeepLinksRouteSafely" classname="dev.sqdevs.substracker_app.AppNavigatorTest" time="0.009"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

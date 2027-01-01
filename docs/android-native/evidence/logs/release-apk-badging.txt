@@ -1,4 +1,4 @@
-package: name='dev.sqdevs.substracker' versionCode='3002' versionName='2.0.0-native.preview.2' platformBuildVersionName='17' platformBuildVersionCode='37' compileSdkVersion='37' compileSdkVersionCodename='17'
+package: name='dev.sqdevs.substracker' versionCode='3003' versionName='2.0.0-native.preview.3' platformBuildVersionName='17' platformBuildVersionCode='37' compileSdkVersion='37' compileSdkVersionCodename='17'
 minSdkVersion:'24'
 targetSdkVersion:'36'
 uses-permission: name='android.permission.INTERNET'

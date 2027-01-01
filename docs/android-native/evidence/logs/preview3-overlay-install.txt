@@ -1,0 +1,11 @@
+== install preview.2 (3002) ==
+Performing Streamed Install
+Success
+    versionCode=3002 minSdk=24 targetSdk=36
+    versionName=2.0.0-native.preview.2-qa
+== overlay install preview.3 (3003) ==
+Performing Streamed Install
+Success
+    versionCode=3003 minSdk=24 targetSdk=36
+    versionName=2.0.0-native.preview.3-qa
+    signatures=PackageSignatures{f758f31 version:2, signatures:[2515567d], past signatures:[]}

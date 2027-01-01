@@ -12,12 +12,12 @@
 
 | 项 | 值 |
 |---|---|
-| 路径 | `docs/android-native/preview/SubsTracker-2.0.0-native.preview.2-qa.apk` |
-| SHA-256 | `7cb7b15ac4189516330d1251eb9becccd7aa455fcc279267c9e2194dce969f1b` |
-| 大小 | 28,175,319 字节 |
-| 包名 / versionCode / versionName | `dev.sqdevs.substracker.native.qa` / 3002 / `2.0.0-native.preview.2-qa` |
+| 路径 | `docs/android-native/preview/SubsTracker-2.0.0-native.preview.3-qa.apk` |
+| SHA-256 | `b85d864cd143780330ee9cd8573026195675c0c02bfe26128965488396cd0a4a` |
+| 大小 | 28,175,323 字节 |
+| 包名 / versionCode / versionName | `dev.sqdevs.substracker.native.qa` / 3003 / `2.0.0-native.preview.3-qa` |
 | min / target / compile SDK | 24 / 36 / 37 |
-| 签名 | V2，固定测试密钥 `android-native/keystore/preview-test.jks`，`C=US, O=Android, CN=Android Debug`，证书 SHA-256 `f7333023ba83f7816b1ec2d3cbd23f73fb311ab8bb0a48c6ad5b697a3588ac18`（测试签名，非正式身份；仅用于预览覆盖安装） |
+| 签名 | V2，固定测试密钥 `android-native/keystore/preview-test.jks`，`C=US, O=Android, CN=Android Debug`，证书 SHA-256 `f7333023ba83f7816b1ec2d3cbd23f73fb311ab8bb0a48c6ad5b697a3588ac18`（测试签名，仅用于 debug/qa/benchmark 隔离测试与预览覆盖安装，禁止用于正式身份） |
 | 启动入口 | `dev.sqdevs.substracker_app.MainActivity` |
 | 桌面组件 | `SubsTrackerSmallWidgetProvider`、`SubsTrackerMediumWidgetProvider`（RemoteViews） |
 
@@ -46,7 +46,7 @@
 ## 6. Release / Benchmark R8（d7ccdc4）
 
 - 首次 `:app:minifyReleaseWithR8` 因缺少 `app/proguard-rules.pro` 失败；补充 kotlinx.serialization/OkHttp keep 规则后 `assembleRelease`（3.3MB）与 `assembleBenchmark`（18.9MB）PASS。
-- release APK 包名 `dev.sqdevs.substracker`、versionCode 3002、minSdk 24、targetSdk 36、无 Flutter/WebView/密钥条目；使用固定预览测试签名（非生产），禁止明文 HTTP。
+- release APK 包名 `dev.sqdevs.substracker`、versionCode 3003、minSdk 24、targetSdk 36、无 Flutter/WebView/密钥条目；release **不使用** preview 测试签名（当前无外部 RELEASE_* 密钥时输出 unsigned），仅 debug/qa/benchmark 使用隔离预览测试签名；禁止明文 HTTP。
 - 在 API31 模拟器配合本地 HTTPS mock（测试 CA 写入系统信任库）验证 release/R8 登录、刷新与 10 条列表，mock 记录 login/bootstrap/dashboard 200（`RELEASE-https-list-api31.png`、`release-https-runtime.txt`）；真实 HTTPS 服务端与生产签名未验证。
 
 ## 7. 复审整改（8994a67）
@@ -55,16 +55,15 @@
 - 迁移：迁移先于偏好/锁读取，首帧品牌层覆盖并直接进入锁定；补齐图标 confirmed/local/pending、离线 outbox、提醒账本、旧通知 ID、本地通知开关、更新偏好、Widget 脱敏与 `migration_v2` 重跑标记。
 - 玻璃/平板：`GlassRenderingTest` 4 条区分降级与 AGSL 探针；`SideRail`/双栏/2× 字号顶栏在 API35 平板实测并保存 `TAB03–TAB05`；`gap-audit.md` 逐项核对 114 条验收矩阵。
 
-## 8. 预览覆盖安装与固定签名（ecffd3a）
+## 8. 预览覆盖安装、签名隔离与自动截图（ecffd3a → 57a94ec）
 
-- `preview.1(3001)` 由原 debug 证书 `f7333023…` 签名；已将同一测试密钥固定为 `android-native/keystore/preview-test.jks`，`qa/debug/benchmark/release` 变体统一改用 `preview` signingConfig。
-- 版本提升为 versionCode 3002 / `2.0.0-native.preview.2`；API35 模拟器先装 preview.1(3001) 再 `adb install -r` preview.2(3002)，安装成功且 `dumpsys package` 显示 3002，签名保持不变。
-- 后续预览仅需保持该密钥并递增 versionCode 即可覆盖安装；生产签名独立授权，绝不使用该测试密钥。
-- 截图基线：`tools/check_frames.py` 校验 107 检查点映射、36 张 PNG 基线、空白/低方差/字节重复/缩略图重复/基线漂移；CI `frames` job 成功（当前覆盖 18/107，89 项待采集，不冒充完成）。
-- 远端矩阵：GitHub Actions run `53141027362`（commit `d4485a0`）8/8 job 通过：build（JVM 42 tests/lint/QA APK）、frames、smoke API24、smoke API35（全量 15 条）、glass API31/33/36、tablet API35（全量 15 条）。证据 `evidence/logs/github-actions-run-53141027362.json` 与 `TEST-ci-*.xml`。
-
+- 预览密钥固定为 `android-native/keystore/preview-test.jks`（仅测试），`preview.signingConfig` 只挂到 `debug` / `qa` / `benchmark`；`release` 仅在外部提供 `RELEASE_STORE_FILE`、`RELEASE_STORE_PASSWORD`、`RELEASE_KEY_ALIAS`、`RELEASE_KEY_PASSWORD`（Gradle property 或环境变量）时使用名为 `release` 的签名配置，且强制校验 storeFile 不是 `preview-test.jks`。缺少外部配置时 `assembleRelease` 输出 `app-release-unsigned.apk`，绝不回退测试签名。
+- preview.2(3002) → preview.3(3003) 在 API35 模拟器 `adb install -r` 成功，`dumpsys package` 显示 3003，证书 SHA-256 仍为 `f7333023…`。CI build job 执行 `assembleRelease`，用 `apksigner verify --print-certs` 检查 release 不含 preview 证书指纹（当前为 unsigned）。
+- release badging `versionCode=3003 / versionName=2.0.0-native.preview.3`；`evidence/logs/release-apk-signature.txt` 记录 unsigned 与无 preview 证书；`release-r8-build.log` 为最新构建日志。
+- 截图：人工 36 张 + `AutoCaptureTest` 30 检查点 × light/dark × 3 轮（180 张，内部目录拉取，不提交全部三轮）；`tools/check_frames.py` 新增 `--rounds-manifest` / `--rounds-report` / `--require-round-set`，校验集合、三轮 MAE、重复组、深浅色差异；`tools/import_frames.py` 将 r1 浅/深色导入 `evidence/auto/` 并更新 `capture-status.csv`（34/107：自动 34/96、真机 0/11）。
+- CI `KVM capture` job 在 API35 模拟器安装 QA/androidTest APK，`am instrument` 运行 AutoCaptureTest，`run-as` 拉取 capture 目录并运行 `check_frames.py --three-round-root capture-rounds --rounds-manifest ... --require-round-set`；run `53154728661`（预览 3003）9/9 job 通过。
 ## 9. 证据真实性
 
 
-- 所有 PASS 只覆盖本机及 GitHub Actions KVM 的 API 24/31/33/35/36 手机、API 35 平板模拟器及合成 Mock/MockWebServer；真机、真实服务端、旧正式签名同签升级、通知/Widget 实机、107×3 截图全量仍受阻或未执行，已在 `verification.md`、`acceptance.csv`、`progress.csv` 明确标注。GitHub Actions 当前 8-job 矩阵（run 53141027362）已全绿。
+- 所有 PASS 只覆盖本机及 GitHub Actions KVM 的 API 24/31/33/35/36 手机、API 35 平板模拟器及合成 Mock/MockWebServer；真机、真实服务端、旧正式签名同签升级、通知/Widget 实机、107×3 截图全量仍受阻或未执行，已在 `verification.md`、`acceptance.csv`、`progress.csv` 明确标注。GitHub Actions 当前 9-job 矩阵（run 53154728661，预览 3003）已全绿。
 - 玻璃在模拟器被强制降级为 `BASIC`，模拟器截图不计为 AGSL/RenderEffect 原生折射通过。

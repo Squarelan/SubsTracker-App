@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.sqdevs.substracker.domain.BackupValidationTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2027-01-01T14:08:13.911Z" hostname="sq-new" time="0.084">
+  <properties/>
+  <testcase name="rejectsOversizeMalformedWrongShapeAndWrongFormat" classname="dev.sqdevs.substracker.domain.BackupValidationTest" time="0.063"/>
+  <testcase name="validBackupCountsAndPreservesPayload" classname="dev.sqdevs.substracker.domain.BackupValidationTest" time="0.0"/>
+  <testcase name="subscriptionCountCapIsEnforcedAt5000" classname="dev.sqdevs.substracker.domain.BackupValidationTest" time="0.014"/>
+  <testcase name="secureTokenHexHasRequestedEntropyAndFormat" classname="dev.sqdevs.substracker.domain.BackupValidationTest" time="0.004"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
