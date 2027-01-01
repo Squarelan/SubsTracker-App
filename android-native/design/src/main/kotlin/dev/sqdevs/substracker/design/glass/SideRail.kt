@@ -19,6 +19,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -85,6 +90,15 @@ fun SideRail(
                         .selectable(selected = selected, role = Role.Tab, onClick = {
                             if (selected) onReselect(index) else onSelect(index)
                         })
+                        .clearAndSetSemantics {
+                            contentDescription = item.label
+                            role = Role.Tab
+                            this.selected = selected
+                            onClick(label = item.label) {
+                                if (selected) onReselect(index) else onSelect(index)
+                                true
+                            }
+                        }
                         .padding(horizontal = 12.dp, vertical = 13.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -103,6 +117,15 @@ fun SideRail(
                         .selectable(selected = selected, role = Role.Tab, onClick = {
                             if (selected) onReselect(index) else onSelect(index)
                         })
+                        .clearAndSetSemantics {
+                            contentDescription = item.label
+                            role = Role.Tab
+                            this.selected = selected
+                            onClick(label = item.label) {
+                                if (selected) onReselect(index) else onSelect(index)
+                                true
+                            }
+                        }
                         .padding(vertical = 10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {

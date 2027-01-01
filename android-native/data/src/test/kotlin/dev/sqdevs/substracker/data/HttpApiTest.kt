@@ -291,4 +291,91 @@ class HttpApiTest {
         val lr = server.takeRequest()
         assertTrue(lr.path!!.contains("cursor=c2") && lr.path!!.contains("limit=20") && lr.path!!.contains("channel=bark"))
     }
+
+    @Test fun faultAndStatusMappingMatrix() = runTest {
+        sessions.saveSession("srv-a", AuthSession("tok", "2099-01-01T00:00:00Z", 999999))
+        enqueue(404, """{"success":false,"message":"missing"}""")
+        assertTrue(api.list("srv-a") is ApiResult.Invalid)
+        enqueue(410, """{"success":false}""")
+        assertEquals("资源已过期或不可用", (api.list("srv-a") as ApiResult.Invalid).message)
+        enqueue(403, """{"success":false}""")
+        assertTrue(api.list("srv-a") is ApiResult.Forbidden)
+        enqueue(401, """{"success":false}""")
+        assertTrue(api.list("srv-a") is ApiResult.Unauthenticated)
+        enqueue(429, """{"success":false,"message":"慢一点"}""")
+        val limited = api.list("srv-a") as ApiResult.Failure
+        assertEquals(429, limited.status)
+        assertEquals("慢一点", limited.message)
+        enqueue(503, """{"success":false}""")
+        val unavailable = api.list("srv-a") as ApiResult.Failure
+        assertEquals(503, unavailable.status)
+        enqueue(500, """oops""")
+        assertEquals(500, (api.list("srv-a") as ApiResult.Failure).status)
+        enqueue(200, """not json""")
+        assertTrue(api.list("srv-a") is ApiResult.ProtocolError)
+        enqueue(302, "")
+        // Location header absent still maps to protocol error for redirects
+        assertTrue(api.list("srv-a") is ApiResult.ProtocolError)
+
+        // Writes treat 503/500 as unknown outcomes and 429 as retryable failure.
+        enqueue(503, """{"success":false}""")
+        assertTrue(api.toggleStatus("srv-a", "s1", false) is ApiResult.UnknownWrite)
+        enqueue(500, """{"success":false}""")
+        assertTrue(api.createCategory("srv-a", "x") is ApiResult.UnknownWrite)
+        enqueue(429, """{"success":false,"message":"later"}""")
+        assertTrue(api.createCategory("srv-a", "x") is ApiResult.Failure)
+    }
+
+    @Test fun categoryPaymentToggleNotifyAndReminderEndpointsContract() = runTest {
+        sessions.saveSession("srv-a", AuthSession("tok", "2099-01-01T00:00:00Z", 999999))
+        enqueue(200, """{"success":true}""")
+        assertTrue(api.toggleStatus("srv-a", "s1", false) is ApiResult.Success)
+        var req = server.takeRequest(); assertEquals("/base/api/subscriptions/s1/toggle-status", req.path); assertTrue(req.body.readUtf8().contains("\"isActive\":false"))
+        enqueue(200, """{"success":true}""")
+        assertTrue(api.createCategory("srv-a", "影音") is ApiResult.Success)
+        req = server.takeRequest(); assertEquals("/base/api/categories", req.path); assertTrue(req.body.readUtf8().contains("影音"))
+        enqueue(200, """{"success":true}""")
+        assertTrue(api.updatePayment("srv-a", "s1", "p1", buildJsonObject { put("amount", 12.0); put("note", "n") }) is ApiResult.Success)
+        req = server.takeRequest(); assertEquals("/base/api/subscriptions/s1/payments/p1", req.path); assertEquals("PUT", req.method)
+        enqueue(200, """{"success":true}""")
+        assertTrue(api.deletePayment("srv-a", "s1", "p1") is ApiResult.Success)
+        req = server.takeRequest(); assertEquals("/base/api/subscriptions/s1/payments/p1", req.path); assertEquals("DELETE", req.method)
+        enqueue(200, """{"success":true,"message":"sent"}""")
+        val tested = api.testNotify("srv-a", "s1")
+        assertTrue(tested is ApiResult.Success)
+        req = server.takeRequest(); assertEquals("/base/api/subscriptions/s1/test-notify", req.path)
+        enqueue(200, """{"success":true,"rules":[{"id":"r1","type":"before_expiry","value":3,"unit":"days","isEnabled":true}]}""")
+        val rules = api.getReminders("srv-a", "s1") as ApiResult.Success
+        assertEquals(1, rules.value.size); req = server.takeRequest(); assertEquals("/base/api/subscriptions/s1/reminders", req.path)
+        enqueue(200, """{"success":true,"rule":{"id":"r1","type":"before_expiry","value":5,"unit":"days","isEnabled":true}}""")
+        val updatedRule = api.updateReminderRule("srv-a", "s1", "r1", buildJsonObject { put("value", 5) }) as ApiResult.Success
+        assertEquals(5, updatedRule.value.value); req = server.takeRequest(); assertEquals("/base/api/subscriptions/s1/reminders/r1", req.path)
+        enqueue(200, """{"success":true}""")
+        assertTrue(api.deleteReminderRule("srv-a", "s1", "r1") is ApiResult.Success)
+        req = server.takeRequest(); assertEquals("/base/api/subscriptions/s1/reminders/r1", req.path); assertEquals("DELETE", req.method)
+    }
+
+    @Test fun historyPaginationCursorAndMalformedItemsAreTolerated() = runTest {
+        sessions.saveSession("srv-a", AuthSession("tok", "2099-01-01T00:00:00Z", 999999))
+        enqueue(200, """{"items":[{"id":"h1","name":"One","lifecycleState":"trashed","expiryDay":"2027-01-01","revision":2},{"bad":true}],"nextCursor":"cur-2","serverNow":"2027-01-01T00:00:00Z","retentionDays":7,"timezone":"Asia/Shanghai"}""")
+        val first = api.history("srv-a", "trashed", null, "One", 20) as ApiResult.Success
+        assertTrue(first.value.items.any { it.id == "h1" && it.name == "One" })
+        assertEquals("cur-2", first.value.nextCursor)
+        var req = server.takeRequest()
+        assertTrue(req.path!!.contains("/api/subscription-history"))
+        assertTrue(req.path!!.contains("state=trashed") && req.path!!.contains("limit=20") && req.path!!.contains("q=One"))
+        enqueue(200, """{"items":[{"id":"h2","name":"Two","lifecycleState":"archived","revision":3}],"nextCursor":null,"retentionDays":30}""")
+        val second = api.history("srv-a", "archived", "cur-2", null, 20) as ApiResult.Success
+        assertEquals("h2", second.value.items.single().id)
+        assertTrue(second.value.nextCursor == null)
+        req = server.takeRequest()
+        assertTrue(req.path!!.contains("cursor=cur-2") && req.path!!.contains("state=archived"))
+        enqueue(200, """{"success":true,"subscription":{"id":"h2","name":"Two","lifecycleState":"normal","revision":4}}""")
+        val restored = api.restore("srv-a", "h2", 3, "mut-restore") as ApiResult.Success
+        assertEquals(4, restored.value.revision)
+        req = server.takeRequest()
+        assertEquals("/base/api/subscriptions/h2/restore", req.path)
+        val body = req.body.readUtf8()
+        assertTrue(body.contains("\"expectedRevision\":3") && body.contains("\"mutationId\":\"mut-restore\""))
+    }
 }

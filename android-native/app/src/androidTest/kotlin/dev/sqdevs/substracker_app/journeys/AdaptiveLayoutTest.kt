@@ -29,4 +29,16 @@ class AdaptiveLayoutTest {
         assertTrue(AdaptiveLayout.shouldUseDualPane(1280f, 800f, subscriptionsTab = true))
         assertFalse(AdaptiveLayout.shouldUseDualPane(1280f, 800f, subscriptionsTab = false))
     }
+
+    @Test fun breakpointsMoveExactlyAtPlusOrMinusOneDp() {
+        assertFalse(AdaptiveLayout.shouldUseSideRail(719f, 600f))
+        assertTrue(AdaptiveLayout.shouldUseSideRail(720f, 600f))
+        assertFalse(AdaptiveLayout.shouldUseSideRail(720f, 599f))
+        assertTrue(AdaptiveLayout.shouldUseSideRail(720f, 600f))
+        assertFalse(AdaptiveLayout.expandedRail(1079f))
+        assertTrue(AdaptiveLayout.expandedRail(1080f))
+        // Minimum width that reaches 880dp available with 80dp rail + 40dp chrome
+        assertFalse(AdaptiveLayout.shouldUseDualPane(999f, 800f, subscriptionsTab = true))
+        assertTrue(AdaptiveLayout.shouldUseDualPane(1000f, 800f, subscriptionsTab = true))
+    }
 }

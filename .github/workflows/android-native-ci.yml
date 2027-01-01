@@ -142,7 +142,7 @@ jobs:
               files += list(pathlib.Path(base).rglob('*.xml'))
           tests = [t for f in files for t in ET.parse(f).iter('testcase')]
           bad = [t.attrib.get('name') for t in tests if t.find('skipped') is not None or t.find('failure') is not None or t.find('error') is not None]
-          expected = 21 if os.environ.get('API') == '35' else 2
+          expected = 28 if os.environ.get('API') == '35' else 2
           if len(tests) < expected or bad:
               raise SystemExit(f'No passing smoke suite: tests={len(tests)} expected>={expected} bad={bad}')
           print(f'executed {len(tests)} passing tests across {len(files)} xml files')
@@ -157,6 +157,61 @@ jobs:
             android-native/app/build/outputs/androidTest-results/
             android-native/app/build/sheets-evidence/
             android-native/app/build/reports/androidTests/
+          if-no-files-found: error
+          retention-days: 14
+
+  capture:
+    name: KVM capture · light/dark ×3 rounds
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build QA + androidTest APKs
+        run: ./gradlew --no-daemon :app:assembleQa :app:assembleQaAndroidTest
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_2
+          emulator-options: -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect
+          disable-animations: true
+          working-directory: android-native
+          script: |
+            adb shell wm size
+            adb shell wm density
+            adb install -r app/build/outputs/apk/qa/app-qa.apk
+            adb install -r app/build/outputs/apk/androidTest/qa/app-qa-androidTest.apk
+            adb shell am force-stop dev.sqdevs.substracker.native.qa
+            adb shell am instrument -w -e class dev.sqdevs.substracker_app.journeys.AutoCaptureTest dev.sqdevs.substracker.native.qa.test/androidx.test.runner.AndroidJUnitRunner > instrument.log 2>&1
+            if grep -q 'OK (1 test)' instrument.log; then cat instrument.log; else cat instrument.log; exit 1; fi
+            mkdir -p capture-rounds
+            adb exec-out run-as dev.sqdevs.substracker.native.qa sh -c 'cd files && tar -cf - capture' > capture.tar
+            tar -xf capture.tar -C capture-rounds --strip-components=1
+            rm -f capture.tar
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install pillow
+      - name: Validate captured light/dark three-round set
+        run: python3 tools/check_frames.py --three-round-root capture-rounds --rounds-manifest capture-rounds/manifest.json --rounds-report capture-rounds/rounds-report.json --require-round-set --report capture-rounds/screenshots-check-report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-capture-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            android-native/capture-rounds/
+            android-native/instrument.log
           if-no-files-found: error
           retention-days: 14
 

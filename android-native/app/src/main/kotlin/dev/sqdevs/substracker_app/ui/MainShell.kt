@@ -3,9 +3,11 @@ package dev.sqdevs.substracker_app.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.SaveableStateHolder
@@ -43,6 +45,8 @@ import dev.sqdevs.substracker.feature.subscriptions.SubscriptionFormScreen
 import dev.sqdevs.substracker.feature.subscriptions.SubscriptionHistoryScreen
 import dev.sqdevs.substracker.feature.subscriptions.SubscriptionsScreen
 import dev.sqdevs.substracker.design.glass.AdaptiveLayout
+import dev.sqdevs.substracker.design.glass.FoldLayoutPolicy
+import dev.sqdevs.substracker.design.glass.LocalFoldInfo
 import dev.sqdevs.substracker.design.glass.DockItem
 import dev.sqdevs.substracker.design.glass.ScreenScaffold
 import dev.sqdevs.substracker.design.glass.SideRail
@@ -232,6 +236,36 @@ fun MainShell(
     }
 
     @Composable
+    fun SubscriptionsListPane(modifier: Modifier, showDock: Boolean, selectedId: String? = null) {
+        Box(modifier) {
+            SubscriptionsScreen(
+                subscriptions = subscriptions, categories = categories, timezone = timezone,
+                serverName = serverName, lastSyncAt = state.lastSyncAt, syncing = state.syncing,
+                offline = state.offline, syncError = state.syncError, chrome = chrome, actions = actions,
+                onRefresh = { vm.refreshAll() }, onAdd = { nav.push(AppRoute.SubscriptionNew) },
+                onOpen = { nav.push(AppRoute.SubscriptionDetail(it)) },
+                onOpenServers = { vm.showLogin() },
+                onOpenHistory = { nav.push(AppRoute.History(it)) },
+                hiddenTabs = dev.sqdevs.substracker.domain.model.DockId.canonicalOrder.filter { it in state.navPrefs.hidden },
+                onOpenHiddenTab = { nav.openHiddenTab(it) },
+                showDock = showDock,
+                selectedId = selectedId,
+            )
+        }
+    }
+
+    @Composable
+    fun ChannelsListPane(modifier: Modifier) {
+        Box(modifier) {
+            ChannelsScreen(
+                config = config, serverName = serverName, chrome = chrome, onBack = { nav.pop() },
+                onOpenChannel = { nav.push(AppRoute.ChannelDetail(it)) },
+                onSaveConfig = { payload, cb -> vm.updateConfig(payload) { ok, msg -> cb(ok, msg ?: if (ok) "配置已保存" else "保存失败") } },
+            )
+        }
+    }
+
+    @Composable
     fun SettingsPaneContent(r: AppRoute) {
         when (r) {
             is AppRoute.ChannelDetail -> ChannelDetailScreen(
@@ -255,70 +289,68 @@ fun MainShell(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val subDual = nav.currentTab == DockId.SUBSCRIPTIONS && isSubPaneRoute(route)
         val settingsDual = nav.currentTab == DockId.SETTINGS && isSettingsPaneRoute(route)
+        val fold = LocalFoldInfo.current
+        val foldWidths = FoldLayoutPolicy.foldDualPaneWidths(maxWidth.value, fold)
+        val foldDualPane = foldWidths != null && (subDual || settingsDual)
         val dualPane = AdaptiveLayout.shouldUseDualPane(
             maxWidth.value, maxHeight.value, subDual || settingsDual,
-        )
+        ) || foldDualPane
         if (dualPane) {
-            val railWidth = AdaptiveLayout.sideRailWidthForDualPaneDp(maxWidth.value).dp
-            Box(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxSize().padding(start = railWidth)) {
+            if (foldDualPane && foldWidths != null) {
+                // Vertical separating hinge: place list and detail on opposite sides of the hinge,
+                // never drawing interactive content under it and keeping both panes >= 240dp.
+                val (leftWidth, _) = foldWidths
+                Row(Modifier.fillMaxSize()) {
                     if (subDual) {
-                        Box(Modifier.weight(0.40f).fillMaxHeight()) {
-                            SubscriptionsScreen(
-                                subscriptions = subscriptions, categories = categories, timezone = timezone,
-                                serverName = serverName, lastSyncAt = state.lastSyncAt, syncing = state.syncing,
-                                offline = state.offline, syncError = state.syncError, chrome = chrome, actions = actions,
-                                onRefresh = { vm.refreshAll() }, onAdd = { nav.push(AppRoute.SubscriptionNew) },
-                                onOpen = { nav.push(AppRoute.SubscriptionDetail(it)) },
-                                onOpenServers = { vm.showLogin() },
-                                onOpenHistory = { nav.push(AppRoute.History(it)) },
-                                hiddenTabs = dev.sqdevs.substracker.domain.model.DockId.canonicalOrder.filter { it in state.navPrefs.hidden },
-                                onOpenHiddenTab = { nav.openHiddenTab(it) },
-                                showDock = false,
+                        SubscriptionsListPane(
+                            Modifier.width(leftWidth.dp).fillMaxHeight(), showDock = false,
+                            selectedId = (route as? AppRoute.SubscriptionDetail)?.id
+                                ?: (route as? AppRoute.SubscriptionEdit)?.id
+                                ?: (route as? AppRoute.SubscriptionClone)?.id,
+                        )
+                        Spacer(Modifier.width(fold.hingeWidthDp.dp))
+                        Box(Modifier.weight(1f).fillMaxHeight()) { SubscriptionPaneContent(route) }
+                    } else {
+                        ChannelsListPane(Modifier.width(leftWidth.dp).fillMaxHeight())
+                        Spacer(Modifier.width(fold.hingeWidthDp.dp))
+                        Box(Modifier.weight(1f).fillMaxHeight()) { SettingsPaneContent(route) }
+                    }
+                }
+            } else {
+                val railWidth = AdaptiveLayout.sideRailWidthForDualPaneDp(maxWidth.value).dp
+                Box(Modifier.fillMaxSize()) {
+                    Row(Modifier.fillMaxSize().padding(start = railWidth)) {
+                        if (subDual) {
+                            SubscriptionsListPane(
+                                Modifier.weight(0.40f).fillMaxHeight(), showDock = false,
                                 selectedId = (route as? AppRoute.SubscriptionDetail)?.id
                                     ?: (route as? AppRoute.SubscriptionEdit)?.id
                                     ?: (route as? AppRoute.SubscriptionClone)?.id,
                             )
-                        }
-                        Box(Modifier.weight(0.60f).fillMaxHeight()) {
-                            SubscriptionPaneContent(route)
-                        }
-                    } else {
-                        Box(Modifier.weight(0.42f).fillMaxHeight()) {
-                            ChannelsScreen(
-                                config = config, serverName = serverName, chrome = chrome, onBack = { nav.pop() },
-                                onOpenChannel = { nav.push(AppRoute.ChannelDetail(it)) },
-                                onSaveConfig = { payload, cb -> vm.updateConfig(payload) { ok, msg -> cb(ok, msg ?: if (ok) "配置已保存" else "保存失败") } },
-                            )
-                        }
-                        Box(Modifier.weight(0.58f).fillMaxHeight()) {
-                            SettingsPaneContent(route)
+                            Box(Modifier.weight(0.60f).fillMaxHeight()) {
+                                SubscriptionPaneContent(route)
+                            }
+                        } else {
+                            ChannelsListPane(Modifier.weight(0.42f).fillMaxHeight())
+                            Box(Modifier.weight(0.58f).fillMaxHeight()) {
+                                SettingsPaneContent(route)
+                            }
                         }
                     }
+                    SideRail(
+                        items = dockItems, selectedIndex = selectedIdx,
+                        onSelect = { idx -> dockItems.getOrNull(idx)?.let { nav.selectTab(it.id) } },
+                        onReselect = { idx -> dockItems.getOrNull(idx)?.let { nav.reselectTab(it.id) } },
+                        expanded = railWidth.value >= 196f,
+                        modifier = Modifier.align(Alignment.CenterStart).padding(start = 10.dp),
+                    )
                 }
-                SideRail(
-                    items = dockItems, selectedIndex = selectedIdx,
-                    onSelect = { idx -> dockItems.getOrNull(idx)?.let { nav.selectTab(it.id) } },
-                    onReselect = { idx -> dockItems.getOrNull(idx)?.let { nav.reselectTab(it.id) } },
-                    expanded = railWidth.value >= 196f,
-                    modifier = Modifier.align(Alignment.CenterStart).padding(start = 10.dp),
-                )
             }
         } else {
     stateHolder.SaveableStateProvider(nav.stateKey) {
         key(nav.stateKey) {
             when (route) {
-                AppRoute.Subscriptions -> SubscriptionsScreen(
-                    subscriptions = subscriptions, categories = categories, timezone = timezone,
-                    serverName = serverName, lastSyncAt = state.lastSyncAt, syncing = state.syncing,
-                    offline = state.offline, syncError = state.syncError, chrome = chrome, actions = actions,
-                    onRefresh = { vm.refreshAll() }, onAdd = { nav.push(AppRoute.SubscriptionNew) },
-                    onOpen = { nav.push(AppRoute.SubscriptionDetail(it)) },
-                    onOpenServers = { vm.showLogin() },
-                    onOpenHistory = { nav.push(AppRoute.History(it)) },
-                    hiddenTabs = dev.sqdevs.substracker.domain.model.DockId.canonicalOrder.filter { it in state.navPrefs.hidden },
-                    onOpenHiddenTab = { nav.openHiddenTab(it) },
-                )
+                AppRoute.Subscriptions -> SubscriptionsListPane(Modifier.fillMaxSize(), showDock = true)
                 AppRoute.Dashboard -> DashboardScreen(
                     stats = state.dashboard, loading = state.dashboardLoading, error = state.dashboardError,
                     timezone = timezone, serverName = serverName, subscriptions = subscriptions, chrome = chrome,

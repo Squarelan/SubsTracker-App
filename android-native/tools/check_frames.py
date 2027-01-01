@@ -39,15 +39,24 @@ def inspect_image(p: Path):
             raise ValueError(f"blank or low-variance image mean={stats.mean[0]:.1f} stddev={stats.stddev[0]:.1f}")
         return {"width": size[0], "height": size[1], "thumb_sha256": hashlib.sha256(thumb.tobytes()).hexdigest()}
 
-def check_three_rounds(root: Path, captures: dict[str, dict]):
+def check_three_rounds(root: Path, captures: dict[str, dict], required_ids: list[str] | None = None):
     errors, report = [], {}
     auto_ids = [i for i, r in captures.items() if r["channel"] == "自动化"]
+    if required_ids is not None:
+        unknown = [i for i in required_ids if i not in captures or captures[i]["channel"] != "自动化"]
+        if unknown:
+            errors.append(f"manifest contains non-automated/unknown ids: {sorted(set(unknown))}")
+        auto_ids = [i for i in required_ids if i in captures and captures[i]["channel"] == "自动化"]
+        if not auto_ids:
+            errors.append("manifest has no automated checkpoint ids")
+    round_set = set(auto_ids)
+    theme_thumbs: dict[str, dict[str, Image.Image]] = {}
     for theme in ("light", "dark"):
         dirs = [root / theme / f"r{i}" for i in (1, 2, 3)]
         for d in dirs:
             actual = {f.stem for f in d.glob("*.png")}
-            if actual != set(auto_ids):
-                errors.append(f"{d}: expected set differs {sorted(actual ^ set(auto_ids))}")
+            if actual != round_set:
+                errors.append(f"{d}: expected set differs {sorted(actual ^ round_set)}")
         thumbs, digests = [], [{} for _ in dirs]
         for i, d in enumerate(dirs):
             for name in auto_ids:
@@ -75,7 +84,17 @@ def check_three_rounds(root: Path, captures: dict[str, dict]):
                 report[f"{theme}/{name}"] = round(worst, 3)
                 if worst > 5:
                     errors.append(f"{theme}/{name}: MAE {worst:.3f}")
-    return errors, report
+        theme_thumbs[theme] = {name: ims[0] for name, ims in by_name.items() if ims}
+    # The same checkpoint in light and dark must render differently.
+    for name in auto_ids:
+        if name in theme_thumbs.get("light", {}) and name in theme_thumbs.get("dark", {}):
+            diff = sum(ImageStat.Stat(ImageChops.difference(
+                theme_thumbs["light"][name], theme_thumbs["dark"][name]
+            )).mean) / 3
+            report[f"light-dark/{name}"] = round(diff, 3)
+            if diff < 0.5:
+                errors.append(f"{name}: light/dark captures are nearly identical (diff {diff:.3f})")
+    return errors, report, sorted(round_set)
 
 def main() -> int:
     ap = argparse.ArgumentParser()
@@ -84,6 +103,9 @@ def main() -> int:
     ap.add_argument("--baseline", type=Path, default=DEFAULTS["baseline"])
     ap.add_argument("--report", type=Path, default=DEFAULTS["report"])
     ap.add_argument("--three-round-root", type=Path)
+    ap.add_argument("--rounds-manifest", type=Path, help="JSON manifest with ids captured for the three-round run")
+    ap.add_argument("--rounds-report", type=Path, help="optional separate JSON output path for three-round MAE results")
+    ap.add_argument("--require-round-set", action="store_true", help="fail when round directories do not match the manifest id set")
     ap.add_argument("--update-baseline", action="store_true")
     ap.add_argument("--require-complete", action="store_true", help="fail unless all 96 automated checkpoints have evidence")
     a = ap.parse_args()
@@ -168,10 +190,24 @@ def main() -> int:
     if a.require_complete and len(auto_captured) != 96:
         errors.append(f"automated capture coverage incomplete: {len(auto_captured)}/96")
 
-    round_errors, round_report = [], {}
+    round_errors, round_report, round_ids = [], {}, []
     if a.three_round_root:
-        round_errors, round_report = check_three_rounds(a.three_round_root, captures)
+        required_ids = None
+        if a.rounds_manifest:
+            try:
+                manifest = json.loads(a.rounds_manifest.read_text(encoding="utf-8"))
+                ids = manifest.get("ids", [])
+                if not isinstance(ids, list) or not ids:
+                    raise ValueError("manifest.ids must be a non-empty array")
+                required_ids = [str(i) for i in ids]
+                if manifest.get("rounds") not in (None, 3) or set(manifest.get("themes", ["light", "dark"])) != {"light", "dark"}:
+                    raise ValueError("manifest must declare themes light+dark and 3 rounds")
+            except Exception as e:
+                errors.append(f"rounds manifest invalid: {e}")
+        round_errors, round_report, round_ids = check_three_rounds(a.three_round_root, captures, required_ids)
         errors.extend(round_errors)
+        if a.require_round_set and a.rounds_manifest and not round_errors:
+            print(f"three-round set verified: {len(round_ids)} checkpoints x light/dark x 3 rounds")
 
     report = {
         "expected": len(captures), "automated": len(auto_ids), "real": len(real_ids),
@@ -182,10 +218,16 @@ def main() -> int:
         "captured_ids": sorted(captured_ids), "pending_automated": sorted(set(auto_ids) - set(auto_captured)),
         "pending_real": sorted(set(real_ids) - set(real_captured)), "unmapped_files": unmapped,
         "three_round_available": bool(a.three_round_root), "three_round_errors": round_errors,
-        "three_round_mae": round_report,
+        "three_round_checkpoints": len(round_ids), "three_round_mae": round_report,
     }
     a.report.parent.mkdir(parents=True, exist_ok=True)
     a.report.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if a.rounds_report:
+        a.rounds_report.parent.mkdir(parents=True, exist_ok=True)
+        a.rounds_report.write_text(json.dumps({
+            "checkpoints": round_ids, "errors": round_errors, "mae": round_report,
+            "passed": not round_errors,
+        }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"checkpoints {len(captured_ids)}/{len(captures)} (auto {len(auto_captured)}/{len(auto_ids)}, real {len(real_captured)}/{len(real_ids)}); images={len(images)}; errors={len(errors)}; warnings={len(warnings)}")
     for e in errors[:20]: print("ERROR", e)
     for w in warnings[:10]: print("WARN", w)

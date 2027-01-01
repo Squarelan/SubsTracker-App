@@ -14,14 +14,24 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.lifecycleScope
+import androidx.window.layout.FoldingFeature
+import androidx.window.layout.WindowInfoTracker
+import dev.sqdevs.substracker.design.glass.FoldLayoutPolicy
+import dev.sqdevs.substracker.design.glass.FoldInfo
+import dev.sqdevs.substracker.design.glass.LocalFoldInfo
+import kotlinx.coroutines.launch
 import dev.sqdevs.substracker_app.ui.SubsTrackerRoot
 
 class MainActivity : FragmentActivity() {
     private var privacyOverlay: FrameLayout? = null
     private var privacyMark: ImageView? = null
     private var privacyDark: Boolean? = null
+    private val foldInfo = mutableStateOf(FoldInfo())
 
     private val graph get() = (application as SubsTrackerApplication).graph
 
@@ -32,8 +42,45 @@ class MainActivity : FragmentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             setRecentsScreenshotEnabled(false)
         }
-        setContent { SubsTrackerRoot() }
+        observeWindowLayout()
+        setContent {
+            CompositionLocalProvider(LocalFoldInfo provides foldInfo.value) {
+                SubsTrackerRoot()
+            }
+        }
         handleIntent(intent)
+    }
+
+    private fun observeWindowLayout() {
+        lifecycleScope.launch {
+            runCatching {
+                WindowInfoTracker.getOrCreate(this@MainActivity).windowLayoutInfo(this@MainActivity).collect { layout ->
+                    val feature = layout.displayFeatures.filterIsInstance<FoldingFeature>().firstOrNull()
+                    if (feature == null) {
+                        foldInfo.value = FoldInfo()
+                    } else {
+                        val bounds = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            windowManager.currentWindowMetrics.bounds
+                        } else null
+                        val widthPx = bounds?.width() ?: resources.displayMetrics.widthPixels
+                        val heightPx = bounds?.height() ?: resources.displayMetrics.heightPixels
+                        val fb = feature.bounds
+                        foldInfo.value = FoldLayoutPolicy.fromFeature(
+                            windowWidthPx = widthPx,
+                            windowHeightPx = heightPx,
+                            density = resources.displayMetrics.density,
+                            hingeLeftPx = fb.left,
+                            hingeTopPx = fb.top,
+                            hingeRightPx = fb.right,
+                            hingeBottomPx = fb.bottom,
+                            vertical = feature.orientation == FoldingFeature.Orientation.VERTICAL,
+                            halfOpened = feature.state == FoldingFeature.State.HALF_OPENED,
+                            separating = feature.isSeparating,
+                        )
+                    }
+                }
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

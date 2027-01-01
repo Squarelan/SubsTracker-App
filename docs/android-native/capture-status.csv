@@ -1,78 +1,78 @@
 ID,页面,场景,断言,渠道,检查点状态,证据,备注
-A01-cold-lock,A01,启动与应用锁,启用锁杀进程重启，取消→成功→再次 resumed 不二次弹；后台 3 秒不锁，6 秒锁一次。,自动化,待采集,,
+A01-cold-lock,A01,启动与应用锁,启用锁杀进程重启，取消→成功→再次 resumed 不二次弹；后台 3 秒不锁，6 秒锁一次。,自动化,已采集,docs/android-native/evidence/auto/light/A01-cold-lock.png;docs/android-native/evidence/auto/dark/A01-cold-lock.png,AutoCaptureTest light/dark ×3；MAE 见 evidence/auto-rounds-report.json
 A01-cover,A01,启动与应用锁,启用锁杀进程重启，取消→成功→再次 resumed 不二次弹；后台 3 秒不锁，6 秒锁一次。,真机,待真机验收,,
-A02-login,A02,登录与首次连接,旧实例 A 在线，新增 B 验证失败仍能回 A；登录后重启归属正确。,自动化,已采集,docs/android-native/evidence/screenshots/A02-login-light.png,复用了阶段验收截图；完整三轮矩阵待补齐
-A02-login-error,A02,登录与首次连接,旧实例 A 在线，新增 B 验证失败仍能回 A；登录后重启归属正确。,自动化,待采集,,
+A02-login,A02,登录与首次连接,旧实例 A 在线，新增 B 验证失败仍能回 A；登录后重启归属正确。,自动化,已采集,docs/android-native/evidence/auto/light/A02-login.png;docs/android-native/evidence/auto/dark/A02-login.png,AutoCaptureTest light/dark ×3；MAE 见 evidence/auto-rounds-report.json
+A02-login-error,A02,登录与首次连接,旧实例 A 在线，新增 B 验证失败仍能回 A；登录后重启归属正确。,自动化,已采集,docs/android-native/evidence/auto/light/A02-login-error.png;docs/android-native/evidence/auto/dark/A02-login-error.png,AutoCaptureTest light/dark ×3；MAE 见 evidence/auto-rounds-report.json
 A03-servers,A03,实例管理,编辑非活动 B 不抢占 A；A/B 同订阅 ID 的图标、提醒、缓存互不串；返回显示新名称。,自动化,待采集,,
 A03-server-edit,A03,实例管理,编辑非活动 B 不抢占 A；A/B 同订阅 ID 的图标、提醒、缓存互不串；返回显示新名称。,自动化,待采集,,
-S01-list,S01,订阅首页,"1,000 条滚动、切换搜索、列表最后一行、TalkBack 操作；活跃含逾期，计数不可直接相加。",自动化,已采集,docs/android-native/evidence/screenshots/S01-list-light.png;docs/android-native/evidence/screenshots/S01-list-dark.png,复用了阶段验收截图；完整三轮矩阵待补齐
+S01-list,S01,订阅首页,"1,000 条滚动、切换搜索、列表最后一行、TalkBack 操作；活跃含逾期，计数不可直接相加。",自动化,已采集,docs/android-native/evidence/auto/light/S01-list.png;docs/android-native/evidence/auto/dark/S01-list.png,AutoCaptureTest light/dark ×3；MAE 见 evidence/auto-rounds-report.json
 S01-scrolled,S01,订阅首页,"1,000 条滚动、切换搜索、列表最后一行、TalkBack 操作；活跃含逾期，计数不可直接相加。",自动化,待采集,,
 S01-last-row,S01,订阅首页,"1,000 条滚动、切换搜索、列表最后一行、TalkBack 操作；活跃含逾期，计数不可直接相加。",自动化,待采集,,
-S01-empty,S01,订阅首页,"1,000 条滚动、切换搜索、列表最后一行、TalkBack 操作；活跃含逾期，计数不可直接相加。",自动化,待采集,,
+S01-empty,S01,订阅首页,"1,000 条滚动、切换搜索、列表最后一行、TalkBack 操作；活跃含逾期，计数不可直接相加。",自动化,已采集,docs/android-native/evidence/auto/light/S01-empty.png;docs/android-native/evidence/auto/dark/S01-empty.png,AutoCaptureTest light/dark ×3；MAE 见 evidence/auto-rounds-report.json
 S02-search,S02,搜索、筛选与排序,输入 GitHub → 详情 → 返回保留搜索；改筛选取消与应用结果不同。,自动化,待采集,,
-S02-filter,S02,搜索、筛选与排序,输入 GitHub → 详情 → 返回保留搜索；改筛选取消与应用结果不同。,自动化,待采集,,
+S02-filter,S02,搜索、筛选与排序,输入 GitHub → 详情 → 返回保留搜索；改筛选取消与应用结果不同。,自动化,已采集,docs/android-native/evidence/auto/light/S02-filter.png;docs/android-native/evidence/auto/dark/S02-filter.png,AutoCaptureTest light/dark ×3；MAE 见 evidence/auto-rounds-report.json
 S02-zero,S02,搜索、筛选与排序,输入 GitHub → 详情 → 返回保留搜索；改筛选取消与应用结果不同。,自动化,待采集,,
-S03-detail,S03,订阅详情,同名 ID 选中正确，删后清详情和 Widget，停用后退出临期。,自动化,已采集,docs/android-native/evidence/screenshots/S03-detail-light.png,复用了阶段验收截图；完整三轮矩阵待补齐
-S03-more,S03,订阅详情,同名 ID 选中正确，删后清详情和 Widget，停用后退出临期。,自动化,待采集,,
+S03-detail,S03,订阅详情,同名 ID 选中正确，删后清详情和 Widget，停用后退出临期。,自动化,已采集,docs/android-native/evidence/auto/light/S03-detail.png;docs/android-native/evidence/auto/dark/S03-detail.png,AutoCaptureTest light/dark ×3；MAE 见 evidence/auto-rounds-report.json
+S03-more,S03,订阅详情,同名 ID 选中正确，删后清详情和 Widget，停用后退出临期。,自动化,已采集,docs/android-native/evidence/auto/light/S03-more.png;docs/android-native/evidence/auto/dark/S03-more.png,AutoCaptureTest light/dark ×3；MAE 见 evidence/auto-rounds-report.json
 S03-delete-confirm,S03,订阅详情,同名 ID 选中正确，删后清详情和 Widget，停用后退出临期。,自动化,待采集,,
-S04-create,S04,新建与克隆,连点仅一笔新建。图标保存失败可单独重试；回列表定位并突出新行。,自动化,已采集,docs/android-native/evidence/screenshots/S04-form-light.png,复用了阶段验收截图；完整三轮矩阵待补齐
-S04-clone,S04,新建与克隆,连点仅一笔新建。图标保存失败可单独重试；回列表定位并突出新行。,自动化,待采集,,
+S04-create,S04,新建与克隆,连点仅一笔新建。图标保存失败可单独重试；回列表定位并突出新行。,自动化,已采集,docs/android-native/evidence/auto/light/S04-create.png;docs/android-native/evidence/auto/dark/S04-create.png,AutoCaptureTest light/dark ×3；MAE 见 evidence/auto-rounds-report.json
+S04-clone,S04,新建与克隆,连点仅一笔新建。图标保存失败可单独重试；回列表定位并突出新行。,自动化,已采集,docs/android-native/evidence/auto/light/S04-clone.png;docs/android-native/evidence/auto/dark/S04-clone.png,AutoCaptureTest light/dark ×3；MAE 见 evidence/auto-rounds-report.json
 S04-discard,S04,新建与克隆,连点仅一笔新建。图标保存失败可单独重试；回列表定位并突出新行。,自动化,待采集,,
-S05-edit,S05,编辑,仅改备注、开始日、规则、启停、自动续订均检测脏状态。重开后核验无重复付款。,自动化,待采集,,
+S05-edit,S05,编辑,仅改备注、开始日、规则、启停、自动续订均检测脏状态。重开后核验无重复付款。,自动化,已采集,docs/android-native/evidence/auto/light/S05-edit.png;docs/android-native/evidence/auto/dark/S05-edit.png,AutoCaptureTest light/dark ×3；MAE 见 evidence/auto-rounds-report.json
 S05-edit-conflict,S05,编辑,仅改备注、开始日、规则、启停、自动续订均检测脏状态。重开后核验无重复付款。,自动化,待采集,,
 S06-calculator,S06,金额、币种、分类,真实点击键盘入口，旋转和输入法切换不关闭，取消不污染父草稿。,自动化,待采集,,
 S06-category,S06,金额、币种、分类,真实点击键盘入口，旋转和输入法切换不关闭，取消不污染父草稿。,自动化,待采集,,
-S07-date,S07,日期与周期,1900/2100、二月末、DST 和东西半球；反复开关开始/到期选择器不自动关闭。,自动化,待采集,,
+S07-date,S07,日期与周期,1900/2100、二月末、DST 和东西半球；反复开关开始/到期选择器不自动关闭。,自动化,已采集,docs/android-native/evidence/auto/light/S07-date.png;docs/android-native/evidence/auto/dark/S07-date.png,AutoCaptureTest light/dark ×3；MAE 见 evidence/auto-rounds-report.json
 S07-lunar,S07,日期与周期,1900/2100、二月末、DST 和东西半球；反复开关开始/到期选择器不自动关闭。,自动化,待采集,,
-S08-renew,S08,续订,模拟写入后丢响应、未写入、延迟写入、关闭重开和两个入口并发。,自动化,已采集,docs/android-native/evidence/screenshots/S08-renew-sheet-light.png,复用了阶段验收截图；完整三轮矩阵待补齐
+S08-renew,S08,续订,模拟写入后丢响应、未写入、延迟写入、关闭重开和两个入口并发。,自动化,已采集,docs/android-native/evidence/auto/light/S08-renew.png;docs/android-native/evidence/auto/dark/S08-renew.png,AutoCaptureTest light/dark ×3；MAE 见 evidence/auto-rounds-report.json
 S08-verify,S08,续订,模拟写入后丢响应、未写入、延迟写入、关闭重开和两个入口并发。,自动化,待采集,,
-S09-payment,S09,付款历史与编辑,编辑与删除后从仪表盘返回，支付笔数和金额均匹配。,自动化,待采集,,
+S09-payment,S09,付款历史与编辑,编辑与删除后从仪表盘返回，支付笔数和金额均匹配。,自动化,已采集,docs/android-native/evidence/auto/light/S09-payment.png;docs/android-native/evidence/auto/dark/S09-payment.png,AutoCaptureTest light/dark ×3；MAE 见 evidence/auto-rounds-report.json
 S09-payment-delete,S09,付款历史与编辑,编辑与删除后从仪表盘返回，支付笔数和金额均匹配。,自动化,待采集,,
-R01-rules,R01,提醒规则与模板,规则编辑→日期或模板→返回仅退一层，关掉规则后重启仍关。,自动化,待采集,,
+R01-rules,R01,提醒规则与模板,规则编辑→日期或模板→返回仅退一层，关掉规则后重启仍关。,自动化,已采集,docs/android-native/evidence/auto/light/R01-rules.png;docs/android-native/evidence/auto/dark/R01-rules.png,AutoCaptureTest light/dark ×3；MAE 见 evidence/auto-rounds-report.json
 R01-rule-item,R01,提醒规则与模板,规则编辑→日期或模板→返回仅退一层，关掉规则后重启仍关。,自动化,待采集,,
 R01-template,R01,提醒规则与模板,规则编辑→日期或模板→返回仅退一层，关掉规则后重启仍关。,自动化,待采集,,
 R02-ack,R02,逾期确认与设备排程,一次保存只一次写，刷新不重复通知，确认停止当前规则，换服清除旧计划。,自动化,待采集,,
 R02-reconcile-error,R02,逾期确认与设备排程,一次保存只一次写，刷新不重复通知，确认停止当前规则，换服清除旧计划。,自动化,待采集,,
-D01-dashboard,D01,仪表盘与临期明细,四条分别 0/1/5/7，付款跨日；钻取续订→编辑删除付款→返回看计数和总额。,自动化,已采集,docs/android-native/evidence/screenshots/D01-dashboard-light.png;docs/android-native/evidence/screenshots/D01-dashboard-dark.png,复用了阶段验收截图；完整三轮矩阵待补齐
+D01-dashboard,D01,仪表盘与临期明细,四条分别 0/1/5/7，付款跨日；钻取续订→编辑删除付款→返回看计数和总额。,自动化,已采集,docs/android-native/evidence/auto/light/D01-dashboard.png;docs/android-native/evidence/auto/dark/D01-dashboard.png,AutoCaptureTest light/dark ×3；MAE 见 evidence/auto-rounds-report.json
 D01-due7,D01,仪表盘与临期明细,四条分别 0/1/5/7，付款跨日；钻取续订→编辑删除付款→返回看计数和总额。,自动化,待采集,,
 D01-payments,D01,仪表盘与临期明细,四条分别 0/1/5/7，付款跨日；钻取续订→编辑删除付款→返回看计数和总额。,自动化,待采集,,
 D01-breakdown,D01,仪表盘与临期明细,四条分别 0/1/5/7，付款跨日；钻取续订→编辑删除付款→返回看计数和总额。,自动化,待采集,,
-L01-logs,L01,通知和调度日志,追加失败保留前页；宽屏筛选掉当前项清详情；敏感哨兵不出现在文本/剪贴板。,自动化,已采集,docs/android-native/evidence/screenshots/L01-logs-light.png;docs/android-native/evidence/screenshots/TAB07-logs-wide-light.png,复用了阶段验收截图；完整三轮矩阵待补齐
+L01-logs,L01,通知和调度日志,追加失败保留前页；宽屏筛选掉当前项清详情；敏感哨兵不出现在文本/剪贴板。,自动化,已采集,docs/android-native/evidence/auto/light/L01-logs.png;docs/android-native/evidence/auto/dark/L01-logs.png,AutoCaptureTest light/dark ×3；MAE 见 evidence/auto-rounds-report.json
 L01-log-detail,L01,通知和调度日志,追加失败保留前页；宽屏筛选掉当前项清详情；敏感哨兵不出现在文本/剪贴板。,自动化,待采集,,
 L01-scheduler,L01,通知和调度日志,追加失败保留前页；宽屏筛选掉当前项清详情；敏感哨兵不出现在文本/剪贴板。,自动化,待采集,,
-T01-settings,T01,设置首页,深浅色、超长实例名、系统大字和回退位置。,自动化,已采集,docs/android-native/evidence/screenshots/T01-settings-light.png,复用了阶段验收截图；完整三轮矩阵待补齐
+T01-settings,T01,设置首页,深浅色、超长实例名、系统大字和回退位置。,自动化,已采集,docs/android-native/evidence/auto/light/T01-settings.png;docs/android-native/evidence/auto/dark/T01-settings.png,AutoCaptureTest light/dark ×3；MAE 见 evidence/auto-rounds-report.json
 T01-settings-error,T01,设置首页,深浅色、超长实例名、系统大字和回退位置。,自动化,待采集,,
-T02-account,T02,管理员账号与应用锁,改密与刷新并发，旧 401 不清新会话；测试生物识别取消、不可用与设备凭据。,自动化,待采集,,
+T02-account,T02,管理员账号与应用锁,改密与刷新并发，旧 401 不清新会话；测试生物识别取消、不可用与设备凭据。,自动化,已采集,docs/android-native/evidence/auto/light/T02-account.png;docs/android-native/evidence/auto/dark/T02-account.png,AutoCaptureTest light/dark ×3；MAE 见 evidence/auto-rounds-report.json
 T02-lock,T02,管理员账号与应用锁,改密与刷新并发，旧 401 不清新会话；测试生物识别取消、不可用与设备凭据。,自动化,待采集,,
-T03-schedule,T03,时区与调度,跨午夜、DST、重复时间、非法时间、保存失败后草稿保留。,自动化,已采集,docs/android-native/evidence/screenshots/T03-schedule-light.png,复用了阶段验收截图；完整三轮矩阵待补齐
+T03-schedule,T03,时区与调度,跨午夜、DST、重复时间、非法时间、保存失败后草稿保留。,自动化,已采集,docs/android-native/evidence/auto/light/T03-schedule.png;docs/android-native/evidence/auto/dark/T03-schedule.png,AutoCaptureTest light/dark ×3；MAE 见 evidence/auto-rounds-report.json
 T03-timezone,T03,时区与调度,跨午夜、DST、重复时间、非法时间、保存失败后草稿保留。,自动化,待采集,,
-T04-channels,T04,通知渠道列表,逐行可达，快速切换不丢其他渠道。,自动化,已采集,docs/android-native/evidence/screenshots/T04-channels-light.png;docs/android-native/evidence/screenshots/TAB08-channels-dual-pane-light.png,复用了阶段验收截图；完整三轮矩阵待补齐
-T05-channel,T05,渠道详情和试发,11 渠道逐项检查、32 字段映射；测试替身记录试发零配置写入。,自动化,已采集,docs/android-native/evidence/screenshots/T05-telegram-light.png,复用了阶段验收截图；完整三轮矩阵待补齐
+T04-channels,T04,通知渠道列表,逐行可达，快速切换不丢其他渠道。,自动化,已采集,docs/android-native/evidence/auto/light/T04-channels.png;docs/android-native/evidence/auto/dark/T04-channels.png,AutoCaptureTest light/dark ×3；MAE 见 evidence/auto-rounds-report.json
+T05-channel,T05,渠道详情和试发,11 渠道逐项检查、32 字段映射；测试替身记录试发零配置写入。,自动化,已采集,docs/android-native/evidence/auto/light/T05-channel.png;docs/android-native/evidence/auto/dark/T05-channel.png,AutoCaptureTest light/dark ×3；MAE 见 evidence/auto-rounds-report.json
 T05-bark-success,T05,渠道详情和试发,11 渠道逐项检查、32 字段映射；测试替身记录试发零配置写入。,自动化,待采集,,
 T05-bark-failure,T05,渠道详情和试发,11 渠道逐项检查、32 字段映射；测试替身记录试发零配置写入。,自动化,待采集,,
 T05-webhook,T05,渠道详情和试发,11 渠道逐项检查、32 字段映射；测试替身记录试发零配置写入。,自动化,待采集,,
-T06-integration,T06,MCP 与第三方 API,加上渠道共 14 密钥三态，检查配置响应、日志与错误文案。,自动化,已采集,docs/android-native/evidence/screenshots/T06-mcp-light.png,复用了阶段验收截图；完整三轮矩阵待补齐
+T06-integration,T06,MCP 与第三方 API,加上渠道共 14 密钥三态，检查配置响应、日志与错误文案。,自动化,已采集,docs/android-native/evidence/auto/light/T06-integration.png;docs/android-native/evidence/auto/dark/T06-integration.png,AutoCaptureTest light/dark ×3；MAE 见 evidence/auto-rounds-report.json
 T06-copy-confirm,T06,MCP 与第三方 API,加上渠道共 14 密钥三态，检查配置响应、日志与错误文案。,自动化,待采集,,
-T07-backup,T07,备份与恢复,旧备份、新备份、空覆盖、超限 1 字节、错误 JSON、预检后切服；校验图标与静音规则。,自动化,已采集,docs/android-native/evidence/screenshots/T07-backup-light.png,复用了阶段验收截图；完整三轮矩阵待补齐
+T07-backup,T07,备份与恢复,旧备份、新备份、空覆盖、超限 1 字节、错误 JSON、预检后切服；校验图标与静音规则。,自动化,已采集,docs/android-native/evidence/auto/light/T07-backup.png;docs/android-native/evidence/auto/dark/T07-backup.png,AutoCaptureTest light/dark ×3；MAE 见 evidence/auto-rounds-report.json
 T07-restore-review,T07,备份与恢复,旧备份、新备份、空覆盖、超限 1 字节、错误 JSON、预检后切服；校验图标与静音规则。,自动化,已采集,docs/android-native/evidence/screenshots/T10-backup-preflight-light.png;docs/android-native/evidence/screenshots/T12-backup-invalid-light.png;docs/android-native/evidence/screenshots/T13-backup-oversize-light.png,复用了阶段验收截图；完整三轮矩阵待补齐
 T07-restore-result,T07,备份与恢复,旧备份、新备份、空覆盖、超限 1 字节、错误 JSON、预检后切服；校验图标与静音规则。,自动化,已采集,docs/android-native/evidence/screenshots/T11-backup-import-result-light.png,复用了阶段验收截图；完整三轮矩阵待补齐
-T08-notify,T08,本地通知与小组件,杀进程、设备重启、换服与应用锁，主屏 2×2 和 4×2 查看与点击校验。,自动化,待采集,,
+T08-notify,T08,本地通知与小组件,杀进程、设备重启、换服与应用锁，主屏 2×2 和 4×2 查看与点击校验。,自动化,已采集,docs/android-native/evidence/auto/light/T08-notify.png;docs/android-native/evidence/auto/dark/T08-notify.png,AutoCaptureTest light/dark ×3；MAE 见 evidence/auto-rounds-report.json
 T08-notify-denied,T08,本地通知与小组件,杀进程、设备重启、换服与应用锁，主屏 2×2 和 4×2 查看与点击校验。,自动化,待采集,,
 T08-widget,T08,本地通知与小组件,杀进程、设备重启、换服与应用锁，主屏 2×2 和 4×2 查看与点击校验。,真机,待真机验收,,
-T09-theme,T09,外观与导航,预览和实装同一渲染组件，重启保留顺序、颜色和搜索行为。,自动化,待采集,,
+T09-theme,T09,外观与导航,预览和实装同一渲染组件，重启保留顺序、颜色和搜索行为。,自动化,已采集,docs/android-native/evidence/auto/light/T09-theme.png;docs/android-native/evidence/auto/dark/T09-theme.png,AutoCaptureTest light/dark ×3；MAE 见 evidence/auto-rounds-report.json
 T09-dock,T09,外观与导航,预览和实装同一渲染组件，重启保留顺序、颜色和搜索行为。,自动化,已采集,docs/android-native/evidence/screenshots/T09-appearance-light.png,复用了阶段验收截图；完整三轮矩阵待补齐
-T09-glass,T09,外观与导航,预览和实装同一渲染组件，重启保留顺序、颜色和搜索行为。,自动化,待采集,,
+T09-glass,T09,外观与导航,预览和实装同一渲染组件，重启保留顺序、颜色和搜索行为。,自动化,已采集,docs/android-native/evidence/auto/light/T09-glass.png;docs/android-native/evidence/auto/dark/T09-glass.png,AutoCaptureTest light/dark ×3；MAE 见 evidence/auto-rounds-report.json
 T09-preset,T09,外观与导航,预览和实装同一渲染组件，重启保留顺序、颜色和搜索行为。,自动化,待采集,,
-T10-update,T10,版本与更新,损坏包、低版本、签名不符、安装权限拒绝、下载中断。,自动化,待采集,,
+T10-update,T10,版本与更新,损坏包、低版本、签名不符、安装权限拒绝、下载中断。,自动化,已采集,docs/android-native/evidence/auto/light/T10-update.png;docs/android-native/evidence/auto/dark/T10-update.png,AutoCaptureTest light/dark ×3；MAE 见 evidence/auto-rounds-report.json
 T10-update-failed,T10,版本与更新,损坏包、低版本、签名不符、安装权限拒绝、下载中断。,自动化,待采集,,
 N01-shell,N01,主导航与全局更多,顶部折叠、底部滚缩、点击穿透和 TalkBack 逐一检查。,自动化,待采集,,
 N01-hidden-menu,N01,主导航与全局更多,顶部折叠、底部滚缩、点击穿透和 TalkBack 逐一检查。,自动化,待采集,,
 N02-deep-link,N02,深链与外部唤醒,相同 ID 的 A/B、中文与斜杠编码、隐藏日志、重复投递。,自动化,待采集,,
 N02-cross-server,N02,深链与外部唤醒,相同 ID 的 A/B、中文与斜杠编码、隐藏日志、重复投递。,自动化,待采集,,
-I01-icon-picker,I01,订阅图标选择,36 符号、10 色、组合 Emoji、取消、重启和三端互读。,自动化,已采集,docs/android-native/evidence/screenshots/I01-icon-picker-light.png,复用了阶段验收截图；完整三轮矩阵待补齐
+I01-icon-picker,I01,订阅图标选择,36 符号、10 色、组合 Emoji、取消、重启和三端互读。,自动化,已采集,docs/android-native/evidence/auto/light/I01-icon-picker.png;docs/android-native/evidence/auto/dark/I01-icon-picker.png,AutoCaptureTest light/dark ×3；MAE 见 evidence/auto-rounds-report.json
 I01-icon-custom,I01,订阅图标选择,36 符号、10 色、组合 Emoji、取消、重启和三端互读。,自动化,待采集,,
 I01-icon-auto,I01,订阅图标选择,36 符号、10 色、组合 Emoji、取消、重启和三端互读。,自动化,待采集,,
-I02-icon-conflict,I02,同步冲突与迁移,A/B 同 ID、本机旧图标、复位墓碑、两台同时写入。,自动化,待采集,,
+I02-icon-conflict,I02,同步冲突与迁移,A/B 同 ID、本机旧图标、复位墓碑、两台同时写入。,自动化,已采集,docs/android-native/evidence/auto/light/I02-icon-conflict.png;docs/android-native/evidence/auto/dark/I02-icon-conflict.png,AutoCaptureTest light/dark ×3；MAE 见 evidence/auto-rounds-report.json
 W01-tablet,W01,平板和折叠屏,360→840→1280→390，旋转、分屏、折叠、键盘、焦点与锚点检查。,自动化,已采集,docs/android-native/evidence/screenshots/TAB01-list-light.png;docs/android-native/evidence/screenshots/TAB02-dashboard-light.png;docs/android-native/evidence/screenshots/TAB03-dual-pane-list-light.png;docs/android-native/evidence/screenshots/TAB04-dual-pane-detail-light.png;docs/android-native/evidence/screenshots/TAB05-font2-dual-pane-light.png;docs/android-native/evidence/screenshots/API24-list-light.png;docs/android-native/evidence/screenshots/API33-list-light.png;docs/android-native/evidence/screenshots/RELEASE-https-list-api31.png;docs/android-native/evidence/screenshots/TAB06-dashboard-wide-light.png,复用了阶段验收截图；完整三轮矩阵待补齐
 W01-resize,W01,平板和折叠屏,360→840→1280→390，旋转、分屏、折叠、键盘、焦点与锚点检查。,自动化,待采集,,
 W01-fold,W01,平板和折叠屏,360→840→1280→390，旋转、分屏、折叠、键盘、焦点与锚点检查。,真机,待真机验收,,
