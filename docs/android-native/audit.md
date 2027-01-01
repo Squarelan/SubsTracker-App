@@ -4,7 +4,7 @@
 
 - 起点：`75c8c697296b3ecd33840b71e394fbd7404e74b5`（`feat/android-r2/ci`）。
 - 开发分支：`feat/android-native-compose`。
-- 实现提交：`9b244bd16bac17dbd813eb3f03a60912c6851207`（初始原生重构）+ `c5577e9112de161376a75768d8c041f3aeb6b0ba`（WorkManager 图标队列）+ `d5ceabc280e31755f9ebe5446892342b6b440f03`（API24 URLEncoder 兼容修复）+ `d7ccdc4f56644168ccff992c0904a4c9fd7f9eb1`（R8 保留规则）。
+- 实现提交：`9b244bd16bac17dbd813eb3f03a60912c6851207`（初始原生重构）+ `c5577e9112de161376a75768d8c041f3aeb6b0ba`（WorkManager 图标队列）+ `d5ceabc280e31755f9ebe5446892342b6b440f03`（API24 URLEncoder 兼容修复）+ `d7ccdc4f56644168ccff992c0904a4c9fd7f9eb1`（R8 保留规则）+ `874c5dc862c6569d41794ce229bb9451699c77f5`（订阅列表/删除测试）。
 - 相对起点只新增：`.github/workflows/android-native-ci.yml`、`android-native/**`、`docs/android-native/**`。`lib/`、旧 `android/`、`ios/`、`web/`、`pubspec*`、既有 workflow 均为 0 改动（`git diff --name-only 75c8c69..HEAD` 可复核）。
 - 未 push、未合并、未打 tag、未发布、未部署。旧 Flutter 工程保留。
 
@@ -33,19 +33,21 @@
 - 图标 outbox 抽为共享 `IconOutboxFlusher`（每实例串行、超时同 mutationId 重试、409 停止队列、损坏/404 清理），由前台刷新、ConnectivityManager 回网、WorkManager 约束 Worker 共用；新增 7 条 JVM 单测（data 共 16 tests）。
 - API 35 模拟器实测：断网改图标进入「图标待同步」；回网自动 flush 服务端 revision 4；再次断网排队后杀进程，回网由 WorkManager 拉起进程执行 `IconOutboxWorker` SUCCESS，服务端 revision 5、outbox 0。
 - SAF 备份端到端：DocumentsUI 选择合法 JSON 完成合并恢复并回显服务端统计（订阅 1/规则 3/分类 5/图标 2/1/1/0）；非法 JSON 与 5MiB+1 文件均在预检阶段拒绝。
-- 新增 API 35 平板 AVD（2560×1600@320dpi，1280×800dp）4 条 instrumentation 全 PASS，已保存平板列表/仪表盘截图。
+- 新增 API 35 平板 AVD（2560×1600@320dpi，1280×800dp）instrumentation 全 PASS，已保存平板列表/仪表盘截图。
 
 ## 5. API 24 兼容修复（d5ceabc）
 
 - 在 Android 7.0（API 24）模拟器真实登录后复现 `WidgetSnapshot.fromAppData` 的 `NoSuchMethodError: URLEncoder.encode(String, Charset)`。
 - 将 `WidgetSnapshot`、`ReminderPlanner`、`HttpApi` 共 5 处改为 API 1 可用的 `URLEncoder.encode(value, "UTF-8")`。
-- 复验：API 24 登录/刷新/10 条列表正常；API 24 `connectedQaAndroidTest` 4 tests PASS；JVM 37 tests、lint、QA APK 构建 PASS。
-- API 矩阵：API 24/31/33/35/36 手机与 API 35 平板 AVD 各 4 条 instrumentation PASS（合计 24 次执行，0 failures/errors/skipped）；API33 另验证登录/刷新/列表无崩溃。
+- 复验：API 24 登录/刷新/10 条列表正常；API 24 `connectedQaAndroidTest` 6 tests PASS；JVM 37 tests、lint、QA APK 构建 PASS。
+- API 矩阵：API 24/31/33/35/36 手机与 API 35 平板 AVD 各 6 条 instrumentation PASS（合计 36 次执行，0 failures/errors/skipped）；API33 另验证登录/刷新/列表无崩溃。
+- 新增 SubscriptionListTest×2，覆盖计数/快捷筛选/搜索/行点击与删除确认取消零写、确认一次。
 
 ## 6. Release / Benchmark R8（d7ccdc4）
 
 - 首次 `:app:minifyReleaseWithR8` 因缺少 `app/proguard-rules.pro` 失败；补充 kotlinx.serialization/OkHttp keep 规则后 `assembleRelease`（3.3MB）与 `assembleBenchmark`（18.9MB）PASS。
-- release APK 包名 `dev.sqdevs.substracker`、versionCode 3001、minSdk 24、targetSdk 36、无 Flutter/WebView/密钥条目；仍使用 debug 测试签名（非生产），禁止明文 HTTP，无 HTTPS 测试端点，未做 release 登录运行与正式签名验证。
+- release APK 包名 `dev.sqdevs.substracker`、versionCode 3001、minSdk 24、targetSdk 36、无 Flutter/WebView/密钥条目；仍使用 debug 测试签名（非生产），禁止明文 HTTP。
+- 在 API31 模拟器配合本地 HTTPS mock（测试 CA 写入系统信任库）验证 release/R8 登录、刷新与 10 条列表，mock 记录 login/bootstrap/dashboard 200（`RELEASE-https-list-api31.png`、`release-https-runtime.txt`）；真实 HTTPS 服务端与生产签名未验证。
 
 ## 7. 证据真实性
 

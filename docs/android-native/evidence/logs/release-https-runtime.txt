@@ -1,0 +1,8 @@
+Release/R8 运行验证（API 31 模拟器，Android 12，1080×2400@420dpi）
+- release APK：app-release.apk（3.3MB，R8 minify，测试签名，applicationId dev.sqdevs.substracker，versionCode 3001）
+- 本地 HTTPS mock：https://10.0.2.2:18766；自签测试 CA 通过 -writable-system + overlayfs 写入 /system/etc/security/cacerts/ccff55b1.0；服务器证书 SAN=IP:10.0.2.2,DNS:localhost
+- 安装/清除数据后启动，输入 https://10.0.2.2:18766 / admin / admin123 登录
+- 请求日志：POST /api/login 200、GET /api/mobile/bootstrap 200、GET /api/dashboard/stats 200
+- UI：显示「Release HTTPS · 最近同步 01-01 10:22」与 10 条订阅，无 FATAL EXCEPTION；截图 RELEASE-https-list-api31.png
+- 说明：release 仍禁止明文 HTTP（与交接 05 约定一致）；测试 CA 仅用于隔离模拟器，不随 APK 分发。生产签名/真实 HTTPS 服务端仍未验证。
+结果：PASS（本地隔离 HTTPS mock + API31 模拟器）

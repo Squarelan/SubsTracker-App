@@ -1,10 +1,10 @@
 {
   "exampleOnly": false,
-  "commit": "d7ccdc4f56644168ccff992c0904a4c9fd7f9eb1",
+  "commit": "874c5dc862c6569d41794ce229bb9451699c77f5",
   "applicationId": "dev.sqdevs.substracker.native.debug (UI screenshots) / dev.sqdevs.substracker.native.qa (instrumentation + APK)",
   "variant": "debug + qa",
   "runId": "local-emulators-api24-31-33-35-36-phone-tablet-20270101",
-  "attempt": 5,
+  "attempt": 6,
   "api": 35,
   "theme": "light + dark (system uimode)",
   "seed": 20261231,
@@ -16,7 +16,7 @@
   "renderer": "SwiftShader (emulators); glass tier forced BASIC by design",
   "gpu": "swiftshader_indirect",
   "apkSha256": "c41568ac0c662952a68bdd1d2c95b2012808dba7fd237c4cb81f69fcaa3d26f2",
-  "scenario": "R2 native smoke: API24/31/33/35/36 phones + API35 tablet instrumentation; API24/33 login/refresh; offline icon outbox/WorkManager; SAF backup preflight/import/rejections; R8 release/benchmark build verified",
+  "scenario": "R2 native smoke: 6 journeys x 6 AVDs (API24/31/33/35/36 phone + API35 tablet), offline icon outbox/WorkManager, SAF backup, R8 release HTTPS runtime on API31",
   "action": "manual UI automation (adb input + uitap.py), process kill + network toggle, androidTest 4 tests on phone and tablet",
   "expected": "No crash; queue survives offline/process kill and flushes via constrained worker; SAF backup valid/invalid/oversize handled; tests pass",
   "result": "PARTIAL_PASS (API35 phone/tablet + API24 emulators, synthetic Mock; physical device / real backend / GitHub Actions NOT_RUN or BLOCKED)",
@@ -30,6 +30,7 @@
     "docs/android-native/evidence/screenshots/I01-icon-picker-light.png",
     "docs/android-native/evidence/screenshots/I07-offline-icon-queued-light.png",
     "docs/android-native/evidence/screenshots/L01-logs-light.png",
+    "docs/android-native/evidence/screenshots/RELEASE-https-list-api31.png",
     "docs/android-native/evidence/screenshots/S01-list-dark.png",
     "docs/android-native/evidence/screenshots/S01-list-light.png",
     "docs/android-native/evidence/screenshots/S03-detail-light.png",
@@ -89,6 +90,8 @@
     "docs/android-native/evidence/logs/connectedQaAndroidTest-api36.log",
     "docs/android-native/evidence/logs/release-r8-build.log",
     "docs/android-native/evidence/logs/release-apk-badging.txt",
-    "docs/android-native/evidence/logs/release-apk-signature.txt"
+    "docs/android-native/evidence/logs/release-apk-signature.txt",
+    "docs/android-native/evidence/logs/release-https-runtime.txt",
+    "docs/android-native/evidence/logs/release-https-mock-requests.log"
   ]
 }
