@@ -48,6 +48,7 @@ import java.time.Instant
 import java.util.UUID
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
+    private companion object { const val LEGACY_MIGRATION_TAG = "migration_v2" }
     private val graph = (application as SubsTrackerApplication).graph
     private val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; coerceInputValues = true; encodeDefaults = true; explicitNulls = false }
     private val _state = MutableStateFlow(AppUiState())
@@ -159,7 +160,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun runLegacyMigration() {
         val latest = graph.dao.latestMigration()
-        if (latest?.state == "ACTIVE") return
+        if (latest?.state == "ACTIVE" && latest.notes.contains(LEGACY_MIGRATION_TAG)) return
         val snapshot = LegacyMigrationReader(getApplication()).inspect()
         val hasLegacy = snapshot.profiles.isNotEmpty() || snapshot.themeMode != null ||
             snapshot.navigationRaw != null || snapshot.cachedBootstrapByServer.isNotEmpty() ||
@@ -254,7 +255,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (widgetNote.isNotBlank()) warnings += widgetNote
 
         graph.dao.putMigrationRun(MigrationRunEntity(id, "flutter_shared_preferences", "ACTIVE", snapshot.profiles.size, pendingCount,
-            (warnings + listOf("凭据由系统安全存储持有，迁移后需重新登录")).joinToString("; "), started, System.currentTimeMillis()))
+            (warnings + listOf("凭据由系统安全存储持有，迁移后需重新登录", LEGACY_MIGRATION_TAG)).joinToString("; "), started, System.currentTimeMillis()))
         _state.update { it.copy(migrationNotice = "已从旧版导入 ${snapshot.profiles.size} 个实例、${pendingCount} 条离线图标、${ledgerCount} 条提醒账本，请重新登录以恢复凭据") }
     }
 
