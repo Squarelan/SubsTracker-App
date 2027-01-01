@@ -1,6 +1,6 @@
 # 验证与验收记录（截至 2027-01-01）
 
-> 所有 PASS 均绑定本机实际执行结果；未执行、部分通过、BLOCKED 均不冒充通过。提交：`9b244bd16bac17dbd813eb3f03a60912c6851207`（初始原生重构）+ `c5577e9112de161376a75768d8c041f3aeb6b0ba`（WorkManager 图标 outbox）+ `d5ceabc280e31755f9ebe5446892342b6b440f03`（API24 URLEncoder 兼容修复）（`feat/android-native-compose`，起点 `75c8c69`）；文档/证据提交见 `git log -1`。
+> 所有 PASS 均绑定本机实际执行结果；未执行、部分通过、BLOCKED 均不冒充通过。提交：`9b244bd16bac17dbd813eb3f03a60912c6851207`（初始原生重构）+ `c5577e9112de161376a75768d8c041f3aeb6b0ba`（WorkManager 图标 outbox）+ `d5ceabc280e31755f9ebe5446892342b6b440f03`（API24 URLEncoder 兼容修复）+ `d7ccdc4f56644168ccff992c0904a4c9fd7f9eb1`（R8 保留规则）（`feat/android-native-compose`，起点 `75c8c69`）；文档/证据提交见 `git log -1`。
 
 ## 1. 自动检查（已执行）
 
@@ -14,6 +14,7 @@
 | App 边界单测 | `./gradlew :app:testQaUnitTest` | PASS（3 tests：4999/5000ms 不重锁、5001ms 恰好一次、关闭锁仍隐私遮罩） |
 | Lint | `./gradlew :app:lintDebug` | PASS（0 errors；API 27/29 主题属性分 qualifier 后通过） |
 | APK 组装 | `app-qa.apk` / `app-qa-androidTest.apk` | PASS；无 `libflutter.so`/`libapp.so`/`flutter_assets`/keystore 文件（`evidence/logs/qa-apk-*`） |
+| Release/Benchmark R8 构建 | `./gradlew :app:assembleRelease :app:assembleBenchmark` | PASS（release 3.3MB / benchmark 18.9MB；补齐 `proguard-rules.pro`；release 仍为测试签名，未发布；`evidence/logs/release-r8-build.log`、`release-apk-*`） |
 | 预览 APK 签名 | `apksigner verify --print-certs` | 测试签名 `C=US,O=Android,CN=Android Debug`，SHA-256 `f7333023…`，与正式签名不同；sha256 见 `preview/SHA256SUMS.txt` |
 | 手机模拟器 instrumentation | `./gradlew :app:connectedQaAndroidTest`（API 35 `st_api35`，1080×2400@420dpi） | PASS（4 tests：AuthJourneyTest×2、DashboardRenderingTest、GlassEnvironmentTest；`evidence/logs/TEST-st_api35(AVD) - 15.xml`） |
 | 平板模拟器 instrumentation | 同上（API 35 `st_tablet_api35`，2560×1600@320dpi = 1280×800dp） | PASS（4 tests；`evidence/logs/TEST-st_tablet_api35(AVD) - 15.xml`） |
@@ -62,6 +63,7 @@
 | WorkManager 图标队列后台刷新 | PASS（模拟器/Mock 局部） | 共享 `IconOutboxFlusher` + ConnectivityManager 回网 + CONNECTED 约束 Worker；断网排队、回网 flush、杀进程后 WorkManager 拉起进程成功已实测；真机/真实 409/503 未测 |
 | 备份文件选择器导入端到端 | PASS（局部） | SAF 选择合法文件合并恢复、非法 JSON、5MiB+1 拒绝均实测；替换/含密钥/跨服/冲突未端到端 |
 | iOS/Web 读写互通 | 未执行 | 仅合成协议验证；未改 iOS/Web，未连接真实测试实例 |
+| Release 变体运行 | 未执行 | R8 构建 PASS；release 按契约禁止明文 HTTP，无可用 HTTPS 测试端点，因此未在 release 包上验证登录/刷新；预览仍用 QA 包 |
 
 ## 4. 结论
 
@@ -70,6 +72,6 @@
 
 ## 5. 提交与快照
 
-- 实现提交：`9b244bd16bac17dbd813eb3f03a60912c6851207`（初始原生重构）+ `c5577e9112de161376a75768d8c041f3aeb6b0ba`（WorkManager 图标 outbox 与 7 条单测）+ `d5ceabc280e31755f9ebe5446892342b6b440f03`（API24 URLEncoder 修复）。
+- 实现提交：`9b244bd16bac17dbd813eb3f03a60912c6851207`（初始原生重构）+ `c5577e9112de161376a75768d8c041f3aeb6b0ba`（WorkManager 图标 outbox 与 7 条单测）+ `d5ceabc280e31755f9ebe5446892342b6b440f03`（API24 URLEncoder 修复）+ `d7ccdc4f56644168ccff992c0904a4c9fd7f9eb1`（R8 保留规则）。
 - 预览 APK：`preview/SubsTracker-2.0.0-native.preview.1-qa.apk`，SHA-256 `c41568ac0c662952a68bdd1d2c95b2012808dba7fd237c4cb81f69fcaa3d26f2`（28,999,427 字节）。
 - 截图拍摄说明：核心列表/详情/仪表盘/日志/设置/深色列表与 GlassLab 为最终构建拍摄；离线图标队列、备份预检/恢复/拒绝、平板截图均来自 c5577e9 最终构建；早期渠道/调度/MCP/备份/外观/表单/图标/续订/登录截图拍摄于 12dp 顶栏间距与降级指示器对比度微调前，页面内容与交互一致，未重拍的构图差异不视为功能缺陷。

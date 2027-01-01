@@ -9,7 +9,7 @@
 | 仓库 | `Squarelan/SubsTracker-App` |
 | 分支 | `feat/android-native-compose`（独立分支） |
 | 起点 | `feat/android-r2/ci` @ `75c8c697296b3ecd33840b71e394fbd7404e74b5` |
-| 实现提交 | `9b244bd16bac17dbd813eb3f03a60912c6851207`（原生重构）+ `c5577e9112de161376a75768d8c041f3aeb6b0ba`（WorkManager 图标队列）+ `d5ceabc280e31755f9ebe5446892342b6b440f03`（API24 兼容修复） |
+| 实现提交 | `9b244bd16bac17dbd813eb3f03a60912c6851207`（原生重构）+ `c5577e9112de161376a75768d8c041f3aeb6b0ba`（WorkManager 图标队列）+ `d5ceabc280e31755f9ebe5446892342b6b440f03`（API24 兼容修复）+ `d7ccdc4f56644168ccff992c0904a4c9fd7f9eb1`（R8 保留规则） |
 | 当前 HEAD | 文档/证据提交，执行 `git -C /root/st-native rev-parse HEAD` |
 | 相对起点范围 | 仅新增 `android-native/**`、`docs/android-native/**`、`.github/workflows/android-native-ci.yml` |
 | 边界 | 未修改 `lib/`、旧 Flutter `android/`、`ios/`、`web/`、旧 CI；未 push、未合并、未发布、未打 tag、未部署 |
@@ -43,7 +43,7 @@
 |---|---|---|
 | JVM 单测 | PASS | 37 tests：domain 16、data 16（MockWebServer 9 + 图标 outbox 7）、logs 2、app 3（LifecycleGuard 4999/5000/5001ms） |
 | Lint | PASS | `:app:lintDebug` 0 errors |
-| 构建/打包 | PASS | `assembleDebug`、`assembleQa`、`assembleQaAndroidTest` |
+| 构建/打包 | PASS | `assembleDebug`、`assembleQa`、`assembleQaAndroidTest`、`assembleBenchmark`、`assembleRelease`（R8；release 为测试签名、未运行 HTTPS 实联、不发布） |
 | API 24/31/33/36 手机（模拟器） | PASS（局部） | 各 4 tests PASS（API24 Android 7.0、API31 12、API33 13、API36 16）；API24 真实登录/刷新/列表并修复 `URLEncoder.encode(String, Charset)` API33 依赖；API33 真实登录/刷新/10 条列表 |
 | 手机（API 35 模拟器） | PASS（局部） | `connectedQaAndroidTest` 4 tests；人工 UI 冒烟登录/续订回读/图标/日期/渠道试发/MCP/备份复制/外观/暗色；断网图标队列→回网 flush→杀进程后 WorkManager 拉起进程重试（Mock） |
 | 平板（API 35 1280×800dp AVD） | PASS（局部） | `connectedQaAndroidTest` 4 tests PASS；登录/列表/仪表盘截图；当前为单列铺宽，未做双栏主从 |
@@ -62,7 +62,7 @@
 2. 同签升级、旧任务/Widget/备份迁移崩溃注入。
 3. 真实服务端联调（能力差异、旧服务端降级、429/503 抖动）与真实 Release 更新校验安装。
 4. GitHub Actions 未 push 未运行；107 截图×3 轮全量流水线未执行（本地 API 24/31/33/35/36 手机 + API35 平板已跑通 4 条 instrumentation）。
-5. 备份替换/含密钥/跨服导入与冲突未端到端；平板双栏主从、折叠屏/旋转/2 倍字体未验收。
+5. 备份替换/含密钥/跨服导入与冲突未端到端；平板双栏主从、折叠屏/旋转/2 倍字体未验收；release 变体因禁止明文 HTTP 且无 HTTPS 测试端点，仅验证 R8 构建未验证登录运行。
 
 ## 6. 状态汇报（按 08 模板）
 
