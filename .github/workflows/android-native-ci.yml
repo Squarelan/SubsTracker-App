@@ -37,7 +37,7 @@ jobs:
           set -eu
           test -x ./gradlew
           ./gradlew --no-daemon --version
-          ./gradlew --no-daemon :domain:test testDebugUnitTest :app:testQaUnitTest lintDebug :app:assembleDebug :app:assembleQa :app:assembleQaAndroidTest
+          ./gradlew --no-daemon :domain:test testDebugUnitTest :app:testQaUnitTest lintDebug :app:assembleDebug :app:assembleQa :app:assembleQaAndroidTest :app:assembleRelease
       - name: Check QA APK has no Flutter/WebView runtime or signing secrets
         run: |
           set -eu
@@ -53,6 +53,23 @@ jobs:
           fi
           sha256sum "$apk" > SHA256SUMS.txt
           cp badging.txt apk-entries.txt SHA256SUMS.txt ../docs/android-native/ 2>/dev/null || true
+      - name: Check release APK never uses preview test signing
+        run: |
+          set -eu
+          release_apk=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          test -s "$release_apk"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$release_apk" > release-badging.txt
+          grep -q "package: name='dev.sqdevs.substracker'" release-badging.txt
+          if "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$release_apk" > release-certs.txt 2>&1; then
+            if grep -q "f7333023ba83f7816b1ec2d3cbd23f73fb311ab8bb0a48c6ad5b697a3588ac18" release-certs.txt; then
+              echo "Release APK must never be signed with the public preview test key" >&2
+              exit 1
+            fi
+            echo "Release APK signed with externally supplied non-preview key"
+          else
+            echo "Release APK is unsigned (no production keystore supplied)" | tee release-unsigned.txt
+          fi
+          cp release-badging.txt release-certs.txt release-unsigned.txt ../docs/android-native/ 2>/dev/null || true
       - name: Upload build evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -65,6 +82,7 @@ jobs:
             android-native/badging.txt
             android-native/apk-entries.txt
             android-native/app/build/outputs/apk/qa/
+            android-native/app/build/outputs/apk/release/
             android-native/app/build/outputs/apk/androidTest/qa/
           retention-days: 14
 
@@ -105,23 +123,39 @@ jobs:
             adb shell wm size
             adb shell wm density
             if [ "${{ matrix.test }}" = "ALL" ]; then ./gradlew --no-daemon :app:connectedQaAndroidTest; else ./gradlew --no-daemon :app:connectedQaAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=dev.sqdevs.substracker_app.journeys.${{ matrix.test }}; fi
+            if [ "${{ matrix.api }}" = "35" ]; then mkdir -p app/build/sheets-evidence/default; cp -r app/build/outputs/androidTest-results/connected/qa app/build/sheets-evidence/default/; fi
+            if [ "${{ matrix.api }}" = "35" ]; then adb shell wm size 720x1280; fi
+            if [ "${{ matrix.api }}" = "35" ]; then adb shell wm density 320; fi
+            if [ "${{ matrix.api }}" = "35" ]; then adb shell settings put system font_scale 2.0; fi
+            if [ "${{ matrix.api }}" = "35" ]; then ./gradlew --no-daemon :app:connectedQaAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=dev.sqdevs.substracker_app.journeys.SubscriptionSheetsTest; fi
+            if [ "${{ matrix.api }}" = "35" ]; then mkdir -p app/build/sheets-evidence/compact-2x; cp -r app/build/outputs/androidTest-results/connected/qa app/build/sheets-evidence/compact-2x/; fi
+            if [ "${{ matrix.api }}" = "35" ]; then adb shell wm size 1080x1920; fi
+            if [ "${{ matrix.api }}" = "35" ]; then adb shell wm density 420; fi
+            if [ "${{ matrix.api }}" = "35" ]; then ./gradlew --no-daemon :app:connectedQaAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=dev.sqdevs.substracker_app.journeys.SubscriptionSheetsTest; fi
+            if [ "${{ matrix.api }}" = "35" ]; then mkdir -p app/build/sheets-evidence/regular-2x; cp -r app/build/outputs/androidTest-results/connected/qa app/build/sheets-evidence/regular-2x/; fi
       - name: Require executed passing tests
         run: |
           python3 - <<'PY'
-          import pathlib, xml.etree.ElementTree as ET
-          files = list(pathlib.Path('app/build/outputs/androidTest-results').rglob('*.xml'))
+          import os, pathlib, xml.etree.ElementTree as ET
+          files = []
+          for base in ('app/build/outputs/androidTest-results', 'app/build/sheets-evidence'):
+              files += list(pathlib.Path(base).rglob('*.xml'))
           tests = [t for f in files for t in ET.parse(f).iter('testcase')]
           bad = [t.attrib.get('name') for t in tests if t.find('skipped') is not None or t.find('failure') is not None or t.find('error') is not None]
-          if not tests or bad:
-              raise SystemExit(f'No passing smoke suite: tests={len(tests)} bad={bad}')
+          expected = 21 if os.environ.get('API') == '35' else 2
+          if len(tests) < expected or bad:
+              raise SystemExit(f'No passing smoke suite: tests={len(tests)} expected>={expected} bad={bad}')
           print(f'executed {len(tests)} passing tests across {len(files)} xml files')
           PY
+        env:
+          API: ${{ matrix.api }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: native-smoke-${{ matrix.api }}-${{ github.sha }}-${{ github.run_attempt }}
           path: |
             android-native/app/build/outputs/androidTest-results/
+            android-native/app/build/sheets-evidence/
             android-native/app/build/reports/androidTests/
           if-no-files-found: error
           retention-days: 14

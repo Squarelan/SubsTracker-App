@@ -5,6 +5,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -333,6 +336,7 @@ fun AppSheet(
     title: String,
     onDismiss: () -> Unit,
     endAction: (@Composable () -> Unit)? = null,
+    actions: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = AppTheme.colors
@@ -343,7 +347,24 @@ fun AppSheet(
         backgroundColor = colors.cardSurface,
         endAction = endAction,
         content = {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), content = content)
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+                if (actions == null) {
+                    Column(
+                        Modifier.fillMaxWidth().testTag("app-sheet-body").verticalScroll(rememberScrollState()),
+                        content = content,
+                    )
+                } else {
+                    // Keep the primary action pinned below the scrollable body: validation
+                    // errors, long forms and the IME can shrink the body, but the footer stays
+                    // visible and reachable on short screens and at large font scales.
+                    Column(
+                        Modifier.fillMaxWidth().weight(1f, fill = false).testTag("app-sheet-body").verticalScroll(rememberScrollState()),
+                        content = content,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Box(Modifier.fillMaxWidth()) { actions() }
+                }
+            }
         },
     )
 }

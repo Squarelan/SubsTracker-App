@@ -26,14 +26,43 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // Preview/test signing is strictly isolated from release signing.
+    // The public preview-test.jks key is only ever attached to debug/qa/benchmark variants.
+    // A release APK is signed only when an external production keystore is supplied via
+    // RELEASE_STORE_FILE / RELEASE_STORE_PASSWORD / RELEASE_KEY_ALIAS / RELEASE_KEY_PASSWORD
+    // (Gradle properties or environment variables). Otherwise assembleRelease emits an
+    // unsigned APK and never falls back to the public preview key.
+    val releaseStoreFile = providers.gradleProperty("RELEASE_STORE_FILE").orNull
+        ?: System.getenv("RELEASE_STORE_FILE")
+    val releaseStorePassword = providers.gradleProperty("RELEASE_STORE_PASSWORD").orNull
+        ?: System.getenv("RELEASE_STORE_PASSWORD")
+    val releaseKeyAlias = providers.gradleProperty("RELEASE_KEY_ALIAS").orNull
+        ?: System.getenv("RELEASE_KEY_ALIAS")
+    val releaseKeyPassword = providers.gradleProperty("RELEASE_KEY_PASSWORD").orNull
+        ?: System.getenv("RELEASE_KEY_PASSWORD")
+    val previewKeyFile = rootProject.file("keystore/preview-test.jks")
+    val releaseSigning = !releaseStoreFile.isNullOrBlank() && !releaseStorePassword.isNullOrBlank() &&
+        !releaseKeyAlias.isNullOrBlank() && !releaseKeyPassword.isNullOrBlank()
+
     signingConfigs {
         create("preview") {
-            // Test-only preview key (same certificate as the original debug preview key).
-            // Never use this keystore for production distribution/signing.
-            storeFile = rootProject.file("keystore/preview-test.jks")
+            // Test-only preview key. Never use for production distribution/signing.
+            storeFile = previewKeyFile
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
+        }
+        if (releaseSigning) {
+            val releaseFile = file(releaseStoreFile!!)
+            require(releaseFile.canonicalPath != previewKeyFile.canonicalPath) {
+                "RELEASE_STORE_FILE must not point at the public preview-test.jks key"
+            }
+            create("release") {
+                storeFile = releaseFile
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
         }
     }
 
@@ -64,7 +93,8 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("preview")
+            // Null when no production keystore is supplied -> unsigned release, never preview key.
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 

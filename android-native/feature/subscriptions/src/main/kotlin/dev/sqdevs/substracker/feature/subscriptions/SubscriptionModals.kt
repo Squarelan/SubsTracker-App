@@ -43,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -155,7 +156,23 @@ fun RenewSheet(
     var amountText by remember(sub.id) { mutableStateOf(sub.amount?.let { "%.2f".format(it) } ?: "") }
     var note by remember(sub.id) { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
-    AppSheet(show = true, title = "续订 · ${sub.name}", onDismiss = onDismiss) {
+    AppSheet(
+        show = true,
+        title = "续订 · ${sub.name}",
+        onDismiss = onDismiss,
+        actions = {
+            AppButton("确认续订", {
+                val mult = multiplierText.toIntOrNull()?.takeIf { it in 1..120 }
+                if (mult == null) { error = "周期倍数需为 1–120 的整数"; return@AppButton }
+                if (!Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(paymentDate)) { error = "付款日期格式应为 YYYY-MM-DD"; return@AppButton }
+                val amount = if (amountText.isBlank()) null else when (val ex = ExprParser.evaluate(amountText)) {
+                    is ExprResult.Success -> if (ex.value < 0) { error = "金额不能为负"; return@AppButton } else ex.value
+                    is ExprResult.Failure -> { error = ex.error; return@AppButton }
+                }
+                onSubmit(RenewRequest(paymentDate, amount, mult, note.ifBlank { null }))
+            }, Modifier.fillMaxWidth())
+        },
+    ) {
         Text("当前截止：${sub.expiryLabel} · ${sub.periodLabel}", color = colors.secondaryText, fontSize = 13.sp)
         Spacer(Modifier.height(12.dp))
         AppTextField(paymentDate, { paymentDate = it; error = null }, "付款日期（YYYY-MM-DD）", Modifier.fillMaxWidth())
@@ -168,18 +185,7 @@ fun RenewSheet(
         if (!error.isNullOrBlank()) { Spacer(Modifier.height(8.dp)); Text(error!!, color = colors.danger, fontSize = 12.sp) }
         Spacer(Modifier.height(12.dp))
         InfoBanner("续订将新增一笔付款并推进到期日；结果为未知时不会自动重发，请刷新详情核对。")
-        Spacer(Modifier.height(14.dp))
-        AppButton("确认续订", {
-            val mult = multiplierText.toIntOrNull()?.takeIf { it in 1..120 }
-            if (mult == null) { error = "周期倍数需为 1–120 的整数"; return@AppButton }
-            if (!Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(paymentDate)) { error = "付款日期格式应为 YYYY-MM-DD"; return@AppButton }
-            val amount = if (amountText.isBlank()) null else when (val ex = ExprParser.evaluate(amountText)) {
-                is ExprResult.Success -> if (ex.value < 0) { error = "金额不能为负"; return@AppButton } else ex.value
-                is ExprResult.Failure -> { error = ex.error; return@AppButton }
-            }
-            onSubmit(RenewRequest(paymentDate, amount, mult, note.ifBlank { null }))
-        }, Modifier.fillMaxWidth())
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(8.dp))
     }
 }
 
@@ -214,8 +220,21 @@ fun IconPickerSheet(
                 (q.isEmpty() || spec.label.lowercase().contains(q) || spec.id.contains(q))
         }
     }
-    AppSheet(show = true, title = "订阅图标 · ${sub.name}", onDismiss = onDismiss) {
-        Column(Modifier.heightIn(max = 600.dp).verticalScroll(rememberScrollState())) {
+    AppSheet(
+        show = true,
+        title = "订阅图标 · ${sub.name}",
+        onDismiss = onDismiss,
+        actions = {
+            AppButton("完成", {
+                val choice = when (mode) {
+                    "symbol" -> SubscriptionIconPreference(1, "symbol", symbol ?: autoResolved.value, color)
+                    "character" -> if (validateIconCharacter(character) == null) SubscriptionIconPreference(1, "character", character, color) else null
+                    else -> SubscriptionIconPreference(1, "auto", null, color)
+                }
+                if (choice != null) onApply(choice)
+            }, Modifier.fillMaxWidth(), enabled = mode != "character" || validateIconCharacter(character) == null)
+        },
+    ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val bg = iconColor(preview.color, dark)
                 Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(bg.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
@@ -256,7 +275,7 @@ fun IconPickerSheet(
                         iconGroupLabels.forEach { (g, label) -> ModeChip(label, group == g) { group = g } }
                     }
                     Spacer(Modifier.height(8.dp))
-                    LazyVerticalGrid(columns = GridCells.Fixed(6), modifier = Modifier.fillMaxWidth().height(260.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LazyVerticalGrid(columns = GridCells.Fixed(6), modifier = Modifier.fillMaxWidth().height(260.dp).testTag("icon-grid"), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(filtered, key = { it.id }) { spec ->
                             val selected = symbol == spec.id
                             val tint = iconColor(color ?: autoResolved.color, dark)
@@ -280,17 +299,7 @@ fun IconPickerSheet(
                     InfoBanner("自动图标依据名称、类型、分类顺序匹配；只改颜色不会固定图形。")
                 }
             }
-            Spacer(Modifier.height(14.dp))
-            AppButton("完成", {
-                val choice = when (mode) {
-                    "symbol" -> SubscriptionIconPreference(1, "symbol", symbol ?: autoResolved.value, color)
-                    "character" -> if (validateIconCharacter(character) == null) SubscriptionIconPreference(1, "character", character, color) else null
-                    else -> SubscriptionIconPreference(1, "auto", null, color)
-                }
-                if (choice != null) onApply(choice)
-            }, Modifier.fillMaxWidth(), enabled = mode != "character" || validateIconCharacter(character) == null)
-            Spacer(Modifier.height(12.dp))
-        }
+            Spacer(Modifier.height(8.dp))
     }
 }
 
