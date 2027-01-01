@@ -1,475 +1,703 @@
 To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.7.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
 Daemon will be stopped at the end of the build
-Calculating task graph as no cached configuration is available for tasks: :app:assembleDebug :app:assembleQa :app:assembleQaAndroidTest :app:assembleRelease :app:assembleBenchmark
-> Task :app:preBuild UP-TO-DATE
-> Task :feature:dashboard:preBuild UP-TO-DATE
+Calculating task graph as no cached configuration is available for tasks: :domain:test :data:testDebugUnitTest :feature:logs:testDebugUnitTest :app:testQaUnitTest lintDebug :app:assembleQa :app:assembleQaAndroidTest :app:assembleRelease
 > Task :feature:auth:preBuild UP-TO-DATE
 > Task :platform:preBuild UP-TO-DATE
-> Task :data:preBuild UP-TO-DATE
-> Task :design:preBuild UP-TO-DATE
-> Task :domain:checkKotlinGradlePluginConfigurationErrors SKIPPED
 > Task :feature:logs:preBuild UP-TO-DATE
+> Task :domain:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :feature:dashboard:preBuild UP-TO-DATE
 > Task :feature:settings:preBuild UP-TO-DATE
-> Task :feature:subscriptions:preBuild UP-TO-DATE
+> Task :design:preBuild UP-TO-DATE
+> Task :app:preBuild UP-TO-DATE
+> Task :data:preBuild UP-TO-DATE
 > Task :migration:preBuild UP-TO-DATE
-> Task :feature:auth:preDebugBuild UP-TO-DATE
-> Task :migration:preDebugBuild UP-TO-DATE
-> Task :feature:logs:preDebugBuild UP-TO-DATE
-> Task :feature:settings:preDebugBuild UP-TO-DATE
-> Task :data:preDebugBuild UP-TO-DATE
-> Task :platform:preDebugBuild UP-TO-DATE
-> Task :app:preDebugBuild UP-TO-DATE
 > Task :design:preDebugBuild UP-TO-DATE
-> Task :feature:dashboard:preDebugBuild UP-TO-DATE
-> Task :app:mergeDebugNativeDebugMetadata NO-SOURCE
+> Task :data:preDebugUnitTestBuild UP-TO-DATE
+> Task :feature:logs:preDebugUnitTestBuild UP-TO-DATE
+> Task :app:preQaBuild UP-TO-DATE
+> Task :feature:logs:preDebugBuild UP-TO-DATE
+> Task :migration:preDebugBuild UP-TO-DATE
+> Task :data:preDebugBuild UP-TO-DATE
 > Task :domain:processResources NO-SOURCE
-> Task :feature:subscriptions:preDebugBuild UP-TO-DATE
-> Task :data:processDebugNavigationResources UP-TO-DATE
-> Task :migration:processDebugNavigationResources UP-TO-DATE
-> Task :feature:logs:processDebugNavigationResources UP-TO-DATE
-> Task :feature:subscriptions:processDebugNavigationResources UP-TO-DATE
-> Task :feature:settings:processDebugNavigationResources UP-TO-DATE
-> Task :design:processDebugNavigationResources UP-TO-DATE
-> Task :platform:processDebugNavigationResources UP-TO-DATE
-> Task :feature:dashboard:processDebugNavigationResources UP-TO-DATE
-> Task :feature:auth:processDebugNavigationResources UP-TO-DATE
-> Task :design:generateDebugResources UP-TO-DATE
-> Task :data:generateDebugResources UP-TO-DATE
-> Task :platform:generateDebugResources UP-TO-DATE
-> Task :migration:generateDebugResources UP-TO-DATE
-> Task :design:javaPreCompileDebug UP-TO-DATE
-> Task :migration:javaPreCompileDebug UP-TO-DATE
-> Task :platform:javaPreCompileDebug UP-TO-DATE
-> Task :data:javaPreCompileDebug UP-TO-DATE
-> Task :feature:dashboard:generateDebugResources UP-TO-DATE
-> Task :feature:auth:generateDebugResources UP-TO-DATE
-> Task :feature:auth:javaPreCompileDebug UP-TO-DATE
-> Task :feature:dashboard:javaPreCompileDebug UP-TO-DATE
+> Task :domain:processTestResources UP-TO-DATE
 > Task :feature:logs:generateDebugResources UP-TO-DATE
+> Task :design:processDebugNavigationResources UP-TO-DATE
+> Task :data:javaPreCompileDebugUnitTest UP-TO-DATE
+> Task :data:generateDebugResources UP-TO-DATE
+> Task :data:javaPreCompileDebug UP-TO-DATE
+> Task :migration:processDebugNavigationResources UP-TO-DATE
+> Task :design:generateDebugResources UP-TO-DATE
+> Task :design:javaPreCompileDebug UP-TO-DATE
+> Task :data:processDebugNavigationResources UP-TO-DATE
+> Task :feature:auth:preDebugBuild UP-TO-DATE
+> Task :platform:preDebugBuild UP-TO-DATE
+> Task :feature:dashboard:preDebugBuild UP-TO-DATE
+> Task :feature:logs:processDebugNavigationResources UP-TO-DATE
 > Task :feature:logs:javaPreCompileDebug UP-TO-DATE
-> Task :feature:settings:generateDebugResources UP-TO-DATE
+> Task :app:generateQaBuildConfig UP-TO-DATE
+> Task :feature:settings:preDebugBuild UP-TO-DATE
+> Task :feature:subscriptions:preBuild UP-TO-DATE
+> Task :feature:subscriptions:preDebugBuild UP-TO-DATE
+> Task :feature:dashboard:processDebugNavigationResources UP-TO-DATE
+> Task :platform:processDebugNavigationResources UP-TO-DATE
+> Task :feature:auth:processDebugNavigationResources UP-TO-DATE
+> Task :migration:generateDebugResources UP-TO-DATE
+> Task :platform:generateDebugResources UP-TO-DATE
+> Task :platform:javaPreCompileDebug UP-TO-DATE
+> Task :feature:settings:processDebugNavigationResources UP-TO-DATE
+> Task :migration:javaPreCompileDebug UP-TO-DATE
+> Task :app:generateQaResources UP-TO-DATE
+> Task :feature:subscriptions:processDebugNavigationResources UP-TO-DATE
+> Task :feature:auth:javaPreCompileDebug UP-TO-DATE
+> Task :feature:auth:generateDebugResources UP-TO-DATE
+> Task :feature:dashboard:javaPreCompileDebug UP-TO-DATE
+> Task :feature:dashboard:generateDebugResources UP-TO-DATE
 > Task :data:packageDebugResources UP-TO-DATE
-> Task :feature:dashboard:packageDebugResources UP-TO-DATE
-> Task :migration:packageDebugResources UP-TO-DATE
-> Task :design:packageDebugResources UP-TO-DATE
 > Task :platform:packageDebugResources UP-TO-DATE
+> Task :feature:settings:generateDebugResources UP-TO-DATE
+> Task :migration:packageDebugResources UP-TO-DATE
 > Task :feature:logs:packageDebugResources UP-TO-DATE
+> Task :design:packageDebugResources UP-TO-DATE
 > Task :feature:auth:packageDebugResources UP-TO-DATE
-> Task :data:parseDebugLocalResources UP-TO-DATE
-> Task :migration:parseDebugLocalResources UP-TO-DATE
-> Task :feature:dashboard:parseDebugLocalResources UP-TO-DATE
-> Task :design:parseDebugLocalResources UP-TO-DATE
+> Task :app:packageQaResources UP-TO-DATE
 > Task :feature:logs:parseDebugLocalResources UP-TO-DATE
+> Task :design:parseDebugLocalResources UP-TO-DATE
 > Task :platform:parseDebugLocalResources UP-TO-DATE
+> Task :data:parseDebugLocalResources UP-TO-DATE
+> Task :feature:auth:parseDebugLocalResources UP-TO-DATE
+> Task :migration:parseDebugLocalResources UP-TO-DATE
+> Task :feature:dashboard:packageDebugResources UP-TO-DATE
 > Task :feature:settings:packageDebugResources UP-TO-DATE
-> Task :feature:dashboard:generateDebugRFile UP-TO-DATE
+> Task :feature:settings:javaPreCompileDebug UP-TO-DATE
+> Task :design:generateDebugRFile UP-TO-DATE
+> Task :feature:settings:parseDebugLocalResources UP-TO-DATE
+> Task :feature:dashboard:parseDebugLocalResources UP-TO-DATE
+> Task :feature:subscriptions:generateDebugResources UP-TO-DATE
+> Task :feature:logs:generateDebugRFile UP-TO-DATE
+> Task :feature:auth:generateDebugRFile UP-TO-DATE
 > Task :data:generateDebugRFile UP-TO-DATE
 > Task :migration:generateDebugRFile UP-TO-DATE
-> Task :feature:settings:parseDebugLocalResources UP-TO-DATE
-> Task :design:generateDebugRFile UP-TO-DATE
-> Task :feature:logs:generateDebugRFile UP-TO-DATE
-> Task :app:generateDebugAssets UP-TO-DATE
-> Task :data:generateDebugAssets UP-TO-DATE
-> Task :feature:subscriptions:generateDebugResources UP-TO-DATE
-> Task :feature:subscriptions:javaPreCompileDebug UP-TO-DATE
-> Task :design:generateDebugAssets UP-TO-DATE
-> Task :feature:settings:javaPreCompileDebug UP-TO-DATE
-> Task :migration:generateDebugAssets UP-TO-DATE
-> Task :feature:settings:generateDebugRFile UP-TO-DATE
-> Task :app:generateDebugResources FROM-CACHE
-> Task :platform:generateDebugAssets UP-TO-DATE
-> Task :feature:auth:parseDebugLocalResources UP-TO-DATE
-> Task :data:mergeDebugAssets UP-TO-DATE
-> Task :app:javaPreCompileDebug FROM-CACHE
-> Task :feature:dashboard:generateDebugAssets UP-TO-DATE
-> Task :feature:auth:generateDebugAssets UP-TO-DATE
 > Task :platform:generateDebugRFile UP-TO-DATE
-> Task :platform:mergeDebugAssets UP-TO-DATE
-> Task :feature:logs:generateDebugAssets UP-TO-DATE
-> Task :feature:settings:generateDebugAssets UP-TO-DATE
-> Task :migration:mergeDebugAssets UP-TO-DATE
-> Task :feature:subscriptions:generateDebugAssets UP-TO-DATE
-> Task :feature:auth:mergeDebugAssets UP-TO-DATE
-> Task :design:mergeDebugAssets UP-TO-DATE
-> Task :feature:settings:mergeDebugAssets UP-TO-DATE
-> Task :feature:subscriptions:packageDebugResources UP-TO-DATE
-> Task :feature:subscriptions:parseDebugLocalResources UP-TO-DATE
-> Task :feature:dashboard:mergeDebugAssets UP-TO-DATE
-> Task :feature:subscriptions:mergeDebugAssets UP-TO-DATE
-> Task :feature:logs:mergeDebugAssets UP-TO-DATE
-> Task :feature:auth:generateDebugRFile UP-TO-DATE
-> Task :app:generateDebugGlobalSynthetics FROM-CACHE
-> Task :design:writeDebugAarMetadata UP-TO-DATE
-> Task :feature:subscriptions:generateDebugRFile UP-TO-DATE
+> Task :feature:subscriptions:javaPreCompileDebug UP-TO-DATE
+> Task :feature:settings:generateDebugRFile UP-TO-DATE
+> Task :feature:logs:javaPreCompileDebugUnitTest FROM-CACHE
+> Task :feature:dashboard:generateDebugRFile UP-TO-DATE
+> Task :domain:compileKotlin UP-TO-DATE
 > Task :data:writeDebugAarMetadata UP-TO-DATE
+> Task :app:javaPreCompileQa UP-TO-DATE
+> Task :design:writeDebugAarMetadata UP-TO-DATE
 > Task :migration:writeDebugAarMetadata UP-TO-DATE
 > Task :platform:writeDebugAarMetadata UP-TO-DATE
-> Task :feature:dashboard:writeDebugAarMetadata UP-TO-DATE
-> Task :feature:auth:writeDebugAarMetadata UP-TO-DATE
-> Task :app:desugarDebugFileDependencies FROM-CACHE
 > Task :feature:settings:writeDebugAarMetadata UP-TO-DATE
-> Task :feature:logs:writeDebugAarMetadata UP-TO-DATE
+> Task :feature:dashboard:writeDebugAarMetadata UP-TO-DATE
 > Task :feature:subscriptions:writeDebugAarMetadata UP-TO-DATE
-> Task :domain:compileKotlin UP-TO-DATE
+> Task :feature:subscriptions:packageDebugResources UP-TO-DATE
+> Task :feature:logs:writeDebugAarMetadata UP-TO-DATE
+> Task :feature:auth:writeDebugAarMetadata UP-TO-DATE
+> Task :app:mapQaSourceSetPaths UP-TO-DATE
+> Task :app:extractDeepLinksQa UP-TO-DATE
 > Task :domain:compileJava NO-SOURCE
 > Task :domain:classes UP-TO-DATE
-> Task :app:mapDebugSourceSetPaths
-> Task :app:createDebugCompatibleScreenManifests
-> Task :domain:jar UP-TO-DATE
-> Task :app:generateDebugBuildConfig
-> Task :app:l8DexDesugarLibDebug FROM-CACHE
 > Task :data:extractDeepLinksDebug UP-TO-DATE
-> Task :platform:compileDebugKotlin NO-SOURCE
-> Task :app:extractDeepLinksDebug
-> Task :platform:compileDebugJavaWithJavac NO-SOURCE
-> Task :platform:processDebugJavaRes NO-SOURCE
-> Task :data:processDebugManifest UP-TO-DATE
-> Task :platform:bundleLibRuntimeToDirDebug UP-TO-DATE
+> Task :feature:subscriptions:parseDebugLocalResources UP-TO-DATE
+> Task :app:createQaCompatibleScreenManifests UP-TO-DATE
 > Task :design:extractDeepLinksDebug UP-TO-DATE
-> Task :migration:extractDeepLinksDebug UP-TO-DATE
-> Task :migration:compileDebugKotlin UP-TO-DATE
-> Task :design:processDebugManifest UP-TO-DATE
-> Task :platform:bundleLibCompileToJarDebug UP-TO-DATE
-> Task :migration:processDebugManifest UP-TO-DATE
-> Task :migration:compileDebugJavaWithJavac NO-SOURCE
 > Task :platform:extractDeepLinksDebug UP-TO-DATE
-> Task :migration:processDebugJavaRes UP-TO-DATE
-> Task :platform:processDebugManifest UP-TO-DATE
-> Task :migration:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :migration:extractDeepLinksDebug UP-TO-DATE
+> Task :feature:subscriptions:generateDebugRFile UP-TO-DATE
+> Task :domain:jar UP-TO-DATE
 > Task :feature:auth:extractDeepLinksDebug UP-TO-DATE
-> Task :migration:bundleLibRuntimeToDirDebug UP-TO-DATE
+> Task :migration:processDebugManifest UP-TO-DATE
+> Task :data:processDebugManifest UP-TO-DATE
+> Task :platform:processDebugManifest UP-TO-DATE
+> Task :design:processDebugManifest UP-TO-DATE
 > Task :feature:dashboard:extractDeepLinksDebug UP-TO-DATE
-> Task :feature:logs:extractDeepLinksDebug UP-TO-DATE
-> Task :feature:auth:processDebugManifest UP-TO-DATE
+> Task :platform:compileDebugKotlin NO-SOURCE
+> Task :platform:compileDebugJavaWithJavac NO-SOURCE
 > Task :feature:dashboard:processDebugManifest UP-TO-DATE
+> Task :platform:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :feature:logs:extractDeepLinksDebug UP-TO-DATE
 > Task :feature:settings:extractDeepLinksDebug UP-TO-DATE
+> Task :feature:logs:processDebugManifest UP-TO-DATE
 > Task :feature:subscriptions:extractDeepLinksDebug UP-TO-DATE
 > Task :feature:settings:processDebugManifest UP-TO-DATE
-> Task :feature:logs:processDebugManifest UP-TO-DATE
+> Task :feature:auth:processDebugManifest UP-TO-DATE
 > Task :feature:subscriptions:processDebugManifest UP-TO-DATE
 > Task :data:mapDebugSourceSetPaths UP-TO-DATE
 > Task :design:mapDebugSourceSetPaths UP-TO-DATE
-> Task :migration:mapDebugSourceSetPaths UP-TO-DATE
+> Task :domain:compileTestKotlin UP-TO-DATE
 > Task :data:compileDebugLibraryResources UP-TO-DATE
-> Task :migration:compileDebugLibraryResources UP-TO-DATE
+> Task :domain:compileTestJava NO-SOURCE
 > Task :design:compileDebugLibraryResources UP-TO-DATE
+> Task :domain:testClasses UP-TO-DATE
+> Task :migration:mapDebugSourceSetPaths UP-TO-DATE
 > Task :platform:mapDebugSourceSetPaths UP-TO-DATE
-> Task :feature:dashboard:mapDebugSourceSetPaths UP-TO-DATE
-> Task :feature:auth:mapDebugSourceSetPaths UP-TO-DATE
+> Task :migration:compileDebugLibraryResources UP-TO-DATE
 > Task :platform:compileDebugLibraryResources UP-TO-DATE
-> Task :feature:dashboard:compileDebugLibraryResources UP-TO-DATE
-> Task :feature:logs:mapDebugSourceSetPaths UP-TO-DATE
+> Task :feature:auth:mapDebugSourceSetPaths UP-TO-DATE
+> Task :feature:dashboard:mapDebugSourceSetPaths UP-TO-DATE
 > Task :feature:auth:compileDebugLibraryResources UP-TO-DATE
+> Task :feature:dashboard:compileDebugLibraryResources UP-TO-DATE
+> Task :domain:test UP-TO-DATE
+> Task :feature:logs:mapDebugSourceSetPaths UP-TO-DATE
 > Task :feature:settings:mapDebugSourceSetPaths UP-TO-DATE
-> Task :feature:logs:compileDebugLibraryResources UP-TO-DATE
 > Task :feature:subscriptions:mapDebugSourceSetPaths UP-TO-DATE
 > Task :feature:settings:compileDebugLibraryResources UP-TO-DATE
-> Task :feature:subscriptions:compileDebugLibraryResources UP-TO-DATE
-> Task :data:mergeDebugJniLibFolders UP-TO-DATE
-> Task :design:mergeDebugJniLibFolders UP-TO-DATE
-> Task :data:mergeDebugNativeLibs NO-SOURCE
-> Task :design:mergeDebugNativeLibs NO-SOURCE
-> Task :data:copyDebugJniLibsProjectOnly UP-TO-DATE
-> Task :design:copyDebugJniLibsProjectOnly UP-TO-DATE
-> Task :platform:mergeDebugJniLibFolders UP-TO-DATE
-> Task :migration:mergeDebugJniLibFolders UP-TO-DATE
-> Task :platform:mergeDebugNativeLibs NO-SOURCE
-> Task :migration:mergeDebugNativeLibs NO-SOURCE
-> Task :platform:copyDebugJniLibsProjectOnly UP-TO-DATE
-> Task :migration:copyDebugJniLibsProjectOnly UP-TO-DATE
-> Task :feature:auth:mergeDebugJniLibFolders UP-TO-DATE
-> Task :feature:dashboard:mergeDebugJniLibFolders UP-TO-DATE
-> Task :app:packageDebugResources
-> Task :feature:auth:mergeDebugNativeLibs NO-SOURCE
-> Task :feature:dashboard:mergeDebugNativeLibs NO-SOURCE
-> Task :data:kspDebugKotlin UP-TO-DATE
-> Task :feature:logs:mergeDebugJniLibFolders UP-TO-DATE
-> Task :feature:dashboard:copyDebugJniLibsProjectOnly UP-TO-DATE
-> Task :app:mergeDebugJniLibFolders
-> Task :feature:auth:copyDebugJniLibsProjectOnly UP-TO-DATE
-> Task :feature:logs:mergeDebugNativeLibs NO-SOURCE
-> Task :feature:settings:mergeDebugJniLibFolders UP-TO-DATE
-> Task :feature:subscriptions:mergeDebugJniLibFolders UP-TO-DATE
-> Task :feature:logs:copyDebugJniLibsProjectOnly UP-TO-DATE
-> Task :feature:settings:mergeDebugNativeLibs NO-SOURCE
-> Task :feature:subscriptions:mergeDebugNativeLibs NO-SOURCE
-> Task :app:validateSigningDebug
-> Task :feature:subscriptions:copyDebugJniLibsProjectOnly UP-TO-DATE
-> Task :feature:settings:copyDebugJniLibsProjectOnly UP-TO-DATE
-> Task :app:preQaBuild UP-TO-DATE
-> Task :app:writeDebugAppMetadata
-> Task :app:mergeQaNativeDebugMetadata NO-SOURCE
-> Task :app:generateQaResources UP-TO-DATE
-> Task :app:generateQaBuildConfig
-> Task :app:packageQaResources UP-TO-DATE
-> Task :app:javaPreCompileQa UP-TO-DATE
+> Task :feature:logs:compileDebugLibraryResources UP-TO-DATE
 > Task :app:generateQaAssets UP-TO-DATE
-> Task :app:writeDebugSigningConfigVersions
-> Task :app:generateQaGlobalSynthetics UP-TO-DATE
-> Task :app:l8DexDesugarLibQa UP-TO-DATE
-> Task :data:compileDebugKotlin UP-TO-DATE
+> Task :feature:subscriptions:compileDebugLibraryResources UP-TO-DATE
+> Task :data:generateDebugAssets UP-TO-DATE
+> Task :design:generateDebugAssets UP-TO-DATE
+> Task :app:preQaUnitTestBuild UP-TO-DATE
+> Task :design:mergeDebugAssets UP-TO-DATE
+> Task :app:javaPreCompileQaUnitTest UP-TO-DATE
+> Task :migration:generateDebugAssets UP-TO-DATE
+> Task :platform:generateDebugAssets UP-TO-DATE
+> Task :migration:mergeDebugAssets UP-TO-DATE
+> Task :platform:mergeDebugAssets UP-TO-DATE
+> Task :feature:dashboard:generateDebugAssets UP-TO-DATE
+> Task :feature:auth:generateDebugAssets UP-TO-DATE
+> Task :feature:dashboard:mergeDebugAssets UP-TO-DATE
+> Task :feature:auth:mergeDebugAssets UP-TO-DATE
+> Task :feature:logs:generateDebugAssets UP-TO-DATE
+> Task :feature:settings:generateDebugAssets UP-TO-DATE
+> Task :feature:logs:mergeDebugAssets UP-TO-DATE
+> Task :feature:subscriptions:generateDebugAssets UP-TO-DATE
+> Task :feature:subscriptions:mergeDebugAssets UP-TO-DATE
+> Task :platform:bundleLibRuntimeToJarDebug UP-TO-DATE
+> Task :platform:processDebugJavaRes NO-SOURCE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:generateDebugBuildConfig UP-TO-DATE
+> Task :data:mergeDebugAssets UP-TO-DATE
+> Task :feature:settings:mergeDebugAssets UP-TO-DATE
+> Task :app:generateDebugResources UP-TO-DATE
+> Task :migration:compileDebugKotlin UP-TO-DATE
+> Task :app:packageDebugResources UP-TO-DATE
+> Task :migration:compileDebugJavaWithJavac NO-SOURCE
+> Task :migration:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :migration:processDebugJavaRes UP-TO-DATE
+> Task :app:javaPreCompileDebug UP-TO-DATE
+> Task :migration:bundleLibRuntimeToJarDebug UP-TO-DATE
+> Task :app:extractDeepLinksDebug UP-TO-DATE
+> Task :data:generateDebugUnitTestStubRFile UP-TO-DATE
+> Task :data:kspDebugKotlin UP-TO-DATE
 > Task :design:compileDebugKotlin UP-TO-DATE
-> Task :data:compileDebugJavaWithJavac NO-SOURCE
 > Task :design:compileDebugJavaWithJavac NO-SOURCE
+> Task :app:extractProguardFiles
+> Task :data:extractProguardFiles
 > Task :design:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :design:processDebugJavaRes UP-TO-DATE
+> Task :data:compileDebugKotlin UP-TO-DATE
+> Task :data:compileDebugJavaWithJavac NO-SOURCE
+> Task :data:bundleLibRuntimeToJarDebug UP-TO-DATE
 > Task :data:bundleLibCompileToJarDebug UP-TO-DATE
-> Task :feature:dashboard:compileDebugKotlin UP-TO-DATE
+> Task :data:kspDebugUnitTestKotlin UP-TO-DATE
 > Task :feature:auth:compileDebugKotlin UP-TO-DATE
-> Task :feature:dashboard:compileDebugJavaWithJavac NO-SOURCE
+> Task :feature:logs:compileDebugKotlin UP-TO-DATE
+> Task :design:bundleLibRuntimeToJarDebug
+> Task :feature:logs:compileDebugJavaWithJavac NO-SOURCE
+> Task :data:processDebugJavaRes UP-TO-DATE
+> Task :feature:logs:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :feature:logs:processDebugJavaRes UP-TO-DATE
 > Task :feature:auth:compileDebugJavaWithJavac NO-SOURCE
 > Task :feature:auth:bundleLibCompileToJarDebug UP-TO-DATE
-> Task :app:checkQaDuplicateClasses UP-TO-DATE
+> Task :feature:logs:bundleLibRuntimeToJarDebug
+> Task :data:compileDebugUnitTestKotlin UP-TO-DATE
+> Task :feature:dashboard:compileDebugKotlin UP-TO-DATE
+> Task :data:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :data:processDebugUnitTestJavaRes UP-TO-DATE
+> Task :feature:dashboard:compileDebugJavaWithJavac NO-SOURCE
 > Task :feature:dashboard:bundleLibCompileToJarDebug UP-TO-DATE
 > Task :feature:settings:compileDebugKotlin UP-TO-DATE
 > Task :feature:settings:compileDebugJavaWithJavac NO-SOURCE
-> Task :feature:logs:compileDebugKotlin UP-TO-DATE
 > Task :feature:settings:bundleLibCompileToJarDebug UP-TO-DATE
-> Task :feature:logs:compileDebugJavaWithJavac NO-SOURCE
-> Task :feature:logs:bundleLibCompileToJarDebug UP-TO-DATE
-> Task :data:processDebugJavaRes UP-TO-DATE
-> Task :design:processDebugJavaRes UP-TO-DATE
+> Task :feature:auth:bundleLibRuntimeToJarDebug
 > Task :feature:auth:processDebugJavaRes UP-TO-DATE
+> Task :feature:dashboard:processDebugJavaRes UP-TO-DATE
+> Task :feature:dashboard:bundleLibRuntimeToJarDebug
 > Task :feature:subscriptions:compileDebugKotlin UP-TO-DATE
 > Task :feature:subscriptions:compileDebugJavaWithJavac NO-SOURCE
-> Task :feature:dashboard:processDebugJavaRes UP-TO-DATE
-> Task :feature:subscriptions:bundleLibCompileToJarDebug UP-TO-DATE
-> Task :feature:logs:processDebugJavaRes UP-TO-DATE
 > Task :feature:settings:processDebugJavaRes UP-TO-DATE
-> Task :app:checkDebugDuplicateClasses
+> Task :feature:subscriptions:bundleLibCompileToJarDebug UP-TO-DATE
 > Task :feature:subscriptions:processDebugJavaRes UP-TO-DATE
+> Task :feature:settings:bundleLibRuntimeToJarDebug
+> Task :feature:subscriptions:bundleLibRuntimeToJarDebug
+> Task :app:checkQaAarMetadata UP-TO-DATE
+> Task :app:mergeQaResources UP-TO-DATE
+> Task :app:mergeQaAssets UP-TO-DATE
+> Task :design:extractProguardFiles
+> Task :app:processQaNavigationResources UP-TO-DATE
+> Task :app:processDebugNavigationResources UP-TO-DATE
+> Task :data:createFullJarDebug
+> Task :design:createFullJarDebug
+> Task :data:prepareLintJarForPublish
+> Task :app:parseQaLocalResources UP-TO-DATE
+> Task :design:prepareLintJarForPublish
+> Task :app:parseDebugLocalResources UP-TO-DATE
+> Task :migration:createFullJarDebug
+> Task :app:compileQaNavigationResources UP-TO-DATE
+> Task :migration:prepareLintJarForPublish
+> Task :migration:extractProguardFiles
+> Task :platform:createFullJarDebug
+> Task :app:generateQaRFile UP-TO-DATE
+> Task :platform:extractProguardFiles
+> Task :app:generateDebugRFile UP-TO-DATE
+> Task :platform:prepareLintJarForPublish
+> Task :feature:auth:createFullJarDebug
+> Task :feature:auth:extractProguardFiles
+> Task :feature:auth:prepareLintJarForPublish
+> Task :feature:dashboard:createFullJarDebug
+> Task :feature:dashboard:prepareLintJarForPublish
+> Task :feature:dashboard:extractProguardFiles
+> Task :feature:logs:createFullJarDebug
+> Task :feature:logs:extractProguardFiles
+> Task :feature:logs:prepareLintJarForPublish
+> Task :feature:settings:createFullJarDebug
+> Task :feature:settings:extractProguardFiles
+> Task :feature:settings:prepareLintJarForPublish
+> Task :feature:subscriptions:createFullJarDebug
+> Task :feature:subscriptions:extractProguardFiles
+> Task :feature:subscriptions:prepareLintJarForPublish
+> Task :app:compileQaKotlin UP-TO-DATE
+> Task :data:extractDebugAnnotations
+> Task :app:processQaJavaRes UP-TO-DATE
+> Task :data:checkDebugAarMetadata
+> Task :data:mergeDebugGeneratedProguardFiles
+> Task :data:extractDeepLinksForAarDebug
+> Task :data:mergeDebugConsumerProguardFiles
+> Task :data:prepareDebugArtProfile
+> Task :feature:logs:generateDebugUnitTestStubRFile
+> Task :app:processQaMainManifest UP-TO-DATE
+> Task :app:compileQaJavaWithJavac UP-TO-DATE
+> Task :app:processDebugMainManifest UP-TO-DATE
+> Task :app:processQaManifest UP-TO-DATE
+> Task :app:processQaManifestForPackage UP-TO-DATE
+> Task :feature:auth:checkDebugAarMetadata
+> Task :app:mergeQaUnitTestManifest UP-TO-DATE
+> Task :app:processQaUnitTestManifest UP-TO-DATE
+> Task :feature:auth:extractDeepLinksForAarDebug FROM-CACHE
+> Task :feature:auth:mergeDebugGeneratedProguardFiles
+> Task :feature:auth:prepareDebugArtProfile
+> Task :feature:auth:extractDebugAnnotations
+> Task :feature:auth:mergeDebugConsumerProguardFiles
+> Task :feature:subscriptions:extractDebugAnnotations
+> Task :feature:subscriptions:extractDeepLinksForAarDebug FROM-CACHE
+> Task :feature:subscriptions:mergeDebugGeneratedProguardFiles
+> Task :feature:subscriptions:mergeDebugConsumerProguardFiles
+> Task :feature:subscriptions:prepareDebugArtProfile
+> Task :feature:subscriptions:checkDebugAarMetadata
+> Task :feature:dashboard:checkDebugAarMetadata
+> Task :feature:auth:mergeDebugJavaResource
+> Task :data:mergeDebugJavaResource
+> Task :feature:subscriptions:mergeDebugJavaResource
+> Task :feature:dashboard:extractDebugAnnotations
+> Task :feature:dashboard:extractDeepLinksForAarDebug FROM-CACHE
+> Task :feature:auth:syncDebugLibJars
+> Task :feature:dashboard:mergeDebugGeneratedProguardFiles
+> Task :feature:dashboard:mergeDebugConsumerProguardFiles
+> Task :feature:dashboard:prepareDebugArtProfile
+> Task :feature:dashboard:mergeDebugJavaResource
+> Task :data:syncDebugLibJars
+> Task :feature:subscriptions:syncDebugLibJars
+> Task :feature:auth:bundleDebugLocalLintAar
+> Task :feature:dashboard:syncDebugLibJars
+> Task :feature:subscriptions:bundleDebugLocalLintAar
+> Task :data:bundleDebugLocalLintAar
+> Task :feature:dashboard:bundleDebugLocalLintAar
+> Task :feature:logs:extractDeepLinksForAarDebug FROM-CACHE
+> Task :feature:logs:mergeDebugGeneratedProguardFiles
+> Task :feature:logs:prepareDebugArtProfile
+> Task :feature:logs:mergeDebugConsumerProguardFiles
+> Task :feature:logs:extractDebugAnnotations
+> Task :feature:logs:mergeDebugJavaResource
+> Task :feature:logs:checkDebugAarMetadata
+> Task :feature:settings:extractDeepLinksForAarDebug FROM-CACHE
+> Task :feature:settings:mergeDebugGeneratedProguardFiles
+> Task :feature:settings:mergeDebugConsumerProguardFiles
+> Task :feature:settings:extractDebugAnnotations
+> Task :feature:settings:prepareDebugArtProfile
+> Task :feature:settings:checkDebugAarMetadata
+> Task :feature:logs:syncDebugLibJars
+> Task :feature:settings:mergeDebugJavaResource
+> Task :app:processQaResources UP-TO-DATE
+> Task :feature:logs:bundleDebugLocalLintAar
+> Task :app:bundleQaClassesToCompileJar UP-TO-DATE
+> Task :design:extractDebugAnnotations
+> Task :feature:settings:syncDebugLibJars
+> Task :design:checkDebugAarMetadata
+> Task :app:packageQaUnitTestForUnitTest UP-TO-DATE
+> Task :app:generateQaUnitTestConfig UP-TO-DATE
+> Task :design:extractDeepLinksForAarDebug FROM-CACHE
+> Task :feature:settings:bundleDebugLocalLintAar
+> Task :design:mergeDebugGeneratedProguardFiles
+> Task :design:prepareDebugArtProfile
+> Task :design:mergeDebugConsumerProguardFiles
+> Task :app:bundleQaClassesToRuntimeJar
+> Task :platform:extractDeepLinksForAarDebug FROM-CACHE
+> Task :platform:mergeDebugGeneratedProguardFiles
+> Task :platform:mergeDebugConsumerProguardFiles
+> Task :platform:prepareDebugArtProfile
+> Task :design:mergeDebugJavaResource
+> Task :design:syncDebugLibJars
+> Task :platform:mergeDebugJavaResource
+> Task :platform:checkDebugAarMetadata
+> Task :design:bundleDebugLocalLintAar
+> Task :migration:extractDebugAnnotations
+> Task :migration:extractDeepLinksForAarDebug FROM-CACHE
+> Task :migration:mergeDebugGeneratedProguardFiles
+> Task :migration:prepareDebugArtProfile
+> Task :migration:mergeDebugConsumerProguardFiles
+> Task :platform:extractDebugAnnotations
+> Task :migration:mergeDebugJavaResource
+> Task :migration:checkDebugAarMetadata
+> Task :platform:syncDebugLibJars
+> Task :data:writeDebugLintModelMetadata
+> Task :platform:bundleDebugLocalLintAar
+> Task :migration:syncDebugLibJars
+> Task :migration:bundleDebugLocalLintAar
+> Task :design:writeDebugLintModelMetadata
+> Task :migration:writeDebugLintModelMetadata
+> Task :migration:generateDebugLintModel
+> Task :platform:generateDebugLintModel
+> Task :design:generateDebugLintModel
+> Task :data:generateDebugLintModel
+> Task :platform:writeDebugLintModelMetadata
+> Task :feature:auth:generateDebugLintModel
+> Task :feature:logs:generateDebugLintModel
+> Task :feature:settings:generateDebugLintModel
+> Task :feature:dashboard:generateDebugLintModel
+> Task :feature:dashboard:writeDebugLintModelMetadata
+> Task :feature:auth:writeDebugLintModelMetadata
+> Task :feature:logs:writeDebugLintModelMetadata
+> Task :data:preDebugAndroidTestBuild UP-TO-DATE
+> Task :feature:settings:writeDebugLintModelMetadata
+> Task :feature:subscriptions:writeDebugLintModelMetadata
+> Task :data:generateDebugAndroidTestLintModel
+> Task :data:generateDebugUnitTestLintModel
+> Task :design:preDebugAndroidTestBuild UP-TO-DATE
+> Task :feature:subscriptions:generateDebugLintModel
+> Task :design:preDebugUnitTestBuild UP-TO-DATE
+> Task :design:generateDebugAndroidTestLintModel
+> Task :design:generateDebugUnitTestLintModel
+> Task :app:compileQaUnitTestKotlin
+> Task :app:compileQaUnitTestJavaWithJavac NO-SOURCE
+> Task :app:processQaUnitTestJavaRes UP-TO-DATE
+> Task :app:testQaUnitTest
+> Task :migration:preDebugAndroidTestBuild UP-TO-DATE
+> Task :data:testDebugUnitTest
+> Task :migration:preDebugUnitTestBuild UP-TO-DATE
+> Task :migration:generateDebugAndroidTestLintModel
+> Task :migration:generateDebugUnitTestLintModel
+> Task :platform:preDebugAndroidTestBuild UP-TO-DATE
+> Task :platform:generateDebugAndroidTestLintModel
+> Task :platform:preDebugUnitTestBuild UP-TO-DATE
+> Task :platform:generateDebugUnitTestLintModel
+> Task :feature:auth:preDebugAndroidTestBuild UP-TO-DATE
+> Task :feature:auth:generateDebugAndroidTestLintModel
+> Task :feature:auth:preDebugUnitTestBuild UP-TO-DATE
+> Task :feature:auth:generateDebugUnitTestLintModel
+> Task :feature:dashboard:preDebugAndroidTestBuild UP-TO-DATE
+> Task :feature:dashboard:generateDebugAndroidTestLintModel
+> Task :feature:dashboard:preDebugUnitTestBuild UP-TO-DATE
+> Task :feature:dashboard:generateDebugUnitTestLintModel
+> Task :feature:logs:preDebugAndroidTestBuild UP-TO-DATE
+> Task :feature:logs:generateDebugAndroidTestLintModel
+> Task :feature:logs:generateDebugUnitTestLintModel
+> Task :feature:settings:preDebugAndroidTestBuild UP-TO-DATE
+> Task :feature:settings:generateDebugAndroidTestLintModel
+> Task :feature:settings:preDebugUnitTestBuild UP-TO-DATE
+> Task :feature:settings:generateDebugUnitTestLintModel
+> Task :feature:subscriptions:preDebugAndroidTestBuild UP-TO-DATE
+> Task :feature:subscriptions:generateDebugAndroidTestLintModel
+> Task :feature:subscriptions:preDebugUnitTestBuild UP-TO-DATE
+> Task :feature:subscriptions:generateDebugUnitTestLintModel
+> Task :data:generateDebugLintReportModel
+> Task :design:generateDebugLintReportModel
+> Task :migration:generateDebugLintReportModel
+> Task :platform:generateDebugLintReportModel
+> Task :feature:auth:generateDebugLintReportModel
+> Task :feature:dashboard:generateDebugLintReportModel
+> Task :feature:logs:generateDebugLintReportModel
+> Task :feature:settings:generateDebugLintReportModel
+> Task :feature:subscriptions:generateDebugLintReportModel
+> Task :app:mergeQaNativeDebugMetadata NO-SOURCE
+> Task :app:compressQaAssets UP-TO-DATE
+> Task :app:generateQaGlobalSynthetics UP-TO-DATE
+> Task :app:l8DexDesugarLibQa UP-TO-DATE
+> Task :app:checkQaDuplicateClasses UP-TO-DATE
+> Task :app:desugarQaFileDependencies UP-TO-DATE
+> Task :design:lintAnalyzeDebugUnitTest
+> Task :design:lintAnalyzeDebugAndroidTest
+> Task :data:lintAnalyzeDebugAndroidTest
+> Task :migration:lintAnalyzeDebugAndroidTest
+> Task :migration:lintAnalyzeDebugUnitTest
+> Task :platform:lintAnalyzeDebugUnitTest
+> Task :platform:lintAnalyzeDebugAndroidTest
+> Task :app:mergeExtDexQa UP-TO-DATE
+> Task :data:bundleLibRuntimeToDirDebug UP-TO-DATE
+> Task :feature:auth:lintAnalyzeDebugAndroidTest
+> Task :feature:auth:lintAnalyzeDebugUnitTest
 > Task :feature:auth:bundleLibRuntimeToDirDebug UP-TO-DATE
 > Task :feature:subscriptions:bundleLibRuntimeToDirDebug UP-TO-DATE
-> Task :data:bundleLibRuntimeToDirDebug UP-TO-DATE
 > Task :feature:dashboard:bundleLibRuntimeToDirDebug UP-TO-DATE
 > Task :feature:logs:bundleLibRuntimeToDirDebug UP-TO-DATE
 > Task :feature:settings:bundleLibRuntimeToDirDebug UP-TO-DATE
-> Task :app:desugarQaFileDependencies UP-TO-DATE
+> Task :feature:dashboard:lintAnalyzeDebugUnitTest
 > Task :design:bundleLibRuntimeToDirDebug UP-TO-DATE
-> Task :app:mergeLibDexDebug FROM-CACHE
+> Task :platform:bundleLibRuntimeToDirDebug UP-TO-DATE
+> Task :migration:bundleLibRuntimeToDirDebug UP-TO-DATE
+> Task :feature:dashboard:lintAnalyzeDebugAndroidTest
 > Task :app:mergeLibDexQa UP-TO-DATE
-> Task :app:mapQaSourceSetPaths UP-TO-DATE
-> Task :app:mergeQaAssets UP-TO-DATE
-> Task :app:checkQaAarMetadata UP-TO-DATE
-> Task :app:processQaNavigationResources UP-TO-DATE
-> Task :app:compressQaAssets UP-TO-DATE
-> Task :app:compileQaNavigationResources UP-TO-DATE
-> Task :app:processDebugNavigationResources
-> Task :app:createQaCompatibleScreenManifests
-> Task :app:parseQaLocalResources UP-TO-DATE
-> Task :app:extractDeepLinksQa UP-TO-DATE
-> Task :app:mergeDebugAssets
-> Task :app:generateQaRFile UP-TO-DATE
-> Task :app:compressDebugAssets FROM-CACHE
-> Task :app:parseDebugLocalResources FROM-CACHE
-> Task :app:compileDebugNavigationResources FROM-CACHE
+> Task :app:dexBuilderQa UP-TO-DATE
+> Task :app:mergeProjectDexQa UP-TO-DATE
+> Task :feature:logs:lintAnalyzeDebugAndroidTest
+> Task :app:mergeQaJavaResource UP-TO-DATE
 > Task :app:mergeQaJniLibFolders UP-TO-DATE
+> Task :data:mergeDebugJniLibFolders UP-TO-DATE
+> Task :data:mergeDebugNativeLibs NO-SOURCE
+> Task :data:copyDebugJniLibsProjectOnly UP-TO-DATE
+> Task :design:mergeDebugJniLibFolders UP-TO-DATE
+> Task :design:mergeDebugNativeLibs NO-SOURCE
+> Task :design:copyDebugJniLibsProjectOnly UP-TO-DATE
+> Task :migration:mergeDebugJniLibFolders UP-TO-DATE
+> Task :migration:mergeDebugNativeLibs NO-SOURCE
+> Task :migration:copyDebugJniLibsProjectOnly UP-TO-DATE
+> Task :platform:mergeDebugJniLibFolders UP-TO-DATE
+> Task :platform:mergeDebugNativeLibs NO-SOURCE
+> Task :platform:copyDebugJniLibsProjectOnly UP-TO-DATE
+> Task :feature:auth:mergeDebugJniLibFolders UP-TO-DATE
+> Task :feature:auth:mergeDebugNativeLibs NO-SOURCE
+> Task :feature:auth:copyDebugJniLibsProjectOnly UP-TO-DATE
+> Task :feature:dashboard:mergeDebugJniLibFolders UP-TO-DATE
+> Task :feature:dashboard:mergeDebugNativeLibs NO-SOURCE
+> Task :feature:dashboard:copyDebugJniLibsProjectOnly UP-TO-DATE
+> Task :feature:logs:mergeDebugJniLibFolders UP-TO-DATE
+> Task :feature:logs:mergeDebugNativeLibs NO-SOURCE
+> Task :feature:logs:copyDebugJniLibsProjectOnly UP-TO-DATE
+> Task :feature:settings:mergeDebugJniLibFolders UP-TO-DATE
+> Task :feature:settings:mergeDebugNativeLibs NO-SOURCE
+> Task :feature:settings:copyDebugJniLibsProjectOnly UP-TO-DATE
+> Task :feature:subscriptions:mergeDebugJniLibFolders UP-TO-DATE
+> Task :feature:subscriptions:mergeDebugNativeLibs NO-SOURCE
+> Task :feature:subscriptions:copyDebugJniLibsProjectOnly UP-TO-DATE
+> Task :feature:settings:lintAnalyzeDebugAndroidTest
+> Task :feature:settings:lintAnalyzeDebugUnitTest
 > Task :app:validateSigningQa UP-TO-DATE
 > Task :app:writeQaAppMetadata UP-TO-DATE
 > Task :app:writeQaSigningConfigVersions UP-TO-DATE
 > Task :app:preQaAndroidTestBuild SKIPPED
-> Task :app:generateDebugRFile FROM-CACHE
 > Task :app:mergeQaNativeLibs UP-TO-DATE
-> Task :app:checkDebugAarMetadata
-> Task :app:generateQaAndroidTestResources UP-TO-DATE
 > Task :app:stripQaDebugSymbols UP-TO-DATE
-> Task :app:mergeDebugNativeLibs
-> Task :app:packageQaAndroidTestResources UP-TO-DATE
+> Task :app:packageQa UP-TO-DATE
+> Task :app:mergeQaAndroidTestManifest UP-TO-DATE
+> Task :app:assembleQa UP-TO-DATE
+> Task :app:processQaAndroidTestManifest UP-TO-DATE
+> Task :app:createQaApkListingFileRedirect UP-TO-DATE
+> Task :app:generateQaAndroidTestBuildConfig UP-TO-DATE
+> Task :app:generateQaAndroidTestResources UP-TO-DATE
+> Task :app:processQaAndroidTestNavigationResources UP-TO-DATE
 > Task :app:javaPreCompileQaAndroidTest UP-TO-DATE
 > Task :app:generateQaAndroidTestAssets UP-TO-DATE
-> Task :app:mergeQaResources UP-TO-DATE
-> Task :app:processQaAndroidTestNavigationResources UP-TO-DATE
-> Task :app:generateQaAndroidTestGlobalSynthetics UP-TO-DATE
+> Task :app:packageQaAndroidTestResources UP-TO-DATE
 > Task :app:parseQaAndroidTestLocalResources UP-TO-DATE
 > Task :app:generateQaAndroidTestRFile UP-TO-DATE
-> Task :app:desugarQaAndroidTestFileDependencies UP-TO-DATE
 > Task :app:mergeQaAndroidTestAssets UP-TO-DATE
 > Task :app:compressQaAndroidTestAssets UP-TO-DATE
+> Task :app:generateQaAndroidTestGlobalSynthetics UP-TO-DATE
+> Task :feature:subscriptions:lintAnalyzeDebugAndroidTest
+> Task :app:desugarQaAndroidTestFileDependencies UP-TO-DATE
+> Task :app:checkQaAndroidTestDuplicateClasses UP-TO-DATE
+> Task :app:checkQaAndroidTestAarMetadata UP-TO-DATE
+> Task :app:mergeLibDexQaAndroidTest UP-TO-DATE
 > Task :app:mapQaAndroidTestSourceSetPaths UP-TO-DATE
 > Task :app:compileQaAndroidTestNavigationResources UP-TO-DATE
-> Task :app:checkQaAndroidTestAarMetadata UP-TO-DATE
+> Task :app:mergeExtDexQaAndroidTest UP-TO-DATE
 > Task :app:mergeQaAndroidTestJniLibFolders UP-TO-DATE
-> Task :app:checkQaAndroidTestDuplicateClasses UP-TO-DATE
-> Task :app:mergeExtDexQa UP-TO-DATE
-> Task :app:mergeQaAndroidTestNativeLibs NO-SOURCE
-> Task :app:stripQaAndroidTestDebugSymbols NO-SOURCE
-> Task :app:mergeLibDexQaAndroidTest UP-TO-DATE
-> Task :app:mergeQaAndroidTestManifest UP-TO-DATE
-> Task :app:validateSigningQaAndroidTest UP-TO-DATE
-
-> Task :app:stripDebugDebugSymbols
-Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so, libdatastore_shared_counter.so. Run with --info option to learn more.
-
-> Task :app:writeQaAndroidTestSigningConfigVersions UP-TO-DATE
-> Task :app:processQaAndroidTestManifest UP-TO-DATE
-> Task :design:preReleaseBuild UP-TO-DATE
-> Task :app:preReleaseBuild UP-TO-DATE
-> Task :data:preReleaseBuild UP-TO-DATE
-> Task :app:generateQaAndroidTestBuildConfig UP-TO-DATE
-> Task :migration:preReleaseBuild UP-TO-DATE
 > Task :app:mergeQaAndroidTestResources UP-TO-DATE
-> Task :design:mergeReleaseJniLibFolders
+> Task :app:compileQaAndroidTestKotlin UP-TO-DATE
+> Task :app:mergeQaAndroidTestNativeLibs NO-SOURCE
+> Task :app:compileQaAndroidTestJavaWithJavac UP-TO-DATE
+> Task :app:stripQaAndroidTestDebugSymbols NO-SOURCE
+> Task :app:validateSigningQaAndroidTest UP-TO-DATE
+> Task :app:processQaAndroidTestJavaRes UP-TO-DATE
+> Task :app:writeQaAndroidTestSigningConfigVersions UP-TO-DATE
+> Task :app:preReleaseBuild UP-TO-DATE
+> Task :app:processQaAndroidTestResources UP-TO-DATE
+> Task :app:mergeQaAndroidTestJavaResource UP-TO-DATE
+> Task :data:preReleaseBuild UP-TO-DATE
 > Task :app:mergeReleaseJniLibFolders
+> Task :design:preReleaseBuild UP-TO-DATE
+> Task :data:mergeReleaseJniLibFolders
+> Task :feature:subscriptions:lintAnalyzeDebugUnitTest
+> Task :migration:preReleaseBuild UP-TO-DATE
+> Task :data:mergeReleaseNativeLibs NO-SOURCE
+> Task :design:mergeReleaseJniLibFolders
+> Task :app:dexBuilderQaAndroidTest UP-TO-DATE
 > Task :design:mergeReleaseNativeLibs NO-SOURCE
 > Task :migration:mergeReleaseJniLibFolders
-> Task :data:mergeReleaseJniLibFolders
-> Task :platform:preReleaseBuild UP-TO-DATE
 > Task :migration:mergeReleaseNativeLibs NO-SOURCE
-> Task :data:mergeReleaseNativeLibs NO-SOURCE
-> Task :platform:mergeReleaseJniLibFolders
-> Task :platform:mergeReleaseNativeLibs NO-SOURCE
-> Task :design:copyReleaseJniLibsProjectOnly
-> Task :feature:auth:preReleaseBuild UP-TO-DATE
-> Task :migration:copyReleaseJniLibsProjectOnly
-> Task :platform:copyReleaseJniLibsProjectOnly
-> Task :feature:dashboard:preReleaseBuild UP-TO-DATE
-> Task :feature:logs:preReleaseBuild UP-TO-DATE
-> Task :app:mergeExtDexQaAndroidTest UP-TO-DATE
+> Task :app:mergeProjectDexQaAndroidTest UP-TO-DATE
 > Task :data:copyReleaseJniLibsProjectOnly
-> Task :feature:settings:preReleaseBuild UP-TO-DATE
-> Task :feature:subscriptions:preReleaseBuild UP-TO-DATE
-> Task :feature:auth:mergeReleaseJniLibFolders
-> Task :feature:auth:mergeReleaseNativeLibs NO-SOURCE
+> Task :platform:preReleaseBuild UP-TO-DATE
+> Task :migration:copyReleaseJniLibsProjectOnly
+> Task :feature:auth:preReleaseBuild UP-TO-DATE
+> Task :design:copyReleaseJniLibsProjectOnly
+> Task :feature:dashboard:preReleaseBuild UP-TO-DATE
+> Task :app:packageQaAndroidTest UP-TO-DATE
+> Task :app:createQaAndroidTestApkListingFileRedirect UP-TO-DATE
+> Task :app:assembleQaAndroidTest UP-TO-DATE
+> Task :feature:logs:preReleaseBuild UP-TO-DATE
 > Task :feature:dashboard:mergeReleaseJniLibFolders
+> Task :feature:auth:mergeReleaseJniLibFolders
+> Task :platform:mergeReleaseJniLibFolders
 > Task :feature:dashboard:mergeReleaseNativeLibs NO-SOURCE
-> Task :feature:settings:mergeReleaseJniLibFolders
+> Task :platform:mergeReleaseNativeLibs NO-SOURCE
+> Task :feature:auth:mergeReleaseNativeLibs NO-SOURCE
 > Task :feature:logs:mergeReleaseJniLibFolders
-> Task :feature:subscriptions:mergeReleaseJniLibFolders
-> Task :feature:logs:mergeReleaseNativeLibs NO-SOURCE
-> Task :feature:settings:mergeReleaseNativeLibs NO-SOURCE
-> Task :feature:subscriptions:mergeReleaseNativeLibs NO-SOURCE
+> Task :platform:copyReleaseJniLibsProjectOnly
+> Task :feature:settings:preReleaseBuild UP-TO-DATE
 > Task :feature:auth:copyReleaseJniLibsProjectOnly
+> Task :feature:subscriptions:preReleaseBuild UP-TO-DATE
 > Task :feature:dashboard:copyReleaseJniLibsProjectOnly
-> Task :feature:settings:copyReleaseJniLibsProjectOnly
+> Task :feature:logs:mergeReleaseNativeLibs NO-SOURCE
 > Task :data:prepareReleaseArtProfile
+> Task :feature:subscriptions:mergeReleaseJniLibFolders
 > Task :feature:logs:copyReleaseJniLibsProjectOnly
-> Task :platform:prepareReleaseArtProfile
+> Task :feature:settings:mergeReleaseJniLibFolders
 > Task :design:prepareReleaseArtProfile
+> Task :feature:subscriptions:mergeReleaseNativeLibs NO-SOURCE
+> Task :feature:settings:mergeReleaseNativeLibs NO-SOURCE
+> Task :platform:prepareReleaseArtProfile
+> Task :feature:subscriptions:copyReleaseJniLibsProjectOnly
 > Task :migration:prepareReleaseArtProfile
-> Task :feature:auth:prepareReleaseArtProfile
+> Task :feature:settings:copyReleaseJniLibsProjectOnly
 > Task :feature:dashboard:prepareReleaseArtProfile
-> Task :feature:subscriptions:prepareReleaseArtProfile
-> Task :feature:logs:prepareReleaseArtProfile
+> Task :feature:auth:prepareReleaseArtProfile
 > Task :feature:settings:prepareReleaseArtProfile
+> Task :feature:logs:prepareReleaseArtProfile
+> Task :feature:subscriptions:prepareReleaseArtProfile
 > Task :data:processReleaseNavigationResources FROM-CACHE
 > Task :data:generateReleaseResources FROM-CACHE
 > Task :data:javaPreCompileRelease FROM-CACHE
-> Task :feature:subscriptions:copyReleaseJniLibsProjectOnly
-> Task :design:generateReleaseResources FROM-CACHE
-> Task :design:processReleaseNavigationResources FROM-CACHE
-> Task :design:javaPreCompileRelease FROM-CACHE
-> Task :feature:auth:generateReleaseResources FROM-CACHE
-> Task :app:processQaAndroidTestResources UP-TO-DATE
 > Task :app:mergeReleaseNativeLibs
+> Task :design:generateReleaseResources FROM-CACHE
+> Task :data:packageReleaseResources
+> Task :data:parseReleaseLocalResources FROM-CACHE
+> Task :data:generateReleaseRFile FROM-CACHE
 
 > Task :app:stripReleaseDebugSymbols
 Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so, libdatastore_shared_counter.so. Run with --info option to learn more.
 
-> Task :app:mergeReleaseArtProfile
-> Task :data:packageReleaseResources
+> Task :data:kspReleaseKotlin FROM-CACHE
 > Task :design:packageReleaseResources
-> Task :app:mergeExtDexDebug FROM-CACHE
-> Task :app:processDebugMainManifest
-> Task :app:processQaMainManifest
-> Task :feature:auth:processReleaseNavigationResources FROM-CACHE
-> Task :feature:auth:javaPreCompileRelease FROM-CACHE
-> Task :design:parseReleaseLocalResources FROM-CACHE
-> Task :feature:subscriptions:generateReleaseResources FROM-CACHE
-> Task :data:parseReleaseLocalResources FROM-CACHE
-> Task :feature:subscriptions:processReleaseNavigationResources FROM-CACHE
-> Task :feature:subscriptions:javaPreCompileRelease FROM-CACHE
-> Task :feature:auth:packageReleaseResources
-> Task :design:generateReleaseRFile FROM-CACHE
-> Task :feature:dashboard:generateReleaseResources FROM-CACHE
-> Task :data:generateReleaseRFile FROM-CACHE
 > Task :app:extractReleaseNativeSymbolTables
 > Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
+> Task :design:processReleaseNavigationResources FROM-CACHE
+> Task :design:javaPreCompileRelease FROM-CACHE
+> Task :design:parseReleaseLocalResources FROM-CACHE
+> Task :feature:auth:generateReleaseResources FROM-CACHE
+> Task :design:generateReleaseRFile FROM-CACHE
+> Task :feature:auth:packageReleaseResources
+> Task :feature:auth:processReleaseNavigationResources FROM-CACHE
 > Task :feature:auth:parseReleaseLocalResources FROM-CACHE
-> Task :feature:dashboard:processReleaseNavigationResources FROM-CACHE
-> Task :feature:dashboard:packageReleaseResources
-> Task :feature:subscriptions:packageReleaseResources
-> Task :feature:dashboard:javaPreCompileRelease FROM-CACHE
-> Task :feature:dashboard:parseReleaseLocalResources FROM-CACHE
-> Task :feature:subscriptions:parseReleaseLocalResources FROM-CACHE
-> Task :feature:logs:generateReleaseResources FROM-CACHE
 > Task :feature:auth:generateReleaseRFile FROM-CACHE
-> Task :data:kspReleaseKotlin FROM-CACHE
-> Task :feature:logs:processReleaseNavigationResources FROM-CACHE
+> Task :feature:auth:javaPreCompileRelease FROM-CACHE
+> Task :feature:subscriptions:generateReleaseResources FROM-CACHE
+> Task :feature:subscriptions:packageReleaseResources
+> Task :feature:subscriptions:processReleaseNavigationResources FROM-CACHE
+> Task :feature:subscriptions:parseReleaseLocalResources FROM-CACHE
+> Task :feature:subscriptions:generateReleaseRFile FROM-CACHE
+> Task :feature:subscriptions:javaPreCompileRelease FROM-CACHE
+> Task :feature:dashboard:generateReleaseResources FROM-CACHE
+> Task :feature:dashboard:packageReleaseResources
+> Task :feature:dashboard:processReleaseNavigationResources FROM-CACHE
+> Task :feature:dashboard:parseReleaseLocalResources FROM-CACHE
 > Task :feature:dashboard:generateReleaseRFile FROM-CACHE
+> Task :feature:dashboard:javaPreCompileRelease FROM-CACHE
+> Task :feature:logs:generateReleaseResources FROM-CACHE
+> Task :feature:logs:packageReleaseResources
+> Task :feature:logs:processReleaseNavigationResources FROM-CACHE
+> Task :feature:logs:parseReleaseLocalResources FROM-CACHE
+> Task :feature:logs:generateReleaseRFile FROM-CACHE
 > Task :feature:logs:javaPreCompileRelease FROM-CACHE
 > Task :feature:settings:generateReleaseResources FROM-CACHE
-> Task :feature:subscriptions:generateReleaseRFile FROM-CACHE
-> Task :feature:settings:processReleaseNavigationResources FROM-CACHE
-> Task :feature:settings:javaPreCompileRelease FROM-CACHE
-> Task :feature:logs:packageReleaseResources
-> Task :platform:processReleaseNavigationResources FROM-CACHE
 > Task :feature:settings:packageReleaseResources
-> Task :feature:logs:parseReleaseLocalResources FROM-CACHE
-> Task :platform:generateReleaseResources FROM-CACHE
-> Task :platform:javaPreCompileRelease FROM-CACHE
+> Task :feature:settings:processReleaseNavigationResources FROM-CACHE
 > Task :feature:settings:parseReleaseLocalResources FROM-CACHE
-> Task :migration:generateReleaseResources FROM-CACHE
-> Task :feature:logs:generateReleaseRFile FROM-CACHE
 > Task :feature:settings:generateReleaseRFile FROM-CACHE
-> Task :migration:processReleaseNavigationResources FROM-CACHE
-> Task :migration:javaPreCompileRelease FROM-CACHE
-> Task :migration:packageReleaseResources
+> Task :feature:settings:javaPreCompileRelease FROM-CACHE
+> Task :platform:generateReleaseResources FROM-CACHE
 > Task :platform:packageReleaseResources
-> Task :app:processDebugManifest
-> Task :app:processQaManifest
-> Task :migration:parseReleaseLocalResources FROM-CACHE
+> Task :platform:processReleaseNavigationResources FROM-CACHE
 > Task :platform:parseReleaseLocalResources FROM-CACHE
 > Task :platform:generateReleaseRFile FROM-CACHE
-> Task :migration:generateReleaseRFile FROM-CACHE
 > Task :platform:compileReleaseKotlin NO-SOURCE
+> Task :platform:javaPreCompileRelease FROM-CACHE
 > Task :platform:compileReleaseJavaWithJavac NO-SOURCE
-> Task :app:processDebugManifestForPackage
-> Task :app:processQaManifestForPackage
+> Task :app:mergeReleaseArtProfile
 > Task :platform:mergeReleaseGeneratedProguardFiles
+> Task :platform:exportReleaseConsumerProguardFiles
+> Task :migration:generateReleaseResources FROM-CACHE
+> Task :migration:packageReleaseResources
+> Task :migration:processReleaseNavigationResources FROM-CACHE
+> Task :migration:parseReleaseLocalResources FROM-CACHE
+> Task :migration:generateReleaseRFile FROM-CACHE
+> Task :feature:logs:compileDebugUnitTestKotlin
+> Task :feature:logs:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :feature:logs:processDebugUnitTestJavaRes
+> Task :platform:lintAnalyzeDebug
+> Task :platform:lintReportDebug
+> Task :platform:lintDebug
+> Task :migration:javaPreCompileRelease FROM-CACHE
+> Task :feature:logs:testDebugUnitTest
 > Task :app:generateReleaseBuildConfig
 > Task :app:generateReleaseResources FROM-CACHE
 > Task :app:checkReleaseDuplicateClasses
 > Task :app:processReleaseNavigationResources
+> Task :platform:bundleLibCompileToJarRelease
 > Task :app:javaPreCompileRelease FROM-CACHE
-> Task :platform:exportReleaseConsumerProguardFiles
-> Task :design:writeReleaseAarMetadata
 > Task :data:writeReleaseAarMetadata
+> Task :design:writeReleaseAarMetadata
 > Task :migration:writeReleaseAarMetadata
 > Task :platform:writeReleaseAarMetadata
-> Task :feature:dashboard:writeReleaseAarMetadata
 > Task :feature:auth:writeReleaseAarMetadata
-> Task :platform:bundleLibCompileToJarRelease
+> Task :feature:dashboard:writeReleaseAarMetadata
 > Task :feature:logs:writeReleaseAarMetadata
 > Task :feature:settings:writeReleaseAarMetadata
 > Task :feature:subscriptions:writeReleaseAarMetadata
+> Task :app:checkReleaseAarMetadata
+> Task :app:packageReleaseResources
+> Task :app:parseReleaseLocalResources FROM-CACHE
 > Task :app:mapReleaseSourceSetPaths
 > Task :app:compileReleaseNavigationResources FROM-CACHE
+> Task :app:generateReleaseRFile FROM-CACHE
 > Task :app:createReleaseCompatibleScreenManifests
-> Task :app:checkReleaseAarMetadata
 > Task :app:extractDeepLinksRelease
 > Task :data:extractDeepLinksRelease FROM-CACHE
-> Task :design:extractDeepLinksRelease FROM-CACHE
-> Task :app:packageReleaseResources
 > Task :data:processReleaseManifest FROM-CACHE
-> Task :app:parseReleaseLocalResources FROM-CACHE
-> Task :migration:extractDeepLinksRelease FROM-CACHE
+> Task :design:extractDeepLinksRelease FROM-CACHE
 > Task :design:processReleaseManifest FROM-CACHE
-> Task :app:generateReleaseRFile FROM-CACHE
-> Task :platform:extractDeepLinksRelease FROM-CACHE
+> Task :migration:extractDeepLinksRelease FROM-CACHE
 > Task :migration:processReleaseManifest FROM-CACHE
-> Task :feature:auth:extractDeepLinksRelease FROM-CACHE
+> Task :platform:extractDeepLinksRelease FROM-CACHE
 > Task :platform:processReleaseManifest FROM-CACHE
-> Task :feature:dashboard:extractDeepLinksRelease FROM-CACHE
+> Task :feature:auth:extractDeepLinksRelease FROM-CACHE
 > Task :feature:auth:processReleaseManifest FROM-CACHE
-> Task :feature:logs:extractDeepLinksRelease FROM-CACHE
+> Task :feature:dashboard:extractDeepLinksRelease FROM-CACHE
 > Task :feature:dashboard:processReleaseManifest FROM-CACHE
-> Task :feature:settings:extractDeepLinksRelease FROM-CACHE
+> Task :feature:logs:extractDeepLinksRelease FROM-CACHE
 > Task :feature:logs:processReleaseManifest FROM-CACHE
-> Task :feature:subscriptions:extractDeepLinksRelease FROM-CACHE
+> Task :feature:settings:extractDeepLinksRelease FROM-CACHE
 > Task :feature:settings:processReleaseManifest FROM-CACHE
-> Task :data:mapReleaseSourceSetPaths
+> Task :feature:subscriptions:extractDeepLinksRelease FROM-CACHE
 > Task :feature:subscriptions:processReleaseManifest FROM-CACHE
-> Task :design:mapReleaseSourceSetPaths
+> Task :feature:logs:lintAnalyzeDebugUnitTest
+> Task :data:mapReleaseSourceSetPaths
 > Task :data:compileReleaseLibraryResources
+> Task :design:mapReleaseSourceSetPaths
+> Task :app:processReleaseMainManifest
+> Task :app:processReleaseManifest
+> Task :app:processReleaseManifestForPackage
 > Task :migration:mapReleaseSourceSetPaths
 > Task :migration:compileReleaseLibraryResources FROM-CACHE
 > Task :platform:mapReleaseSourceSetPaths
@@ -484,27 +712,24 @@ Unable to strip the following libraries, packaging them as they are: libandroidx
 > Task :feature:settings:compileReleaseLibraryResources FROM-CACHE
 > Task :feature:subscriptions:mapReleaseSourceSetPaths
 > Task :feature:subscriptions:compileReleaseLibraryResources FROM-CACHE
-> Task :app:processReleaseMainManifest
 > Task :platform:bundleLibRuntimeToJarRelease
-> Task :app:processReleaseManifest
-> Task :app:extractProguardFiles
-> Task :app:processReleaseManifestForPackage
 > Task :platform:processReleaseJavaRes NO-SOURCE
+> Task :app:mergeReleaseStartupProfile
 > Task :app:generateReleaseAssets UP-TO-DATE
 > Task :data:generateReleaseAssets UP-TO-DATE
-> Task :app:mergeReleaseStartupProfile
-> Task :design:generateReleaseAssets UP-TO-DATE
 > Task :data:mergeReleaseAssets
-> Task :migration:generateReleaseAssets UP-TO-DATE
+> Task :design:generateReleaseAssets UP-TO-DATE
 > Task :design:mergeReleaseAssets
-> Task :platform:generateReleaseAssets UP-TO-DATE
+> Task :migration:generateReleaseAssets UP-TO-DATE
 > Task :migration:mergeReleaseAssets
-> Task :feature:auth:generateReleaseAssets UP-TO-DATE
+> Task :platform:generateReleaseAssets UP-TO-DATE
 > Task :platform:mergeReleaseAssets
-> Task :feature:dashboard:generateReleaseAssets UP-TO-DATE
+> Task :feature:auth:generateReleaseAssets UP-TO-DATE
 > Task :feature:auth:mergeReleaseAssets
-> Task :feature:logs:generateReleaseAssets UP-TO-DATE
+> Task :feature:dashboard:generateReleaseAssets UP-TO-DATE
 > Task :feature:dashboard:mergeReleaseAssets
+> Task :feature:logs:generateReleaseAssets UP-TO-DATE
+> Task :design:compileReleaseLibraryResources
 > Task :feature:settings:generateReleaseAssets UP-TO-DATE
 > Task :feature:logs:mergeReleaseAssets
 > Task :feature:subscriptions:generateReleaseAssets UP-TO-DATE
@@ -512,53 +737,37 @@ Unable to strip the following libraries, packaging them as they are: libandroidx
 > Task :feature:subscriptions:mergeReleaseAssets
 > Task :app:mergeReleaseAssets
 > Task :app:compressReleaseAssets
-> Task :data:extractProguardFiles
-> Task :data:prepareLintJarForPublish
-> Task :design:compileReleaseLibraryResources
-> Task :design:extractProguardFiles
-> Task :migration:extractProguardFiles
-> Task :app:extractReleaseVersionControlInfo
 > Task :platform:createFullJarRelease
-> Task :platform:extractProguardFiles
-> Task :app:processQaResources
-> Task :design:prepareLintJarForPublish
-> Task :platform:prepareLintJarForPublish
-> Task :migration:prepareLintJarForPublish
-> Task :feature:dashboard:extractProguardFiles
-> Task :feature:auth:extractProguardFiles
-> Task :feature:logs:extractProguardFiles
-> Task :feature:dashboard:prepareLintJarForPublish
-> Task :feature:logs:prepareLintJarForPublish
-> Task :feature:settings:prepareLintJarForPublish
-> Task :feature:auth:prepareLintJarForPublish
-> Task :feature:settings:extractProguardFiles
-> Task :feature:subscriptions:extractProguardFiles
-> Task :data:extractDeepLinksForAarRelease
-> Task :feature:subscriptions:prepareLintJarForPublish
+> Task :platform:generateReleaseLintModel
 > Task :data:checkReleaseAarMetadata
-> Task :data:extractReleaseAnnotations
-> Task :feature:auth:extractDeepLinksForAarRelease FROM-CACHE
-> Task :feature:subscriptions:extractDeepLinksForAarRelease FROM-CACHE
+> Task :data:extractDeepLinksForAarRelease FROM-CACHE
+> Task :data:extractReleaseAnnotations FROM-CACHE
 > Task :feature:auth:checkReleaseAarMetadata
-> Task :feature:dashboard:extractDeepLinksForAarRelease FROM-CACHE
+> Task :feature:auth:extractDeepLinksForAarRelease FROM-CACHE
 > Task :feature:subscriptions:checkReleaseAarMetadata
+> Task :feature:subscriptions:extractDeepLinksForAarRelease FROM-CACHE
 > Task :feature:dashboard:checkReleaseAarMetadata
+> Task :app:extractReleaseVersionControlInfo
+> Task :feature:dashboard:extractDeepLinksForAarRelease FROM-CACHE
 > Task :feature:logs:extractDeepLinksForAarRelease FROM-CACHE
-> Task :feature:settings:extractDeepLinksForAarRelease FROM-CACHE
 > Task :feature:logs:checkReleaseAarMetadata
-> Task :design:extractDeepLinksForAarRelease FROM-CACHE
+> Task :feature:settings:extractDeepLinksForAarRelease FROM-CACHE
 > Task :feature:settings:checkReleaseAarMetadata
-> Task :design:extractReleaseAnnotations
-> Task :platform:extractDeepLinksForAarRelease FROM-CACHE
+> Task :design:extractDeepLinksForAarRelease FROM-CACHE
 > Task :design:checkReleaseAarMetadata
 > Task :platform:checkReleaseAarMetadata
+> Task :design:extractReleaseAnnotations
+> Task :platform:extractDeepLinksForAarRelease FROM-CACHE
 > Task :platform:mergeReleaseConsumerProguardFiles
+> Task :platform:extractReleaseAnnotations FROM-CACHE
 > Task :migration:checkReleaseAarMetadata
+> Task :platform:mergeReleaseJavaResource
 > Task :migration:extractDeepLinksForAarRelease FROM-CACHE
-> Task :migration:extractReleaseAnnotations
+> Task :platform:syncReleaseLibJars
+> Task :platform:bundleReleaseLocalLintAar
+> Task :migration:extractReleaseAnnotations FROM-CACHE
 > Task :data:writeReleaseLintModelMetadata
 > Task :design:writeReleaseLintModelMetadata
-> Task :platform:extractReleaseAnnotations
 > Task :migration:writeReleaseLintModelMetadata
 > Task :platform:writeReleaseLintModelMetadata
 > Task :feature:auth:writeReleaseLintModelMetadata
@@ -566,346 +775,252 @@ Unable to strip the following libraries, packaging them as they are: libandroidx
 > Task :feature:logs:writeReleaseLintModelMetadata
 > Task :feature:settings:writeReleaseLintModelMetadata
 > Task :feature:subscriptions:writeReleaseLintModelMetadata
-> Task :platform:mergeReleaseJavaResource
-> Task :platform:syncReleaseLibJars
-> Task :platform:bundleReleaseLocalLintAar
-> Task :app:mergeDebugResources
-> Task :app:collectReleaseDependencies
-> Task :app:sdkReleaseDependencyData
-> Task :app:writeReleaseAppMetadata
-> Task :app:writeReleaseSigningConfigVersions
-> Task :app:preBenchmarkBuild UP-TO-DATE
-> Task :app:mergeBenchmarkJniLibFolders
-> Task :app:mergeBenchmarkNativeLibs
-> Task :platform:generateReleaseLintModel
 > Task :platform:generateReleaseLintVitalModel
-> Task :platform:bundleLibRuntimeToDirRelease
-
-> Task :app:stripBenchmarkDebugSymbols
-Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so, libdatastore_shared_counter.so. Run with --info option to learn more.
-
-> Task :app:extractBenchmarkNativeSymbolTables FROM-CACHE
-> Task :app:mergeBenchmarkNativeDebugMetadata NO-SOURCE
-> Task :app:mergeBenchmarkArtProfile
-> Task :app:checkBenchmarkDuplicateClasses
-> Task :app:generateBenchmarkBuildConfig
-> Task :app:generateBenchmarkResources FROM-CACHE
-> Task :app:packageBenchmarkResources
-> Task :app:processBenchmarkNavigationResources
-> Task :app:parseBenchmarkLocalResources FROM-CACHE
-> Task :app:generateBenchmarkRFile FROM-CACHE
-> Task :app:javaPreCompileBenchmark FROM-CACHE
-> Task :app:checkBenchmarkAarMetadata
-> Task :app:mapBenchmarkSourceSetPaths
-> Task :app:compileBenchmarkNavigationResources FROM-CACHE
-> Task :app:processDebugResources
-> Task :app:createBenchmarkCompatibleScreenManifests
-> Task :app:extractDeepLinksBenchmark
-> Task :app:mergeReleaseResources
-> Task :app:processBenchmarkMainManifest
-> Task :app:processBenchmarkManifest
-> Task :app:processBenchmarkManifestForPackage
-> Task :app:mergeBenchmarkStartupProfile
-> Task :app:desugarBenchmarkFileDependencies
-> Task :app:processReleaseResources
-> Task :app:generateBenchmarkAssets UP-TO-DATE
-> Task :app:mergeBenchmarkAssets
-> Task :app:compressBenchmarkAssets FROM-CACHE
-> Task :app:extractBenchmarkVersionControlInfo
-> Task :app:collectBenchmarkDependencies
-> Task :app:sdkBenchmarkDependencyData
-> Task :app:validateSigningBenchmark
-> Task :app:writeBenchmarkAppMetadata
-> Task :app:writeBenchmarkSigningConfigVersions
-> Task :app:mergeBenchmarkResources
-> Task :app:processBenchmarkResources
-> Task :app:expandBenchmarkL8ArtProfileWildcards
-> Task :app:expandReleaseL8ArtProfileWildcards
-> Task :app:optimizeBenchmarkResources
+> Task :app:collectReleaseDependencies
 > Task :platform:lintVitalAnalyzeRelease
+> Task :app:writeReleaseAppMetadata
+> Task :app:sdkReleaseDependencyData
+> Task :app:writeReleaseSigningConfigVersions
+> Task :app:expandReleaseL8ArtProfileWildcards
+> Task :app:mergeReleaseResources
 > Task :migration:compileReleaseKotlin
 > Task :migration:compileReleaseJavaWithJavac NO-SOURCE
 > Task :migration:mergeReleaseGeneratedProguardFiles
-> Task :migration:exportReleaseConsumerProguardFiles
-> Task :migration:bundleLibCompileToJarRelease
 > Task :migration:processReleaseJavaRes
-
-> Task :app:compileQaKotlin
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/ui/MainShell.kt:88:38 'val Icons.Rounded.Article: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.Article.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/ui/MainShell.kt:299:33 Condition is always 'true'.
-
 > Task :migration:bundleLibRuntimeToJarRelease
+> Task :migration:bundleLibCompileToJarRelease
+> Task :migration:exportReleaseConsumerProguardFiles
 > Task :migration:createFullJarRelease
 > Task :migration:mergeReleaseConsumerProguardFiles
-> Task :app:compileQaJavaWithJavac
-> Task :app:processQaJavaRes UP-TO-DATE
-
-> Task :design:compileReleaseKotlin
-w: file:///root/st-native/android-native/design/src/main/kotlin/dev/sqdevs/substracker/design/components/Components.kt:88:41 Unnecessary safe call on a non-null receiver of type 'GlassBackdropSource'.
-w: file:///root/st-native/android-native/design/src/main/kotlin/dev/sqdevs/substracker/design/glass/LiquidDock.kt:81:46 Unnecessary safe call on a non-null receiver of type 'GlassBackdropSource'.
-w: file:///root/st-native/android-native/design/src/main/kotlin/dev/sqdevs/substracker/design/theme/IconMapping.kt:65:29 'val Icons.Rounded.MenuBook: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.MenuBook.
-w: file:///root/st-native/android-native/design/src/main/kotlin/dev/sqdevs/substracker/design/theme/IconMapping.kt:71:29 'val Icons.Rounded.Chat: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.Chat.
-w: file:///root/st-native/android-native/design/src/main/kotlin/dev/sqdevs/substracker/design/theme/IconMapping.kt:72:29 'val Icons.Rounded.Send: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.Send.
-
-> Task :app:mergeQaJavaResource UP-TO-DATE
+> Task :migration:mergeReleaseJavaResource
+> Task :migration:generateReleaseLintModel
+> Task :migration:generateReleaseLintVitalModel
+> Task :migration:syncReleaseLibJars
+> Task :migration:bundleReleaseLocalLintAar
+> Task :app:processReleaseResources
+> Task :migration:lintVitalAnalyzeRelease
+> Task :migration:lintAnalyzeDebug
+> Task :migration:lintReportDebug
+> Task :migration:lintDebug
+> Task :data:lintAnalyzeDebugUnitTest
 
 > Task :data:compileReleaseKotlin
 w: file:///root/st-native/android-native/data/src/main/kotlin/dev/sqdevs/substracker/data/network/HttpApi.kt:139:31 Unnecessary safe call on a non-null receiver of type 'ResponseBody'.
 w: file:///root/st-native/android-native/data/src/main/kotlin/dev/sqdevs/substracker/data/network/HttpApi.kt:207:64 Unnecessary safe call on a non-null receiver of type 'ResponseBody'.
-w: file:///root/st-native/android-native/data/src/main/kotlin/dev/sqdevs/substracker/data/network/HttpApi.kt:315:72 Unnecessary safe call on a non-null receiver of type 'ResponseBody'.
-w: file:///root/st-native/android-native/data/src/main/kotlin/dev/sqdevs/substracker/data/network/HttpApi.kt:693:39 Unnecessary safe call on a non-null receiver of type 'ResponseBody'.
+w: file:///root/st-native/android-native/data/src/main/kotlin/dev/sqdevs/substracker/data/network/HttpApi.kt:316:72 Unnecessary safe call on a non-null receiver of type 'ResponseBody'.
+w: file:///root/st-native/android-native/data/src/main/kotlin/dev/sqdevs/substracker/data/network/HttpApi.kt:698:39 Unnecessary safe call on a non-null receiver of type 'ResponseBody'.
 
-> Task :app:bundleQaClassesToCompileJar
-> Task :migration:mergeReleaseJavaResource
-> Task :migration:syncReleaseLibJars
-> Task :migration:bundleReleaseLocalLintAar
-> Task :migration:generateReleaseLintVitalModel
-> Task :design:compileReleaseJavaWithJavac NO-SOURCE
-> Task :design:bundleLibCompileToJarRelease
 > Task :data:compileReleaseJavaWithJavac NO-SOURCE
+> Task :data:processReleaseJavaRes
 > Task :data:mergeReleaseGeneratedProguardFiles
+> Task :data:bundleLibCompileToJarRelease
+> Task :data:mergeReleaseConsumerProguardFiles
+> Task :data:exportReleaseConsumerProguardFiles
+
+> Task :design:compileReleaseKotlin
+w: file:///root/st-native/android-native/design/src/main/kotlin/dev/sqdevs/substracker/design/components/Components.kt:96:41 Unnecessary safe call on a non-null receiver of type 'GlassBackdropSource'.
+w: file:///root/st-native/android-native/design/src/main/kotlin/dev/sqdevs/substracker/design/glass/LiquidDock.kt:82:46 Unnecessary safe call on a non-null receiver of type 'GlassBackdropSource'.
+w: file:///root/st-native/android-native/design/src/main/kotlin/dev/sqdevs/substracker/design/glass/ScreenScaffold.kt:109:61 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
+w: file:///root/st-native/android-native/design/src/main/kotlin/dev/sqdevs/substracker/design/theme/IconMapping.kt:65:29 'val Icons.Rounded.MenuBook: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.MenuBook.
+w: file:///root/st-native/android-native/design/src/main/kotlin/dev/sqdevs/substracker/design/theme/IconMapping.kt:71:29 'val Icons.Rounded.Chat: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.Chat.
+w: file:///root/st-native/android-native/design/src/main/kotlin/dev/sqdevs/substracker/design/theme/IconMapping.kt:72:29 'val Icons.Rounded.Send: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.Send.
+
+> Task :data:bundleLibRuntimeToJarRelease
+> Task :data:mergeReleaseJavaResource
+> Task :data:generateReleaseLintVitalModel
+> Task :data:generateReleaseLintModel
+> Task :data:createFullJarRelease
+> Task :data:syncReleaseLibJars
+> Task :data:bundleReleaseLocalLintAar
+> Task :design:compileReleaseJavaWithJavac NO-SOURCE
+> Task :design:mergeReleaseGeneratedProguardFiles
+> Task :design:processReleaseJavaRes
+> Task :design:bundleLibCompileToJarRelease
+> Task :design:mergeReleaseConsumerProguardFiles
+> Task :design:bundleLibRuntimeToJarRelease
+> Task :design:generateReleaseLintModel
+> Task :design:exportReleaseConsumerProguardFiles
+> Task :design:mergeReleaseJavaResource
+> Task :design:generateReleaseLintVitalModel
+> Task :design:createFullJarRelease
+> Task :feature:auth:extractReleaseAnnotations FROM-CACHE
+> Task :feature:subscriptions:extractReleaseAnnotations FROM-CACHE
+> Task :feature:dashboard:extractReleaseAnnotations FROM-CACHE
+> Task :feature:logs:extractReleaseAnnotations FROM-CACHE
+> Task :feature:settings:extractReleaseAnnotations FROM-CACHE
+> Task :design:syncReleaseLibJars
+> Task :design:bundleReleaseLocalLintAar
 > Task :app:compileDebugKotlin
-> Task :migration:generateReleaseLintModel
-> Task :app:mergeExtDexBenchmark
+> Task :data:lintAnalyzeDebug
+> Task :design:lintAnalyzeDebug
+
+> Task :app:compileDebugKotlin
+w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/AppViewModel.kt:135:69 Elvis operator (?:) always returns the left operand of non-nullable type 'String'.
+w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/AppViewModel.kt:376:59 Unnecessary non-null assertion (!!) on a non-null receiver of type 'ServerProfile'.
+w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/AppViewModel.kt:635:105 Unnecessary safe call on a non-null receiver of type 'BootstrapData'.
+w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/AppViewModel.kt:1059:124 Unnecessary safe call on a non-null receiver of type 'ApiResult<*>'.
+w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/ui/GlassLabScreen.kt:79:51 'val Icons.Rounded.Article: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.Article.
+w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/ui/MainShell.kt:94:38 'val Icons.Rounded.Article: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.Article.
+w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/ui/MainShell.kt:315:33 Condition is always 'true'.
+
+> Task :app:compileDebugJavaWithJavac UP-TO-DATE
+> Task :app:generateDebugLintReportModel
 > Task :feature:auth:compileReleaseKotlin
 > Task :feature:auth:compileReleaseJavaWithJavac NO-SOURCE
 > Task :feature:auth:mergeReleaseGeneratedProguardFiles
-
-> Task :app:compileQaAndroidTestKotlin
-w: file:///root/st-native/android-native/app/src/androidTest/kotlin/dev/sqdevs/substracker_app/journeys/AutoCaptureTest.kt:102:26 'fun createComposeRule(effectContext: CoroutineContext = ...): ComposeContentTestRule' is deprecated. Use `androidx.compose.ui.test.junit4.v2.createComposeRule` instead. The v2 APIs use StandardTestDispatcher instead of UnconfinedTestDispatcher, which aligns with standard coroutine behavior by queuing tasks rather than executing them immediately. Tests relying on immediate execution may require explicit synchronization. Please refer to the migration guide for more details.
-w: file:///root/st-native/android-native/app/src/androidTest/kotlin/dev/sqdevs/substracker_app/journeys/AutoCaptureTest.kt:222:91 'val Icons.Rounded.Article: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.Article.
-
-> Task :app:compileQaAndroidTestJavaWithJavac UP-TO-DATE
-> Task :data:exportReleaseConsumerProguardFiles
-> Task :app:processQaAndroidTestJavaRes UP-TO-DATE
-> Task :app:mergeQaAndroidTestJavaResource UP-TO-DATE
-> Task :app:dexBuilderQaAndroidTest
+> Task :feature:auth:processReleaseJavaRes
+> Task :feature:auth:bundleLibCompileToJarRelease
+> Task :feature:auth:bundleLibRuntimeToJarRelease
+> Task :feature:auth:exportReleaseConsumerProguardFiles
+> Task :feature:auth:mergeReleaseConsumerProguardFiles
+> Task :feature:auth:createFullJarRelease
+> Task :feature:auth:mergeReleaseJavaResource
+> Task :feature:auth:generateReleaseLintModel
+> Task :feature:auth:generateReleaseLintVitalModel
+> Task :feature:auth:syncReleaseLibJars
+> Task :feature:auth:bundleReleaseLocalLintAar
 > Task :feature:dashboard:compileReleaseKotlin
 > Task :feature:dashboard:compileReleaseJavaWithJavac NO-SOURCE
-> Task :feature:dashboard:mergeReleaseGeneratedProguardFiles
-> Task :feature:dashboard:exportReleaseConsumerProguardFiles
-> Task :design:mergeReleaseGeneratedProguardFiles
-
-> Task :app:compileDebugKotlin
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/AppViewModel.kt:133:69 Elvis operator (?:) always returns the left operand of non-nullable type 'String'.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/AppViewModel.kt:373:59 Unnecessary non-null assertion (!!) on a non-null receiver of type 'ServerProfile'.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/AppViewModel.kt:632:105 Unnecessary safe call on a non-null receiver of type 'BootstrapData'.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/AppViewModel.kt:1056:124 Unnecessary safe call on a non-null receiver of type 'ApiResult<*>'.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/MainActivity.kt:99:54 'static field FLAG_TRANSLUCENT_STATUS: Int' is deprecated. Deprecated in Java.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/MainActivity.kt:99:108 'static field FLAG_TRANSLUCENT_NAVIGATION: Int' is deprecated. Deprecated in Java.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/MainActivity.kt:107:20 'var isStatusBarContrastEnforced: Boolean' is deprecated. Deprecated in Java.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/ui/GlassLabScreen.kt:58:47 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/ui/GlassLabScreen.kt:98:92 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/ui/GlassLabScreen.kt:99:89 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/ui/GlassLabScreen.kt:100:83 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/ui/GlassLabScreen.kt:101:87 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/ui/MainShell.kt:88:38 'val Icons.Rounded.Article: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.Article.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/ui/MainShell.kt:299:33 Condition is always 'true'.
-
-> Task :design:exportReleaseConsumerProguardFiles
-> Task :app:mergeProjectDexQaAndroidTest
-> Task :app:compileDebugJavaWithJavac
-> Task :app:processDebugJavaRes
-> Task :migration:lintVitalAnalyzeRelease
-> Task :data:bundleLibCompileToJarRelease
-> Task :app:packageQaAndroidTest
-> Task :app:createQaAndroidTestApkListingFileRedirect UP-TO-DATE
-> Task :app:assembleQaAndroidTest
-> Task :app:mergeDebugJavaResource
-> Task :feature:dashboard:bundleLibCompileToJarRelease
-> Task :data:bundleLibRuntimeToJarRelease
-> Task :feature:auth:bundleLibRuntimeToJarRelease
-> Task :design:bundleLibRuntimeToJarRelease
-> Task :data:processReleaseJavaRes
-> Task :design:processReleaseJavaRes
-> Task :feature:auth:processReleaseJavaRes
+> Task :feature:dashboard:bundleLibRuntimeToJarRelease
 > Task :feature:dashboard:processReleaseJavaRes
-> Task :data:createFullJarRelease
-> Task :data:generateReleaseLintModel
-> Task :design:createFullJarRelease
+> Task :feature:dashboard:mergeReleaseGeneratedProguardFiles
+> Task :feature:dashboard:bundleLibCompileToJarRelease
+> Task :feature:dashboard:exportReleaseConsumerProguardFiles
+> Task :feature:dashboard:createFullJarRelease
+> Task :feature:dashboard:mergeReleaseConsumerProguardFiles
+> Task :feature:dashboard:generateReleaseLintModel
+> Task :feature:dashboard:mergeReleaseJavaResource
+> Task :feature:dashboard:generateReleaseLintVitalModel
+> Task :feature:dashboard:syncReleaseLibJars
+> Task :feature:dashboard:bundleReleaseLocalLintAar
 > Task :feature:logs:compileReleaseKotlin
 > Task :feature:logs:compileReleaseJavaWithJavac NO-SOURCE
 > Task :feature:logs:mergeReleaseGeneratedProguardFiles
-> Task :app:dexBuilderQa
-> Task :feature:auth:exportReleaseConsumerProguardFiles
-> Task :feature:logs:exportReleaseConsumerProguardFiles
-> Task :migration:bundleLibRuntimeToDirRelease
 > Task :feature:logs:processReleaseJavaRes
-> Task :feature:auth:createFullJarRelease
-> Task :data:mergeReleaseConsumerProguardFiles
-> Task :feature:dashboard:bundleLibRuntimeToJarRelease
-> Task :data:mergeReleaseJavaResource
-> Task :feature:dashboard:createFullJarRelease
-> Task :feature:auth:extractReleaseAnnotations
-> Task :feature:auth:mergeReleaseConsumerProguardFiles
-> Task :data:syncReleaseLibJars
-> Task :data:bundleReleaseLocalLintAar
-> Task :feature:subscriptions:extractReleaseAnnotations
-> Task :feature:dashboard:extractReleaseAnnotations
-> Task :feature:dashboard:mergeReleaseConsumerProguardFiles
-> Task :feature:logs:bundleLibRuntimeToJarRelease
 > Task :feature:logs:bundleLibCompileToJarRelease
-> Task :feature:logs:createFullJarRelease
+> Task :feature:logs:exportReleaseConsumerProguardFiles
+> Task :feature:logs:bundleLibRuntimeToJarRelease
 > Task :feature:logs:mergeReleaseConsumerProguardFiles
-> Task :feature:logs:extractReleaseAnnotations
-> Task :feature:settings:extractReleaseAnnotations
-> Task :design:mergeReleaseConsumerProguardFiles
-> Task :design:mergeReleaseJavaResource
+> Task :feature:logs:createFullJarRelease
 > Task :feature:logs:mergeReleaseJavaResource
-> Task :feature:logs:syncReleaseLibJars
-> Task :design:syncReleaseLibJars
-> Task :feature:logs:bundleReleaseLocalLintAar
-> Task :design:bundleReleaseLocalLintAar
-> Task :design:generateReleaseLintModel
-> Task :app:mergeProjectDexQa
-> Task :feature:auth:generateReleaseLintModel
-> Task :app:dexBuilderDebug
-> Task :feature:auth:bundleLibCompileToJarRelease
-> Task :feature:dashboard:generateReleaseLintModel
 > Task :feature:logs:generateReleaseLintModel
+> Task :feature:logs:syncReleaseLibJars
+> Task :feature:logs:generateReleaseLintVitalModel
+> Task :feature:logs:bundleReleaseLocalLintAar
+> Task :data:lintVitalAnalyzeRelease
+> Task :feature:auth:lintVitalAnalyzeRelease
+> Task :data:lintReportDebug
+> Task :data:lintDebug
+> Task :feature:dashboard:lintVitalAnalyzeRelease
+> Task :design:lintVitalAnalyzeRelease
+> Task :feature:logs:lintVitalAnalyzeRelease
 
 > Task :feature:settings:compileReleaseKotlin
-w: file:///root/st-native/android-native/feature/settings/src/main/kotlin/dev/sqdevs/substracker/feature/settings/AccountScreen.kt:67:47 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
-w: file:///root/st-native/android-native/feature/settings/src/main/kotlin/dev/sqdevs/substracker/feature/settings/AppearanceScreen.kt:143:39 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
-w: file:///root/st-native/android-native/feature/settings/src/main/kotlin/dev/sqdevs/substracker/feature/settings/BackupScreen.kt:189:47 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
-w: file:///root/st-native/android-native/feature/settings/src/main/kotlin/dev/sqdevs/substracker/feature/settings/ChannelsScreens.kt:115:47 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
-w: file:///root/st-native/android-native/feature/settings/src/main/kotlin/dev/sqdevs/substracker/feature/settings/ChannelsScreens.kt:171:51 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
-w: file:///root/st-native/android-native/feature/settings/src/main/kotlin/dev/sqdevs/substracker/feature/settings/ChannelsScreens.kt:210:47 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
-w: file:///root/st-native/android-native/feature/settings/src/main/kotlin/dev/sqdevs/substracker/feature/settings/LocalNotifyScreen.kt:73:47 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
-w: file:///root/st-native/android-native/feature/settings/src/main/kotlin/dev/sqdevs/substracker/feature/settings/McpScreen.kt:105:47 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
-w: file:///root/st-native/android-native/feature/settings/src/main/kotlin/dev/sqdevs/substracker/feature/settings/ScheduleScreen.kt:114:39 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
-w: file:///root/st-native/android-native/feature/settings/src/main/kotlin/dev/sqdevs/substracker/feature/settings/UpdateScreen.kt:83:39 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
-w: file:///root/st-native/android-native/feature/settings/src/main/kotlin/dev/sqdevs/substracker/feature/settings/UpdateScreen.kt:154:80 Unnecessary non-null assertion (!!) on a non-null receiver of type 'ReleaseAsset'.
+w: file:///root/st-native/android-native/feature/settings/src/main/kotlin/dev/sqdevs/substracker/feature/settings/UpdateScreen.kt:153:80 Unnecessary non-null assertion (!!) on a non-null receiver of type 'ReleaseAsset'.
 
 > Task :feature:settings:compileReleaseJavaWithJavac NO-SOURCE
-> Task :feature:settings:mergeReleaseGeneratedProguardFiles
-> Task :feature:settings:exportReleaseConsumerProguardFiles
-> Task :feature:settings:bundleLibCompileToJarRelease
-> Task :app:mergeProjectDexDebug
-> Task :feature:auth:lintVitalAnalyzeRelease
 > Task :feature:settings:processReleaseJavaRes
-> Task :feature:settings:generateReleaseLintModel
+> Task :feature:settings:mergeReleaseGeneratedProguardFiles
+> Task :feature:settings:bundleLibCompileToJarRelease
+> Task :feature:settings:bundleLibRuntimeToJarRelease
 > Task :feature:settings:mergeReleaseConsumerProguardFiles
-> Task :feature:dashboard:lintVitalAnalyzeRelease
+> Task :feature:settings:exportReleaseConsumerProguardFiles
 > Task :feature:settings:mergeReleaseJavaResource
+> Task :feature:settings:createFullJarRelease
+> Task :feature:settings:generateReleaseLintModel
+> Task :feature:settings:generateReleaseLintVitalModel
 > Task :feature:settings:syncReleaseLibJars
 > Task :feature:settings:bundleReleaseLocalLintAar
-> Task :app:packageDebug
-> Task :app:createDebugApkListingFileRedirect
-> Task :app:assembleDebug
-> Task :data:generateReleaseLintVitalModel
-> Task :design:generateReleaseLintVitalModel
-> Task :feature:auth:generateReleaseLintVitalModel
-> Task :feature:dashboard:generateReleaseLintVitalModel
-> Task :feature:logs:generateReleaseLintVitalModel
-> Task :feature:settings:generateReleaseLintVitalModel
-> Task :app:packageQa
-> Task :app:createQaApkListingFileRedirect
-> Task :app:assembleQa
-> Task :data:bundleLibRuntimeToDirRelease
+> Task :feature:settings:lintVitalAnalyzeRelease
+
+> Task :design:lintReportDebug
+Wrote HTML report to file:///root/st-native/android-native/design/build/reports/lint-results-debug.html
+Wrote SARIF report to file:///root/st-native/android-native/design/build/reports/lint-results-debug.sarif
+
+> Task :design:lintDebug
+> Task :feature:auth:lintAnalyzeDebug
+> Task :feature:auth:lintReportDebug
+> Task :feature:auth:lintDebug
+> Task :feature:dashboard:lintAnalyzeDebug
+> Task :feature:logs:lintAnalyzeDebug
 > Task :feature:subscriptions:compileReleaseKotlin
-> Task :feature:settings:bundleLibRuntimeToJarRelease
-> Task :feature:settings:createFullJarRelease
-> Task :feature:dashboard:bundleLibRuntimeToDirRelease
-> Task :feature:auth:bundleLibRuntimeToDirRelease
-> Task :feature:settings:bundleLibRuntimeToDirRelease
-> Task :feature:auth:mergeReleaseJavaResource
-> Task :design:bundleLibRuntimeToDirRelease
-> Task :feature:auth:syncReleaseLibJars
-> Task :feature:auth:bundleReleaseLocalLintAar
-> Task :design:lintVitalAnalyzeRelease
-> Task :feature:dashboard:mergeReleaseJavaResource
-> Task :feature:dashboard:syncReleaseLibJars
-> Task :feature:dashboard:bundleReleaseLocalLintAar
+
+> Task :feature:dashboard:lintReportDebug
+Wrote HTML report to file:///root/st-native/android-native/feature/dashboard/build/reports/lint-results-debug.html
+Wrote SARIF report to file:///root/st-native/android-native/feature/dashboard/build/reports/lint-results-debug.sarif
+
+> Task :feature:dashboard:lintDebug
+
+> Task :feature:logs:lintReportDebug
+Wrote HTML report to file:///root/st-native/android-native/feature/logs/build/reports/lint-results-debug.html
+Wrote SARIF report to file:///root/st-native/android-native/feature/logs/build/reports/lint-results-debug.sarif
+
+> Task :feature:logs:lintDebug
 
 > Task :feature:subscriptions:compileReleaseKotlin
-w: file:///root/st-native/android-native/feature/subscriptions/src/main/kotlin/dev/sqdevs/substracker/feature/subscriptions/SubscriptionDetailScreen.kt:86:51 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
-w: file:///root/st-native/android-native/feature/subscriptions/src/main/kotlin/dev/sqdevs/substracker/feature/subscriptions/SubscriptionDetailScreen.kt:116:39 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
-w: file:///root/st-native/android-native/feature/subscriptions/src/main/kotlin/dev/sqdevs/substracker/feature/subscriptions/SubscriptionDetailScreen.kt:306:46 Unnecessary safe call on a non-null receiver of type 'SubscriptionIconState'.
-w: file:///root/st-native/android-native/feature/subscriptions/src/main/kotlin/dev/sqdevs/substracker/feature/subscriptions/SubscriptionFormScreen.kt:107:51 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
-w: file:///root/st-native/android-native/feature/subscriptions/src/main/kotlin/dev/sqdevs/substracker/feature/subscriptions/SubscriptionFormScreen.kt:260:26 Condition is always 'true'.
-w: file:///root/st-native/android-native/feature/subscriptions/src/main/kotlin/dev/sqdevs/substracker/feature/subscriptions/SubscriptionFormScreen.kt:280:39 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
-w: file:///root/st-native/android-native/feature/subscriptions/src/main/kotlin/dev/sqdevs/substracker/feature/subscriptions/SubscriptionHistoryScreen.kt:134:47 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
+w: file:///root/st-native/android-native/feature/subscriptions/src/main/kotlin/dev/sqdevs/substracker/feature/subscriptions/SubscriptionDetailScreen.kt:307:46 Unnecessary safe call on a non-null receiver of type 'SubscriptionIconState'.
+w: file:///root/st-native/android-native/feature/subscriptions/src/main/kotlin/dev/sqdevs/substracker/feature/subscriptions/SubscriptionFormScreen.kt:270:26 Condition is always 'true'.
 
-> Task :feature:logs:lintVitalAnalyzeRelease
-> Task :feature:logs:bundleLibRuntimeToDirRelease
 > Task :feature:subscriptions:compileReleaseJavaWithJavac NO-SOURCE
 > Task :feature:subscriptions:mergeReleaseGeneratedProguardFiles
 > Task :feature:subscriptions:processReleaseJavaRes
-> Task :feature:subscriptions:exportReleaseConsumerProguardFiles
 > Task :feature:subscriptions:bundleLibCompileToJarRelease
+> Task :feature:subscriptions:exportReleaseConsumerProguardFiles
 > Task :feature:subscriptions:mergeReleaseConsumerProguardFiles
-> Task :feature:subscriptions:generateReleaseLintModel
-> Task :feature:subscriptions:mergeReleaseJavaResource
-> Task :feature:subscriptions:generateReleaseLintVitalModel
 > Task :feature:subscriptions:bundleLibRuntimeToJarRelease
-> Task :feature:subscriptions:bundleLibRuntimeToDirRelease
+> Task :feature:subscriptions:mergeReleaseJavaResource
 > Task :feature:subscriptions:createFullJarRelease
+> Task :feature:subscriptions:generateReleaseLintModel
+> Task :feature:subscriptions:generateReleaseLintVitalModel
 > Task :feature:subscriptions:syncReleaseLibJars
 > Task :feature:subscriptions:bundleReleaseLocalLintAar
-> Task :data:lintVitalAnalyzeRelease
-> Task :feature:settings:lintVitalAnalyzeRelease
+> Task :feature:settings:lintAnalyzeDebug
+
+> Task :feature:settings:lintReportDebug
+Wrote HTML report to file:///root/st-native/android-native/feature/settings/build/reports/lint-results-debug.html
+Wrote SARIF report to file:///root/st-native/android-native/feature/settings/build/reports/lint-results-debug.sarif
+
+> Task :feature:settings:lintDebug
 
 > Task :app:compileReleaseKotlin
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/AppViewModel.kt:133:69 Elvis operator (?:) always returns the left operand of non-nullable type 'String'.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/AppViewModel.kt:373:59 Unnecessary non-null assertion (!!) on a non-null receiver of type 'ServerProfile'.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/AppViewModel.kt:632:105 Unnecessary safe call on a non-null receiver of type 'BootstrapData'.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/AppViewModel.kt:1056:124 Unnecessary safe call on a non-null receiver of type 'ApiResult<*>'.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/MainActivity.kt:99:54 'static field FLAG_TRANSLUCENT_STATUS: Int' is deprecated. Deprecated in Java.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/MainActivity.kt:99:108 'static field FLAG_TRANSLUCENT_NAVIGATION: Int' is deprecated. Deprecated in Java.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/MainActivity.kt:107:20 'var isStatusBarContrastEnforced: Boolean' is deprecated. Deprecated in Java.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/ui/GlassLabScreen.kt:58:47 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/ui/GlassLabScreen.kt:98:92 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/ui/GlassLabScreen.kt:99:89 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/ui/GlassLabScreen.kt:100:83 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/ui/GlassLabScreen.kt:101:87 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/ui/MainShell.kt:88:38 'val Icons.Rounded.Article: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.Article.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/ui/MainShell.kt:299:33 Condition is always 'true'.
-
-> Task :app:compileBenchmarkKotlin
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/AppViewModel.kt:133:69 Elvis operator (?:) always returns the left operand of non-nullable type 'String'.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/AppViewModel.kt:373:59 Unnecessary non-null assertion (!!) on a non-null receiver of type 'ServerProfile'.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/AppViewModel.kt:632:105 Unnecessary safe call on a non-null receiver of type 'BootstrapData'.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/AppViewModel.kt:1056:124 Unnecessary safe call on a non-null receiver of type 'ApiResult<*>'.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/MainActivity.kt:99:54 'static field FLAG_TRANSLUCENT_STATUS: Int' is deprecated. Deprecated in Java.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/MainActivity.kt:99:108 'static field FLAG_TRANSLUCENT_NAVIGATION: Int' is deprecated. Deprecated in Java.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/MainActivity.kt:107:20 'var isStatusBarContrastEnforced: Boolean' is deprecated. Deprecated in Java.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/ui/GlassLabScreen.kt:58:47 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/ui/GlassLabScreen.kt:98:92 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/ui/GlassLabScreen.kt:99:89 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/ui/GlassLabScreen.kt:100:83 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/ui/GlassLabScreen.kt:101:87 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/ui/MainShell.kt:88:38 'val Icons.Rounded.Article: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.Article.
-w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/ui/MainShell.kt:299:33 Condition is always 'true'.
+w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/AppViewModel.kt:135:69 Elvis operator (?:) always returns the left operand of non-nullable type 'String'.
+w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/AppViewModel.kt:376:59 Unnecessary non-null assertion (!!) on a non-null receiver of type 'ServerProfile'.
+w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/AppViewModel.kt:635:105 Unnecessary safe call on a non-null receiver of type 'BootstrapData'.
+w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/AppViewModel.kt:1059:124 Unnecessary safe call on a non-null receiver of type 'ApiResult<*>'.
+w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/MainActivity.kt:111:54 'static field FLAG_TRANSLUCENT_STATUS: Int' is deprecated. Deprecated in Java.
+w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/MainActivity.kt:111:108 'static field FLAG_TRANSLUCENT_NAVIGATION: Int' is deprecated. Deprecated in Java.
+w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/MainActivity.kt:119:20 'var isStatusBarContrastEnforced: Boolean' is deprecated. Deprecated in Java.
+w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/ui/GlassLabScreen.kt:79:51 'val Icons.Rounded.Article: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.Article.
+w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/ui/MainShell.kt:94:38 'val Icons.Rounded.Article: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.Article.
+w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/ui/MainShell.kt:315:33 Condition is always 'true'.
 
 > Task :app:processReleaseJavaRes
-> Task :app:processBenchmarkJavaRes
-> Task :app:compileBenchmarkJavaWithJavac
 > Task :app:compileReleaseJavaWithJavac
 > Task :app:mergeReleaseGeneratedProguardFiles
 > Task :app:generateReleaseLintVitalReportModel
-> Task :app:generateBenchmarkLintVitalReportModel
-> Task :app:dexBuilderBenchmark
 > Task :app:mergeReleaseJavaResource
-> Task :app:mergeBenchmarkJavaResource
 > Task :app:expandReleaseArtProfileWildcards
 > Task :app:produceReleaseComposeMapping
 > Task :app:reportReleaseComposeMappingErrors
+> Task :feature:subscriptions:lintAnalyzeDebug
 > Task :feature:subscriptions:lintVitalAnalyzeRelease
-> Task :app:mergeBenchmarkGlobalSynthetics
+
+> Task :feature:subscriptions:lintReportDebug
+Wrote HTML report to file:///root/st-native/android-native/feature/subscriptions/build/reports/lint-results-debug.html
+Wrote SARIF report to file:///root/st-native/android-native/feature/subscriptions/build/reports/lint-results-debug.sarif
+
+> Task :feature:subscriptions:lintDebug
+> Task :app:minifyReleaseWithR8
 > Task :app:lintVitalAnalyzeRelease
-> Task :app:lintVitalAnalyzeBenchmark
 > Task :app:lintVitalReportRelease
 > Task :app:lintVitalRelease
-> Task :app:lintVitalReportBenchmark
-> Task :app:lintVitalBenchmark
-> Task :app:minifyReleaseWithR8
-> Task :app:mergeDexBenchmark
-> Task :app:l8DexDesugarLibBenchmark
-> Task :app:compileBenchmarkArtProfile
-> Task :app:packageBenchmark
-> Task :app:assembleBenchmark
-> Task :app:createBenchmarkApkListingFileRedirect
+> Task :app:lintAnalyzeDebug
+
+> Task :app:lintReportDebug
+Wrote HTML report to file:///root/st-native/android-native/app/build/reports/lint-results-debug.html
+Wrote SARIF report to file:///root/st-native/android-native/app/build/reports/lint-results-debug.sarif
+
+> Task :app:lintDebug
 > Task :app:convertShrunkResourcesToBinaryRelease
 > Task :app:optimizeReleaseResources
 > Task :app:l8DexDesugarLibRelease
@@ -917,6 +1032,6 @@ w: file:///root/st-native/android-native/app/src/main/kotlin/dev/sqdevs/substrac
 
 [Incubating] Problems report is available at: file:///root/st-native/android-native/build/reports/problems/problems-report.html
 
-BUILD SUCCESSFUL in 3m 8s
-701 actionable tasks: 381 executed, 102 from cache, 218 up-to-date
+BUILD SUCCESSFUL in 2m 48s
+829 actionable tasks: 465 executed, 102 from cache, 262 up-to-date
 Configuration cache entry stored.

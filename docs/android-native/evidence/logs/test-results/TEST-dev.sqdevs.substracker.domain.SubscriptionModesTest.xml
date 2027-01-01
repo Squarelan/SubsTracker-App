@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="dev.sqdevs.substracker.domain.SubscriptionModesTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2027-01-01T14:08:14.162Z" hostname="sq-new" time="0.008">
+<testsuite name="dev.sqdevs.substracker.domain.SubscriptionModesTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2027-01-01T17:33:00.785Z" hostname="sq-new" time="0.008">
   <properties/>
-  <testcase name="trashedOncePurgesExactlyAfterSevenDayRetention" classname="dev.sqdevs.substracker.domain.SubscriptionModesTest" time="0.001"/>
+  <testcase name="trashedOncePurgesExactlyAfterSevenDayRetention" classname="dev.sqdevs.substracker.domain.SubscriptionModesTest" time="0.0"/>
   <testcase name="legacyServerWithoutCapabilityOnlyAllowsCycleResetAndKeep" classname="dev.sqdevs.substracker.domain.SubscriptionModesTest" time="0.001"/>
   <testcase name="subscriptionComputedModeProperties" classname="dev.sqdevs.substracker.domain.SubscriptionModesTest" time="0.002"/>
   <testcase name="onceLifecycleDeleteArchivesOrKeepsOnlyAfterExpiry" classname="dev.sqdevs.substracker.domain.SubscriptionModesTest" time="0.001"/>
   <testcase name="modeParsingAndUnknownFallback" classname="dev.sqdevs.substracker.domain.SubscriptionModesTest" time="0.001"/>
-  <testcase name="expiryDayResolutionHonorsTimezoneAtMidnightAndDst" classname="dev.sqdevs.substracker.domain.SubscriptionModesTest" time="0.002"/>
+  <testcase name="expiryDayResolutionHonorsTimezoneAtMidnightAndDst" classname="dev.sqdevs.substracker.domain.SubscriptionModesTest" time="0.003"/>
   <testcase name="automationCapabilityControlsDeleteArchiveActions" classname="dev.sqdevs.substracker.domain.SubscriptionModesTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>

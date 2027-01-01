@@ -1,6 +1,6 @@
 # 验证与验收记录（截至 2027-01-01）
 
-> 所有 PASS 均绑定本机实际执行结果；未执行、部分通过、BLOCKED 均不冒充通过。提交：`9b244bd16bac17dbd813eb3f03a60912c6851207`（初始原生重构）+ `c5577e9112de161376a75768d8c041f3aeb6b0ba`（WorkManager 图标 outbox）+ `d5ceabc280e31755f9ebe5446892342b6b440f03`（API24 URLEncoder 兼容修复）+ `d7ccdc4f56644168ccff992c0904a4c9fd7f9eb1`（R8 保留规则）+ `874c5dc862c6569d41794ce229bb9451699c77f5`（订阅列表/删除确认 instrumentation）+ `7359aa78c25e84f85abe35bcf2962a2963c8705c`（图标/续订弹层 instrumentation）+ `58a1c556331300e8ec3414ad645c5c687e1efcba`（旧偏好迁移 instrumentation）+ `5791be86c8acbca542bb98b05ca627f29e107673` + `36eeca12280c0d62cbbe3dc16518769db2c72988` + `8994a67312eea9cb040d6dda1c2c6a3852136e43` + `ecffd3afa2993ab478d8fda0dfbc290838ebfa68` + `76e10489cbe313599634b915eef2770f02dd759e` + `56f252075eb83356c96d0c233e918efff32923b8` + `d4485a08900fd84e7e001f3e3a63cbf555d81a6a` + `7b5d4791f2b04ba444f12d6cc4d233dd4316be71` + `57a94ec998101f21dbd8ce40de9f1205bf4ded57`（`feat/android-native-compose`，起点 `75c8c69`）；最新版本/文档提交见 `git log -1`。
+> 所有 PASS 均绑定本机实际执行结果；未执行、部分通过、BLOCKED 均不冒充通过。提交：`9b244bd16bac17dbd813eb3f03a60912c6851207`（初始原生重构）+ `c5577e9112de161376a75768d8c041f3aeb6b0ba`（WorkManager 图标 outbox）+ `d5ceabc280e31755f9ebe5446892342b6b440f03`（API24 URLEncoder 兼容修复）+ `d7ccdc4f56644168ccff992c0904a4c9fd7f9eb1`（R8 保留规则）+ `874c5dc862c6569d41794ce229bb9451699c77f5`（订阅列表/删除确认 instrumentation）+ `7359aa78c25e84f85abe35bcf2962a2963c8705c`（图标/续订弹层 instrumentation）+ `58a1c556331300e8ec3414ad645c5c687e1efcba`（旧偏好迁移 instrumentation）+ `5791be86c8acbca542bb98b05ca627f29e107673` + `36eeca12280c0d62cbbe3dc16518769db2c72988` + `8994a67312eea9cb040d6dda1c2c6a3852136e43` + `ecffd3afa2993ab478d8fda0dfbc290838ebfa68` + `76e10489cbe313599634b915eef2770f02dd759e` + `56f252075eb83356c96d0c233e918efff32923b8` + `d4485a08900fd84e7e001f3e3a63cbf555d81a6a` + `7b5d4791f2b04ba444f12d6cc4d233dd4316be71` + `57a94ec998101f21dbd8ce40de9f1205bf4ded57` + `005f4190baa718daf608d2c38893a11d45a97038` + `287560ef86bbcc5f4aa2da534b36b1809d6f6922`（Preview4，`feat/android-native-compose`，起点 `75c8c69`）；最新文档提交见 `git log -1`。
 
 ## 1. 自动检查（已执行）
 
@@ -8,13 +8,13 @@
 |---|---|---|
 | 交接包校验 | `python3 tools/verify_bundle.py`；`node tools/check_modes.mjs` | PASS（307 files；24 模式向量 + 16 请求） |
 | 独立工程编译（无 Flutter） | `./gradlew :app:assembleDebug :app:assembleQa` | PASS |
-| 领域单测 | `./gradlew :domain:test` | PASS（34 tests：模式/生命周期/时区/DST、提醒规划与账本、备份校验、图标 24 向量、解析器、农历、仪表盘日期、版本、渠道字段） |
-| 数据层单测 | `./gradlew :data:testDebugUnitTest` | PASS（24 tests：MockWebServer 17（流程契约/故障状态矩阵/端点契约/历史分页恢复）+ 图标 outbox 7） |
+| 领域单测 | `./gradlew :domain:test` | PASS（39 tests：新增 OnceDeleteConfirmation 5 条；其余模式/生命周期/时区/DST、提醒规划与账本、备份校验、图标 24 向量、解析器、农历、仪表盘日期、版本、渠道字段） |
+| 数据层单测 | `./gradlew :data:testDebugUnitTest` | PASS（34 tests：MockWebServer 27（流程契约/故障状态矩阵/端点契约/历史分页恢复/LoginRefresh 6/OnceDeleteProtocol 4）+ 图标 outbox 7） |
 | 日志脱敏 | `./gradlew :feature:logs:testDebugUnitTest` | PASS（2 tests） |
-| App 边界单测 | `./gradlew :app:testQaUnitTest` | PASS（10 tests：LifecycleGuard 3、FoldLayoutPolicy 4、AppNavigator 3） |
+| App 边界单测 | `./gradlew :app:testQaUnitTest` | PASS（14 tests：LifecycleGuard 3、FoldLayoutPolicy 4、AppNavigator 3、GlassGeometry 4） |
 | Lint | `./gradlew :app:lintDebug` | PASS（0 errors；API 27/29 主题属性分 qualifier 后通过） |
 | APK 组装 | `app-qa.apk` / `app-qa-androidTest.apk` | PASS；无 `libflutter.so`/`libapp.so`/`flutter_assets`/keystore 文件（`evidence/logs/qa-apk-*`） |
-| Release/Benchmark R8 构建 | `./gradlew :app:assembleRelease :app:assembleBenchmark` | PASS（release 3.3MB unsigned / benchmark 18.9MB；release 绝不使用 preview 测试密钥，外部未提供 RELEASE_* 时输出 `app-release-unsigned.apk`；`evidence/logs/release-r8-build.log`、`release-apk-*`） |
+| Release/Benchmark R8 构建 | `./gradlew :app:assembleRelease :app:assembleBenchmark` | PASS（Preview4 release 3.6MB unsigned / benchmark 18.9MB；release 绝不使用 preview 测试密钥，外部未提供 RELEASE_* 时输出 `app-release-unsigned.apk`；`evidence/logs/release-r8-build.log`、`release-apk-*`） |
 | Release/R8 HTTPS 运行 | API31 模拟器 + 本地 HTTPS mock（系统信任测试 CA） | PASS（release 包登录/刷新/10 条列表；login/bootstrap/dashboard 200；`release-https-runtime.txt`、`RELEASE-https-list-api31.png`） |
 | 预览 APK 签名 | `apksigner verify --print-certs` | QA 预览包使用隔离测试签名 `C=US,O=Android,CN=Android Debug`，SHA-256 `f7333023…`；release 不挂该签名；sha256 见 `preview/SHA256SUMS.txt` |
 | 手机模拟器 instrumentation | `./gradlew :app:connectedQaAndroidTest`（API 35 `st_api35`） | PASS（22 tests：AuthJourney×2、Dashboard、GlassEnvironment、GlassRendering×4、SubscriptionList×2、SubscriptionSheets×3、LegacyMigration、AdaptiveLayout×2、AccessibilitySemantics×2、SystemIntegration×3、AutoCapture；另在紧凑 720×1280@320dpi 2× 字号与 1080×1920 2× 字号各跑 SubscriptionSheetsTest 3/3；CI 证据 `TEST-ci-smoke-api35-57a94ec.xml`、`TEST-ci-sheets-*-57a94ec.xml`） |
@@ -81,6 +81,16 @@
 - 领域/数据补充：`SubscriptionModesTest` 7、`ReminderPlannerTest` 7、`BackupValidationTest` 4、`AppNavigatorTest` 3、HttpApi 新增 3 条故障/端点/历史契约；JVM 总计 70 tests。
 - acceptance.csv：更新 47 行部分通过/未执行分类，新增领域/契约/折叠/TalkBack/通知/Widget/自动采集证据；原 K05–K08 过度 BLOCKED 改为未执行（真实服务端并发/契约）；统计为 4 PASS、47 部分通过、14 BLOCKED、49 未执行（分类）。
 
+## 2.5 Preview 4 整改（287560e，预览 preview.4）
+
+- 品牌/启动：显式浅/深 `brand_mark_light/dark`、23.5% 圆角、登录居中 76/48dp、`core-splashscreen` + keep-on-screen、`StartupThemeCache`；`BrandAndLoginLayoutTest` 6 条（含 360×640/横屏/平板 2× 字号与 IME 下真实点击登录、锁屏/启动图标）；启动首帧录像 `evidence/recording/preview4-splash-api35.mp4` 核对无方角/双 Splash。
+- 液态玻璃：镜片高度与带宽独立；AGSL 边带 `1-smoothstep` 内边界归零；`GlassGeometryTest` 4 条（168px/47.25px、边缘单调/归零、四边折射、四档差异）；`GlassRenderingTest` 新增 GlassLab ROI 断言（顶部/底纹独立、真实导航图标、四档状态）；`MainActivityGlassCaptureTest` 真实 MainActivity 浅/深列表+登录采集（metadata：API35、模拟器 BASIC、agslPassed=false）；`AutoCaptureTest` 双重稳定帧/包所有权/blocked 复采；本地 30 检查点 × light/dark ×3 轮最大 MAE 0.027、0 blocked。
+- 顶部导航栏：`ScreenScaffold` 左 `navigationIcon`/`onBack` + `TopBarAction`；16 处返回全部移至左侧；一级页面无返回；`GlassAction` 触摸 ≥48dp、视觉 40–44dp、图标 23dp、按压反馈、accent；恢复默认 `RestartAlt`；窄屏/2× 字号次要操作收纳“更多操作”；`TopBarLayoutTest` 3 条覆盖 17 页面位置/间距/折叠稳定/收纳；`BackHandler` 共用返回。
+- deleteConfirmed：`OnceDeleteConfirmationTest` 5 条；`OnceDeleteProtocolTest` 4 条（隔离 MockWebServer 422/确认后成功/完整流程）；`DeleteConfirmJourneyTest` 2 条（真实弹窗、取消零请求、确认才发送、编辑提前到期重新计算）；`toggleStatus` 重新启用真实 `AppDialog` 确认；422 映射 `ApiResult.Invalid`。
+- 登录刷新契约：`LoginRefreshContractTest` 6 条（expiresAt 格式 × Connection close 单变量 + 过期 refresh 一次）；未复现重复 refresh，未改会话逻辑。
+- 覆盖安装：preview3(3003) 保存 `subs_theme_mode=dark` 的 DataStore → `adb install -r` preview4(3004)：`firstInstallTime` 保持、DataStore SHA-256 `c2678e9a…` 不变、签名 `f7333023…` 一致。证据 `evidence/preview4/overlay-preview3-to-preview4.txt`。
+- JVM 合计 89 tests（domain 39、data 34、logs 2、app 14）；instrumentation 35 条（API35 全量 + 2× 专测 = 41，CI 校验）；CI 结果见 3.1。
+
 ## 3. 未通过 / 部分通过 / BLOCKED（不得算 PASS）
 
 | 项 | 状态 | 原因 |
@@ -100,17 +110,17 @@
 
 ## 3.1 GitHub Actions 远端结果
 
-- commit `dac1780a094254c1228e98f450152aa3ea205244`（预览 3003）：run `53154728661`（https://github.com/Squarelan/SubsTracker-App/actions/runs/53154728661）9/9 job success：JVM build（70 tests、lint、release 签名隔离检查、QA APK）、Screenshot checkpoints（36 张基线）、KVM capture（30 检查点 light/dark ×3 轮）、smoke API24（2/2）、smoke API35（22 + 紧凑 2× 3 + 常规 2× 3 = 28）、glass API31/33/36（各 4/4）、tablet API35（22/22）；前一轮 run `53151695045`（57a94ec）同样 9/9。
-- 历史：run `53148404231`（7b5d479）8/8 通过（含弹层真实触摸/2× 字号与 release unsigned 检查）；run `53141027362`（d4485a0）8/8 通过。
-- 证据：`evidence/logs/github-actions-run-53154728661.json`、`TEST-ci-smoke-api24/35-dac1780.xml`、`TEST-ci-sheets-compact2x/regular2x-dac1780.xml`、`TEST-ci-tablet-api35-dac1780.xml`、`capture-ci-rounds-report-dac1780.json`、`capture-ci-check-report-dac1780.json`、`capture-ci-instrument-dac1780.log`；前一轮 57a94ec 证据保留。
+- Preview4 commit `287560ef86bbcc5f4aa2da534b36b1809d6f6922`：GitHub Actions run `53181335082` 9/9 job 全部 success（https://github.com/Squarelan/SubsTracker-App/actions/runs/53181335082）：build（JVM 89、lint、release 签名隔离、QA APK）、frames、KVM capture（AutoCapture 30 检查点 light/dark×3 + MainActivity 浅/深浅/登录 4 张，blocked=0）、smoke API24（2/2）、smoke API35（35 + 紧凑 2× 3 + 常规 2× 3 = 41）、glass API31/33/36（各 5/5）、tablet API35（35/35）。
+- 前一轮 `53154728661`（`dac1780`，preview3）9/9 通过：JVM 70、smoke API35 28、tablet 22、capture 30×3、glass API31/33/36。Preview4 增加 build JVM 89 + release 签名检查、capture 增加 MainActivity、smoke API35 41、tablet 35。
+- 证据：`evidence/logs/github-actions-run-53181335082.json`、`TEST-ci-smoke-api24/35-287560e.xml`、`TEST-ci-sheets-compact2x/regular2x-287560e.xml`、`TEST-ci-tablet-api35-287560e.xml`、`capture-ci-rounds-report-287560e.json`、`capture-ci-check-report-287560e.json`、`capture-ci-quality-287560e.json`、`capture-ci-main-metadata-287560e.json`。
 
 ## 4. 结论
 
-- 可编译、可安装、可运行的独立原生工程已交付，核心 R2 业务流程、契约单测（JVM 70 tests）、API35 手机与平板全量 22 条 instrumentation（含 2×/窄屏真实触摸弹层、通知/Widget 注入）、自动截图 30 检查点 × light/dark ×3 轮、36 张基线截图、录屏、固定测试签名预览 preview.3 APK 与 GitHub Actions 9-job 矩阵（run 53154728661，预览 3003）均完成；早期六 AVD 各 10 条曾全 PASS。
+- 可编译、可安装、可运行的独立原生工程已交付，核心 R2 业务流程、契约单测（JVM 89 tests）、API35 手机与平板全量 instrumentation（Preview4 35 条，含品牌/顶栏/删除确认/玻璃几何/真实 MainActivity 采集）、自动截图 30 检查点 × light/dark ×3 轮、真实 MainActivity 浅/深采集、录屏、固定测试签名预览 preview.4 APK 与 GitHub Actions 9-job 矩阵（run 53181335082，预览 3004）均完成；早期六 AVD 各 10 条曾全 PASS。
 - 真机玻璃（AGSL/RenderEffect）、应用锁外部观察、同签升级、真实通知/Widget、真实服务端/更新与全量 CI 矩阵保持 BLOCKED/未执行，原因与下一步见 `08-release` 与 `progress.csv`。
 
 ## 5. 提交与快照
 
 - 实现提交：`9b244bd16bac17dbd813eb3f03a60912c6851207`（初始原生重构）+ `c5577e9112de161376a75768d8c041f3aeb6b0ba`（WorkManager 图标 outbox 与 7 条单测）+ `d5ceabc280e31755f9ebe5446892342b6b440f03`（API24 URLEncoder 修复）+ `d7ccdc4f56644168ccff992c0904a4c9fd7f9eb1`（R8 保留规则）+ `874c5dc862c6569d41794ce229bb9451699c77f5`（订阅列表/删除测试）+ `7359aa78c25e84f85abe35bcf2962a2963c8705c`（图标/续订弹层测试）+ `58a1c556331300e8ec3414ad645c5c687e1efcba`（旧偏好迁移测试）+ `5791be86c8acbca542bb98b05ca627f29e107673` + `36eeca12280c0d62cbbe3dc16518769db2c72988` + `8994a67312eea9cb040d6dda1c2c6a3852136e43` + `ecffd3afa2993ab478d8fda0dfbc290838ebfa68` + `76e10489cbe313599634b915eef2770f02dd759e` + `56f252075eb83356c96d0c233e918efff32923b8` + `d4485a08900fd84e7e001f3e3a63cbf555d81a6a` + `7b5d4791f2b04ba444f12d6cc4d233dd4316be71` + `57a94ec998101f21dbd8ce40de9f1205bf4ded57`（弹层滚动/签名隔离/自动采集/折叠/TalkBack/通知 Widget/领域契约测试）。
-- 预览 APK：`preview/SubsTracker-2.0.0-native.preview.3-qa.apk`，SHA-256 `b85d864cd143780330ee9cd8573026195675c0c02bfe26128965488396cd0a4a`（28,175,323 字节，versionCode 3003，固定测试密钥签名）；release 为 `app-release-unsigned.apk`（不含 preview 证书）。
+- 预览 APK：`preview/SubsTracker-2.0.0-native.preview.4-qa.apk`，SHA-256 `1b6a7be1dbc8154ac4844122ea6196d52623c043db0cec84d5337b4bb2426516`（29,034,937 字节，versionCode 3004，固定测试密钥签名）；配套 androidTest `preview/SubsTracker-2.0.0-native.preview.4-qa-androidTest.apk`（SHA-256 `87641f24f1b106b5aa1d5a1637d5297a7ad77320f16b092f66bf6018100f1a6b`）；release 为 `app-release-unsigned.apk`（不含 preview 证书）。
 - 截图拍摄说明：核心列表/详情/仪表盘/日志/设置/深色列表与 GlassLab 为最终构建拍摄；离线图标队列、备份预检/恢复/拒绝、平板截图均来自 c5577e9 最终构建；早期渠道/调度/MCP/备份/外观/表单/图标/续订/登录截图拍摄于 12dp 顶栏间距与降级指示器对比度微调前，页面内容与交互一致，未重拍的构图差异不视为功能缺陷。

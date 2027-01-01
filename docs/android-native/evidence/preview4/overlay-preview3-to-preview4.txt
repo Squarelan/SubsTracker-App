@@ -1,0 +1,19 @@
+Preview 3 -> Preview 4 overlay install (same fixed preview key)
+Package: dev.sqdevs.substracker.native.qa
+
+Preview 3 installed (versionCode 3003, versionName 2.0.0-native.preview.3-qa):
+  firstInstallTime = 2027-01-02 02:27:16
+  DataStore preferences before overlay: sha256 c2678e9a8d033047c3af40376dffcc2e9ee073afc3c195045ce644c8da693292
+  DataStore contains subs_theme_mode=dark (seeded via instrumentation writing ordinary app preferences)
+  shared_prefs/native_reminder_plan.xml sha256 1d7b8ddb317587d71d9f40813ed77109e31b6f91b7c9b5ddfea51a5ac61d3dd3
+
+Overlay command: adb install -r SubsTracker-2.0.0-native.preview.4-qa.apk
+Result: Success
+After overlay:
+  versionCode = 3004, versionName = 2.0.0-native.preview.4-qa
+  firstInstallTime = 2027-01-02 02:27:16 (unchanged; data retained)
+  lastUpdateTime = 2027-01-02 02:32:22
+  DataStore preferences after overlay: sha256 c2678e9a8d033047c3af40376dffcc2e9ee073afc3c195045ce644c8da693292 (identical)
+  signatures=PackageSignatures{... version:2, signatures:[2515567d], past signatures:[]} (same certificate)
+  Certificate SHA-256: f7333023ba83f7816b1ec2d3cbd23f73fb311ab8bb0a48c6ad5b697a3588ac18
+Launch after overlay: app process alive; dark login frame captured at evidence/preview4/preview3-overlay-to-preview4-dark-login.png (top-left pixel RGB(0,0,0)).

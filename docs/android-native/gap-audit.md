@@ -46,7 +46,7 @@
 6. 玻璃专项测试：新增 `GlassRenderingTest`（4 条），校验 BASIC/BLUR_ONLY/FULL 能力矩阵、模拟器降级路径、AGSL RuntimeShader 探针与 GlassLab 当前路径/原因；CI glass 任务改用该类并强制校验实际执行通过。
 7. 平板与大字：`AdaptiveLayout` + `SideRail`，720×600 启用侧栏、1080 展开 196dp、双栏可用宽≥880dp；订阅列表+详情/编辑双栏与同 ID 高亮；仪表盘 ≥900dp 四卡并排与图表双列，日志 ≥1080dp 侧详情，通知渠道列表+详情双栏；顶栏高度随 fontScale 调整，2× 字号实测无标题/副标题重叠（`screenshots/TAB03–TAB08`）。
 8. 流程契约测试：`HttpApiTest` 累计 17 条 MockWebServer 契约（四模式/续订、历史分页/410 恢复、图标 409 重提、备份 replace/includeSecrets、提醒/渠道/cursor、故障状态矩阵、类别/付款/提醒端点）；JVM 共 70 tests（domain 34、data 24、logs 2、app 10）。
-9. 预览签名隔离与覆盖安装：`preview-test.jks` 仅用于 debug/qa/benchmark；release 需外部 `RELEASE_*` 且拒绝 preview 文件，否则输出 unsigned。versionCode 3003 / `preview.3`；API35 验证 preview.2(3002)→preview.3(3003) `adb install -r` 成功、证书 SHA-256 不变；CI 断言 release 无 preview 证书。
+9. 预览签名隔离与覆盖安装：`preview-test.jks` 仅用于 debug/qa/benchmark；release 需外部 `RELEASE_*` 且拒绝 preview 文件，否则输出 unsigned。versionCode 3004 / `preview.4`；API35 验证 preview.3(3003)→preview.4(3004) `adb install -r` 成功、DataStore 保留、证书 SHA-256 不变；CI 断言 release 无 preview 证书。
 10. 截图基线与 107 检查点：`check_frames.py` + `import_frames.py`、`captures.csv`、`capture-status.csv`（34/107 已映射：自动 34/96、真机 0/11）、`screenshots-baseline.json`（36 张人工）、`AutoCaptureTest` 30 检查点 × light/dark ×3 轮（180 张，CI 拉取并核对 manifest/MAE）；CI 有 `frames` 与 `capture` job。
 11. acceptance.csv：114 行全部处理，无裸未执行；新增实现核对/阻塞类别/后续动作列。
 12. CI 扩展：build job 运行 JVM 70 tests + 根 lint + QA APK + release 签名隔离断言；API24 AuthJourneyTest；API35 与 tablet API35 运行全量 22 条 instrumentation；API35 额外在 720×1280@320dpi 2× 字号与 1080×1920 2× 字号各跑 SubscriptionSheetsTest；glass API31/33/36 运行 GlassRenderingTest；frames job 校验截图；新增 KVM capture job 自动采集 30 检查点 × light/dark × 3 轮并校验 manifest/MAE。

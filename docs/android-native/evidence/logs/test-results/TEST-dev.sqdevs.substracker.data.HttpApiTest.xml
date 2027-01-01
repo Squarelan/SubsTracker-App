@@ -1,23 +1,23 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="dev.sqdevs.substracker.data.HttpApiTest" tests="17" skipped="0" failures="0" errors="0" timestamp="2027-01-01T14:23:00.663Z" hostname="sq-new" time="1.955">
+<testsuite name="dev.sqdevs.substracker.data.HttpApiTest" tests="17" skipped="0" failures="0" errors="0" timestamp="2027-01-01T18:14:43.692Z" hostname="sq-new" time="2.304">
   <properties/>
-  <testcase name="iconConflictResolutionUsesLatestRevisionAndNewMutation" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.334"/>
-  <testcase name="loginRejectsBadUrlAndShowsServerMessage" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.006"/>
-  <testcase name="loginPostsContractAndPreservesSubpath" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.005"/>
-  <testcase name="authenticatedRequestsInjectHeadersAndParseBootstrap" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.02"/>
-  <testcase name="createAndDeleteUseExpectedEnvelopes" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.049"/>
-  <testcase name="unauthorizedClearsNoLocalSessionByItself" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.007"/>
-  <testcase name="faultAndStatusMappingMatrix" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.441"/>
-  <testcase name="categoryPaymentToggleNotifyAndReminderEndpointsContract" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.319"/>
-  <testcase name="historyAndRestoreContract" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.095"/>
-  <testcase name="nonJsonAndServerErrorsMapToProtocolOrFailure" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.092"/>
-  <testcase name="historyPaginationCursorAndMalformedItemsAreTolerated" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.093"/>
-  <testcase name="logsAndBackupParseDynamicShapes" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.117"/>
-  <testcase name="conflictCarriesPayloadForIconResolution" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.006"/>
-  <testcase name="fourModesCreateAndRenewPayloads" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.178"/>
-  <testcase name="redirectsAreNotFollowedWithCredentials" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.004"/>
-  <testcase name="reminderChannelAndCursorContracts" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.136"/>
-  <testcase name="backupReplaceAndIncludeSecretsContract" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.049"/>
+  <testcase name="iconConflictResolutionUsesLatestRevisionAndNewMutation" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.488"/>
+  <testcase name="loginRejectsBadUrlAndShowsServerMessage" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.01"/>
+  <testcase name="loginPostsContractAndPreservesSubpath" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.007"/>
+  <testcase name="authenticatedRequestsInjectHeadersAndParseBootstrap" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.039"/>
+  <testcase name="createAndDeleteUseExpectedEnvelopes" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.053"/>
+  <testcase name="unauthorizedClearsNoLocalSessionByItself" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.02"/>
+  <testcase name="faultAndStatusMappingMatrix" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.474"/>
+  <testcase name="categoryPaymentToggleNotifyAndReminderEndpointsContract" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.324"/>
+  <testcase name="historyAndRestoreContract" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.099"/>
+  <testcase name="nonJsonAndServerErrorsMapToProtocolOrFailure" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.096"/>
+  <testcase name="historyPaginationCursorAndMalformedItemsAreTolerated" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.095"/>
+  <testcase name="logsAndBackupParseDynamicShapes" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.134"/>
+  <testcase name="conflictCarriesPayloadForIconResolution" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.015"/>
+  <testcase name="fourModesCreateAndRenewPayloads" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.203"/>
+  <testcase name="redirectsAreNotFollowedWithCredentials" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.013"/>
+  <testcase name="reminderChannelAndCursorContracts" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.156"/>
+  <testcase name="backupReplaceAndIncludeSecretsContract" classname="dev.sqdevs.substracker.data.HttpApiTest" time="0.07"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[Possibly running android unit test without robolectric
 java.lang.RuntimeException: Method isLoggable in android.util.Log not mocked. See https://developer.android.com/r/studio-ui/build/not-mocked for details.

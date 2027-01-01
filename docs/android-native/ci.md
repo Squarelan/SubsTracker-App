@@ -1,12 +1,11 @@
-# CI 说明
+# CI 说明（Preview 4）
 
-- 唯一工作流：`.github/workflows/android-native-ci.yml`（不改现有 iOS/发布 CI）。push 触发仅包含 `android-native/**` 与 workflow 本身，文档提交不触发矩阵。
-- `build`：JDK 17、`setup-android@v4`、SDK 37.0；`domain:test` + `testDebugUnitTest`（JVM 70 tests）、根 `lintDebug`、`assembleDebug/Qa/QaAndroidTest/Release`；检查 QA APK 无 Flutter/WebView/密钥；检查 release APK 不含 preview 证书 SHA-256（无外部密钥时要求 unsigned）；上传 QA/release APK 与测试报告。
-- `frames`：Pillow + `tools/check_frames.py` 校验 107 检查点、36 张人工基线截图、空白/低方差/字节重复/缩略图重复/基线漂移。
-- `capture`：KVM API35；构建并安装 QA/androidTest APK；`am instrument` 运行 `AutoCaptureTest`（30 检查点，light/dark × r1..r3，共 180 张，内部 `files/capture` + manifest）；`adb exec-out run-as ... tar` 拉取；`check_frames.py --three-round-root capture-rounds --rounds-manifest capture-rounds/manifest.json --rounds-report ... --require-round-set` 校验集合、三轮 MAE、重复组与深浅色差异；上传 capture-rounds 与 instrument.log。
-- `smoke`：API24 运行 `AuthJourneyTest`（2/2）；API35 运行全量 `connectedQaAndroidTest`（22/22：含 AutoCapture/SystemIntegration/AccessibilitySemantics），随后切 720×1280@320dpi + font_scale 2.0 跑 `SubscriptionSheetsTest` 3/3、再切 1080×1920@420dpi + font_scale 2.0 跑 3/3；证据拷贝到 `sheets-evidence/{default,compact-2x,regular-2x}`；断言总通过数 ≥28。
-- `glass-and-tablet`：API31/33/36 运行 `GlassRenderingTest`（4 条/台）；API35 pixel_c 运行全量 22 条；校验实际执行数且无 skipped/failure/error。
-- **远端运行结果（2027-01-01）**：commit `dac1780a094254c1228e98f450152aa3ea205244` 的 GitHub Actions run `53154728661`（https://github.com/Squarelan/SubsTracker-App/actions/runs/53154728661）9/9 job 成功：build、frames、capture、smoke API24、smoke API35、glass API31/33/36、tablet API35。证据 `evidence/logs/github-actions-run-53154728661.json`、`TEST-ci-*-dac1780.xml`、`capture-ci-*-dac1780.*`。前一轮 `53151695045`（57a94ec）同样 9/9 并保留证据。
-- 历史：run `53148404231`（7b5d479）8/8；run `53141027362`（d4485a0）8/8；run `53138734121`（56f2520）仅 API35 smoke 因弹层按钮在 1080×1920 被错误提示顶出视口失败。
-- 约定：`testBuildType = "qa"`，QA `applicationId=dev.sqdevs.substracker.native.qa`；emulator-runner 每行独立 `sh -c`，脚本必须单行；本机模拟器用于单台专项回归，完整矩阵由 CI 执行。
-- 未覆盖：真机玻璃/生物识别/通知/Widget、旧正式签名升级、真实服务端并发、剩余 62 自动 + 11 真机检查点（当前自动三轮 30/96，总映射 34/107）。
+- 唯一工作流：`.github/workflows/android-native-ci.yml`（不改现有 iOS/发布 CI）。push 触发仅 `android-native/**` 与 workflow 文件。
+- `build`：JDK17、setup-android v4、SDK37；domain/data/logs/app JVM 89 tests、根 `lintDebug`、`assembleDebug/Qa/QaAndroidTest/Release`；QA APK 检查无 Flutter/WebView/密钥；release APK 断言不含 preview 证书 SHA-256 `f7333023…`（无外部 RELEASE_* 时要求 unsigned）；上传 QA/release APK 与测试报告。
+- `frames`：`tools/check_frames.py` 校验 36 张人工基线、107 检查点映射、空白/低方差/字节/缩略图重复/基线漂移。
+- `capture`：KVM API35；`am instrument` 运行 `AutoCaptureTest`（30 检查点 light/dark ×3，含双重稳定帧/包所有权/blocked 复采），拉取 `capture` 并校验 manifest/MAE/重复/深浅差；再运行 `MainActivityGlassCaptureTest`（真实 MainActivity 浅/深玻璃+登录 4 张，metadata 记录 API/机型/降级原因），上传两组证据。
+- `smoke`：API24 `AuthJourneyTest` 2/2；API35 全量 `connectedQaAndroidTest` 35/35，随后 720×1280@320dpi + font_scale 2.0 与 1080×1920@420dpi + font_scale 2.0 各跑 `SubscriptionSheetsTest` 3/3，总校验 ≥41；候选含 BrandAndLoginLayoutTest、TopBarLayoutTest、DeleteConfirmJourneyTest、GlassRenderingTest、AutoCapture、MainActivityGlassCaptureTest。
+- `glass-and-tablet`：API31/33/36 `GlassRenderingTest` 5/5；API35 pixel_c 全量 35/35。
+- **最终 Preview4 run `53181335082`（commit `287560ef86bbcc5f4aa2da534b36b1809d6f6922`）9/9 job 全绿**：https://github.com/Squarelan/SubsTracker-App/actions/runs/53181335082 。build（JVM 89、lint、release 签名隔离、QA APK）、frames、capture（AutoCapture 30×3 + MainActivity 浅/深/登录 4 张，blocked=0）、smoke API24（2/2）、smoke API35（35 + 紧凑 2× 3 + 常规 2× 3 = 41）、glass API31/33/36（各 5/5）、tablet API35（35/35）。证据 `evidence/logs/github-actions-run-53181335082.json`、`TEST-ci-*-287560e.xml`、`capture-ci-*-287560e.*`。
+- 历史：`53154728661`（dac1780，preview3）9/9；`53151695045`、`53148404231`、`53141027362` 均通过。
+- 未覆盖：真机 AGSL/生物识别/通知/Widget、旧正式签名升级、真实服务端、107 全量截图与剩余检查点。

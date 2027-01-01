@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="dev.sqdevs.substracker.domain.IconResolverTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2027-01-01T14:08:14.147Z" hostname="sq-new" time="0.013">
+<testsuite name="dev.sqdevs.substracker.domain.IconResolverTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2027-01-01T17:33:00.757Z" hostname="sq-new" time="0.014">
   <properties/>
   <testcase name="catalogHas36SymbolsAnd10Colors" classname="dev.sqdevs.substracker.domain.IconResolverTest" time="0.001"/>
-  <testcase name="sharedIconCasesMatchFrozenExpectations" classname="dev.sqdevs.substracker.domain.IconResolverTest" time="0.009"/>
-  <testcase name="channelCatalogMatchesMatrix" classname="dev.sqdevs.substracker.domain.IconResolverTest" time="0.002"/>
-  <testcase name="unknownValuesFallbackSafely" classname="dev.sqdevs.substracker.domain.IconResolverTest" time="0.0"/>
-  <testcase name="characterBoundariesAndEmojiClusters" classname="dev.sqdevs.substracker.domain.IconResolverTest" time="0.001"/>
+  <testcase name="sharedIconCasesMatchFrozenExpectations" classname="dev.sqdevs.substracker.domain.IconResolverTest" time="0.01"/>
+  <testcase name="channelCatalogMatchesMatrix" classname="dev.sqdevs.substracker.domain.IconResolverTest" time="0.001"/>
+  <testcase name="unknownValuesFallbackSafely" classname="dev.sqdevs.substracker.domain.IconResolverTest" time="0.001"/>
+  <testcase name="characterBoundariesAndEmojiClusters" classname="dev.sqdevs.substracker.domain.IconResolverTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

@@ -1,0 +1,23 @@
+编号,检查项,状态,证据
+P4-01,启动首帧无方角或重复图标,PASS（模拟器录像；真机复验）,docs/android-native/evidence/recording/preview4-splash-api35.mp4;docs/android-native/evidence/preview4/splash-f010-system.png;docs/android-native/evidence/preview4/splash-f030-transition.png
+P4-02,登录与新增编辑实例使用正式图标,PASS,docs/android-native/evidence/preview4/captures-main/login-light.png;docs/android-native/evidence/preview4/captures-main/login-dark.png;docs/android-native/app/src/androidTest/kotlin/dev/sqdevs/substracker_app/journeys/BrandAndLoginLayoutTest.kt
+P4-03,锁屏、设置与后台标志一致且无隐私泄露,PASS（模拟器/单测）,docs/android-native/app/src/androidTest/kotlin/dev/sqdevs/substracker_app/journeys/BrandAndLoginLayoutTest.kt;docs/android-native/evidence/screenshots/T01-settings-light.png
+P4-04,强制明暗与系统相反时资源正确,PASS,docs/android-native/app/src/androidTest/kotlin/dev/sqdevs/substracker_app/journeys/BrandAndLoginLayoutTest.kt;docs/android-native/design/src/main/kotlin/dev/sqdevs/substracker/design/components/Brand.kt
+P4-05,窄屏横屏大字及键盘下操作可达,PASS（模拟器 Compose 测试）,docs/android-native/app/src/androidTest/kotlin/dev/sqdevs/substracker_app/journeys/BrandAndLoginLayoutTest.kt
+P4-06,镜片实际高度和带宽独立，边缘位移连续,PASS（单测/AGSL 探针；真机 AGSL 复验）,docs/android-native/app/src/test/kotlin/dev/sqdevs/substracker_app/GlassGeometryTest.kt;docs/android-native/design/src/main/kotlin/dev/sqdevs/substracker/design/glass/GlassGeometry.kt
+P4-07,前后台及缩放旋转重建采样,PASS（单测/代码路径；真机旋转复验）,docs/android-native/design/src/main/kotlin/dev/sqdevs/substracker/design/glass/Glass.kt
+P4-08,四个真实图标和四档诊断模式,PASS,docs/android-native/app/src/androidTest/kotlin/dev/sqdevs/substracker_app/journeys/GlassRenderingTest.kt;docs/android-native/evidence/auto/light/T09-glass.png
+P4-09,顶部独立换色不串图，底纹独立换色有响应,PASS（ROI 差异断言）,docs/android-native/app/src/androidTest/kotlin/dev/sqdevs/substracker_app/journeys/GlassRenderingTest.kt
+P4-10,明暗真实列表、上滑渐隐、拖动无重影,PASS（模拟器 REAL/BASIC；真机 AGSL 复验）,docs/android-native/evidence/preview4/captures-main/light.png;docs/android-native/evidence/preview4/captures-main/dark.png;docs/android-native/evidence/preview4/captures-main/metadata.json
+P4-11,六个深色超差场景复核与外部浮层识别,PASS（本地 30×3 无超差；真机六点复采）,docs/android-native/evidence/preview4/auto-rounds-report.json;docs/android-native/evidence/preview4/capture-quality.json
+P4-12,自动采集至少180张并保留差异报告,PASS,docs/android-native/evidence/preview4/auto-rounds-report.json;docs/android-native/evidence/preview4/screenshots-check-report.json;docs/android-native/tools/check_frames.py
+P4-13,登录刷新异常单变量实验,PASS,docs/android-native/data/src/test/kotlin/dev/sqdevs/substracker/data/LoginRefreshContractTest.kt
+P4-14,Preview 3 同签覆盖升级且偏好保留,PASS,docs/android-native/evidence/preview4/overlay-preview3-to-preview4.txt;docs/android-native/evidence/preview4/preview3-overlay-to-preview4-dark-login.png
+P4-15,Release 与 QA 签名隔离,PASS,docs/android-native/evidence/logs/release-apk-signature.txt;docs/android-native/evidence/logs/qa-apk-signature.txt
+P4-16,最终代码 SHA 原生 CI 及产物校验,PASS,docs/android-native/evidence/logs/github-actions-run-53181335082.json;docs/android-native/evidence/logs/TEST-ci-smoke-api35-287560e.xml;docs/android-native/evidence/logs/TEST-ci-tablet-api35-287560e.xml
+P4-17,真机复验与未完成事项交接,部分通过/待真机复验,docs/android-native/preview4-remediation.md;docs/android-native/evidence/preview4/captures-main/metadata.json
+P4-18,一次性自动删除 deleteConfirmed 协议与风险确认,PASS（隔离服务端/UI；真机复验）,docs/android-native/domain/src/test/kotlin/dev/sqdevs/substracker/domain/OnceDeleteConfirmationTest.kt;docs/android-native/data/src/test/kotlin/dev/sqdevs/substracker/data/OnceDeleteProtocolTest.kt;docs/android-native/app/src/androidTest/kotlin/dev/sqdevs/substracker_app/journeys/DeleteConfirmJourneyTest.kt
+P4-19,全页面顶部导航栏规范（左返回/右业务/间距/重置箭头）,PASS,docs/android-native/app/src/androidTest/kotlin/dev/sqdevs/substracker_app/journeys/TopBarLayoutTest.kt;docs/android-native/evidence/auto/light/S03-detail.png
+P4-20,窄屏与大字号次要操作收纳更多菜单,PASS,docs/android-native/app/src/androidTest/kotlin/dev/sqdevs/substracker_app/journeys/TopBarLayoutTest.kt
+P4-21,真实 MainActivity 浅/深玻璃与登录采集,PASS（模拟器降级记录）,docs/android-native/evidence/preview4/captures-main/light.png;docs/android-native/evidence/preview4/captures-main/dark.png;docs/android-native/evidence/preview4/captures-main/metadata.json
+P4-22,交付 Preview4 QA APK 与配套 androidTest APK,PASS,docs/android-native/preview/SHA256SUMS.txt;docs/android-native/preview/SubsTracker-2.0.0-native.preview.4-qa.apk;docs/android-native/preview/SubsTracker-2.0.0-native.preview.4-qa-androidTest.apk

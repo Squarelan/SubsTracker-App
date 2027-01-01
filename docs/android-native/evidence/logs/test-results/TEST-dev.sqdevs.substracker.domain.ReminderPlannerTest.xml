@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="dev.sqdevs.substracker.domain.ReminderPlannerTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2027-01-01T14:08:13.998Z" hostname="sq-new" time="0.052">
+<testsuite name="dev.sqdevs.substracker.domain.ReminderPlannerTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2027-01-01T17:33:00.773Z" hostname="sq-new" time="0.01">
   <properties/>
-  <testcase name="timezoneChangesAndMultipleAllowedHoursProduceDeterministicOrder" classname="dev.sqdevs.substracker.domain.ReminderPlannerTest" time="0.041"/>
+  <testcase name="timezoneChangesAndMultipleAllowedHoursProduceDeterministicOrder" classname="dev.sqdevs.substracker.domain.ReminderPlannerTest" time="0.004"/>
   <testcase name="disabledLifetimeOnceExpiredAndDisabledSubscriptionsAreSkipped" classname="dev.sqdevs.substracker.domain.ReminderPlannerTest" time="0.001"/>
-  <testcase name="nextAllowedSlotWrapsToNextDayAndRespectsTimezone" classname="dev.sqdevs.substracker.domain.ReminderPlannerTest" time="0.002"/>
-  <testcase name="maxSlotsAndHorizonLimitPlanning" classname="dev.sqdevs.substracker.domain.ReminderPlannerTest" time="0.005"/>
-  <testcase name="beforeExpiryRuleSchedulesAtAllowedSlotAndRespectsConsumedLedger" classname="dev.sqdevs.substracker.domain.ReminderPlannerTest" time="0.001"/>
+  <testcase name="nextAllowedSlotWrapsToNextDayAndRespectsTimezone" classname="dev.sqdevs.substracker.domain.ReminderPlannerTest" time="0.001"/>
+  <testcase name="maxSlotsAndHorizonLimitPlanning" classname="dev.sqdevs.substracker.domain.ReminderPlannerTest" time="0.002"/>
+  <testcase name="beforeExpiryRuleSchedulesAtAllowedSlotAndRespectsConsumedLedger" classname="dev.sqdevs.substracker.domain.ReminderPlannerTest" time="0.0"/>
   <testcase name="invalidTimezoneFallsBackToShanghaiAndUnknownRuleTypeDoesNotCrash" classname="dev.sqdevs.substracker.domain.ReminderPlannerTest" time="0.001"/>
   <testcase name="intervalLedgerPreventsReemittingWithinStep" classname="dev.sqdevs.substracker.domain.ReminderPlannerTest" time="0.001"/>
   <system-out><![CDATA[]]></system-out>

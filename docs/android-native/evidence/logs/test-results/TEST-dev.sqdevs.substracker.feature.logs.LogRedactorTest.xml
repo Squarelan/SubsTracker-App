@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="dev.sqdevs.substracker.feature.logs.LogRedactorTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2027-01-01T14:26:27.149Z" hostname="sq-new" time="0.036">
+<testsuite name="dev.sqdevs.substracker.feature.logs.LogRedactorTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2027-01-01T18:14:54.379Z" hostname="sq-new" time="0.217">
   <properties/>
-  <testcase name="keepsSafeContentReadable" classname="dev.sqdevs.substracker.feature.logs.LogRedactorTest" time="0.005"/>
-  <testcase name="redactsHeadersQueriesSecretsAndWebhookUrls" classname="dev.sqdevs.substracker.feature.logs.LogRedactorTest" time="0.027"/>
+  <testcase name="keepsSafeContentReadable" classname="dev.sqdevs.substracker.feature.logs.LogRedactorTest" time="0.038"/>
+  <testcase name="redactsHeadersQueriesSecretsAndWebhookUrls" classname="dev.sqdevs.substracker.feature.logs.LogRedactorTest" time="0.168"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

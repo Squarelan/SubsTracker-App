@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="dev.sqdevs.substracker.domain.ExprParserTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2027-01-01T14:08:14.142Z" hostname="sq-new" time="0.003">
+<testsuite name="dev.sqdevs.substracker.domain.ExprParserTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2027-01-01T17:33:00.752Z" hostname="sq-new" time="0.003">
   <properties/>
-  <testcase name="failuresAreRejected" classname="dev.sqdevs.substracker.domain.ExprParserTest" time="0.001"/>
+  <testcase name="failuresAreRejected" classname="dev.sqdevs.substracker.domain.ExprParserTest" time="0.002"/>
   <testcase name="fullWidthAndRounding" classname="dev.sqdevs.substracker.domain.ExprParserTest" time="0.001"/>
-  <testcase name="arithmeticAndPrecedence" classname="dev.sqdevs.substracker.domain.ExprParserTest" time="0.001"/>
+  <testcase name="arithmeticAndPrecedence" classname="dev.sqdevs.substracker.domain.ExprParserTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

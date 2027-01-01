@@ -1,3 +1,3 @@
-APK: app-release-unsigned.apk
-apksigner verify exit=1 (unsigned; no META-INF signing block)
-No preview-test.jks certificate present; release signing requires external RELEASE_* keystore.
+APK: app-release-unsigned.apk (versionCode 3004, versionName 2.0.0-native.preview.4)
+apksigner verify exit=1 (unsigned; no META-INF signature block)
+Preview test certificate f7333023... not present; release requires external RELEASE_* keystore.

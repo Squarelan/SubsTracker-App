@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.sqdevs.substracker.domain.OnceDeleteConfirmationTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2027-01-01T17:33:00.546Z" hostname="sq-new" time="0.037">
+  <properties/>
+  <testcase name="switchingModeOrActionRequiresConfirmation" classname="dev.sqdevs.substracker.domain.OnceDeleteConfirmationTest" time="0.022"/>
+  <testcase name="toggleStatusConfirmationMatrix" classname="dev.sqdevs.substracker.domain.OnceDeleteConfirmationTest" time="0.002"/>
+  <testcase name="reactivatingExpiredOnceDeleteRequiresConfirmation" classname="dev.sqdevs.substracker.domain.OnceDeleteConfirmationTest" time="0.001"/>
+  <testcase name="createAndCloneNeedConfirmationOnlyForOnceDelete" classname="dev.sqdevs.substracker.domain.OnceDeleteConfirmationTest" time="0.008"/>
+  <testcase name="advancingExpiryRequiresConfirmationButLaterOrSameDoesNot" classname="dev.sqdevs.substracker.domain.OnceDeleteConfirmationTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

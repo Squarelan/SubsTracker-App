@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="dev.sqdevs.substracker_app.LifecycleGuardTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2027-01-01T14:07:12.962Z" hostname="sq-new" time="0.009">
+<testsuite name="dev.sqdevs.substracker_app.LifecycleGuardTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2027-01-01T18:14:47.596Z" hostname="sq-new" time="0.026">
   <properties/>
-  <testcase name="lockDisabledNeverRelocksButStillCoversBackground" classname="dev.sqdevs.substracker_app.LifecycleGuardTest" time="0.005"/>
-  <testcase name="fiveThousandOneRelocksExactlyOnce" classname="dev.sqdevs.substracker_app.LifecycleGuardTest" time="0.0"/>
-  <testcase name="fourThousandNineHundredNinetyNineAndFiveThousandDoNotRelock" classname="dev.sqdevs.substracker_app.LifecycleGuardTest" time="0.004"/>
+  <testcase name="lockDisabledNeverRelocksButStillCoversBackground" classname="dev.sqdevs.substracker_app.LifecycleGuardTest" time="0.012"/>
+  <testcase name="fiveThousandOneRelocksExactlyOnce" classname="dev.sqdevs.substracker_app.LifecycleGuardTest" time="0.001"/>
+  <testcase name="fourThousandNineHundredNinetyNineAndFiveThousandDoNotRelock" classname="dev.sqdevs.substracker_app.LifecycleGuardTest" time="0.01"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

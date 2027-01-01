@@ -12,10 +12,10 @@
 
 | 项 | 值 |
 |---|---|
-| 路径 | `docs/android-native/preview/SubsTracker-2.0.0-native.preview.3-qa.apk` |
-| SHA-256 | `b85d864cd143780330ee9cd8573026195675c0c02bfe26128965488396cd0a4a` |
-| 大小 | 28,175,323 字节 |
-| 包名 / versionCode / versionName | `dev.sqdevs.substracker.native.qa` / 3003 / `2.0.0-native.preview.3-qa` |
+| 路径 | `docs/android-native/preview/SubsTracker-2.0.0-native.preview.4-qa.apk` |
+| SHA-256 | `1b6a7be1dbc8154ac4844122ea6196d52623c043db0cec84d5337b4bb2426516` |
+| 大小 | 29,034,937 字节 |
+| 包名 / versionCode / versionName | `dev.sqdevs.substracker.native.qa` / 3004 / `2.0.0-native.preview.4-qa` |
 | min / target / compile SDK | 24 / 36 / 37 |
 | 签名 | V2，固定测试密钥 `android-native/keystore/preview-test.jks`，`C=US, O=Android, CN=Android Debug`，证书 SHA-256 `f7333023ba83f7816b1ec2d3cbd23f73fb311ab8bb0a48c6ad5b697a3588ac18`（测试签名，仅用于 debug/qa/benchmark 隔离测试与预览覆盖安装，禁止用于正式身份） |
 | 启动入口 | `dev.sqdevs.substracker_app.MainActivity` |
@@ -46,7 +46,7 @@
 ## 6. Release / Benchmark R8（d7ccdc4）
 
 - 首次 `:app:minifyReleaseWithR8` 因缺少 `app/proguard-rules.pro` 失败；补充 kotlinx.serialization/OkHttp keep 规则后 `assembleRelease`（3.3MB）与 `assembleBenchmark`（18.9MB）PASS。
-- release APK 包名 `dev.sqdevs.substracker`、versionCode 3003、minSdk 24、targetSdk 36、无 Flutter/WebView/密钥条目；release **不使用** preview 测试签名（当前无外部 RELEASE_* 密钥时输出 unsigned），仅 debug/qa/benchmark 使用隔离预览测试签名；禁止明文 HTTP。
+- release APK 包名 `dev.sqdevs.substracker`、versionCode 3004、minSdk 24、targetSdk 36、无 Flutter/WebView/密钥条目；release **不使用** preview 测试签名（当前无外部 RELEASE_* 密钥时输出 unsigned），仅 debug/qa/benchmark 使用隔离预览测试签名；禁止明文 HTTP。
 - 在 API31 模拟器配合本地 HTTPS mock（测试 CA 写入系统信任库）验证 release/R8 登录、刷新与 10 条列表，mock 记录 login/bootstrap/dashboard 200（`RELEASE-https-list-api31.png`、`release-https-runtime.txt`）；真实 HTTPS 服务端与生产签名未验证。
 
 ## 7. 复审整改（8994a67）
@@ -58,9 +58,9 @@
 ## 8. 预览覆盖安装、签名隔离与自动截图（ecffd3a → 57a94ec）
 
 - 预览密钥固定为 `android-native/keystore/preview-test.jks`（仅测试），`preview.signingConfig` 只挂到 `debug` / `qa` / `benchmark`；`release` 仅在外部提供 `RELEASE_STORE_FILE`、`RELEASE_STORE_PASSWORD`、`RELEASE_KEY_ALIAS`、`RELEASE_KEY_PASSWORD`（Gradle property 或环境变量）时使用名为 `release` 的签名配置，且强制校验 storeFile 不是 `preview-test.jks`。缺少外部配置时 `assembleRelease` 输出 `app-release-unsigned.apk`，绝不回退测试签名。
-- preview.2(3002) → preview.3(3003) 在 API35 模拟器 `adb install -r` 成功，`dumpsys package` 显示 3003，证书 SHA-256 仍为 `f7333023…`。CI build job 执行 `assembleRelease`，用 `apksigner verify --print-certs` 检查 release 不含 preview 证书指纹（当前为 unsigned）。
-- release badging `versionCode=3003 / versionName=2.0.0-native.preview.3`；`evidence/logs/release-apk-signature.txt` 记录 unsigned 与无 preview 证书；`release-r8-build.log` 为最新构建日志。
-- 截图：人工 36 张 + `AutoCaptureTest` 30 检查点 × light/dark × 3 轮（180 张，内部目录拉取，不提交全部三轮）；`tools/check_frames.py` 新增 `--rounds-manifest` / `--rounds-report` / `--require-round-set`，校验集合、三轮 MAE、重复组、深浅色差异；`tools/import_frames.py` 将 r1 浅/深色导入 `evidence/auto/` 并更新 `capture-status.csv`（34/107：自动 34/96、真机 0/11）。
+- preview.3(3003) → preview.4(3004) 在 API35 模拟器 `adb install -r` 成功：`firstInstallTime` 保持 2027-01-02 02:27:16，DataStore SHA-256 不变（`c2678e9a…`），证书仍 `f7333023…`；详见 `evidence/preview4/overlay-preview3-to-preview4.txt`。CI build job 执行 `assembleRelease` 并检查 release 不含 preview 证书（当前 unsigned）。
+- release badging `versionCode=3004 / versionName=2.0.0-native.preview.4`；`evidence/logs/release-apk-signature.txt` 记录 unsigned 与无 preview 证书；`release-r8-build.log` 为最新构建日志。
+- 截图：人工 36 张 + `AutoCaptureTest` 30 检查点 × light/dark × 3 轮（180 张，内部目录拉取，不提交全部三轮）；Preview4 新增真实 MainActivity 浅/深玻璃与登录 4 张（`evidence/preview4/captures-main`）、启动首帧截图与两段录屏；`tools/check_frames.py` 新增 `--rounds-manifest` / `--rounds-report` / `--require-round-set`，校验集合、三轮 MAE、重复组、深浅色差异；`tools/import_frames.py` 将 r1 浅/深色导入 `evidence/auto/` 并更新 `capture-status.csv`（34/107：自动 34/96、真机 0/11）。
 - CI `KVM capture` job 在 API35 模拟器安装 QA/androidTest APK，`am instrument` 运行 AutoCaptureTest，`run-as` 拉取 capture 目录并运行 `check_frames.py --three-round-root capture-rounds --rounds-manifest ... --require-round-set`；run `53154728661`（预览 3003）9/9 job 通过。
 ## 9. 证据真实性
 
