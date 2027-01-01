@@ -1,6 +1,6 @@
 # 验证与验收记录（截至 2027-01-01）
 
-> 所有 PASS 均绑定本机实际执行结果；未执行、部分通过、BLOCKED 均不冒充通过。代码版本以本文件末尾的 Git 提交为准。
+> 所有 PASS 均绑定本机实际执行结果；未执行、部分通过、BLOCKED 均不冒充通过。实现提交：`9b244bd16bac17dbd813eb3f03a60912c6851207`（`feat/android-native-compose`，起点 `75c8c69`）；文档/证据提交见 `git log -1`。
 
 ## 1. 自动检查（已执行）
 
@@ -52,5 +52,11 @@
 
 ## 4. 结论
 
-- 可编译、可安装、可运行的独立原生工程已交付，核心 R2 业务流程、契约单测、模拟器 UI 冒烟、截图/录屏与预览 APK 均完成。
+- 可编译、可安装、可运行的独立原生工程已交付，核心 R2 业务流程、契约单测（JVM 30 tests、instrumentation 4 tests）、模拟器 UI 冒烟、18 张截图、录屏与预览 APK 均完成。
 - 真机玻璃（AGSL/RenderEffect）、应用锁外部观察、同签升级、真实通知/Widget、真实服务端/更新与全量 CI 矩阵保持 BLOCKED/未执行，原因与下一步见 `08-release` 与 `progress.csv`。
+
+## 5. 提交与快照
+
+- 实现提交：`9b244bd16bac17dbd813eb3f03a60912c6851207`（188 files；`android-native/**`、`docs/android-native/**`、`.github/workflows/android-native-ci.yml`）。
+- 预览 APK：`preview/SubsTracker-2.0.0-native.preview.1-qa.apk`，SHA-256 `672b793db25ce4c6243c49704f265112e63ec8f29e69ad269ee0da546165f949`。
+- 截图拍摄说明：核心列表/详情/仪表盘/日志/设置/深色列表与 GlassLab 为最终构建拍摄；早期渠道/调度/MCP/备份/外观/表单/图标/续订/登录截图拍摄于最终 12dp 顶栏间距与降级指示器对比度微调前，页面内容与交互一致，未重拍的构图差异不视为功能缺陷。
