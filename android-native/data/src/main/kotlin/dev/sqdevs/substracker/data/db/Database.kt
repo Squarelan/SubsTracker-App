@@ -131,6 +131,15 @@ interface SubsDao {
     @Query("SELECT * FROM icon_outbox WHERE serverId = :serverId ORDER BY createdAt ASC")
     suspend fun iconOutbox(serverId: String): List<IconOutboxEntity>
 
+    @Query("SELECT DISTINCT serverId FROM icon_outbox")
+    suspend fun iconOutboxServerIds(): List<String>
+
+    @Query("DELETE FROM icon_outbox WHERE serverId = :serverId AND subscriptionId = :subscriptionId")
+    suspend fun deleteIconOutboxForSubscription(serverId: String, subscriptionId: String)
+
+    @Query("UPDATE icon_outbox SET attempts = attempts + 1, lastError = :error WHERE id = :id")
+    suspend fun markIconOutboxAttempt(id: String, error: String)
+
     @Query("DELETE FROM icon_outbox WHERE id = :id")
     suspend fun deleteIconOutbox(id: String)
 

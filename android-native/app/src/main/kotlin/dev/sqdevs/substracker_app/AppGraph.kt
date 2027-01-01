@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 import dev.sqdevs.substracker.data.db.SubsDatabase
 import dev.sqdevs.substracker.data.network.HttpApi
+import dev.sqdevs.substracker.data.repository.IconOutboxFlusher
+import dev.sqdevs.substracker.data.repository.RoomIconOutboxStore
 import dev.sqdevs.substracker.data.store.DataStoreSettingsStore
 import dev.sqdevs.substracker.data.store.KeystoreSessionStore
 import dev.sqdevs.substracker.data.store.RoomProfileStore
@@ -30,6 +32,7 @@ class AppGraph(app: Application) {
     val sessions = KeystoreSessionStore(app)
     val profiles = RoomProfileStore(app, dao)
     val http = HttpApi(app, dao, sessions)
+    val iconOutboxFlusher = IconOutboxFlusher(RoomIconOutboxStore(dao), http::putIcon)
     val lifecycleGuard = LifecycleGuard()
     val biometric = AndroidBiometricGateway(app)
     val scheduler = AndroidSchedulerGateway(app)
@@ -39,6 +42,7 @@ class AppGraph(app: Application) {
         override suspend fun clear(serverId: String?) { NativeWidgetStore.clear(app) }
     }
     val deepLinks = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val networkAvailable = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
     var backupGateway: BackupDocumentGateway? = null
 }
 

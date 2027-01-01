@@ -28,6 +28,7 @@ import dev.sqdevs.substracker.domain.port.LockPolicy
 import dev.sqdevs.substracker.domain.port.messageOrNull
 import dev.sqdevs.substracker.domain.port.AppEvent
 import dev.sqdevs.substracker.migration.LegacyMigrationReader
+import dev.sqdevs.substracker_app.platform.IconOutboxScheduler
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -64,6 +65,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             graph.deepLinks.collect { uri -> handleDeepLink(uri) }
+        }
+        viewModelScope.launch {
+            graph.networkAvailable.collect {
+                val s = _state.value
+                if (s.hasSession && s.activeServerId != null) flushIconOutbox()
+            }
         }
         viewModelScope.launch { startup() }
     }
@@ -595,9 +602,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     onDone(false, ir.message)
                 }
                 ApiResult.Offline, is ApiResult.UnknownWrite -> {
+                    // Keep one pending write per subscription: the latest user choice wins.
+                    graph.dao.deleteIconOutboxForSubscription(active, id)
                     graph.dao.putIconOutbox(IconOutboxEntity(UUID.randomUUID().toString(), active, id, expectedRevision, UUID.randomUUID().toString(),
                         json.encodeToString(SubscriptionIconPreference.serializer(), icon), System.currentTimeMillis()))
                     _state.update { it.copy(pendingIcons = it.pendingIcons + (id to icon)) }
+                    IconOutboxScheduler.enqueue(getApplication(), replace = true)
                     onDone(true, "已离线排队，恢复网络后自动重试")
                 }
                 else -> onDone(false, ir.messageOrNull() ?: "图标保存失败")
@@ -609,6 +619,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val active = _state.value.activeServerId ?: return onDone(false, "未登录")
         viewModelScope.launch {
             if (useRemote) {
+                graph.dao.deleteIconOutboxForSubscription(active, id)
                 _state.update { s ->
                     val b = s.bootstrap ?: return@update s
                     s.copy(bootstrap = b.copy(subscriptions = b.subscriptions.map {
@@ -619,6 +630,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 when (val r = graph.http.putIcon(active, id, serverState.revision, UUID.randomUUID().toString(), localIcon)) {
                     is ApiResult.Success -> {
+                        graph.dao.deleteIconOutboxForSubscription(active, id)
                         _state.update { s ->
                             val b = s.bootstrap ?: return@update s
                             s.copy(bootstrap = b.copy(subscriptions = b.subscriptions.map {
@@ -635,25 +647,24 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun flushIconOutbox() {
         val active = _state.value.activeServerId ?: return
-        val pending = graph.dao.iconOutbox(active)
-        for (item in pending) {
-            val sub = _state.value.bootstrap?.subscriptions?.firstOrNull { it.id == item.subscriptionId }
-            if (sub == null) { graph.dao.deleteIconOutbox(item.id); continue }
-            val revision = sub.iconState?.revision ?: sub.revision
-            val icon = runCatching { json.decodeFromString(SubscriptionIconPreference.serializer(), item.iconJson) }.getOrNull() ?: continue
-            when (val r = graph.http.putIcon(active, item.subscriptionId, revision, item.mutationId, icon)) {
-                is ApiResult.Success -> {
-                    graph.dao.deleteIconOutbox(item.id)
-                    _state.update { s -> s.copy(pendingIcons = s.pendingIcons - item.subscriptionId) }
-                }
-                is ApiResult.Conflict -> {
-                    val state = parseConflictState(r.payload)
-                    _state.update { s -> s.copy(iconConflicts = s.iconConflicts + (item.subscriptionId to (state ?: SubscriptionIconState(revision + 1, icon)))) }
-                    break
-                }
-                ApiResult.Offline, is ApiResult.UnknownWrite -> break
-                else -> continue
+        if (graph.sessions.readSession(active) == null) return
+        val report = graph.iconOutboxFlusher.flush(active)
+        val conflictStates = report.conflicts.mapNotNull { (id, payload) ->
+            parseConflictState(payload)?.let { id to it }
+        }.toMap()
+        if (report.updated.isNotEmpty() || report.conflicts.isNotEmpty()) {
+            _state.update { s ->
+                val b = s.bootstrap ?: return@update s
+                s.copy(
+                    bootstrap = b.copy(subscriptions = b.subscriptions.map { sub ->
+                        val state = report.updated[sub.id]
+                        if (state != null) sub.copy(iconState = state) else sub
+                    }),
+                    pendingIcons = s.pendingIcons - report.updated.keys - report.conflicts.keys,
+                    iconConflicts = s.iconConflicts + conflictStates,
+                )
             }
+            _state.value.bootstrap?.let { graph.http.saveCache(active, it) }
         }
     }
 

@@ -49,6 +49,9 @@ private class FakeDao : SubsDao {
     override suspend fun cache(serverId: String, kind: String) = cache["$serverId/$kind"]
     override suspend fun putIconOutbox(entity: IconOutboxEntity) {}
     override suspend fun iconOutbox(serverId: String) = emptyList<IconOutboxEntity>()
+    override suspend fun iconOutboxServerIds(): List<String> = emptyList()
+    override suspend fun deleteIconOutboxForSubscription(serverId: String, subscriptionId: String) {}
+    override suspend fun markIconOutboxAttempt(id: String, error: String) {}
     override suspend fun deleteIconOutbox(id: String) {}
     override suspend fun putReminderLedger(entity: ReminderLedgerEntity) {}
     override suspend fun reminderLedger(serverId: String) = emptyList<ReminderLedgerEntity>()
