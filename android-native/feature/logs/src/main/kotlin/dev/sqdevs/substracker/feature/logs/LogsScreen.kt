@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -40,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -106,6 +109,7 @@ fun LogsScreen(
     loadNotify: (subId: String?, channel: String?, status: String?, cursor: String?, (ApiResult<NotifyLogsPage>) -> Unit) -> Unit,
     loadScheduler: ((ApiResult<List<SchedulerLogEntry>>) -> Unit) -> Unit,
 ) {
+    val layoutDirection = LocalLayoutDirection.current
     val colors = AppTheme.colors
     val context = LocalContext.current
     val wideLayout = LocalConfiguration.current.screenWidthDp >= 1080
@@ -227,7 +231,7 @@ fun LogsScreen(
         LazyColumn(
             state = listState,
             modifier = if (wideLayout) Modifier.weight(1f).fillMaxHeight() else Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding()),
+            contentPadding = PaddingValues(start = padding.calculateStartPadding(layoutDirection), end = padding.calculateEndPadding(layoutDirection), top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item(key = "tabs") {
@@ -309,7 +313,12 @@ fun LogsScreen(
             item(key = "tail") { Spacer(Modifier.height(20.dp)) }
         }
         if (wideLayout) {
-            Box(Modifier.weight(0.46f).fillMaxHeight().padding(start = 4.dp)) {
+            Box(
+                Modifier.weight(0.46f).fillMaxHeight().padding(
+                    start = 4.dp, end = 16.dp,
+                    top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding(),
+                )
+            ) {
                 InlineLogDetail(
                     notifyEntry = notifyDetail, schedulerEntry = schedulerDetail,
                     onCopy = { copyRedacted(context, it) },

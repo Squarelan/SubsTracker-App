@@ -1,10 +1,10 @@
 {
   "exampleOnly": false,
-  "commit": "8994a67312eea9cb040d6dda1c2c6a3852136e43",
+  "commit": "ecffd3afa2993ab478d8fda0dfbc290838ebfa68",
   "applicationId": "dev.sqdevs.substracker.native.debug (UI screenshots) / dev.sqdevs.substracker.native.qa (instrumentation + APK)",
   "variant": "debug + qa",
   "runId": "local-emulators-api24-31-33-35-36-phone-tablet-20270101",
-  "attempt": 10,
+  "attempt": 11,
   "api": 35,
   "theme": "light + dark (system uimode)",
   "seed": 20261231,
@@ -15,7 +15,7 @@
   "hardwareAccelerated": true,
   "renderer": "SwiftShader (emulators); glass tier forced BASIC by design",
   "gpu": "swiftshader_indirect",
-  "apkSha256": "c41568ac0c662952a68bdd1d2c95b2012808dba7fd237c4cb81f69fcaa3d26f2",
+  "apkSha256": "7cb7b15ac4189516330d1251eb9becccd7aa455fcc279267c9e2194dce969f1b",
   "scenario": "R2 native smoke: legacy migration order/targets, icon outbox/WorkManager, SAF backup, glass fallback/AGSL probe, tablet side rail + dual pane + 2x font, R8 release HTTPS runtime",
   "action": "manual UI automation (adb input + uitap.py), process kill + network toggle, androidTest 4 tests on phone and tablet",
   "expected": "No crash; queue survives offline/process kill and flushes via constrained worker; SAF backup valid/invalid/oversize handled; tests pass",
@@ -54,6 +54,9 @@
     "docs/android-native/evidence/screenshots/TAB03-dual-pane-list-light.png",
     "docs/android-native/evidence/screenshots/TAB04-dual-pane-detail-light.png",
     "docs/android-native/evidence/screenshots/TAB05-font2-dual-pane-light.png",
+    "docs/android-native/evidence/screenshots/TAB06-dashboard-wide-light.png",
+    "docs/android-native/evidence/screenshots/TAB07-logs-wide-light.png",
+    "docs/android-native/evidence/screenshots/TAB08-channels-dual-pane-light.png",
     "docs/android-native/evidence/recording/native-tour-api35.mp4",
     "docs/android-native/evidence/logs/jvm-build-and-tests.log",
     "docs/android-native/evidence/logs/qa-lint-build-api24fix.log",
@@ -103,6 +106,10 @@
     "docs/android-native/evidence/logs/connected-AdaptiveLayoutTest-api35.log",
     "docs/android-native/evidence/logs/TEST-AdaptiveLayoutTest-api35.xml",
     "docs/android-native/evidence/logs/migration-runtime-api35.txt",
-    "docs/android-native/evidence/logs/github-actions-run-53130174254.json"
+    "docs/android-native/evidence/logs/github-actions-run-53130174254.json",
+    "docs/android-native/capture-status.csv",
+    "docs/android-native/captures.csv",
+    "docs/android-native/evidence/screenshots-baseline.json",
+    "docs/android-native/evidence/screenshots-check-report.json"
   ]
 }

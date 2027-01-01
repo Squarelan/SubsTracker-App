@@ -13,11 +13,11 @@
 | 项 | 值 |
 |---|---|
 | 路径 | `docs/android-native/preview/SubsTracker-2.0.0-native.preview.1-qa.apk` |
-| SHA-256 | `c41568ac0c662952a68bdd1d2c95b2012808dba7fd237c4cb81f69fcaa3d26f2` |
-| 大小 | 28,999,427 字节 |
-| 包名 / versionCode / versionName | `dev.sqdevs.substracker.native.qa` / 3001 / `2.0.0-native.preview.1-qa` |
+| SHA-256 | `7cb7b15ac4189516330d1251eb9becccd7aa455fcc279267c9e2194dce969f1b` |
+| 大小 | 28,175,319 字节 |
+| 包名 / versionCode / versionName | `dev.sqdevs.substracker.native.qa` / 3002 / `2.0.0-native.preview.2-qa` |
 | min / target / compile SDK | 24 / 36 / 37 |
-| 签名 | V2，`C=US, O=Android, CN=Android Debug`，证书 SHA-256 `f7333023ba83f7816b1ec2d3cbd23f73fb311ab8bb0a48c6ad5b697a3588ac18`（测试签名，非正式身份） |
+| 签名 | V2，固定测试密钥 `android-native/keystore/preview-test.jks`，`C=US, O=Android, CN=Android Debug`，证书 SHA-256 `f7333023ba83f7816b1ec2d3cbd23f73fb311ab8bb0a48c6ad5b697a3588ac18`（测试签名，非正式身份；仅用于预览覆盖安装） |
 | 启动入口 | `dev.sqdevs.substracker_app.MainActivity` |
 | 桌面组件 | `SubsTrackerSmallWidgetProvider`、`SubsTrackerMediumWidgetProvider`（RemoteViews） |
 
@@ -55,7 +55,14 @@
 - 迁移：迁移先于偏好/锁读取，首帧品牌层覆盖并直接进入锁定；补齐图标 confirmed/local/pending、离线 outbox、提醒账本、旧通知 ID、本地通知开关、更新偏好、Widget 脱敏与 `migration_v2` 重跑标记。
 - 玻璃/平板：`GlassRenderingTest` 4 条区分降级与 AGSL 探针；`SideRail`/双栏/2× 字号顶栏在 API35 平板实测并保存 `TAB03–TAB05`；`gap-audit.md` 逐项核对 114 条验收矩阵。
 
-## 8. 证据真实性
+## 8. 预览覆盖安装与固定签名（ecffd3a）
+
+- `preview.1(3001)` 由原 debug 证书 `f7333023…` 签名；已将同一测试密钥固定为 `android-native/keystore/preview-test.jks`，`qa/debug/benchmark/release` 变体统一改用 `preview` signingConfig。
+- 版本提升为 versionCode 3002 / `2.0.0-native.preview.2`；API35 模拟器先装 preview.1(3001) 再 `adb install -r` preview.2(3002)，安装成功且 `dumpsys package` 显示 3002，签名保持不变。
+- 后续预览仅需保持该密钥并递增 versionCode 即可覆盖安装；生产签名独立授权，绝不使用该测试密钥。
+- 截图基线：`tools/check_frames.py` 校验 107 检查点映射、33 张 PNG 基线、空白/低方差/字节重复/缩略图重复/基线漂移；CI `frames` job 成功（当前覆盖 18/107，89 项待采集，不冒充完成）。
+
+## 9. 证据真实性
 
 
 - 所有 PASS 只覆盖本机 API 24/31/33/35/36 手机、API 35 平板模拟器及合成 Mock/MockWebServer；真机、真实服务端、同签升级、通知/Widget 实机、GitHub Actions 全量矩阵均未通过或未执行，已在 `verification.md`、`acceptance.csv`、`progress.csv` 明确标注。

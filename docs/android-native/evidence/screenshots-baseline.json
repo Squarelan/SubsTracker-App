@@ -197,6 +197,24 @@
       "height": 1600,
       "sha256": "f4c1101323150b9e52da434260198e4c4cede540d1120ed92ee422384c7e8126",
       "bytes": 232052
+    },
+    "TAB06-dashboard-wide-light.png": {
+      "width": 2560,
+      "height": 1600,
+      "sha256": "c9eee930a672ac1dc46212939bdbe721ae3bd11dfbb96d0369826b6819b59888",
+      "bytes": 255047
+    },
+    "TAB07-logs-wide-light.png": {
+      "width": 2560,
+      "height": 1600,
+      "sha256": "b0644bc0fea5e9b737729b18e32ad4661e0d409fe6cd83d7a33f49cf2419ef4c",
+      "bytes": 222542
+    },
+    "TAB08-channels-dual-pane-light.png": {
+      "width": 2560,
+      "height": 1600,
+      "sha256": "80357bf243876bc4aac8ef8127c7ade4f67d6629c47868782006f33c4d0e83ba",
+      "bytes": 241625
     }
   }
 }

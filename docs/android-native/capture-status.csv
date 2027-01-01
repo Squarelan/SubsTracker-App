@@ -37,7 +37,7 @@ D01-dashboard,D01,仪表盘与临期明细,四条分别 0/1/5/7，付款跨日�
 D01-due7,D01,仪表盘与临期明细,四条分别 0/1/5/7，付款跨日；钻取续订→编辑删除付款→返回看计数和总额。,自动化,待采集,,
 D01-payments,D01,仪表盘与临期明细,四条分别 0/1/5/7，付款跨日；钻取续订→编辑删除付款→返回看计数和总额。,自动化,待采集,,
 D01-breakdown,D01,仪表盘与临期明细,四条分别 0/1/5/7，付款跨日；钻取续订→编辑删除付款→返回看计数和总额。,自动化,待采集,,
-L01-logs,L01,通知和调度日志,追加失败保留前页；宽屏筛选掉当前项清详情；敏感哨兵不出现在文本/剪贴板。,自动化,已采集,docs/android-native/evidence/screenshots/L01-logs-light.png,复用了阶段验收截图；完整三轮矩阵待补齐
+L01-logs,L01,通知和调度日志,追加失败保留前页；宽屏筛选掉当前项清详情；敏感哨兵不出现在文本/剪贴板。,自动化,已采集,docs/android-native/evidence/screenshots/L01-logs-light.png;docs/android-native/evidence/screenshots/TAB07-logs-wide-light.png,复用了阶段验收截图；完整三轮矩阵待补齐
 L01-log-detail,L01,通知和调度日志,追加失败保留前页；宽屏筛选掉当前项清详情；敏感哨兵不出现在文本/剪贴板。,自动化,待采集,,
 L01-scheduler,L01,通知和调度日志,追加失败保留前页；宽屏筛选掉当前项清详情；敏感哨兵不出现在文本/剪贴板。,自动化,待采集,,
 T01-settings,T01,设置首页,深浅色、超长实例名、系统大字和回退位置。,自动化,已采集,docs/android-native/evidence/screenshots/T01-settings-light.png,复用了阶段验收截图；完整三轮矩阵待补齐
@@ -46,7 +46,7 @@ T02-account,T02,管理员账号与应用锁,改密与刷新并发，旧 401 不�
 T02-lock,T02,管理员账号与应用锁,改密与刷新并发，旧 401 不清新会话；测试生物识别取消、不可用与设备凭据。,自动化,待采集,,
 T03-schedule,T03,时区与调度,跨午夜、DST、重复时间、非法时间、保存失败后草稿保留。,自动化,已采集,docs/android-native/evidence/screenshots/T03-schedule-light.png,复用了阶段验收截图；完整三轮矩阵待补齐
 T03-timezone,T03,时区与调度,跨午夜、DST、重复时间、非法时间、保存失败后草稿保留。,自动化,待采集,,
-T04-channels,T04,通知渠道列表,逐行可达，快速切换不丢其他渠道。,自动化,已采集,docs/android-native/evidence/screenshots/T04-channels-light.png,复用了阶段验收截图；完整三轮矩阵待补齐
+T04-channels,T04,通知渠道列表,逐行可达，快速切换不丢其他渠道。,自动化,已采集,docs/android-native/evidence/screenshots/T04-channels-light.png;docs/android-native/evidence/screenshots/TAB08-channels-dual-pane-light.png,复用了阶段验收截图；完整三轮矩阵待补齐
 T05-channel,T05,渠道详情和试发,11 渠道逐项检查、32 字段映射；测试替身记录试发零配置写入。,自动化,已采集,docs/android-native/evidence/screenshots/T05-telegram-light.png,复用了阶段验收截图；完整三轮矩阵待补齐
 T05-bark-success,T05,渠道详情和试发,11 渠道逐项检查、32 字段映射；测试替身记录试发零配置写入。,自动化,待采集,,
 T05-bark-failure,T05,渠道详情和试发,11 渠道逐项检查、32 字段映射；测试替身记录试发零配置写入。,自动化,待采集,,
@@ -73,7 +73,7 @@ I01-icon-picker,I01,订阅图标选择,36 符号、10 色、组合 Emoji、取�
 I01-icon-custom,I01,订阅图标选择,36 符号、10 色、组合 Emoji、取消、重启和三端互读。,自动化,待采集,,
 I01-icon-auto,I01,订阅图标选择,36 符号、10 色、组合 Emoji、取消、重启和三端互读。,自动化,待采集,,
 I02-icon-conflict,I02,同步冲突与迁移,A/B 同 ID、本机旧图标、复位墓碑、两台同时写入。,自动化,待采集,,
-W01-tablet,W01,平板和折叠屏,360→840→1280→390，旋转、分屏、折叠、键盘、焦点与锚点检查。,自动化,已采集,docs/android-native/evidence/screenshots/TAB01-list-light.png;docs/android-native/evidence/screenshots/TAB02-dashboard-light.png;docs/android-native/evidence/screenshots/TAB03-dual-pane-list-light.png;docs/android-native/evidence/screenshots/TAB04-dual-pane-detail-light.png;docs/android-native/evidence/screenshots/TAB05-font2-dual-pane-light.png;docs/android-native/evidence/screenshots/API24-list-light.png;docs/android-native/evidence/screenshots/API33-list-light.png;docs/android-native/evidence/screenshots/RELEASE-https-list-api31.png,复用了阶段验收截图；完整三轮矩阵待补齐
+W01-tablet,W01,平板和折叠屏,360→840→1280→390，旋转、分屏、折叠、键盘、焦点与锚点检查。,自动化,已采集,docs/android-native/evidence/screenshots/TAB01-list-light.png;docs/android-native/evidence/screenshots/TAB02-dashboard-light.png;docs/android-native/evidence/screenshots/TAB03-dual-pane-list-light.png;docs/android-native/evidence/screenshots/TAB04-dual-pane-detail-light.png;docs/android-native/evidence/screenshots/TAB05-font2-dual-pane-light.png;docs/android-native/evidence/screenshots/API24-list-light.png;docs/android-native/evidence/screenshots/API33-list-light.png;docs/android-native/evidence/screenshots/RELEASE-https-list-api31.png;docs/android-native/evidence/screenshots/TAB06-dashboard-wide-light.png,复用了阶段验收截图；完整三轮矩阵待补齐
 W01-resize,W01,平板和折叠屏,360→840→1280→390，旋转、分屏、折叠、键盘、焦点与锚点检查。,自动化,待采集,,
 W01-fold,W01,平板和折叠屏,360→840→1280→390，旋转、分屏、折叠、键盘、焦点与锚点检查。,真机,待真机验收,,
 W02-widget-small,W02,主屏与隐私,系统桌面重建、跨日和不同尺寸，错误快照不崩溃。,真机,待真机验收,,

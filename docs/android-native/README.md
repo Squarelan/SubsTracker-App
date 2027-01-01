@@ -1,6 +1,6 @@
 # SubsTracker Android 原生重构 · 交付索引
 
-> 结论：Kotlin + Jetpack Compose + Miuix 独立原生工程已完成并推送独立分支 `feat/android-native-compose`；核心 R2 流程、契约单测、33 张模拟器截图、录屏、QA 预览 APK 与 GitHub Actions 7 job 已落地。真机玻璃/应用锁、真实服务端、同签升级与通知/Widget 实机仍未完成，均已明确标注，不冒充通过。
+> 结论：Kotlin + Jetpack Compose + Miuix 独立原生工程已完成并推送独立分支 `feat/android-native-compose`；核心 R2 流程、契约单测、36 张模拟器截图、录屏、QA 预览 APK 与 GitHub Actions 7 job 已落地。真机玻璃/应用锁、真实服务端、同签升级与通知/Widget 实机仍未完成，均已明确标注，不冒充通过。
 
 ## 1. 分支与提交
 
@@ -17,9 +17,9 @@
 ## 2. 交付物
 
 - 工程根：`android-native/`（`:domain`、`:data`、`:design`、`:platform`、`:migration`、5 个 `:feature:*`、`:app`、`:benchmark`；minSdk 24 / compileSdk 37 / targetSdk 36；AGP 9.4.1、Kotlin 2.4.20、Compose BOM 2026.09.00、Miuix 0.9.4）
-- 预览 APK：`docs/android-native/preview/SubsTracker-2.0.0-native.preview.1-qa.apk`
-- 校验和：`docs/android-native/preview/SHA256SUMS.txt` → `c41568ac0c662952a68bdd1d2c95b2012808dba7fd237c4cb81f69fcaa3d26f2`
-- 截图索引：`docs/android-native/screenshots.html`（33 张，含浅色/深色、登录、列表、详情、表单、图标、续订、仪表盘、日志、设置、调度、渠道、MCP、备份预检/恢复/拒绝、离线图标队列、玻璃降级诊断、平板列表/仪表盘/侧栏双栏/2× 字号、API24/API33 列表、Release HTTPS 运行）
+- 预览 APK：`docs/android-native/preview/SubsTracker-2.0.0-native.preview.2-qa.apk`
+- 校验和：`docs/android-native/preview/SHA256SUMS.txt` → `7cb7b15ac4189516330d1251eb9becccd7aa455fcc279267c9e2194dce969f1b`
+- 截图索引：`docs/android-native/screenshots.html`（36 张，含浅色/深色、登录、列表、详情、表单、图标、续订、仪表盘、日志、设置、调度、渠道、MCP、备份预检/恢复/拒绝、离线图标队列、玻璃降级诊断、平板列表/仪表盘/侧栏双栏/2× 字号、API24/API33 列表、Release HTTPS 运行）
 - 录屏：`docs/android-native/evidence/recording/native-tour-api35.mp4`（H.264 540×1200，11.1s）
 - 证据：`docs/android-native/evidence/`，入口 `evidence/manifest.json`
 - 验收表：`docs/android-native/acceptance.csv`（114 行；3 PASS、11 部分通过，其余未执行）
@@ -41,7 +41,7 @@
 
 | 范围 | 结果 | 说明 |
 |---|---|---|
-| JVM 单测 | PASS | 37 tests：domain 16、data 16（MockWebServer 9 + 图标 outbox 7）、logs 2、app 3（LifecycleGuard 4999/5000/5001ms） |
+| JVM 单测 | PASS | 42 tests：domain 16、data 21（MockWebServer/流程契约 14 + 图标 outbox 7）、logs 2、app 3（LifecycleGuard 4999/5000/5001ms） |
 | Lint | PASS | `:app:lintDebug` 0 errors |
 | 构建/打包 | PASS | `assembleDebug`、`assembleQa`、`assembleQaAndroidTest`、`assembleBenchmark`、`assembleRelease`（R8；release 为测试签名、未运行 HTTPS 实联、不发布） |
 | API 24/31/33/36 手机（模拟器） | PASS（局部） | 各 10 tests PASS（AuthJourney×2、DashboardRendering、GlassEnvironment、SubscriptionList×2、SubscriptionSheets×3、LegacyMigration）；API24 真实登录/刷新/列表并修复 `URLEncoder.encode(String, Charset)` API33 依赖；API33 真实登录/刷新/10 条列表 |
@@ -56,6 +56,14 @@
 | 同签覆盖/升级迁移 | BLOCKED | 无旧正式签名私钥；无法覆盖 v1.1.0 实测 |
 
 实际玻璃路径：本机模拟器 SwiftShader 强制 `BASIC`（实色/渐变降级），故真实 AGSL 折射与 RenderEffect 模糊未得到验证；需要至少两台真实 API 33+ 设备复测。自动认证仅有 5000ms 边界单测与 BiometricPrompt 代码，真机取消/重试/最近任务隐私未验收；通知试发在 Mock 返回成功，真实送达未验收。
+
+## 4.1 最新整改（ecffd3a）
+
+- **固定预览签名**：`android-native/keystore/preview-test.jks`（仅测试密钥，等同原 debug 证书 SHA-256 `f7333023…`）；versionCode `3002`、versionName `2.0.0-native.preview.2`。已在 API35 模拟器验证 `preview.1(3001) → preview.2(3002)` `adb install -r` 覆盖安装成功，证书一致；后续预览 APK 只要保持该密钥并递增 versionCode 即可覆盖安装。生产签名仍需单独授权，绝不复用该测试密钥。
+- **CI 扩展**：API35 smoke 与 tablet job 运行全部 15 条 instrumentation（含 AdaptiveLayoutTest、LegacyMigrationTest、SubscriptionSheetsTest、GlassRenderingTest）；API24 smoke 保留 AuthJourneyTest；glass API31/33/36 运行 GlassRenderingTest；新增 `frames` job 运行 `tools/check_frames.py`。
+- **宽屏布局**：Dashboard ≥900dp 四张统计卡并排、分类/类型图并排；Settings 通知渠道列表+详情双栏（ChannelDetail 右侧）；Logs ≥1080dp 列表+脱敏详情侧栏（不再弹窗遮挡列表）；保留侧栏 196/80dp 与 2× 字号顶栏自适应。
+- **流程契约测试**：data 新增 5 条 MockWebServer 契约测试：四模式创建+续订、历史分页+恢复（含 410）、图标 409 后新 revision/mutation 重提、备份替换+includeSecrets、提醒预设/替换/渠道试发/日志 cursor；JVM 合计 42。
+- **截图检查点**：`captures.csv`（107 检查点：96 自动化 + 11 真机）与 `capture-status.csv`（18/107 已有证据、89 待采集）；`tools/check_frames.py` 校验 PNG/最小尺寸/空白/低方差/字节重复/缩略图重复/基线漂移，支持 `--three-round-root` 三轮 MAE 与 `--require-complete`；当前 36 张基线检查 0 errors，CI `frames` job 已通过。未完成 107×3 全量采集仍按未执行记录。
 
 ## 5. 已知阻塞
 

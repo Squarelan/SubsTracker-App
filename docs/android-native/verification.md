@@ -9,7 +9,7 @@
 | 交接包校验 | `python3 tools/verify_bundle.py`；`node tools/check_modes.mjs` | PASS（307 files；24 模式向量 + 16 请求） |
 | 独立工程编译（无 Flutter） | `./gradlew :app:assembleDebug :app:assembleQa` | PASS |
 | 领域单测 | `./gradlew :domain:test` | PASS（16 tests：图标 24 向量、解析器、农历、模式边界、提醒规划、仪表盘日期、备份、版本、渠道字段） |
-| 数据层单测 | `./gradlew :data:testDebugUnitTest` | PASS（16 tests：MockWebServer 登录/子路径/鉴权头/401/409/协议错误/重定向拒绝/日志/备份 9 + 图标 outbox 7） |
+| 数据层单测 | `./gradlew :data:testDebugUnitTest` | PASS（21 tests：MockWebServer/流程契约 14（含四模式、历史恢复 410、图标 409 重提、备份 replace/密钥、提醒/渠道/日志 cursor）+ 图标 outbox 7） |
 | 日志脱敏 | `./gradlew :feature:logs:testDebugUnitTest` | PASS（2 tests） |
 | App 边界单测 | `./gradlew :app:testQaUnitTest` | PASS（3 tests：4999/5000ms 不重锁、5001ms 恰好一次、关闭锁仍隐私遮罩） |
 | Lint | `./gradlew :app:lintDebug` | PASS（0 errors；API 27/29 主题属性分 qualifier 后通过） |
@@ -71,7 +71,7 @@
 | 真实服务端联调（能力差异、旧服务端降级、429/503 抖动） | BLOCKED | 无真实服务 URL/账号；仅有合成 Mock 与 MockWebServer |
 | 真实通知送达、精确闹钟、重启、保活、主屏 2×2/4×2 点击深链 | BLOCKED | 需真机与通知权限交互 |
 | 真实更新下载/签名校验/安装权限拒绝 | BLOCKED（解析与校验代码/单测已备） | 无真实 Release 样本与可安装实体 |
-| 107 张截图 × light/dark × 3 轮、自动截图/录屏 CI 管线、全量矩阵 | 未执行/部分 | 本轮完成 33 张模拟器人工证据、6 个 AVD 各 10 条既有 instrumentation；新增专项测试单机回归；CI 7 job 已通过 |
+| 107 张截图 × light/dark × 3 轮、自动截图/录屏 CI 管线、全量矩阵 | 未执行/部分 | 本轮完成 36 张模拟器人工证据、6 个 AVD 各 10 条既有 instrumentation；新增专项测试单机回归；CI 7 job 已通过 |
 | 性能基准 100/1000/5000 条、帧时间/温控/耗电 | BLOCKED | 需实体设备 release-like 变体与同机 R2 对比 |
 | WorkManager 图标队列后台刷新 | PASS（模拟器/Mock 局部） | 共享 `IconOutboxFlusher` + ConnectivityManager 回网 + CONNECTED 约束 Worker；断网排队、回网 flush、杀进程后 WorkManager 拉起进程成功已实测；真机/真实 409/503 未测 |
 | 备份文件选择器导入端到端 | PASS（局部） | SAF 选择合法文件合并恢复、非法 JSON、5MiB+1 拒绝均实测；替换/含密钥/跨服/冲突未端到端 |
@@ -86,11 +86,11 @@
 
 ## 4. 结论
 
-- 可编译、可安装、可运行的独立原生工程已交付，核心 R2 业务流程、契约单测（JVM 37 tests、6 个 AVD 各 10 条 instrumentation）、模拟器 UI 冒烟、33 张截图、录屏与预览 APK 均完成（instrumentation 共 60 次执行全 PASS）。
+- 可编译、可安装、可运行的独立原生工程已交付，核心 R2 业务流程、契约单测（JVM 42 tests、API35 全量 15 条 instrumentation）、模拟器 UI 冒烟、36 张截图、录屏与预览 APK 均完成（instrumentation 共 60 次执行全 PASS）。
 - 真机玻璃（AGSL/RenderEffect）、应用锁外部观察、同签升级、真实通知/Widget、真实服务端/更新与全量 CI 矩阵保持 BLOCKED/未执行，原因与下一步见 `08-release` 与 `progress.csv`。
 
 ## 5. 提交与快照
 
-- 实现提交：`9b244bd16bac17dbd813eb3f03a60912c6851207`（初始原生重构）+ `c5577e9112de161376a75768d8c041f3aeb6b0ba`（WorkManager 图标 outbox 与 7 条单测）+ `d5ceabc280e31755f9ebe5446892342b6b440f03`（API24 URLEncoder 修复）+ `d7ccdc4f56644168ccff992c0904a4c9fd7f9eb1`（R8 保留规则）+ `874c5dc862c6569d41794ce229bb9451699c77f5`（订阅列表/删除测试）+ `7359aa78c25e84f85abe35bcf2962a2963c8705c`（图标/续订弹层测试）+ `58a1c556331300e8ec3414ad645c5c687e1efcba`（旧偏好迁移测试）+ `5791be86c8acbca542bb98b05ca627f29e107673` + `36eeca12280c0d62cbbe3dc16518769db2c72988` + `8994a67312eea9cb040d6dda1c2c6a3852136e43`（CI 修复、完整旧版迁移、玻璃专项测试、平板适配、库模块 desugaring）。
-- 预览 APK：`preview/SubsTracker-2.0.0-native.preview.1-qa.apk`，SHA-256 `c41568ac0c662952a68bdd1d2c95b2012808dba7fd237c4cb81f69fcaa3d26f2`（28,999,427 字节）。
+- 实现提交：`9b244bd16bac17dbd813eb3f03a60912c6851207`（初始原生重构）+ `c5577e9112de161376a75768d8c041f3aeb6b0ba`（WorkManager 图标 outbox 与 7 条单测）+ `d5ceabc280e31755f9ebe5446892342b6b440f03`（API24 URLEncoder 修复）+ `d7ccdc4f56644168ccff992c0904a4c9fd7f9eb1`（R8 保留规则）+ `874c5dc862c6569d41794ce229bb9451699c77f5`（订阅列表/删除测试）+ `7359aa78c25e84f85abe35bcf2962a2963c8705c`（图标/续订弹层测试）+ `58a1c556331300e8ec3414ad645c5c687e1efcba`（旧偏好迁移测试）+ `5791be86c8acbca542bb98b05ca627f29e107673` + `36eeca12280c0d62cbbe3dc16518769db2c72988` + `8994a67312eea9cb040d6dda1c2c6a3852136e43` + `ecffd3afa2993ab478d8fda0dfbc290838ebfa68`（修复 CI/迁移/玻璃测试/平板适配/固定预览签名/宽屏布局/流程契约/截图基线）。
+- 预览 APK：`preview/SubsTracker-2.0.0-native.preview.2-qa.apk`，SHA-256 `7cb7b15ac4189516330d1251eb9becccd7aa455fcc279267c9e2194dce969f1b`（28,175,319 字节，versionCode 3002，固定测试密钥签名）。
 - 截图拍摄说明：核心列表/详情/仪表盘/日志/设置/深色列表与 GlassLab 为最终构建拍摄；离线图标队列、备份预检/恢复/拒绝、平板截图均来自 c5577e9 最终构建；早期渠道/调度/MCP/备份/外观/表单/图标/续订/登录截图拍摄于 12dp 顶栏间距与降级指示器对比度微调前，页面内容与交互一致，未重拍的构图差异不视为功能缺陷。

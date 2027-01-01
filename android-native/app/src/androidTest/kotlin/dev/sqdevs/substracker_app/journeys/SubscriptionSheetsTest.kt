@@ -48,6 +48,12 @@ class SubscriptionSheetsTest {
         }
     }
 
+    private fun clickText(text: String) {
+        val node = rule.onNodeWithText(text)
+        val scrolled = runCatching { node.performScrollTo() }
+        if (scrolled.isSuccess) scrolled.getOrThrow().performClick() else node.performClick()
+    }
+
     @Test fun iconPickerAppliesSymbolAndCharacterChoices() {
         var applied: SubscriptionIconPreference? = null
         rule.setContent {
@@ -63,7 +69,7 @@ class SubscriptionSheetsTest {
         rule.onNodeWithContentDescription("阅读").performClick()
         rule.waitForIdle()
         rule.onNodeWithText("手动图标 · book").assertIsDisplayed()
-        rule.onNodeWithText("完成").performScrollTo().performClick()
+        clickText("完成")
         rule.waitForIdle()
         assertNotNull(applied)
         assertEquals("symbol", applied!!.mode)
@@ -81,7 +87,7 @@ class SubscriptionSheetsTest {
         val fields = rule.onAllNodes(hasSetTextAction())
         fields[0].performTextInput("云")
         rule.waitForIdle()
-        rule.onNodeWithText("完成").performScrollTo().performClick()
+        clickText("完成")
         rule.waitForIdle()
         assertEquals("character", applied?.mode)
         assertEquals("云", applied?.value)
@@ -101,14 +107,14 @@ class SubscriptionSheetsTest {
         fields[2].performTextClearance()
         fields[2].performTextInput("12+8")
         rule.waitForIdle()
-        rule.onNodeWithText("确认续订").performClick()
+        clickText("确认续订")
         rule.waitForIdle()
         assertEquals(null, request)
 
         fields[1].performTextClearance()
         fields[1].performTextInput("2")
         rule.waitForIdle()
-        rule.onNodeWithText("确认续订").performClick()
+        clickText("确认续订")
         rule.waitForIdle()
         assertNotNull(request)
         assertEquals(2, request!!.multiplier)
