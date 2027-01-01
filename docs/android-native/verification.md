@@ -71,7 +71,7 @@
 | 真实服务端联调（能力差异、旧服务端降级、429/503 抖动） | BLOCKED | 无真实服务 URL/账号；仅有合成 Mock 与 MockWebServer |
 | 真实通知送达、精确闹钟、重启、保活、主屏 2×2/4×2 点击深链 | BLOCKED | 需真机与通知权限交互 |
 | 真实更新下载/签名校验/安装权限拒绝 | BLOCKED（解析与校验代码/单测已备） | 无真实 Release 样本与可安装实体 |
-| 107 张截图 × light/dark × 3 轮、自动截图/录屏 CI 管线、全量矩阵 | 未执行/部分 | 本轮完成 32 张模拟器人工证据、6 个 AVD 各 10 条既有 instrumentation；新增专项测试单机回归；CI 7 job 已通过 |
+| 107 张截图 × light/dark × 3 轮、自动截图/录屏 CI 管线、全量矩阵 | 未执行/部分 | 本轮完成 33 张模拟器人工证据、6 个 AVD 各 10 条既有 instrumentation；新增专项测试单机回归；CI 7 job 已通过 |
 | 性能基准 100/1000/5000 条、帧时间/温控/耗电 | BLOCKED | 需实体设备 release-like 变体与同机 R2 对比 |
 | WorkManager 图标队列后台刷新 | PASS（模拟器/Mock 局部） | 共享 `IconOutboxFlusher` + ConnectivityManager 回网 + CONNECTED 约束 Worker；断网排队、回网 flush、杀进程后 WorkManager 拉起进程成功已实测；真机/真实 409/503 未测 |
 | 备份文件选择器导入端到端 | PASS（局部） | SAF 选择合法文件合并恢复、非法 JSON、5MiB+1 拒绝均实测；替换/含密钥/跨服/冲突未端到端 |
@@ -86,7 +86,7 @@
 
 ## 4. 结论
 
-- 可编译、可安装、可运行的独立原生工程已交付，核心 R2 业务流程、契约单测（JVM 37 tests、6 个 AVD 各 10 条 instrumentation）、模拟器 UI 冒烟、32 张截图、录屏与预览 APK 均完成（instrumentation 共 60 次执行全 PASS）。
+- 可编译、可安装、可运行的独立原生工程已交付，核心 R2 业务流程、契约单测（JVM 37 tests、6 个 AVD 各 10 条 instrumentation）、模拟器 UI 冒烟、33 张截图、录屏与预览 APK 均完成（instrumentation 共 60 次执行全 PASS）。
 - 真机玻璃（AGSL/RenderEffect）、应用锁外部观察、同签升级、真实通知/Widget、真实服务端/更新与全量 CI 矩阵保持 BLOCKED/未执行，原因与下一步见 `08-release` 与 `progress.csv`。
 
 ## 5. 提交与快照

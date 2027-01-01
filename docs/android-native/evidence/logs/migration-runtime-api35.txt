@@ -6,3 +6,12 @@ API35 模拟器 debug 包，清除数据后仅写入 FlutterSharedPreferences.xm
 - DataStore 已写入 subs_theme_mode=dark、subs_biometric_lock_enabled=true
 - 无 FATAL EXCEPTION；截图 MIG01-legacy-locked-login.png
 结果：PASS（迁移先于偏好/锁读取；首帧品牌遮罩后进入登录且不暴露锁定的缓存数据）
+
+完整迁移场景（lock=false；legacy prefs 含 profiles/cache/icon_sync/reminder ledger/scheduled ids/widget/update/local notify）：
+- migration_runs: ACTIVE, profileCount=1, subscriptionCount(pending)=1, notes 含「旧本地通知 ID 2 个已记录…；旧 Widget 快照已迁移；…；migration_v2」
+- icon_outbox: legacy:mut-mig-1 | srv-mig | sub-mig | expectedRevision=2 | mutationId=mut-mig-1 | {"mode":"character","value":"云","color":"purple"} | attempts=0 | migrated from legacy
+- reminder_ledger: once:srv-mig|sub-mig|rule-1|... | firedAt=1798768800000（consumed 映射）
+- cache_snapshots: srv-mig/bootstrap 已合并 iconState revision=5（pending/local 优先于 confirmed）
+- native_widget_snapshot_v1: 旧 Widget 快照已迁移（isPrivate=false，因为锁关闭）
+- 登录页显示「离线查看上次缓存」入口（锁关闭允许）；无 FATAL EXCEPTION；截图 MIG02-legacy-full-migrated.png
+结果：PASS（图标 confirmed/local/pending、离线 outbox、提醒账本、Widget 快照与更新/通知偏好均落库）

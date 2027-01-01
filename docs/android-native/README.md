@@ -1,6 +1,6 @@
 # SubsTracker Android 原生重构 · 交付索引
 
-> 结论：Kotlin + Jetpack Compose + Miuix 独立原生工程已完成并推送独立分支 `feat/android-native-compose`；核心 R2 流程、契约单测、32 张模拟器截图、录屏、QA 预览 APK 与 GitHub Actions 7 job 已落地。真机玻璃/应用锁、真实服务端、同签升级与通知/Widget 实机仍未完成，均已明确标注，不冒充通过。
+> 结论：Kotlin + Jetpack Compose + Miuix 独立原生工程已完成并推送独立分支 `feat/android-native-compose`；核心 R2 流程、契约单测、33 张模拟器截图、录屏、QA 预览 APK 与 GitHub Actions 7 job 已落地。真机玻璃/应用锁、真实服务端、同签升级与通知/Widget 实机仍未完成，均已明确标注，不冒充通过。
 
 ## 1. 分支与提交
 
@@ -19,7 +19,7 @@
 - 工程根：`android-native/`（`:domain`、`:data`、`:design`、`:platform`、`:migration`、5 个 `:feature:*`、`:app`、`:benchmark`；minSdk 24 / compileSdk 37 / targetSdk 36；AGP 9.4.1、Kotlin 2.4.20、Compose BOM 2026.09.00、Miuix 0.9.4）
 - 预览 APK：`docs/android-native/preview/SubsTracker-2.0.0-native.preview.1-qa.apk`
 - 校验和：`docs/android-native/preview/SHA256SUMS.txt` → `c41568ac0c662952a68bdd1d2c95b2012808dba7fd237c4cb81f69fcaa3d26f2`
-- 截图索引：`docs/android-native/screenshots.html`（32 张，含浅色/深色、登录、列表、详情、表单、图标、续订、仪表盘、日志、设置、调度、渠道、MCP、备份预检/恢复/拒绝、离线图标队列、玻璃降级诊断、平板列表/仪表盘/侧栏双栏/2× 字号、API24/API33 列表、Release HTTPS 运行）
+- 截图索引：`docs/android-native/screenshots.html`（33 张，含浅色/深色、登录、列表、详情、表单、图标、续订、仪表盘、日志、设置、调度、渠道、MCP、备份预检/恢复/拒绝、离线图标队列、玻璃降级诊断、平板列表/仪表盘/侧栏双栏/2× 字号、API24/API33 列表、Release HTTPS 运行）
 - 录屏：`docs/android-native/evidence/recording/native-tour-api35.mp4`（H.264 540×1200，11.1s）
 - 证据：`docs/android-native/evidence/`，入口 `evidence/manifest.json`
 - 验收表：`docs/android-native/acceptance.csv`（114 行；3 PASS、11 部分通过，其余未执行）
