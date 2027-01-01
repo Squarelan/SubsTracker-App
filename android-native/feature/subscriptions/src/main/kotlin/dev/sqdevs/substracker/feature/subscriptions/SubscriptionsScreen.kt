@@ -55,6 +55,7 @@ import dev.sqdevs.substracker.design.components.ErrorBanner
 import dev.sqdevs.substracker.design.components.GlassAction
 import dev.sqdevs.substracker.design.components.InfoBanner
 import dev.sqdevs.substracker.design.glass.ScreenScaffold
+import dev.sqdevs.substracker.design.glass.TopBarAction
 import dev.sqdevs.substracker.design.glass.ShellChrome
 import dev.sqdevs.substracker.design.glass.smoothstep
 import dev.sqdevs.substracker.design.theme.AppTheme
@@ -185,13 +186,13 @@ fun SubscriptionsScreen(
         onDockSelect = chrome.onDockSelect,
         onDockReselect = chrome.onDockReselect,
         navPrefs = chrome.prefs,
-        actions = {
+        actions = buildList {
             if (chrome.prefs.search.name == "DETACHED") {
-                GlassAction(Icons.Rounded.Search, "搜索", { showSearchSheet = true })
+                add(TopBarAction(Icons.Rounded.Search, "搜索", { showSearchSheet = true }, secondary = true))
             }
-            GlassAction(Icons.Rounded.FilterList, "筛选", { showFilter = true }, badge = if (filter.activeCount > 0) filter.activeCount.toString() else null)
-            GlassAction(Icons.Rounded.Add, "新建订阅", onAdd)
-            GlassAction(Icons.Rounded.MoreHoriz, "更多", { showMore = true })
+            add(TopBarAction(Icons.Rounded.FilterList, "筛选", { showFilter = true }, badge = if (filter.activeCount > 0) filter.activeCount.toString() else null, secondary = true))
+            add(TopBarAction(Icons.Rounded.Add, "新建订阅", onAdd, accent = true))
+            add(TopBarAction(Icons.Rounded.MoreHoriz, "更多", { showMore = true }, secondary = true))
         },
         modals = {
             SubscriptionFilterSheet(

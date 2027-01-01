@@ -37,6 +37,7 @@ import dev.sqdevs.substracker.design.components.InfoBanner
 import dev.sqdevs.substracker.design.components.Pill
 import dev.sqdevs.substracker.design.components.SectionCard
 import dev.sqdevs.substracker.design.glass.ScreenScaffold
+import dev.sqdevs.substracker.design.glass.TopBarAction
 import dev.sqdevs.substracker.design.glass.ShellChrome
 import dev.sqdevs.substracker.design.theme.AppTheme
 import dev.sqdevs.substracker.domain.port.PermissionState
@@ -70,7 +71,7 @@ fun LocalNotifyScreen(
     ScreenScaffold(
         title = "本地通知与小组件", subtitle = serverName, collapse = 1f, largeTitle = false,
         glassEnabled = chrome.glassEnabled, reduceMotion = chrome.reduceMotion, showDock = false, navPrefs = chrome.prefs,
-        actions = { GlassAction(Icons.Rounded.ArrowBack, "返回", onBack) },
+        onBack = onBack,
     ) { padding ->
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)
             .padding(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 24.dp)) {

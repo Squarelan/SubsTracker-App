@@ -16,6 +16,7 @@ import android.widget.ImageView
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
@@ -26,6 +27,14 @@ import dev.sqdevs.substracker.design.glass.FoldInfo
 import dev.sqdevs.substracker.design.glass.LocalFoldInfo
 import kotlinx.coroutines.launch
 import dev.sqdevs.substracker_app.ui.SubsTrackerRoot
+import dev.sqdevs.substracker.design.components.BrandAssets
+import dev.sqdevs.substracker.design.theme.AppThemeRuntime
+
+/** Cold-start gate: keep the compatible system splash until migrated state has drawn a frame. */
+object AppStartupGate {
+    @Volatile
+    var contentReady: Boolean = false
+}
 
 class MainActivity : FragmentActivity() {
     private var privacyOverlay: FrameLayout? = null
@@ -36,7 +45,10 @@ class MainActivity : FragmentActivity() {
     private val graph get() = (application as SubsTrackerApplication).graph
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen().setKeepOnScreenCondition { !AppStartupGate.contentReady }
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) AppStartupGate.contentReady = false
+        else AppStartupGate.contentReady = true
         graph.biometric.activity = this
         configureEdgeToEdge()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -152,7 +164,8 @@ class MainActivity : FragmentActivity() {
     private fun applyPrivacyProtection() {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         val root = window.decorView as? ViewGroup ?: return
-        val isDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        val isDark = AppThemeRuntime.currentDark
+            ?: ((resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES)
         if (privacyOverlay == null) {
             val sizePx = (72 * resources.displayMetrics.density).toInt()
             val radiusPx = sizePx * 0.235f
@@ -178,6 +191,7 @@ class MainActivity : FragmentActivity() {
             }
         }
         val overlay = privacyOverlay ?: return
+        privacyMark?.setImageResource(BrandAssets.markRes(isDark))
         if (privacyDark != isDark) {
             privacyDark = isDark
             overlay.setBackgroundColor(if (isDark) Color.parseColor("#000000") else Color.parseColor("#F5F6F8"))

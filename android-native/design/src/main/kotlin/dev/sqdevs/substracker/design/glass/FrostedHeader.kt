@@ -1,7 +1,9 @@
 package dev.sqdevs.substracker.design.glass
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,8 +14,13 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,6 +51,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import dev.sqdevs.substracker.design.components.AppSheet
+import dev.sqdevs.substracker.design.components.GlassAction
 import dev.sqdevs.substracker.design.theme.AppTheme
 import kotlin.math.roundToInt
 
@@ -52,6 +61,17 @@ fun smoothstep(edge0: Float, edge1: Float, x: Float): Float {
     val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
     return t * t * (3f - 2f * t)
 }
+
+/** Structured top-bar action so narrow/large-font layouts can move secondary actions into More. */
+data class TopBarAction(
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val label: String,
+    val onClick: () -> Unit,
+    val enabled: Boolean = true,
+    val accent: Boolean = false,
+    val badge: String? = null,
+    val secondary: Boolean = false,
+)
 
 fun rememberCollapseFraction(scrollPx: Int, collapsePx: Float): Float =
     if (collapsePx <= 0f) 1f else (scrollPx / collapsePx).coerceIn(0f, 1f)
@@ -67,7 +87,8 @@ fun FrostedHeader(
     subtitle: String?,
     collapse: Float,
     modifier: Modifier = Modifier,
-    actions: @Composable RowScope.() -> Unit = {},
+    navigationIcon: (@Composable () -> Unit)? = null,
+    actions: List<TopBarAction> = emptyList(),
     foregroundDarkOverride: Boolean? = null,
     onAppearanceChanged: ((darkForeground: Boolean) -> Unit)? = null,
     largeTitle: Boolean = true,
@@ -89,12 +110,14 @@ fun FrostedHeader(
     val glassAllowed = source != null && env.tier.allowsBackdrop
     UseGlassBackdrop(source, active = glassAllowed)
     val blurDp = 14f * visibleT
-    val blurEffect = remember(env.tier, blurDp, density.density) {
+    val samplingEpoch = source?.samplingEpoch ?: 0
+    val blurEffect = remember(env.tier, blurDp, density.density, samplingEpoch) {
         if (glassAllowed) buildBlurEffectFor(blurDp, density, env.tier) else null
     }
     var origin by remember { mutableStateOf(Offset.Zero) }
     val foregroundDark = foregroundDarkOverride ?: !dark
     LaunchedEffect(foregroundDark) { onAppearanceChanged?.invoke(foregroundDark) }
+    var overflowOpen by remember { mutableStateOf(false) }
 
     Box(
         modifier.fillMaxWidth().height(height).clipToBounds()
@@ -116,6 +139,7 @@ fun FrostedHeader(
                             clip = false
                         }
                         .drawBehind {
+                            val epoch = source.samplingEpoch
                             val dx = (origin.x - source.contentOrigin.x).roundToInt().toFloat()
                             val dy = (origin.y - source.contentOrigin.y).roundToInt().toFloat()
                             translate(-dx, -dy) { drawLayer(source.layer) }
@@ -152,21 +176,58 @@ fun FrostedHeader(
 
         Column(Modifier.fillMaxWidth()) {
             Spacer(Modifier.height(statusTop))
-            Row(
-                Modifier.fillMaxWidth().height(compactHeight).padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = title,
-                    color = if (dark) Color.White else Color(0xFF101318),
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).alpha(if (largeTitle) smoothstep(0.45f, 0.9f, t) else 1f),
-                )
-                Spacer(Modifier.width(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, content = actions)
+            BoxWithConstraints(Modifier.fillMaxWidth().height(compactHeight)) {
+                val compactActions = maxWidth < 420.dp || fontScale >= 1.5f
+                val primary = actions.filter { !it.secondary }
+                val visible = if (!compactActions) actions else primary.take(1).ifEmpty { actions.take(1) }
+                val overflow = actions.filterNot { it in visible }
+                Row(
+                    Modifier.fillMaxWidth().height(compactHeight).padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (navigationIcon != null) {
+                        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { navigationIcon() }
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(
+                        text = title,
+                        color = if (dark) Color.White else Color(0xFF101318),
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).alpha(if (largeTitle) smoothstep(0.45f, 0.9f, t) else 1f),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        visible.forEach { action ->
+                            GlassAction(
+                                action.icon, action.label, action.onClick,
+                                enabled = action.enabled, accent = action.accent, badge = action.badge,
+                            )
+                        }
+                        if (overflow.isNotEmpty()) {
+                            GlassAction(Icons.Rounded.MoreVert, "更多操作", { overflowOpen = true })
+                        }
+                    }
+                }
+                if (overflowOpen && overflow.isNotEmpty()) {
+                    AppSheet(show = true, title = "更多操作", onDismiss = { overflowOpen = false }) {
+                        overflow.forEach { action ->
+                            Row(
+                                Modifier.fillMaxWidth().clickable(enabled = action.enabled) {
+                                    overflowOpen = false
+                                    action.onClick()
+                                }.padding(vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(action.icon, null, tint = if (action.accent) AppTheme.colors.accent else AppTheme.colors.onBackground, modifier = Modifier.size(22.dp))
+                                Spacer(Modifier.width(12.dp))
+                                Text(action.label, color = if (action.enabled) AppTheme.colors.onBackground else AppTheme.colors.tertiaryText, fontSize = 15.sp)
+                            }
+                        }
+                    }
+                }
             }
             if (largeTitle) {
                 Column(

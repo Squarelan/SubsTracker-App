@@ -8,6 +8,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -66,6 +67,12 @@ object AppTheme {
     val isDark: Boolean @Composable get() = LocalDarkTheme.current
 }
 
+/** Last composed app theme state, used by the Activity privacy overlay outside composition. */
+object AppThemeRuntime {
+    @Volatile
+    var currentDark: Boolean? = null
+}
+
 @Composable
 fun SubsTrackerTheme(
     preset: AppThemePreset,
@@ -77,6 +84,7 @@ fun SubsTrackerTheme(
         "light" -> false
         else -> isSystemInDarkTheme()
     }
+    SideEffect { AppThemeRuntime.currentDark = dark }
     val semantic = if (dark) darkSemantic(preset) else lightSemantic(preset)
     val baseMiuix: Colors = if (dark) {
         darkColorScheme(

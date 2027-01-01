@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -144,6 +145,11 @@ class GlassBackdropSource internal constructor(
     val controller: BackdropController,
 ) {
     var contentOrigin: Offset by mutableStateOf(Offset.Zero)
+    var samplingEpoch by mutableIntStateOf(0)
+        private set
+
+    /** Requests fresh layer recording and sampling after resize, resume, preset or drag changes. */
+    fun invalidate() { samplingEpoch++ }
 }
 
 @Stable
@@ -192,12 +198,21 @@ fun rememberGlassBackdropSource(glassEnabled: Boolean, tier: GlassQualityTier): 
     }
     val layer = rememberGraphicsLayer()
     val controller = remember { BackdropController() }
+    val source = remember(layer, controller) { GlassBackdropSource(layer, controller) }
+    val configuration = LocalConfiguration.current
+    val density = LocalDensity.current
     DisposableEffect(controller) { onDispose { controller.shutdown() } }
     DisposableEffect(glassEnabled, tier, resumed) {
         controller.setEnvironment(glassEnabled && tier.allowsBackdrop, resumed)
         onDispose { }
     }
-    return remember(layer, controller) { GlassBackdropSource(layer, controller) }
+    LaunchedEffect(resumed) { if (resumed) source.invalidate() }
+    // Geometry/density/theme changes and returning to foreground must re-record and resample.
+    LaunchedEffect(
+        source, configuration.screenWidthDp, configuration.screenHeightDp, configuration.orientation,
+        configuration.screenLayout, configuration.fontScale, density.density, glassEnabled, tier,
+    ) { source.invalidate() }
+    return source
 }
 
 @Composable
@@ -306,8 +321,11 @@ half4 main(float2 coord) {
     if (band <= 0.01) return content.eval(coord);
     float edge = -sd;
     if (edge >= band) return content.eval(coord);
-    float t = 1.0 - edge / band;
-    float profile = 1.0 - sqrt(max(0.0, 1.0 - (1.0 - t) * (1.0 - t)));
+    // Edge falloff: maximum at the outer rim, smoothly reaching exactly zero at the inner
+    // band boundary (edge == band), matching GlassLensMath.falloff(). This avoids a seam
+    // where the refracted rim suddenly snaps back to unrefracted content.
+    float t = clamp(edge / band, 0.0, 1.0);
+    float profile = 1.0 - smoothstep(0.0, 1.0, t);
     float2 g = gradRoundRect(p, halfSize, r);
     if (length(g) < 0.0001) return content.eval(coord);
     float d = profile * refractionAmount;
@@ -367,10 +385,10 @@ private fun buildGlassEffect(
     return try {
         val sigma = (blurRadiusDp * density.density * 0.55f).coerceIn(0f, 40f)
         val base = if (sigma > 0.05f) GlassEffect31.blur(sigma, saturation) else null
-        val heightPx = with(density) { refractionHeightDp.dp.toPx() }
+        val bandPx = with(density) { refractionHeightDp.dp.toPx() }
         val amountPx = with(density) { refractionAmountDp.dp.toPx() }
-        if (Build.VERSION.SDK_INT >= 33 && tier == GlassQualityTier.FULL && heightPx > 0.5f && amountPx > 0.5f) {
-            val lens = GlassEffect33.lens(widthPx, heightPx, radiusPx, heightPx, amountPx, dispersion)
+        if (Build.VERSION.SDK_INT >= 33 && tier == GlassQualityTier.FULL && bandPx > 0.5f && amountPx > 0.5f) {
+            val lens = GlassEffect33.lens(widthPx, heightPx, radiusPx, bandPx, amountPx, dispersion)
             (if (base != null) GlassEffect31.combine(base, lens) else lens).asComposeRenderEffect()
         } else if (base != null) base.asComposeRenderEffect() else null
     } catch (t: Throwable) {
@@ -395,7 +413,8 @@ fun GlassSurface(
 ) {
     val density = LocalDensity.current
     val useOptical = source != null && source.controller.active && tier.allowsBackdrop && spec.useBackdropFilter && !spec.forceSolid
-    val effect = remember(tier, widthPx, heightPx, radiusPx, spec.blurRadiusDp, spec.vibrancy, spec.refractionHeightDp, spec.refractionAmountDp, spec.chromaticAberration) {
+    val samplingEpoch = source?.samplingEpoch ?: 0
+    val effect = remember(useOptical, samplingEpoch, density.density, tier, widthPx, heightPx, radiusPx, spec.blurRadiusDp, spec.vibrancy, spec.refractionHeightDp, spec.refractionAmountDp, spec.chromaticAberration) {
         if (!useOptical) null else buildGlassEffect(
             tier, widthPx, heightPx, radiusPx, spec.blurRadiusDp, spec.vibrancy,
             spec.refractionHeightDp, spec.refractionAmountDp, spec.chromaticAberration, density,
@@ -415,6 +434,8 @@ fun GlassSurface(
                         compositingStrategy = CompositingStrategy.Offscreen
                     }
                     .drawBehind {
+                        // Subscribe draw invalidation to resampling epoch and re-align origins.
+                        val epoch = source.samplingEpoch
                         val dx = (origin.x - source.contentOrigin.x).roundToInt().toFloat()
                         val dy = (origin.y - source.contentOrigin.y).roundToInt().toFloat()
                         translate(-dx, -dy) { drawLayer(source.layer) }

@@ -1,10 +1,13 @@
 package dev.sqdevs.substracker.design.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -14,6 +17,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -36,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -71,6 +76,7 @@ fun GlassAction(
     tint: Color? = null,
     size: Dp = 44.dp,
     badge: String? = null,
+    accent: Boolean = false,
 ) {
     val env = LocalGlassEnvironment.current
     val source = LocalBackdropSource.current
@@ -84,31 +90,48 @@ fun GlassAction(
         glassAllowed, env.reduceMotion,
     )
     val density = LocalDensity.current
-    val sizePx = with(density) { size.toPx() }
+    val visualSize = size.coerceIn(40.dp, 44.dp)
+    val touchSize = if (visualSize < 48.dp) 48.dp else visualSize
+    val sizePx = with(density) { visualSize.toPx() }
     val optical = glassAllowed && source?.controller?.active == true
-    val tintColor = tint ?: if (optical) (if (dark) Color.White else Color(0xFF101318)) else colors.onBackground
-    Box(modifier.size(size)) {
-        GlassSurface(
-            source = source,
-            tier = env.tier,
-            shape = CircleShape,
-            widthPx = sizePx,
-            heightPx = sizePx,
-            radiusPx = sizePx / 2f,
-            spec = spec,
-            modifier = Modifier.matchParentSize(),
+    val tintColor = tint ?: when {
+        accent -> colors.accent
+        optical -> if (dark) Color.White else Color(0xFF101318)
+        else -> colors.onBackground
+    }
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed && enabled) 0.94f else 1f, label = "glassActionScale")
+    Box(modifier.size(touchSize)) {
+        Box(
+            Modifier.matchParentSize().clickable(
+                interactionSource = interaction, indication = null,
+                enabled = enabled, role = Role.Button, onClick = onClick,
+            ),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                Modifier.matchParentSize().clickable(enabled = enabled, role = Role.Button, onClick = onClick),
-                contentAlignment = Alignment.Center,
+            GlassSurface(
+                source = source,
+                tier = env.tier,
+                shape = CircleShape,
+                widthPx = sizePx,
+                heightPx = sizePx,
+                radiusPx = sizePx / 2f,
+                spec = spec,
+                tintColor = if (accent) colors.accent else null,
+                modifier = Modifier.size(visualSize).graphicsLayer {
+                    scaleX = scale; scaleY = scale
+                },
             ) {
-                Icon(icon, contentDescription, tint = if (enabled) tintColor else tintColor.copy(alpha = 0.38f), modifier = Modifier.size(21.dp))
-                if (badge != null) {
-                    Text(
-                        badge, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 3.dp)
-                            .background(colors.danger, CircleShape).padding(horizontal = 4.dp, vertical = 1.dp),
-                    )
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(icon, contentDescription, tint = if (enabled) tintColor else tintColor.copy(alpha = 0.38f), modifier = Modifier.size(23.dp))
+                    if (badge != null) {
+                        Text(
+                            badge, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.align(Alignment.TopEnd).padding(top = 1.dp, end = 1.dp)
+                                .background(colors.danger, CircleShape).padding(horizontal = 4.dp, vertical = 1.dp),
+                        )
+                    }
                 }
             }
         }

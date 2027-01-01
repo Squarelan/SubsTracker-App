@@ -38,6 +38,7 @@ import dev.sqdevs.substracker.design.components.InfoBanner
 import dev.sqdevs.substracker.design.components.Pill
 import dev.sqdevs.substracker.design.components.SectionCard
 import dev.sqdevs.substracker.design.glass.ScreenScaffold
+import dev.sqdevs.substracker.design.glass.TopBarAction
 import dev.sqdevs.substracker.design.glass.ShellChrome
 import dev.sqdevs.substracker.design.glass.smoothstep
 import dev.sqdevs.substracker.design.theme.AppTheme
@@ -83,7 +84,7 @@ fun SubscriptionDetailScreen(
             title = "订阅详情", subtitle = null, collapse = collapse, largeTitle = false,
             glassEnabled = chrome.glassEnabled, reduceMotion = chrome.reduceMotion,
             showDock = false, navPrefs = chrome.prefs,
-            actions = { GlassAction(Icons.Rounded.ArrowBack, "返回", onBack) },
+            onBack = onBack,
         ) { padding ->
             Column(Modifier.fillMaxWidth().padding(padding)) {
                 EmptyState("记录不存在或已被删除", "返回列表刷新后重试；同名订阅不会被自动替代。", "返回列表", onBack)
@@ -112,11 +113,11 @@ fun SubscriptionDetailScreen(
         subtitle = null, collapse = collapse, largeTitle = false,
         glassEnabled = chrome.glassEnabled, reduceMotion = chrome.reduceMotion,
         showDock = false, navPrefs = chrome.prefs,
-        actions = {
-            GlassAction(Icons.Rounded.ArrowBack, "返回", onBack)
-            GlassAction(Icons.Rounded.Edit, "编辑订阅", { onEdit(sub) })
-            GlassAction(Icons.Rounded.MoreVert, "更多", { showActions = true })
-        },
+        onBack = onBack,
+        actions = listOf(
+            TopBarAction(Icons.Rounded.Edit, "编辑订阅", { onEdit(sub) }, secondary = true),
+            TopBarAction(Icons.Rounded.MoreVert, "更多", { showActions = true }),
+        ),
         modals = {
             SubscriptionActionsSheet(
                 sub = if (showActions) sub else null,

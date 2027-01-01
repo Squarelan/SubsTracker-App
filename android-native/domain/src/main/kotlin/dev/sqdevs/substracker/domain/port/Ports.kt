@@ -64,7 +64,7 @@ interface SubscriptionApi {
     suspend fun history(serverId: String, state: String, cursor: String?, query: String?, limit: Int = 30): ApiResult<SubscriptionHistoryPage>
     suspend fun restore(serverId: String, id: String, expectedRevision: Int, mutationId: String): ApiResult<Subscription>
     suspend fun renew(serverId: String, id: String, paymentDate: String?, amount: Double?, periodMultiplier: Int, note: String?): ApiResult<Subscription>
-    suspend fun toggleStatus(serverId: String, id: String, isActive: Boolean): ApiResult<Unit>
+    suspend fun toggleStatus(serverId: String, id: String, isActive: Boolean, deleteConfirmed: Boolean = false): ApiResult<Unit>
     suspend fun testNotify(serverId: String, id: String): ApiResult<String>
     suspend fun acknowledgeRule(serverId: String, subId: String, ruleId: String): ApiResult<Unit>
     suspend fun getReminders(serverId: String, subId: String): ApiResult<List<ReminderRule>>

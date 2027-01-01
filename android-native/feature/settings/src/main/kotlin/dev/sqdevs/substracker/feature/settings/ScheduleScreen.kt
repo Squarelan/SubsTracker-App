@@ -45,6 +45,7 @@ import dev.sqdevs.substracker.design.components.InfoBanner
 import dev.sqdevs.substracker.design.components.SectionCard
 import dev.sqdevs.substracker.design.components.SwitchRow
 import dev.sqdevs.substracker.design.glass.ScreenScaffold
+import dev.sqdevs.substracker.design.glass.TopBarAction
 import dev.sqdevs.substracker.design.glass.ShellChrome
 import dev.sqdevs.substracker.design.theme.AppTheme
 import dev.sqdevs.substracker.domain.logic.nextAllowedSlot
@@ -110,10 +111,8 @@ fun ScheduleScreen(
     ScreenScaffold(
         title = "时区与调度", subtitle = null, collapse = 1f, largeTitle = false,
         glassEnabled = chrome.glassEnabled, reduceMotion = chrome.reduceMotion, showDock = false, navPrefs = chrome.prefs,
-        actions = {
-            GlassAction(Icons.Rounded.ArrowBack, "返回", onBack)
-            GlassAction(Icons.Rounded.Schedule, "保存时区与时段", { if (selectedTz != timezone) confirmTzChange = true else { saving = true; onSave(buildPayload()) { ok, msg -> saving = false; if (ok) message = msg ?: "已保存" else error = msg } } }, enabled = !saving)
-        },
+        onBack = onBack,
+        actions = listOf(TopBarAction(Icons.Rounded.Schedule, "保存时区与时段", { if (selectedTz != timezone) confirmTzChange = true else { saving = true; onSave(buildPayload()) { ok, msg -> saving = false; if (ok) message = msg ?: "已保存" else error = msg } } }, enabled = !saving, accent = true)),
         modals = {
             if (showTzPicker) {
                 val filtered = allZones.filter { tzQuery.isBlank() || it.lowercase().contains(tzQuery.trim().lowercase()) }

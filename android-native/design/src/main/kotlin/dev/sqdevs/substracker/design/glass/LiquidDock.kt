@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -80,6 +81,9 @@ fun LiquidDock(
     UseGlassBackdrop(source, active = glassAllowed)
     val opticalReady = glassAllowed && source?.controller?.active == true
 
+    LaunchedEffect(prefs.preset, prefs.material, prefs.height, prefs.widthPercent, prefs.sideMargin) {
+        source?.invalidate()
+    }
     val specBase = GlassSpecResolver.resolve(GlassSurfaceRole.DOCK_BASE, dark, prefs, glassAllowed, env.reduceMotion)
     val specIndicator = GlassSpecResolver.resolve(GlassSurfaceRole.DOCK_INDICATOR, dark, prefs, glassAllowed, env.reduceMotion, dragProgress = 0.8f)
     val readability = rememberReadabilityController(initialDark = !dark)
@@ -103,6 +107,7 @@ fun LiquidDock(
         val indicatorShape = RoundedCornerShape(indicatorHeight / 2)
 
         var dragging by remember { mutableStateOf(false) }
+        LaunchedEffect(dragging) { source?.invalidate() }
         var dragAccum by remember { mutableFloatStateOf(0f) }
         var previewIndex by remember { mutableIntStateOf(selectedIndex) }
         val hasSelection = selectedIndex in items.indices

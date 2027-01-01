@@ -58,6 +58,7 @@ import dev.sqdevs.substracker.design.components.InfoBanner
 import dev.sqdevs.substracker.design.components.Pill
 import dev.sqdevs.substracker.design.components.SectionCard
 import dev.sqdevs.substracker.design.glass.ScreenScaffold
+import dev.sqdevs.substracker.design.glass.TopBarAction
 import dev.sqdevs.substracker.design.glass.ShellChrome
 import dev.sqdevs.substracker.design.glass.smoothstep
 import dev.sqdevs.substracker.design.theme.AppTheme
@@ -203,11 +204,9 @@ fun LogsScreen(
         glassEnabled = chrome.glassEnabled, reduceMotion = chrome.reduceMotion,
         showDock = true, dockItems = chrome.dockItems, selectedDockIndex = chrome.selectedDockIndex,
         onDockSelect = chrome.onDockSelect, onDockReselect = chrome.onDockReselect, navPrefs = chrome.prefs,
-        actions = {
-            GlassAction(Icons.Rounded.Refresh, "刷新日志", {
-                if (tab == "notify") loadNotifyFirst() else loadSchedulerFirst()
-            }, enabled = !(if (tab == "notify") notifyLoading else schedulerLoading))
-        },
+        actions = listOf(TopBarAction(Icons.Rounded.Refresh, "刷新日志", {
+            if (tab == "notify") loadNotifyFirst() else loadSchedulerFirst()
+        }, enabled = !(if (tab == "notify") notifyLoading else schedulerLoading))),
         modals = {
             if (!wideLayout) {
                 notifyDetail?.let { entry ->

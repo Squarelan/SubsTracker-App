@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -43,7 +44,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -177,7 +179,8 @@ fun LoginScreen(
         onLogin(name, baseUrl, username, password, null)
     }
 
-    Box(Modifier.fillMaxSize().background(colors.background)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(colors.background)) {
+        val compactBrand = maxHeight < 600.dp
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding()
                 .windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars)
@@ -195,15 +198,22 @@ fun LoginScreen(
                 }
             }
             Spacer(Modifier.height(16.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(54.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF145ED4)), contentAlignment = Alignment.Center) {
-                    Text("S", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Black)
-                }
-                Spacer(Modifier.width(14.dp))
-                Column {
-                    Text(if (editTargetProfile != null) "编辑实例" else "连接 SubsTracker", color = colors.onBackground, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                    Text("登录到你的自托管订阅服务", color = colors.secondaryText, fontSize = 13.sp)
-                }
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                BrandMark(if (compactBrand) 48.dp else 76.dp)
+                Spacer(Modifier.height(if (compactBrand) 8.dp else 14.dp))
+                Text(
+                    if (editTargetProfile != null) "编辑实例" else "连接 SubsTracker",
+                    color = colors.onBackground, fontSize = 24.sp, fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    if (editTargetProfile != null) "更新实例信息和登录凭据" else "登录到你的自托管订阅服务",
+                    color = colors.secondaryText, fontSize = 13.sp, textAlign = TextAlign.Center,
+                )
             }
             Spacer(Modifier.height(24.dp))
             AppTextField(baseUrl, { baseUrl = it; localError = null }, "服务器地址", Modifier.fillMaxWidth(),

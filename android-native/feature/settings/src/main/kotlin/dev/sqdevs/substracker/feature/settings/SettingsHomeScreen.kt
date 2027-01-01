@@ -63,6 +63,7 @@ import dev.sqdevs.substracker.design.components.Pill
 import dev.sqdevs.substracker.design.components.PreferenceRow
 import dev.sqdevs.substracker.design.components.SectionCard
 import dev.sqdevs.substracker.design.glass.ScreenScaffold
+import dev.sqdevs.substracker.design.glass.TopBarAction
 import dev.sqdevs.substracker.design.glass.ShellChrome
 import dev.sqdevs.substracker.design.glass.smoothstep
 import dev.sqdevs.substracker.design.theme.AppTheme
@@ -123,10 +124,10 @@ fun SettingsHomeScreen(
         collapse = collapse, glassEnabled = chrome.glassEnabled, reduceMotion = chrome.reduceMotion,
         showDock = true, dockItems = chrome.dockItems, selectedDockIndex = chrome.selectedDockIndex,
         onDockSelect = chrome.onDockSelect, onDockReselect = chrome.onDockReselect, navPrefs = chrome.prefs,
-        actions = {
-            GlassAction(Icons.Rounded.SwapHoriz, "实例管理", { showServers = true })
-            GlassAction(Icons.Rounded.Refresh, "刷新设置", onRefresh, enabled = !syncing)
-        },
+        actions = listOf(
+            TopBarAction(Icons.Rounded.SwapHoriz, "实例管理", { showServers = true }, secondary = true),
+            TopBarAction(Icons.Rounded.Refresh, "刷新设置", onRefresh, enabled = !syncing),
+        ),
         modals = {
             if (showServers) {
                 AppSheet(show = true, title = "服务器实例", onDismiss = { showServers = false }) {

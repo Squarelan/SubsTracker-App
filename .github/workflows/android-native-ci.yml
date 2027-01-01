@@ -142,7 +142,7 @@ jobs:
               files += list(pathlib.Path(base).rglob('*.xml'))
           tests = [t for f in files for t in ET.parse(f).iter('testcase')]
           bad = [t.attrib.get('name') for t in tests if t.find('skipped') is not None or t.find('failure') is not None or t.find('error') is not None]
-          expected = 28 if os.environ.get('API') == '35' else 2
+          expected = 41 if os.environ.get('API') == '35' else 2
           if len(tests) < expected or bad:
               raise SystemExit(f'No passing smoke suite: tests={len(tests)} expected>={expected} bad={bad}')
           print(f'executed {len(tests)} passing tests across {len(files)} xml files')
@@ -200,6 +200,13 @@ jobs:
             adb exec-out run-as dev.sqdevs.substracker.native.qa sh -c 'cd files && tar -cf - capture' > capture.tar
             tar -xf capture.tar -C capture-rounds --strip-components=1
             rm -f capture.tar
+            adb shell am force-stop dev.sqdevs.substracker.native.qa
+            adb shell am instrument -w -e class dev.sqdevs.substracker_app.journeys.MainActivityGlassCaptureTest dev.sqdevs.substracker.native.qa.test/androidx.test.runner.AndroidJUnitRunner > instrument-main.log 2>&1
+            if grep -q 'OK (1 test)' instrument-main.log; then cat instrument-main.log; else cat instrument-main.log; exit 1; fi
+            mkdir -p capture-main
+            adb exec-out run-as dev.sqdevs.substracker.native.qa sh -c 'cd files && tar -cf - capture-main' > capture-main.tar
+            tar -xf capture-main.tar -C capture-main --strip-components=1
+            rm -f capture-main.tar
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - run: pip install pillow
@@ -211,7 +218,9 @@ jobs:
           name: native-capture-${{ github.sha }}-${{ github.run_attempt }}
           path: |
             android-native/capture-rounds/
+            android-native/capture-main/
             android-native/instrument.log
+            android-native/instrument-main.log
           if-no-files-found: error
           retention-days: 14
 

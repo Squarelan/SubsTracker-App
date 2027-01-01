@@ -36,6 +36,7 @@ import dev.sqdevs.substracker.design.components.InfoBanner
 import dev.sqdevs.substracker.design.components.SectionCard
 import dev.sqdevs.substracker.design.components.SwitchRow
 import dev.sqdevs.substracker.design.glass.ScreenScaffold
+import dev.sqdevs.substracker.design.glass.TopBarAction
 import dev.sqdevs.substracker.design.glass.ShellChrome
 import dev.sqdevs.substracker.design.theme.AppTheme
 
@@ -64,7 +65,7 @@ fun AccountScreen(
         title = "账号与应用锁", subtitle = null, collapse = 1f, largeTitle = false,
         glassEnabled = chrome.glassEnabled, reduceMotion = chrome.reduceMotion,
         showDock = false, navPrefs = chrome.prefs,
-        actions = { GlassAction(Icons.Rounded.ArrowBack, "返回", onBack) },
+        onBack = onBack,
     ) { padding ->
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState())

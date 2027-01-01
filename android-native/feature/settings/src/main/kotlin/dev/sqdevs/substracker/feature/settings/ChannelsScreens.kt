@@ -39,6 +39,7 @@ import dev.sqdevs.substracker.design.components.Pill
 import dev.sqdevs.substracker.design.components.SectionCard
 import dev.sqdevs.substracker.design.components.SwitchRow
 import dev.sqdevs.substracker.design.glass.ScreenScaffold
+import dev.sqdevs.substracker.design.glass.TopBarAction
 import dev.sqdevs.substracker.design.glass.ShellChrome
 import dev.sqdevs.substracker.design.theme.AppTheme
 import dev.sqdevs.substracker.domain.logic.ChannelDescriptor
@@ -112,7 +113,7 @@ fun ChannelsScreen(
     ScreenScaffold(
         title = "通知渠道", subtitle = "$serverName · 已启用 ${enabledKnown.size} / ${channelCatalog.size}", collapse = 1f, largeTitle = false,
         glassEnabled = chrome.glassEnabled, reduceMotion = chrome.reduceMotion, showDock = false, navPrefs = chrome.prefs,
-        actions = { GlassAction(Icons.Rounded.ArrowBack, "返回", onBack) },
+        onBack = onBack,
     ) { padding ->
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)
             .padding(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 24.dp)) {
@@ -168,7 +169,7 @@ fun ChannelDetailScreen(
     val descriptor = channelById(channelId)
     if (descriptor == null) {
         ScreenScaffold("未知渠道", null, 1f, largeTitle = false, glassEnabled = chrome.glassEnabled, reduceMotion = chrome.reduceMotion, showDock = false, navPrefs = chrome.prefs,
-            actions = { GlassAction(Icons.Rounded.ArrowBack, "返回", onBack) }) { p -> Column(Modifier.padding(p).padding(16.dp)) { InfoBanner("未知渠道 $channelId；已保留原配置，请升级客户端。", warning = true) } }
+            onBack = onBack) { p -> Column(Modifier.padding(p).padding(16.dp)) { InfoBanner("未知渠道 $channelId；已保留原配置，请升级客户端。", warning = true) } }
         return
     }
     val raw = config.raw
@@ -207,7 +208,7 @@ fun ChannelDetailScreen(
     ScreenScaffold(
         title = descriptor.name, subtitle = serverName, collapse = 1f, largeTitle = false,
         glassEnabled = chrome.glassEnabled, reduceMotion = chrome.reduceMotion, showDock = false, navPrefs = chrome.prefs,
-        actions = { GlassAction(Icons.Rounded.ArrowBack, "返回", { requestBack() }) },
+        onBack = { requestBack() },
         modals = {
             if (showDiscard) {
                 AppDialog(show = true, title = "有未保存的更改", summary = "离开后当前草稿将丢失，服务端配置不会被修改。", confirmText = "放弃更改", dismissText = "继续编辑", destructive = true,

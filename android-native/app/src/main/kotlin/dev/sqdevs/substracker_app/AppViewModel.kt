@@ -31,6 +31,7 @@ import dev.sqdevs.substracker.domain.port.AppEvent
 import dev.sqdevs.substracker.migration.LegacyMigrationReader
 import dev.sqdevs.substracker.migration.LegacyReminderEntry
 import dev.sqdevs.substracker_app.platform.IconOutboxScheduler
+import dev.sqdevs.substracker_app.platform.StartupThemeCache
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -86,6 +87,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
         val themePreset = AppThemePreset.fromId(graph.settings.loadString("subs_theme_preset"))
         val themeMode = graph.settings.loadString("subs_theme_mode") ?: "system"
+        StartupThemeCache.save(getApplication(), themeMode, themePreset.id)
         val glassEnabled = graph.settings.loadBoolean("subs_theme_glass", true)
         val navRaw = graph.settings.loadString("subs_navigation_v1")
         val navPrefs = NavigationPreferences.decode(navRaw)
@@ -193,6 +195,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (!active.isNullOrBlank()) graph.profiles.setActive(active)
         snapshot.themePreset?.let { graph.settings.saveString("subs_theme_preset", it) }
         snapshot.themeMode?.let { graph.settings.saveString("subs_theme_mode", it) }
+        StartupThemeCache.save(getApplication(), snapshot.themeMode, snapshot.themePreset)
         snapshot.glassEnabled?.let { graph.settings.saveBoolean("subs_theme_glass", it) }
         snapshot.navigationRaw?.let { graph.settings.saveString("subs_navigation_v1", NavigationPreferences.decode(it).encode()) }
         snapshot.savedPresetRaw?.let { graph.settings.saveString("subs_navigation_saved_preset_v1", NavigationPreferences.decode(it).encode()) }
@@ -786,10 +789,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun toggleSubscription(id: String, isActive: Boolean, onDone: (Boolean, String?) -> Unit) {
+    fun toggleSubscription(id: String, isActive: Boolean, deleteConfirmed: Boolean = false, onDone: (Boolean, String?) -> Unit) {
         val active = _state.value.activeServerId ?: return onDone(false, "未登录")
         viewModelScope.launch {
-            when (val r = graph.http.toggleStatus(active, id, isActive)) {
+            when (val r = graph.http.toggleStatus(active, id, isActive, deleteConfirmed)) {
                 is ApiResult.Success -> {
                     _state.update { s ->
                         val b = s.bootstrap ?: return@update s
@@ -1096,6 +1099,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             preset?.let { graph.settings.saveString("subs_theme_preset", it.id) }
             mode?.let { graph.settings.saveString("subs_theme_mode", it) }
+            StartupThemeCache.save(getApplication(), mode, preset?.id)
             glass?.let { graph.settings.saveBoolean("subs_theme_glass", it) }
             reduceMotion?.let { graph.settings.saveBoolean("subs_reduce_motion", it) }
             _state.update {

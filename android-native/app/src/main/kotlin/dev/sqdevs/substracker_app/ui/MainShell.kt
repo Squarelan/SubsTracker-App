@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.material.icons.Icons
@@ -21,10 +25,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import dev.sqdevs.substracker.design.components.AppButton
+import dev.sqdevs.substracker.design.components.AppDialog
 import dev.sqdevs.substracker.design.components.EmptyState
 import dev.sqdevs.substracker.design.components.GlassAction
 import androidx.compose.material.icons.rounded.ArrowBack
 import dev.sqdevs.substracker.domain.model.DockId
+import dev.sqdevs.substracker.domain.logic.needsExpiredOnceReactivationConfirm
 import dev.sqdevs.substracker.domain.model.SafeConfig
 import dev.sqdevs.substracker.domain.port.ApiResult
 import dev.sqdevs.substracker.feature.dashboard.DashboardScreen
@@ -103,6 +109,15 @@ fun MainShell(
 
     fun notify(msg: String?) { if (!msg.isNullOrBlank()) vm.showSnackbar(msg) }
 
+    var pendingToggleConfirm by remember {
+        mutableStateOf<Triple<dev.sqdevs.substracker.domain.model.Subscription, Boolean, (Boolean, String?) -> Unit>?>(null)
+    }
+    fun doToggle(sub: dev.sqdevs.substracker.domain.model.Subscription, active: Boolean, deleteConfirmed: Boolean, cb: (Boolean, String?) -> Unit) {
+        vm.toggleSubscription(sub.id, active, deleteConfirmed) { ok, msg ->
+            vm.showSnackbar(msg ?: if (ok) (if (active) "已启用订阅" else "已停用订阅") else "状态切换失败")
+            cb(ok, msg)
+        }
+    }
     val actions = SubscriptionActions(
         onEdit = { nav.push(AppRoute.SubscriptionEdit(it.id)) },
         onClone = { nav.push(AppRoute.SubscriptionClone(it.id)) },
@@ -113,9 +128,10 @@ fun MainShell(
             }
         },
         onToggle = { sub, active, cb ->
-            vm.toggleSubscription(sub.id, active) { ok, msg ->
-                vm.showSnackbar(msg ?: if (ok) (if (active) "已启用订阅" else "已停用订阅") else "状态切换失败")
-                cb(ok, msg)
+            if (needsExpiredOnceReactivationConfirm(sub, active, timezone)) {
+                pendingToggleConfirm = Triple(sub, active, cb)
+            } else {
+                doToggle(sub, active, false, cb)
             }
         },
         onRenew = { sub, req, cb ->
@@ -513,4 +529,18 @@ fun MainShell(
     }
         }
     }
+    pendingToggleConfirm?.let { (sub, active, cb) ->
+        AppDialog(
+            show = true, title = "重新启用已过期订阅？",
+            summary = "「${sub.name}」是一次性订阅且到期动作设为自动删除，当前已过期（到期日 ${sub.expiryLabel}，时区 $timezone）。" +
+                "重新启用会让服务端按自动删除策略处理并进入回收站（保留 7 天，历史实付保留）。确认后才会发送 deleteConfirmed=true。",
+            confirmText = "确认重新启用", dismissText = "取消", destructive = true,
+            onConfirm = {
+                pendingToggleConfirm = null
+                doToggle(sub, active, true, cb)
+            },
+            onDismiss = { pendingToggleConfirm = null; cb(false, "已取消重新启用") },
+        )
+    }
+
 }

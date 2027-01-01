@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,12 +46,15 @@ import dev.sqdevs.substracker.design.components.InfoBanner
 import dev.sqdevs.substracker.design.components.SectionCard
 import dev.sqdevs.substracker.design.components.SwitchRow
 import dev.sqdevs.substracker.design.glass.ScreenScaffold
+import dev.sqdevs.substracker.design.glass.TopBarAction
 import dev.sqdevs.substracker.design.glass.ShellChrome
 import dev.sqdevs.substracker.design.glass.smoothstep
 import dev.sqdevs.substracker.design.theme.AppTheme
 import dev.sqdevs.substracker.domain.logic.ExprParser
 import dev.sqdevs.substracker.domain.logic.ExprResult
+import dev.sqdevs.substracker.domain.logic.DeleteConfirmReason
 import dev.sqdevs.substracker.domain.logic.LunarCalendar
+import dev.sqdevs.substracker.domain.logic.evaluateOnceDeleteConfirmation
 import dev.sqdevs.substracker.domain.logic.SubscriptionMode
 import dev.sqdevs.substracker.domain.logic.currencySymbol
 import dev.sqdevs.substracker.domain.logic.formatAmount
@@ -99,12 +103,13 @@ fun SubscriptionFormScreen(
     onCreateCategory: (String, (Boolean, String?) -> Unit) -> Unit,
 ) {
     val colors = AppTheme.colors
+    val focusManager = LocalFocusManager.current
     val initial = cloneSource ?: existing
     val isEditing = editingId != null && cloneSource == null
     val isClone = cloneSource != null
     if (isEditing && existing == null) {
         ScreenScaffold("编辑订阅", null, 0f, largeTitle = false, glassEnabled = chrome.glassEnabled, reduceMotion = chrome.reduceMotion, showDock = false, navPrefs = chrome.prefs,
-            actions = { GlassAction(Icons.Rounded.ArrowBack, "返回", onBack) }) { padding ->
+            onBack = onBack) { padding ->
             Column(Modifier.padding(padding)) { InfoBanner("订阅不存在或仍在加载，请返回列表重试。", warning = true) }
         }
         return
@@ -147,6 +152,9 @@ fun SubscriptionFormScreen(
     var showExpiryPicker by remember { mutableStateOf(false) }
     var showCategoryAdd by remember { mutableStateOf(false) }
     var showDiscard by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var deleteConfirmReason by remember { mutableStateOf<DeleteConfirmReason?>(null) }
+    var deleteConfirmed by remember(initial?.id) { mutableStateOf(false) }
     var submitError by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
 
@@ -168,6 +176,8 @@ fun SubscriptionFormScreen(
         modeDrafts = modeDrafts + (mode to captureDraft())
         mode = target
         restoreDraft(target)
+        deleteConfirmed = false
+        deleteConfirmReason = null
         businessDirty = true
         submitError = null
     }
@@ -207,7 +217,7 @@ fun SubscriptionFormScreen(
         return null
     }
 
-    fun buildPayload(): JsonObject {
+    fun buildPayload(deleteConfirmedNow: Boolean = false): JsonObject {
         val nonRecurring = mode == "once" || mode == "lifetime" || mode == "unknown"
         val amount = if (amountText.isBlank()) null else (ExprParser.evaluate(amountText) as? ExprResult.Success)?.value
         val pv = periodValueText.toIntOrNull() ?: 1
@@ -229,6 +239,8 @@ fun SubscriptionFormScreen(
             put("useLunar", if (nonRecurring) false else useLunar)
             if (mode == "once") put("expiryAction", expiryAction) else put("expiryAction", JsonNull)
             if (mode == "once" && expiryAction == "delete") put("retentionDays", 7) else put("retentionDays", JsonNull)
+            // deleteConfirmed is only sent true after the user accepts the current risk dialog.
+            if (mode == "once" && expiryAction == "delete" && deleteConfirmedNow) put("deleteConfirmed", true)
             put("reminderRules", buildJsonArray {
                 if (mode != "lifetime") rules.forEach { rule ->
                     add(buildJsonObject {
@@ -250,13 +262,11 @@ fun SubscriptionFormScreen(
         }
     }
 
-    fun submit() {
-        val err = validate()
-        if (err != null) { submitError = err; return }
+    fun performSubmit(confirmed: Boolean) {
         if (saving) return
         saving = true
         submitError = null
-        val payload = buildPayload()
+        val payload = buildPayload(confirmed)
         if (isEditing && editingId != null) {
             if (!businessDirty && !iconDirty) { saving = false; onBack(); return }
             val body: JsonObject? = if (businessDirty) payload else null
@@ -269,6 +279,30 @@ fun SubscriptionFormScreen(
         }
     }
 
+    fun submit() {
+        // Dismiss the IME before validation/risk dialogs so the dialog is centered and never
+        // panned off-screen on short screens.
+        focusManager.clearFocus()
+        val err = validate()
+        if (err != null) { submitError = err; return }
+        if (saving) return
+        val confirmation = evaluateOnceDeleteConfirmation(
+            isEdit = isEditing,
+            existing = existing,
+            subscriptionMode = mode,
+            expiryAction = if (mode == "once") expiryAction else null,
+            expiryDate = expiryDate,
+            isActive = isActive,
+            timezone = timezone,
+        )
+        if (confirmation.required && !deleteConfirmed) {
+            deleteConfirmReason = confirmation.reason
+            showDeleteConfirm = true
+            return
+        }
+        performSubmit(deleteConfirmed)
+    }
+
     fun backRequested() { if (dirty) showDiscard = true else onBack() }
 
     ScreenScaffold(
@@ -276,10 +310,8 @@ fun SubscriptionFormScreen(
         subtitle = null, collapse = collapse, largeTitle = false,
         glassEnabled = chrome.glassEnabled, reduceMotion = chrome.reduceMotion,
         showDock = false, navPrefs = chrome.prefs,
-        actions = {
-            GlassAction(Icons.Rounded.ArrowBack, "返回", { backRequested() })
-            GlassAction(Icons.Rounded.Check, "保存订阅", { submit() }, enabled = !saving)
-        },
+        onBack = { backRequested() },
+        actions = listOf(TopBarAction(Icons.Rounded.Check, "保存订阅", { submit() }, enabled = !saving, accent = true)),
         modals = {
             if (showIconPicker) {
                 val preview = (initial ?: Subscription(name = name, customType = customType, category = category)).copy(
@@ -308,7 +340,7 @@ fun SubscriptionFormScreen(
                 startDate = picked?.toString() ?: ""; businessDirty = true; showStartPicker = false
             }, allowEmpty = true)
             if (showExpiryPicker) DatePickerDialog("到期日期", expiryDate, timezone, { showExpiryPicker = false }, { picked ->
-                if (picked != null) { expiryDate = picked.toString(); businessDirty = true }
+                if (picked != null) { expiryDate = picked.toString(); businessDirty = true; deleteConfirmed = false; deleteConfirmReason = null }
                 showExpiryPicker = false
             })
             if (showCategoryAdd) {
@@ -322,6 +354,23 @@ fun SubscriptionFormScreen(
                     AppTextField(draft, { draft = it; catError = null }, "分类名称", Modifier.fillMaxWidth())
                     if (catError != null) { Spacer(Modifier.height(6.dp)); Text(catError!!, color = colors.danger, fontSize = 12.sp) }
                 }
+            }
+            if (showDeleteConfirm) {
+                val alreadyExpired = expiryDate.trim().isNotBlank() &&
+                    runCatching { LocalDate.parse(expiryDate.trim()).isBefore(LocalDate.now(ZoneId.of(timezone))) }.getOrDefault(false)
+                AppDialog(
+                    show = true, title = "到期后移入回收站？",
+                    summary = (deleteConfirmReason?.label?.let { "原因：$it。\n" } ?: "") +
+                        "到期次日将按实例时区（$timezone）移入回收站，保留 $retentionDays 天；历史实付保留，期间可恢复。" +
+                        if (alreadyExpired) "当前到期日已过期，确认后服务端将按自动删除策略处理。" else "",
+                    confirmText = "确认自动删除", dismissText = "取消", destructive = true,
+                    onConfirm = {
+                        showDeleteConfirm = false
+                        deleteConfirmed = true
+                        performSubmit(true)
+                    },
+                    onDismiss = { showDeleteConfirm = false; deleteConfirmReason = null },
+                )
             }
             if (showDiscard) {
                 AppDialog(
@@ -391,7 +440,7 @@ fun SubscriptionFormScreen(
                 if (mode != "lifetime") {
                     Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        AppTextField(expiryDate, { expiryDate = it; businessDirty = true }, "到期日期（YYYY-MM-DD）", Modifier.weight(1f))
+                        AppTextField(expiryDate, { expiryDate = it; businessDirty = true; deleteConfirmed = false; deleteConfirmReason = null }, "到期日期（YYYY-MM-DD）", Modifier.weight(1f))
                         Spacer(Modifier.width(8.dp))
                         GlassAction(Icons.Rounded.CalendarMonth, "选择到期日期", { showExpiryPicker = true }, size = 44.dp, tint = colors.accent)
                     }
@@ -423,7 +472,7 @@ fun SubscriptionFormScreen(
                         val automation = capability?.automationReady == true
                         listOf("keep" to "保留记录", "archive" to "自动归档", "delete" to "自动删除（7 天回收站）").forEach { (action, label) ->
                             FormChip(label, expiryAction == action, enabled = action == "keep" || automation) {
-                                expiryAction = action; businessDirty = true
+                                expiryAction = action; businessDirty = true; deleteConfirmed = false; deleteConfirmReason = null
                             }
                         }
                     }
@@ -491,7 +540,7 @@ fun SubscriptionFormScreen(
             }
 
             SectionCard(title = "状态与备注") {
-                SwitchRow("启用订阅", "停用后不计入活跃、临期与本地提醒", isActive, { isActive = it; businessDirty = true })
+                SwitchRow("启用订阅", "停用后不计入活跃、临期与本地提醒", isActive, { isActive = it; businessDirty = true; deleteConfirmed = false; deleteConfirmReason = null })
                 Spacer(Modifier.height(6.dp))
                 AppTextField(notes, { notes = it; businessDirty = true }, "备注（可选）", Modifier.fillMaxWidth(), singleLine = false, minLines = 2, maxLines = 5)
             }

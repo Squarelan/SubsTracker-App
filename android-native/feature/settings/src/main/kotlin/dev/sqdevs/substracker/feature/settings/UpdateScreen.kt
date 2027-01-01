@@ -45,6 +45,7 @@ import dev.sqdevs.substracker.design.components.InfoBanner
 import dev.sqdevs.substracker.design.components.Pill
 import dev.sqdevs.substracker.design.components.SectionCard
 import dev.sqdevs.substracker.design.glass.ScreenScaffold
+import dev.sqdevs.substracker.design.glass.TopBarAction
 import dev.sqdevs.substracker.design.glass.ShellChrome
 import dev.sqdevs.substracker.design.theme.AppTheme
 import dev.sqdevs.substracker.domain.logic.recommendedAsset
@@ -79,10 +80,8 @@ fun UpdateScreen(
     ScreenScaffold(
         title = "版本与更新", subtitle = null, collapse = 1f, largeTitle = false,
         glassEnabled = chrome.glassEnabled, reduceMotion = chrome.reduceMotion, showDock = false, navPrefs = chrome.prefs,
-        actions = {
-            GlassAction(Icons.Rounded.ArrowBack, "返回", onBack)
-            GlassAction(Icons.Rounded.Refresh, "检查更新", { onCheck(true) }, enabled = !update.checking)
-        },
+        onBack = onBack,
+        actions = listOf(TopBarAction(Icons.Rounded.Refresh, "检查更新", { onCheck(true) }, enabled = !update.checking)),
     ) { padding ->
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)
             .padding(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 24.dp),

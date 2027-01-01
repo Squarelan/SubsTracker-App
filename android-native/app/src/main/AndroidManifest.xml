@@ -25,7 +25,7 @@
             android:screenOrientation="unspecified"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|fontScale|uiMode|locale|layoutDirection"
             android:windowSoftInputMode="adjustResize"
-            android:theme="@style/Theme.SubsTracker">
+            android:theme="@style/Theme.SubsTracker.Splash">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

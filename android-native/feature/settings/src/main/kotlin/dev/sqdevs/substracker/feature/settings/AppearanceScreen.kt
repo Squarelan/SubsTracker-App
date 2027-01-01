@@ -21,7 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
@@ -54,6 +54,7 @@ import dev.sqdevs.substracker.design.glass.LiquidDock
 import dev.sqdevs.substracker.design.glass.LocalGlassEnvironment
 import dev.sqdevs.substracker.design.glass.LocalBackdropSource
 import dev.sqdevs.substracker.design.glass.ScreenScaffold
+import dev.sqdevs.substracker.design.glass.TopBarAction
 import dev.sqdevs.substracker.design.glass.ShellChrome
 import dev.sqdevs.substracker.design.glass.detectGlassEnvironment
 import dev.sqdevs.substracker.design.glass.rememberGlassBackdropSource
@@ -139,10 +140,8 @@ fun AppearanceScreen(
     ScreenScaffold(
         title = "外观与导航", subtitle = null, collapse = 1f, largeTitle = false,
         glassEnabled = chrome.glassEnabled, reduceMotion = chrome.reduceMotion, showDock = false, navPrefs = chrome.prefs,
-        actions = {
-            GlassAction(Icons.Rounded.ArrowBack, "返回", { if (dirty) showDiscard = true else onBack() })
-            GlassAction(Icons.Rounded.Delete, "恢复默认", { showReset = true })
-        },
+        onBack = { if (dirty) showDiscard = true else onBack() },
+        actions = listOf(TopBarAction(Icons.Rounded.RestartAlt, "恢复默认", { showReset = true }, secondary = true)),
         modals = {
             if (showDiscard) AppDialog(show = true, title = "还有未应用的更改", summary = "离开后草稿不会写入真实偏好；底部导航库与业务路由未被修改。", confirmText = "放弃更改", dismissText = "继续编辑", destructive = true,
                 onConfirm = { showDiscard = false; onBack() }, onDismiss = { showDiscard = false })

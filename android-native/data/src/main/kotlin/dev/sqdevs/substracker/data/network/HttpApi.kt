@@ -238,6 +238,7 @@ class HttpApi(
                     code == 403 -> ApiResult.Forbidden
                     code == 404 -> ApiResult.Invalid(message = "资源不存在或已被删除")
                     code == 410 -> ApiResult.Invalid(message = "资源已过期或不可用")
+                    code == 422 -> ApiResult.Invalid(message = parsed?.objOrNull()?.str("message") ?: "请求参数不合法")
                     code == 409 -> {
                         val msg = parsed?.objOrNull()?.str("message") ?: "版本冲突"
                         ApiResult.Conflict(msg, parsed?.objOrNull())
@@ -420,8 +421,12 @@ class HttpApi(
             else ApiResult.Invalid(message = obj?.str("message") ?: "续订失败")
         }
 
-    override suspend fun toggleStatus(serverId: String, id: String, isActive: Boolean): ApiResult<Unit> =
-        execute(serverId, "POST", "/api/subscriptions/${enc(id)}/toggle-status", body = buildJsonObject { put("isActive", isActive) }, write = true) { el ->
+    override suspend fun toggleStatus(serverId: String, id: String, isActive: Boolean, deleteConfirmed: Boolean): ApiResult<Unit> =
+        execute(serverId, "POST", "/api/subscriptions/${enc(id)}/toggle-status", body = buildJsonObject {
+            put("isActive", isActive)
+            // Only ever sent true after an explicit user confirmation for the current risk state.
+            if (deleteConfirmed) put("deleteConfirmed", true)
+        }, write = true) { el ->
             val obj = el as? JsonObject
             if (obj?.bool("success") == false) ApiResult.Invalid(message = obj.str("message") ?: "状态切换失败") else ApiResult.Success(Unit)
         }

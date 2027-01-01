@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -35,11 +36,13 @@ import dev.sqdevs.substracker.design.components.BrandMark
 import dev.sqdevs.substracker.design.components.SnackbarBanner
 import dev.sqdevs.substracker.design.theme.AppTheme
 import dev.sqdevs.substracker.design.theme.SubsTrackerTheme
+import dev.sqdevs.substracker_app.platform.StartupThemeCache
 import dev.sqdevs.substracker.feature.auth.AppLockScreen
 import dev.sqdevs.substracker.feature.auth.LoginScreen
 import dev.sqdevs.substracker.feature.auth.StartupBrandScreen
 import top.yukonga.miuix.kmp.basic.Scaffold
 import dev.sqdevs.substracker.domain.model.ServerProfile
+import dev.sqdevs.substracker_app.AppStartupGate
 import dev.sqdevs.substracker_app.AppUiState
 import dev.sqdevs.substracker_app.displayName
 import dev.sqdevs.substracker_app.AppViewModel
@@ -91,7 +94,10 @@ fun SubsTrackerRoot() {
     val stateHolder = rememberSaveableStateHolder()
     var deepLinkConfirm by remember { mutableStateOf<Pair<ParsedDeepLink, String>?>(null) }
 
-    SubsTrackerTheme(state.themePreset, state.themeMode) {
+    val fallbackMode = remember { StartupThemeCache.readMode(context) ?: "system" }
+    val fallbackPreset = remember { dev.sqdevs.substracker.design.theme.AppThemePreset.fromId(StartupThemeCache.readPreset(context)) }
+    val bootFrame = state.lockBootShield || state.phase == StartupPhase.LOADING
+    SubsTrackerTheme(if (bootFrame) fallbackPreset else state.themePreset, if (bootFrame) fallbackMode else state.themeMode) {
         val dark = AppTheme.isDark
         val view = LocalView.current
         SideEffect {
@@ -99,6 +105,12 @@ fun SubsTrackerRoot() {
             val controller = WindowCompat.getInsetsController(window, view)
             controller.isAppearanceLightStatusBars = !dark
             controller.isAppearanceLightNavigationBars = !dark
+        }
+        LaunchedEffect(state.lockBootShield, state.phase) {
+            if (!state.lockBootShield) {
+                withFrameNanos { }
+                AppStartupGate.contentReady = true
+            }
         }
         LaunchedEffect(state.activeServerId) { nav.reset() }
         LaunchedEffect(state.migrationNotice) {

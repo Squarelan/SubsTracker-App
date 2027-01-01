@@ -36,6 +36,7 @@ import dev.sqdevs.substracker.design.components.InfoBanner
 import dev.sqdevs.substracker.design.components.SectionCard
 import dev.sqdevs.substracker.design.components.SwitchRow
 import dev.sqdevs.substracker.design.glass.ScreenScaffold
+import dev.sqdevs.substracker.design.glass.TopBarAction
 import dev.sqdevs.substracker.design.glass.ShellChrome
 import dev.sqdevs.substracker.design.theme.AppTheme
 import dev.sqdevs.substracker.domain.logic.buildSecureTokenHex
@@ -102,7 +103,7 @@ fun McpScreen(
     ScreenScaffold(
         title = "MCP 与第三方 API", subtitle = serverName, collapse = 1f, largeTitle = false,
         glassEnabled = chrome.glassEnabled, reduceMotion = chrome.reduceMotion, showDock = false, navPrefs = chrome.prefs,
-        actions = { GlassAction(Icons.Rounded.ArrowBack, "返回", onBack) },
+        onBack = onBack,
         modals = {
             if (confirmCopyToken) {
                 AppDialog(

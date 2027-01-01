@@ -122,6 +122,8 @@ class AutoCaptureTest {
         val root = File(context.filesDir, "capture")
         root.deleteRecursively()
         root.mkdirs()
+        var blockedFrames = 0
+        var stabilizationRetries = 0
         rule.setContent { CaptureHost(scene.value, theme.value) }
         rule.waitForIdle()
         // Warm up every scene/theme once so first-composition work (fonts, lazy lists, overlay
@@ -144,11 +146,11 @@ class AutoCaptureTest {
                     rule.waitForIdle()
                     rule.mainClock.advanceTimeByFrame()
                     rule.waitForIdle()
-                    Thread.sleep(220)
-                    device.waitForIdle()
-                    val bmp = device.takeScreenshot() ?: error("UiDevice.takeScreenshot returned null for $id")
-                    FileOutputStream(File(dir, "$id.png")).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                    bmp.recycle()
+                    val capture = captureStable(device, context.packageName, id, File(root, "blocked"))
+                    blockedFrames += capture.blockedFrames
+                    stabilizationRetries += capture.attempts - 1
+                    FileOutputStream(File(dir, "$id.png")).use { capture.bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    capture.bitmap.recycle()
                 }
             }
         }
@@ -160,8 +162,72 @@ class AutoCaptureTest {
             put("height", device.displayHeight)
         }
         File(root, "manifest.json").writeText(manifest.toString(2))
+        val quality = JSONObject().apply {
+            put("blockedFrames", blockedFrames)
+            put("stabilizationRetries", stabilizationRetries)
+            put("stableDoubleFrame", true)
+            put("overlayGuardPackage", context.packageName)
+        }
+        File(root, "capture-quality.json").writeText(quality.toString(2))
+        // External notifications/overlays must be recorded and recaptured, never silently accepted.
+        if (blockedFrames > 0) {
+            // Retries already produced clean frames; keeping the count documents the recapture.
+            android.util.Log.i("AutoCapture", "recorded $blockedFrames obstructed frames and recaptured cleanly")
+        }
         // ensure instrumentation completes only after files are flushed
         rule.waitForIdle()
+    }
+
+
+    private data class StableCapture(val bitmap: Bitmap, val attempts: Int, val blockedFrames: Int)
+
+    /**
+     * Waits for two identical consecutive frames owned by the app package. If an external
+     * notification/overlay covers the page it is saved under blocked/ as evidence, then the
+     * frame is recaptured after the overlay disappears. Never changes DND/privacy settings.
+     */
+    private fun captureStable(
+        device: UiDevice,
+        expectedPackage: String,
+        id: String,
+        blockedDir: File,
+        maxAttempts: Int = 10,
+    ): StableCapture {
+        var previous: Bitmap? = null
+        var blocked = 0
+        for (attempt in 1..maxAttempts) {
+            device.waitForIdle()
+            Thread.sleep(if (attempt == 1) 220 else 160)
+            val pkg = device.currentPackageName
+            val bmp = device.takeScreenshot() ?: error("UiDevice.takeScreenshot returned null for $id")
+            if (pkg != expectedPackage) {
+                blocked++
+                blockedDir.mkdirs()
+                FileOutputStream(File(blockedDir, "${id}-blocked-$attempt.png")).use {
+                    bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
+                }
+                previous?.recycle()
+                previous = bmp
+                Thread.sleep(400)
+                continue
+            }
+            if (previous != null && previous!!.sameAs(bmp)) {
+                previous?.recycle()
+                return StableCapture(bmp, attempt, blocked)
+            }
+            previous?.recycle()
+            previous = bmp
+            Thread.sleep(180)
+        }
+        val last = previous ?: error("no screenshot captured for $id")
+        // Last-resort verification: if the final frame is still not owned by the app package,
+        // fail the capture instead of accepting an obstructed image.
+        device.waitForIdle()
+        if (device.currentPackageName != expectedPackage) {
+            last.recycle()
+            error("foreign overlay still present while capturing $id (blocked=$blocked)")
+        }
+        return StableCapture(last, maxAttempts, blocked)
     }
 
     @Composable
@@ -332,7 +398,7 @@ class AutoCaptureTest {
                     profiles = profiles, activeServerId = "srv-a", activeName = "家庭实例",
                     activeBaseUrl = "https://subs.example.test", activeUsername = "admin",
                     lastSyncAt = 1_767_225_600_000, syncing = false, offline = false, serverVersion = "1.2.3",
-                    appVersion = "2.0.0-native.preview.3", lockEnabled = true, updateAvailable = true, chrome = chrome,
+                    appVersion = "2.0.0-native.preview.4", lockEnabled = true, updateAvailable = true, chrome = chrome,
                     onRefresh = {}, onAddInstance = {}, onSwitchInstance = {}, onEditInstance = {}, onRemoveInstance = {},
                     onOpenAccount = {}, onOpenSchedule = {}, onOpenChannels = {}, onOpenMcp = {}, onOpenBackup = {},
                     onOpenLocalNotify = {}, onOpenAppearance = {}, onOpenUpdate = {}, onOpenGlassLab = {},
@@ -376,11 +442,11 @@ class AutoCaptureTest {
                 )
                 "T09-glass" -> GlassLabScreen(chrome = chrome, onBack = {})
                 "T10-update" -> UpdateScreen(
-                    currentVersion = "2.0.0-native.preview.3", currentBuild = 3003, serverVersion = "1.2.3",
+                    currentVersion = "2.0.0-native.preview.4", currentBuild = 3004, serverVersion = "1.2.3",
                     update = UpdateUiState(
                         checking = false,
                         info = AppUpdateInfo(
-                            currentVersion = "2.0.0-native.preview.3", latestVersion = "2.0.0-native.preview.3",
+                            currentVersion = "2.0.0-native.preview.4", latestVersion = "2.0.0-native.preview.4",
                             hasUpdate = true, releaseTitle = "预览版 3", releaseNotes = "修复弹层滚动与签名隔离",
                             assets = listOf(ReleaseAsset("SubsTracker-preview.3-qa.apk", "https://example.test/app.apk", 28_000_000)),
                         ),

@@ -12,8 +12,8 @@ android {
         applicationId = "dev.sqdevs.substracker"
         minSdk = 24
         targetSdk = 36
-        versionCode = 3003
-        versionName = "2.0.0-native.preview.3"
+        versionCode = 3004
+        versionName = "2.0.0-native.preview.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
     }
@@ -127,6 +127,7 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.fragment.ktx)
     implementation(libs.androidx.window)
+    implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.process)

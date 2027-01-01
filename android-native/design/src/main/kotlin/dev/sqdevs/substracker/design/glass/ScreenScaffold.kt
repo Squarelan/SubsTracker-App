@@ -1,11 +1,14 @@
 package dev.sqdevs.substracker.design.glass
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import dev.sqdevs.substracker.design.components.GlassAction
 import dev.sqdevs.substracker.design.theme.AppTheme
 import dev.sqdevs.substracker.domain.model.NavigationPreferences
 
@@ -41,7 +45,8 @@ fun ScreenScaffold(
     reduceMotion: Boolean = false,
     largeTitle: Boolean = true,
     onBack: (() -> Unit)? = null,
-    actions: @Composable RowScope.() -> Unit = {},
+    actions: List<TopBarAction> = emptyList(),
+    navigationIcon: (@Composable () -> Unit)? = null,
     showDock: Boolean = true,
     dockItems: List<DockItem> = emptyList(),
     selectedDockIndex: Int = 0,
@@ -61,6 +66,11 @@ fun ScreenScaffold(
         detectGlassEnvironment(context, glassEnabled, reduceMotion)
     }
     val source = rememberGlassBackdropSource(glassEnabled, environment.tier)
+    // System back and the top-left navigation icon share the same handler (dirty guards included).
+    BackHandler(enabled = onBack != null) { onBack?.invoke() }
+    LaunchedEffect(source, navPrefs.preset, navPrefs.material, navPrefs.height, navPrefs.widthPercent, dark) {
+        source.invalidate()
+    }
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val fontScale = LocalDensity.current.fontScale.coerceIn(1f, 2f)
@@ -95,6 +105,9 @@ fun ScreenScaffold(
                             title = title,
                             subtitle = subtitle,
                             collapse = collapse,
+                            navigationIcon = navigationIcon ?: onBack?.let { handler ->
+                                { GlassAction(Icons.Rounded.ArrowBack, "返回", handler) }
+                            },
                             actions = actions,
                             foregroundDarkOverride = headerForegroundDark,
                             largeTitle = largeTitle,
