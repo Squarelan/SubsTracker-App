@@ -1,0 +1,154 @@
+{
+  "now": "2026-12-31T04:00:00.000Z",
+  "timezone": "Asia/Shanghai",
+  "inputs": [
+    {
+      "id": "test-0",
+      "name": "Demo-0",
+      "isActive": true,
+      "expiryDate": "2026-12-29T16:00:00.000Z",
+      "amount": 12,
+      "currency": "CNY",
+      "customType": "demo",
+      "paymentHistory": []
+    },
+    {
+      "id": "test-1",
+      "name": "Demo-1",
+      "isActive": true,
+      "expiryDate": "2026-12-30T16:00:00.000Z",
+      "amount": 12,
+      "currency": "CNY",
+      "customType": "demo",
+      "paymentHistory": [
+        {
+          "id": "pay1",
+          "date": "2026-12-31T04:00:00.000Z",
+          "amount": 12,
+          "currency": "CNY"
+        }
+      ]
+    },
+    {
+      "id": "test-2",
+      "name": "Demo-2",
+      "isActive": true,
+      "expiryDate": "2026-12-31T16:00:00.000Z",
+      "amount": 12,
+      "currency": "CNY",
+      "customType": "demo",
+      "paymentHistory": []
+    },
+    {
+      "id": "test-3",
+      "name": "Demo-3",
+      "isActive": true,
+      "expiryDate": "2027-01-04T16:00:00.000Z",
+      "amount": null,
+      "currency": "CNY",
+      "customType": "demo",
+      "paymentHistory": []
+    },
+    {
+      "id": "test-4",
+      "name": "Demo-4",
+      "isActive": true,
+      "expiryDate": "2027-01-06T16:00:00.000Z",
+      "amount": 12,
+      "currency": "CNY",
+      "customType": "demo",
+      "paymentHistory": []
+    },
+    {
+      "id": "test-5",
+      "name": "Demo-5",
+      "isActive": true,
+      "expiryDate": "2027-01-07T16:00:00.000Z",
+      "amount": 12,
+      "currency": "CNY",
+      "customType": "demo",
+      "paymentHistory": []
+    },
+    {
+      "id": "test-6",
+      "name": "Demo-6",
+      "isActive": false,
+      "expiryDate": "2027-01-01T16:00:00.000Z",
+      "amount": 12,
+      "currency": "CNY",
+      "customType": "demo",
+      "paymentHistory": []
+    }
+  ],
+  "wire": {
+    "success": true,
+    "data": {
+      "timezone": "Asia/Shanghai",
+      "upcomingRenewals": [
+        {
+          "name": "Demo-1",
+          "amount": 12,
+          "currency": "CNY",
+          "customType": "demo",
+          "renewalDate": "2026-12-30T16:00:00.000Z",
+          "daysUntilRenewal": 0
+        },
+        {
+          "name": "Demo-2",
+          "amount": 12,
+          "currency": "CNY",
+          "customType": "demo",
+          "renewalDate": "2026-12-31T16:00:00.000Z",
+          "daysUntilRenewal": 1
+        },
+        {
+          "name": "Demo-3",
+          "amount": 0,
+          "currency": "CNY",
+          "customType": "demo",
+          "renewalDate": "2027-01-04T16:00:00.000Z",
+          "daysUntilRenewal": 5
+        },
+        {
+          "name": "Demo-4",
+          "amount": 12,
+          "currency": "CNY",
+          "customType": "demo",
+          "renewalDate": "2027-01-06T16:00:00.000Z",
+          "daysUntilRenewal": 7
+        }
+      ],
+      "recentPayments": [
+        {
+          "name": "Demo-1",
+          "amount": 12,
+          "currency": "CNY",
+          "customType": "demo",
+          "paymentDate": "2026-12-31T04:00:00.000Z"
+        }
+      ]
+    }
+  },
+  "legacyIOSProjection": [
+    {
+      "name": "Demo-1",
+      "date": "",
+      "days": 0
+    },
+    {
+      "name": "Demo-2",
+      "date": "",
+      "days": 0
+    },
+    {
+      "name": "Demo-3",
+      "date": "",
+      "days": 0
+    },
+    {
+      "name": "Demo-4",
+      "date": "",
+      "days": 0
+    }
+  ]
+}

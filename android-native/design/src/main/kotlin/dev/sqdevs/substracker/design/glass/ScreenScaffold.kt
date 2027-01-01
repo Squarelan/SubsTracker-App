@@ -1,0 +1,109 @@
+package dev.sqdevs.substracker.design.glass
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import dev.sqdevs.substracker.design.theme.AppTheme
+import dev.sqdevs.substracker.domain.model.NavigationPreferences
+
+/**
+ * One screen = one backdrop source shared by the top chrome and the floating dock.
+ * The content layer is the only recorded layer; headers, dock, sheets and dialogs are
+ * siblings above it, so chrome can never sample itself.
+ */
+@Composable
+fun ScreenScaffold(
+    title: String,
+    subtitle: String? = null,
+    collapse: Float,
+    glassEnabled: Boolean = true,
+    reduceMotion: Boolean = false,
+    largeTitle: Boolean = true,
+    onBack: (() -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit = {},
+    showDock: Boolean = true,
+    dockItems: List<DockItem> = emptyList(),
+    selectedDockIndex: Int = 0,
+    onDockSelect: (Int) -> Unit = {},
+    onDockReselect: (Int) -> Unit = {},
+    navPrefs: NavigationPreferences = NavigationPreferences.DEFAULT,
+    lumaEstimate: Float? = null,
+    headerForegroundDark: Boolean? = null,
+    actionsBar: (@Composable BoxScope.() -> Unit)? = null,
+    modals: @Composable () -> Unit = {},
+    content: @Composable (PaddingValues) -> Unit,
+) {
+    val context = LocalContext.current
+    val dark = AppTheme.isDark
+    val colors = AppTheme.colors
+    val environment = remember(glassEnabled, reduceMotion, dark) {
+        detectGlassEnvironment(context, glassEnabled, reduceMotion)
+    }
+    val source = rememberGlassBackdropSource(glassEnabled, environment.tier)
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val baseTop = statusTop + (if (largeTitle) 132.dp else 56.dp)
+    val dockHeight = if (showDock && dockItems.isNotEmpty()) navPrefs.height.dp + navPrefs.bottomGap.dp + navBottom + 6.dp else navBottom
+    val contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = baseTop, bottom = dockHeight + 12.dp)
+
+    androidx.compose.runtime.CompositionLocalProvider(LocalGlassEnvironment provides environment) {
+        Box(Modifier.fillMaxSize().background(colors.background)) {
+            BackdropHost(
+                source = source,
+                modifier = Modifier.fillMaxSize(),
+                content = {
+                    Box(Modifier.fillMaxSize().background(colors.background)) {
+                        content(contentPadding)
+                    }
+                },
+                overlay = { s ->
+                    androidx.compose.runtime.CompositionLocalProvider(LocalBackdropSource provides s) {
+                        FrostedHeader(
+                            title = title,
+                            subtitle = subtitle,
+                            collapse = collapse,
+                            actions = actions,
+                            foregroundDarkOverride = headerForegroundDark,
+                            largeTitle = largeTitle,
+                            modifier = Modifier.align(Alignment.TopCenter),
+                        )
+                        if (showDock && dockItems.isNotEmpty()) {
+                            Box(
+                                Modifier.align(Alignment.BottomCenter).padding(bottom = navBottom + navPrefs.bottomGap.dp)
+                            ) {
+                                LiquidDock(
+                                    items = dockItems,
+                                    selectedIndex = selectedDockIndex,
+                                    onSelect = onDockSelect,
+                                    onReselect = onDockReselect,
+                                    prefs = navPrefs,
+                                    lumaEstimate = lumaEstimate,
+                                )
+                            }
+                        }
+                        if (actionsBar != null) actionsBar()
+                    }
+                },
+            )
+            modals()
+        }
+    }
+}

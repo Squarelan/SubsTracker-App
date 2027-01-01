@@ -1,0 +1,335 @@
+package dev.sqdevs.substracker_app.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Article
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Subscriptions
+import androidx.compose.ui.platform.LocalContext
+import dev.sqdevs.substracker.design.components.AppButton
+import dev.sqdevs.substracker.design.components.GlassAction
+import androidx.compose.material.icons.rounded.ArrowBack
+import dev.sqdevs.substracker.domain.model.DockId
+import dev.sqdevs.substracker.domain.model.SafeConfig
+import dev.sqdevs.substracker.domain.port.ApiResult
+import dev.sqdevs.substracker.feature.dashboard.DashboardScreen
+import dev.sqdevs.substracker.feature.logs.LogsScreen
+import dev.sqdevs.substracker.feature.settings.AccountScreen
+import dev.sqdevs.substracker.feature.settings.AppearanceScreen
+import dev.sqdevs.substracker.feature.settings.BackupScreen
+import dev.sqdevs.substracker.feature.settings.ChannelDetailScreen
+import dev.sqdevs.substracker.feature.settings.ChannelsScreen
+import dev.sqdevs.substracker.feature.settings.LocalNotifyScreen
+import dev.sqdevs.substracker.feature.settings.McpScreen
+import dev.sqdevs.substracker.feature.settings.ScheduleScreen
+import dev.sqdevs.substracker.feature.settings.SettingsHomeScreen
+import dev.sqdevs.substracker.feature.settings.UpdateScreen
+import dev.sqdevs.substracker.feature.subscriptions.SubscriptionActions
+import dev.sqdevs.substracker.feature.subscriptions.SubscriptionDetailScreen
+import dev.sqdevs.substracker.feature.subscriptions.SubscriptionFormScreen
+import dev.sqdevs.substracker.feature.subscriptions.SubscriptionHistoryScreen
+import dev.sqdevs.substracker.feature.subscriptions.SubscriptionsScreen
+import dev.sqdevs.substracker.design.glass.DockItem
+import dev.sqdevs.substracker.design.glass.ShellChrome
+import dev.sqdevs.substracker_app.AppUiState
+import dev.sqdevs.substracker_app.activeProfile
+import dev.sqdevs.substracker_app.displayName
+import dev.sqdevs.substracker_app.AppViewModel
+import dev.sqdevs.substracker_app.BuildConfig
+import dev.sqdevs.substracker_app.LoginPrefill
+import dev.sqdevs.substracker_app.SubsTrackerApplication
+import dev.sqdevs.substracker_app.platform.UpdateApkVerifier
+import kotlinx.serialization.json.JsonObject
+
+@Composable
+fun MainShell(
+    state: AppUiState,
+    vm: AppViewModel,
+    nav: AppNavigator,
+    stateHolder: SaveableStateHolder,
+) {
+    val context = LocalContext.current
+    val app = context.applicationContext as SubsTrackerApplication
+    val timezone = state.bootstrap?.timezone?.takeIf { it.isNotBlank() }
+        ?: state.dashboard?.timezone?.takeIf { it.isNotBlank() }
+        ?: state.bootstrap?.safeConfig?.timezone?.takeIf { it.isNotBlank() }
+        ?: "Asia/Shanghai"
+    val subscriptions = state.bootstrap?.subscriptions ?: emptyList()
+    val categories = state.bootstrap?.categories ?: emptyList()
+    val capability = state.bootstrap?.subscriptionModesCapability
+    val config = state.bootstrap?.safeConfig ?: SafeConfig(JsonObject(emptyMap()))
+    val serverName = state.displayName()
+
+    val visibleOrder = state.navPrefs.visibleOrder
+    val icons = mapOf(
+        DockId.SUBSCRIPTIONS to Icons.Rounded.Subscriptions,
+        DockId.DASHBOARD to Icons.Rounded.Dashboard,
+        DockId.LOGS to Icons.Rounded.Article,
+        DockId.SETTINGS to Icons.Rounded.Settings,
+    )
+    val dockItems = visibleOrder.map { id -> DockItem(id, state.navPrefs.labelFor(id), icons.getValue(id)) }
+    val selectedIdx = dockItems.indexOfFirst { it.id == nav.currentTab }
+    val chrome = ShellChrome(
+        dockItems = dockItems,
+        selectedDockIndex = selectedIdx,
+        prefs = state.navPrefs,
+        glassEnabled = state.glassEnabled,
+        reduceMotion = state.reduceMotion,
+        scrollToTopTick = nav.scrollToTopTick,
+        onDockSelect = { idx -> dockItems.getOrNull(idx)?.let { nav.selectTab(it.id) } },
+        onDockReselect = { idx -> dockItems.getOrNull(idx)?.let { nav.reselectTab(it.id) } },
+    )
+
+    fun notify(msg: String?) { if (!msg.isNullOrBlank()) vm.showSnackbar(msg) }
+
+    val actions = SubscriptionActions(
+        onEdit = { nav.push(AppRoute.SubscriptionEdit(it.id)) },
+        onClone = { nav.push(AppRoute.SubscriptionClone(it.id)) },
+        onDelete = { sub, cb ->
+            vm.deleteSubscription(sub.id) { ok, msg ->
+                if (ok) vm.showSnackbar("已删除「${sub.name}」") else vm.showSnackbar(msg ?: "删除失败")
+                cb(ok, msg)
+            }
+        },
+        onToggle = { sub, active, cb ->
+            vm.toggleSubscription(sub.id, active) { ok, msg ->
+                vm.showSnackbar(msg ?: if (ok) (if (active) "已启用订阅" else "已停用订阅") else "状态切换失败")
+                cb(ok, msg)
+            }
+        },
+        onRenew = { sub, req, cb ->
+            vm.renew(sub.id, req.paymentDate, req.amount, req.multiplier, req.note) { ok, _, msg ->
+                vm.showSnackbar(msg ?: if (ok) "续订成功，已读取服务端最新到期日" else "续订失败")
+                cb(ok, msg)
+            }
+        },
+        onTestNotify = { sub, cb ->
+            vm.testNotify(sub.id) { ok, msg ->
+                vm.showSnackbar(msg ?: if (ok) "测试通知已发送" else "测试发送失败")
+                cb(ok, msg)
+            }
+        },
+        onChangeIcon = { sub, pref, expected, cb ->
+            vm.changeIcon(sub.id, pref, expected, onConflict = { conflict ->
+                vm.showSnackbar("图标与远端版本冲突（revision ${conflict?.revision ?: "?"}），请选择采用远端或覆盖")
+            }) { ok, msg -> notify(msg); cb(ok, msg) }
+        },
+        onResolveIcon = { sub, useRemote, local, server, cb ->
+            vm.resolveIconConflict(sub.id, useRemote, local, server) { ok, msg ->
+                vm.showSnackbar(msg ?: if (ok) "图标冲突已处理" else "处理图标冲突失败")
+                cb(ok, msg)
+            }
+        },
+        onUpdatePayment = { sub, paymentId, payload, cb ->
+            vm.updatePayment(sub.id, paymentId, payload) { ok, msg ->
+                vm.showSnackbar(msg ?: if (ok) "付款记录已更新" else "更新付款记录失败")
+                cb(ok, msg)
+            }
+        },
+        onDeletePayment = { sub, paymentId, cb ->
+            vm.deletePayment(sub.id, paymentId) { ok, msg ->
+                vm.showSnackbar(msg ?: if (ok) "付款记录已删除" else "删除付款记录失败")
+                cb(ok, msg)
+            }
+        },
+        onReplaceReminders = { sub, rules, cb ->
+            vm.replaceReminders(sub.id, rules) { ok, list, msg ->
+                vm.showSnackbar(msg ?: if (ok) "提醒规则已保存" else "保存提醒规则失败")
+                cb(ok, list, msg)
+            }
+        },
+        onAcknowledge = { sub, ruleId, cb ->
+            vm.acknowledgeRule(sub.id, ruleId) { ok, msg ->
+                vm.showSnackbar(msg ?: if (ok) "已确认提醒" else "确认失败")
+                cb(ok, msg)
+            }
+        },
+        onApplyPreset = { sub, cb ->
+            vm.applyPresetReminders(sub.id) { ok, msg ->
+                vm.showSnackbar(msg ?: if (ok) "已应用提醒预设" else "应用预设失败")
+                cb(ok, msg)
+            }
+        },
+        pendingIcons = state.pendingIcons,
+        iconConflicts = state.iconConflicts,
+    )
+
+    val route = nav.currentRoute
+    stateHolder.SaveableStateProvider(nav.stateKey) {
+        key(nav.stateKey) {
+            when (route) {
+                AppRoute.Subscriptions -> SubscriptionsScreen(
+                    subscriptions = subscriptions, categories = categories, timezone = timezone,
+                    serverName = serverName, lastSyncAt = state.lastSyncAt, syncing = state.syncing,
+                    offline = state.offline, syncError = state.syncError, chrome = chrome, actions = actions,
+                    onRefresh = { vm.refreshAll() }, onAdd = { nav.push(AppRoute.SubscriptionNew) },
+                    onOpen = { nav.push(AppRoute.SubscriptionDetail(it)) },
+                    onOpenServers = { vm.showLogin() },
+                    onOpenHistory = { nav.push(AppRoute.History(it)) },
+                    hiddenTabs = dev.sqdevs.substracker.domain.model.DockId.canonicalOrder.filter { it in state.navPrefs.hidden },
+                    onOpenHiddenTab = { nav.openHiddenTab(it) },
+                )
+                AppRoute.Dashboard -> DashboardScreen(
+                    stats = state.dashboard, loading = state.dashboardLoading, error = state.dashboardError,
+                    timezone = timezone, serverName = serverName, subscriptions = subscriptions, chrome = chrome,
+                    onRefresh = { vm.refreshDashboard() }, onOpenSubscription = { nav.push(AppRoute.SubscriptionDetail(it)) },
+                )
+                AppRoute.Logs -> LogsScreen(
+                    serverName = serverName, timezone = timezone, chrome = chrome,
+                    loadNotify = { subId, channel, status, cursor, cb -> vm.loadNotifyLogs(subId, channel, status, cursor, cb) },
+                    loadScheduler = { cb -> vm.loadSchedulerLogs(cb) },
+                )
+                AppRoute.Settings -> SettingsHomeScreen(
+                    profiles = state.profiles, activeServerId = state.activeServerId,
+                    activeName = serverName,
+                    activeBaseUrl = state.activeProfile()?.baseUrl ?: "",
+                    activeUsername = state.activeProfile()?.username ?: "",
+                    lastSyncAt = state.lastSyncAt, syncing = state.syncing, offline = state.offline,
+                    serverVersion = state.serverVersion,
+                    appVersion = BuildConfig.VERSION_NAME,
+                    lockEnabled = state.lockPolicy.lockEnabled,
+                    updateAvailable = state.update.info?.hasUpdate == true && state.update.ignoredVersion != state.update.info?.latestVersion,
+                    chrome = chrome,
+                    onRefresh = { vm.refreshAll() },
+                    onAddInstance = { vm.showLogin(LoginPrefill(null, "", "", "", false, true)) },
+                    onSwitchInstance = { vm.switchServer(it) },
+                    onEditInstance = { p -> vm.showLogin(LoginPrefill(p.id, p.name, p.baseUrl, p.username, true, true)) },
+                    onRemoveInstance = { vm.removeProfile(it.id) },
+                    onOpenAccount = { nav.push(AppRoute.Account) },
+                    onOpenSchedule = { nav.push(AppRoute.Schedule) },
+                    onOpenChannels = { nav.push(AppRoute.Channels) },
+                    onOpenMcp = { nav.push(AppRoute.Mcp) },
+                    onOpenBackup = { nav.push(AppRoute.Backup) },
+                    onOpenLocalNotify = { nav.push(AppRoute.LocalNotify) },
+                    onOpenAppearance = { nav.push(AppRoute.Appearance) },
+                    onOpenUpdate = { nav.push(AppRoute.Update) },
+                    onOpenGlassLab = { nav.push(AppRoute.GlassLab) },
+                    onLogout = { vm.logoutCurrent() }, onLogoutAll = { vm.logoutAll() },
+                )
+                is AppRoute.SubscriptionDetail -> {
+                    val sub = subscriptions.firstOrNull { it.id == route.id }
+                    SubscriptionDetailScreen(
+                        subscriptionId = route.id, sub = sub, serverName = serverName, timezone = timezone,
+                        chrome = chrome, actions = actions,
+                        onBack = { nav.pop() }, onEdit = { nav.push(AppRoute.SubscriptionEdit(it.id)) },
+                        onRefresh = { vm.refreshDetail(route.id) }, onDeleted = { nav.pop() },
+                    )
+                }
+                AppRoute.SubscriptionNew -> SubscriptionFormScreen(
+                    editingId = null, existing = null, cloneSource = null, categories = categories,
+                    timezone = timezone, capability = capability, chrome = chrome,
+                    onBack = { nav.pop() }, onSaved = { _, warning -> vm.showSnackbar(warning ?: "订阅已创建"); nav.pop() },
+                    onCreate = { payload, icon, cb -> vm.createSubscription(payload, icon) { ok, s, w -> cb(ok, s, w) } },
+                    onUpdate = { id, payload, icon, dirty, cb -> vm.updateSubscription(id, payload, icon, dirty) { ok, s, w -> cb(ok, s, w) } },
+                    onCreateCategory = { name, cb -> vm.createCategory(name) { ok, msg -> cb(ok, msg) } },
+                )
+                is AppRoute.SubscriptionEdit -> {
+                    val sub = subscriptions.firstOrNull { it.id == route.id }
+                    SubscriptionFormScreen(
+                        editingId = route.id, existing = sub, cloneSource = null, categories = categories,
+                        timezone = timezone, capability = capability, chrome = chrome,
+                        onBack = { nav.pop() }, onSaved = { _, warning -> vm.showSnackbar(warning ?: "订阅已保存"); nav.pop() },
+                        onCreate = { payload, icon, cb -> vm.createSubscription(payload, icon) { ok, s, w -> cb(ok, s, w) } },
+                        onUpdate = { id, payload, icon, dirty, cb -> vm.updateSubscription(id, payload, icon, dirty) { ok, s, w -> cb(ok, s, w) } },
+                        onCreateCategory = { name, cb -> vm.createCategory(name) { ok, msg -> cb(ok, msg) } },
+                    )
+                }
+                is AppRoute.SubscriptionClone -> {
+                    val src = subscriptions.firstOrNull { it.id == route.id }
+                    SubscriptionFormScreen(
+                        editingId = null, existing = null, cloneSource = src, categories = categories,
+                        timezone = timezone, capability = capability, chrome = chrome,
+                        onBack = { nav.pop() }, onSaved = { _, warning -> vm.showSnackbar(warning ?: "副本已创建"); nav.pop() },
+                        onCreate = { payload, icon, cb -> vm.createSubscription(payload, icon) { ok, s, w -> cb(ok, s, w) } },
+                        onUpdate = { id, payload, icon, dirty, cb -> vm.updateSubscription(id, payload, icon, dirty) { ok, s, w -> cb(ok, s, w) } },
+                        onCreateCategory = { name, cb -> vm.createCategory(name) { ok, msg -> cb(ok, msg) } },
+                    )
+                }
+                is AppRoute.History -> SubscriptionHistoryScreen(
+                    stateName = route.stateName, serverName = serverName, timezone = timezone, chrome = chrome,
+                    onBack = { nav.pop() },
+                    load = { cursor, q, cb -> vm.loadHistory(route.stateName, cursor, q, cb) },
+                    onRestore = { id, revision, cb -> vm.restoreFromHistory(id, revision) { ok, msg -> cb(ok, msg) } },
+                )
+                AppRoute.Account -> AccountScreen(
+                    username = state.activeProfile()?.username ?: "",
+                    lockEnabled = state.lockPolicy.lockEnabled,
+                    credentialAvailable = state.lockPolicy.credentialAvailable,
+                    lockToggleBusy = state.lockToggleBusy,
+                    chrome = chrome, onBack = { nav.pop() },
+                    onChangeCredentials = { u, p, cb -> vm.changeCredentials(u, p) { ok, msg -> cb(ok, msg) } },
+                    onToggleLock = { vm.requestLockEnabled(it) },
+                )
+                AppRoute.Schedule -> ScheduleScreen(
+                    timezone = config.timezone,
+                    notificationHours = config.notificationHours,
+                    notifyEveryAllowedHour = config.notifyEveryAllowedHour,
+                    chrome = chrome, onBack = { nav.pop() },
+                    onSave = { payload, cb -> vm.updateConfig(payload) { ok, msg -> cb(ok, msg ?: if (ok) "时区与时段已保存" else "保存失败") } },
+                )
+                AppRoute.Channels -> ChannelsScreen(
+                    config = config, serverName = serverName, chrome = chrome, onBack = { nav.pop() },
+                    onOpenChannel = { nav.push(AppRoute.ChannelDetail(it)) },
+                    onSaveConfig = { payload, cb -> vm.updateConfig(payload) { ok, msg -> cb(ok, msg ?: if (ok) "配置已保存" else "保存失败") } },
+                )
+                is AppRoute.ChannelDetail -> ChannelDetailScreen(
+                    channelId = route.id, config = config, serverName = serverName, chrome = chrome,
+                    onBack = { nav.pop() },
+                    onSaveConfig = { payload, cb -> vm.updateConfig(payload) { ok, msg -> cb(ok, msg ?: if (ok) "渠道配置已保存" else "保存失败") } },
+                    onTest = { type, overrides, cb -> vm.testChannel(type, overrides) { ok, msg -> cb(ok, msg) } },
+                )
+                AppRoute.Mcp -> McpScreen(
+                    config = config, baseUrl = state.activeProfile()?.baseUrl ?: "", serverName = serverName,
+                    chrome = chrome, onBack = { nav.pop() },
+                    onSaveConfig = { payload, cb -> vm.updateConfig(payload) { ok, msg -> cb(ok, msg ?: if (ok) "配置已保存" else "保存失败") } },
+                )
+                AppRoute.Backup -> BackupScreen(
+                    serverId = state.activeServerId ?: "", serverName = serverName, config = config,
+                    chrome = chrome, onBack = { nav.pop() },
+                    onExport = { includeSecrets, cb -> vm.exportBackup(includeSecrets) { cb(it) } },
+                    onImport = { text, mode, inc, cb -> vm.importBackup(text, mode, inc) { ok, msg -> cb(ok, msg) } },
+                )
+                AppRoute.LocalNotify -> LocalNotifyScreen(
+                    permissionState = state.permissionState, schedulerStatus = state.schedulerStatus,
+                    lockEnabled = state.lockPolicy.lockEnabled, serverName = serverName, chrome = chrome,
+                    onBack = { nav.pop() },
+                    onRefresh = { vm.refreshPermissionState(); vm.reconcileScheduler() },
+                    onReconcile = { vm.reconcileScheduler() },
+                    onOpenNotificationSettings = { vm.openNotificationSettings() },
+                    onOpenExactAlarmSettings = { vm.openExactAlarmSettings() },
+                    onOpenBatterySettings = { vm.openBatterySettings() },
+                    onSendTestNotification = { vm.sendTestNotification() },
+                    onRefreshWidget = { vm.refreshWidget() },
+                )
+                AppRoute.Appearance -> AppearanceScreen(
+                    navPrefs = state.navPrefs, themePreset = state.themePreset, themeMode = state.themeMode,
+                    glassEnabled = state.glassEnabled, reduceMotion = state.reduceMotion,
+                    savedPreset = state.savedNavPreset, savedPresetName = state.savedNavPresetName,
+                    chrome = chrome, onBack = { nav.pop() },
+                    onApply = { navp, preset, mode, glass, reduce ->
+                        vm.applyNavigation(navp); vm.setTheme(preset, mode, glass, reduce); vm.showSnackbar("外观与导航已应用")
+                    },
+                    onSavePreset = { p, n -> vm.saveNavPresetWithName(p, n) },
+                    onDeletePreset = { vm.deleteNavPreset() },
+                )
+                AppRoute.Update -> UpdateScreen(
+                    currentVersion = BuildConfig.VERSION_NAME, currentBuild = BuildConfig.VERSION_CODE,
+                    serverVersion = state.serverVersion, update = state.update, chrome = chrome,
+                    onBack = { nav.pop() },
+                    onCheck = { vm.checkForUpdate(it) },
+                    onIgnore = { vm.ignoreUpdate(it) },
+                    onDownload = { name, url, checksumUrl -> vm.downloadUpdate(name, url, checksumUrl) },
+                    onInstall = { path, cb ->
+                        val result = UpdateApkVerifier.verify(app, path)
+                        if (result.ok) { vm.installDownloadedUpdate(); cb(true, null) }
+                        else cb(false, result.reason)
+                    },
+                )
+                AppRoute.GlassLab -> GlassLabScreen(chrome = chrome, onBack = { nav.pop() })
+            }
+        }
+    }
+}

@@ -1,0 +1,370 @@
+package dev.sqdevs.substracker.feature.subscriptions
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.sqdevs.substracker.design.components.AppButton
+import dev.sqdevs.substracker.design.components.AppDialog
+import dev.sqdevs.substracker.design.components.AppSheet
+import dev.sqdevs.substracker.design.components.AppTextField
+import dev.sqdevs.substracker.design.components.EmptyState
+import dev.sqdevs.substracker.design.components.ErrorBanner
+import dev.sqdevs.substracker.design.components.GlassAction
+import dev.sqdevs.substracker.design.components.InfoBanner
+import dev.sqdevs.substracker.design.glass.ScreenScaffold
+import dev.sqdevs.substracker.design.glass.ShellChrome
+import dev.sqdevs.substracker.design.glass.smoothstep
+import dev.sqdevs.substracker.design.theme.AppTheme
+import dev.sqdevs.substracker.domain.model.Subscription
+import dev.sqdevs.substracker.domain.model.SubscriptionIconPreference
+import dev.sqdevs.substracker.domain.model.SubscriptionIconState
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+@Composable
+fun SubscriptionsScreen(
+    subscriptions: List<Subscription>,
+    categories: List<String>,
+    timezone: String,
+    serverName: String,
+    lastSyncAt: Long?,
+    syncing: Boolean,
+    offline: Boolean,
+    syncError: String?,
+    chrome: ShellChrome,
+    actions: SubscriptionActions,
+    onRefresh: () -> Unit,
+    onAdd: () -> Unit,
+    onOpen: (String) -> Unit,
+    onOpenServers: () -> Unit,
+    onOpenHistory: (String) -> Unit,
+    hiddenTabs: List<dev.sqdevs.substracker.domain.model.DockId> = emptyList(),
+    onOpenHiddenTab: (dev.sqdevs.substracker.domain.model.DockId) -> Unit = {},
+) {
+    val colors = AppTheme.colors
+    val listState = rememberLazyListState()
+    var query by rememberSaveable { mutableStateOf("") }
+    var quickName by rememberSaveable { mutableStateOf(SubscriptionQuickFilter.ALL.name) }
+    var modeCsv by rememberSaveable { mutableStateOf("") }
+    var categoryFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    var typeFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    var sortName by rememberSaveable { mutableStateOf(SubscriptionSort.EXPIRY_ASC.name) }
+    var showFilter by remember { mutableStateOf(false) }
+    var showMore by remember { mutableStateOf(false) }
+    var showSearchSheet by remember { mutableStateOf(false) }
+    var actionsSubId by remember { mutableStateOf<String?>(null) }
+    var renewSubId by remember { mutableStateOf<String?>(null) }
+    var iconSubId by remember { mutableStateOf<String?>(null) }
+    var deleteSubId by remember { mutableStateOf<String?>(null) }
+    var testSubId by remember { mutableStateOf<String?>(null) }
+    var conflictLocal by remember { mutableStateOf<Pair<String, SubscriptionIconPreference>?>(null) }
+
+    val quick = SubscriptionQuickFilter.entries.firstOrNull { it.name == quickName } ?: SubscriptionQuickFilter.ALL
+    val filter = SubscriptionFilter(
+        modes = modeCsv.split(',').filter { it.isNotBlank() }.toSet(),
+        category = categoryFilter, customType = typeFilter,
+        sort = SubscriptionSort.entries.firstOrNull { it.name == sortName } ?: SubscriptionSort.EXPIRY_ASC,
+    )
+    val now = Instant.now()
+    val singleCurrency = subscriptions.map { it.currency.uppercase() }.distinct().size <= 1
+    val matches = remember(subscriptions, query, quick, filter, timezone, singleCurrency) {
+        subscriptions.asSequence()
+            .filter { sub ->
+                when (quick) {
+                    SubscriptionQuickFilter.ALL -> true
+                    SubscriptionQuickFilter.ACTIVE -> sub.isActive
+                    SubscriptionQuickFilter.SOON -> sub.isExpiringSoon(timezone, now)
+                    SubscriptionQuickFilter.OVERDUE -> sub.isOverdue(timezone, now)
+                    SubscriptionQuickFilter.INACTIVE -> !sub.isActive
+                }
+            }
+            .filter { sub ->
+                val q = query.trim().lowercase()
+                q.isEmpty() || sub.name.lowercase().contains(q) || sub.category.lowercase().contains(q) || sub.notes.lowercase().contains(q)
+            }
+            .filter { sub -> filter.modes.isEmpty() || filter.modes.contains(sub.subscriptionMode.ifBlank { "cycle" }) }
+            .filter { sub -> filter.category == null || sub.category == filter.category }
+            .filter { sub -> filter.customType == null || sub.customType == filter.customType }
+            .toList()
+            .let { list ->
+                when (if (filter.sort == SubscriptionSort.AMOUNT_DESC && !singleCurrency) SubscriptionSort.EXPIRY_ASC else filter.sort) {
+                    SubscriptionSort.EXPIRY_ASC -> list.sortedWith(compareBy<Subscription> { it.daysRemaining(timezone, now) ?: Int.MAX_VALUE }.thenBy { it.id })
+                    SubscriptionSort.NAME_ASC -> list.sortedWith(compareBy<Subscription> { it.name.lowercase() }.thenBy { it.id })
+                    SubscriptionSort.AMOUNT_DESC -> list.sortedWith(compareByDescending<Subscription> { it.amount ?: -1.0 }.thenBy { it.name }.thenBy { it.id })
+                }
+            }
+    }
+    val counts = remember(subscriptions, timezone) {
+        mapOf(
+            SubscriptionQuickFilter.ALL to subscriptions.size,
+            SubscriptionQuickFilter.ACTIVE to subscriptions.count { it.isActive },
+            SubscriptionQuickFilter.SOON to subscriptions.count { it.isExpiringSoon(timezone, now) },
+            SubscriptionQuickFilter.OVERDUE to subscriptions.count { it.isOverdue(timezone, now) },
+            SubscriptionQuickFilter.INACTIVE to subscriptions.count { !it.isActive },
+        )
+    }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val collapsePx = with(density) { 72.dp.toPx() }
+    val collapse = remember(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
+        smoothstep(0f, 1f, if (listState.firstVisibleItemIndex > 0) 1f else (listState.firstVisibleItemScrollOffset / collapsePx).coerceIn(0f, 1f))
+    }
+    LaunchedEffect(chrome.scrollToTopTick) {
+        if (chrome.scrollToTopTick > 0) listState.animateScrollToItem(0)
+    }
+    val syncText = when {
+        offline -> "${serverName} · 离线，显示缓存"
+        syncing -> "${serverName} · 同步中…"
+        lastSyncAt != null -> "${serverName} · 最近同步 " + runCatching { Instant.ofEpochMilli(lastSyncAt).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("MM-dd HH:mm")) }.getOrDefault("")
+        else -> serverName
+    }
+    val selectedActionsSub = subscriptions.firstOrNull { it.id == actionsSubId }
+    val selectedRenewSub = subscriptions.firstOrNull { it.id == renewSubId }
+    val selectedIconSub = subscriptions.firstOrNull { it.id == iconSubId }
+    val selectedDeleteSub = subscriptions.firstOrNull { it.id == deleteSubId }
+    val selectedTestSub = subscriptions.firstOrNull { it.id == testSubId }
+    val conflictSub = actions.iconConflicts.entries.firstOrNull { conflictLocal?.first == it.key }?.let { entry ->
+        subscriptions.firstOrNull { it.id == entry.key }?.let { Triple(it, conflictLocal!!.second, entry.value) }
+    }
+
+    ScreenScaffold(
+        title = "订阅",
+        subtitle = syncText,
+        collapse = collapse,
+        glassEnabled = chrome.glassEnabled,
+        reduceMotion = chrome.reduceMotion,
+        showDock = true,
+        dockItems = chrome.dockItems,
+        selectedDockIndex = chrome.selectedDockIndex,
+        onDockSelect = chrome.onDockSelect,
+        onDockReselect = chrome.onDockReselect,
+        navPrefs = chrome.prefs,
+        actions = {
+            if (chrome.prefs.search.name == "DETACHED") {
+                GlassAction(Icons.Rounded.Search, "搜索", { showSearchSheet = true })
+            }
+            GlassAction(Icons.Rounded.FilterList, "筛选", { showFilter = true }, badge = if (filter.activeCount > 0) filter.activeCount.toString() else null)
+            GlassAction(Icons.Rounded.Add, "新建订阅", onAdd)
+            GlassAction(Icons.Rounded.MoreHoriz, "更多", { showMore = true })
+        },
+        modals = {
+            SubscriptionFilterSheet(
+                show = showFilter, initial = filter, categories = (categories + subscriptions.map { it.category }).filter { it.isNotBlank() }.distinct(),
+                customTypes = subscriptions.map { it.customType }.filter { it.isNotBlank() }.distinct(),
+                multiCurrency = subscriptions.map { it.currency.uppercase() }.distinct().size > 1,
+                onDismiss = { showFilter = false },
+                onApply = { f ->
+                    modeCsv = f.modes.joinToString(",")
+                    categoryFilter = f.category; typeFilter = f.customType; sortName = f.sort.name; showFilter = false
+                },
+            )
+            if (showSearchSheet) {
+                var draft by remember { mutableStateOf(query) }
+                AppSheet(show = true, title = "搜索订阅", onDismiss = { showSearchSheet = false }) {
+                    AppTextField(draft, { draft = it }, "名称、分类或备注", Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        AppButton("清空", { draft = ""; query = ""; showSearchSheet = false }, Modifier.weight(1f), secondary = true)
+                        AppButton("搜索", { query = draft; showSearchSheet = false }, Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(12.dp))
+                }
+            }
+            if (showMore) {
+                AppSheet(show = true, title = "订阅更多", onDismiss = { showMore = false }) {
+                    hiddenTabs.forEach { tab ->
+                        MoreRow(if (tab == dev.sqdevs.substracker.domain.model.DockId.DASHBOARD) Icons.Rounded.Settings else Icons.Rounded.History,
+                            if (tab == dev.sqdevs.substracker.domain.model.DockId.DASHBOARD) "仪表盘（已隐藏）" else "日志（已隐藏）",
+                            { showMore = false; onOpenHiddenTab(tab) })
+                    }
+                    MoreRow(Icons.Rounded.Settings, "实例管理", { showMore = false; onOpenServers() })
+                    MoreRow(Icons.Rounded.History, "已归档", { showMore = false; onOpenHistory("archived") })
+                    MoreRow(Icons.Rounded.Delete, "回收站", { showMore = false; onOpenHistory("trashed") })
+                    MoreRow(Icons.Rounded.Refresh, "刷新", { showMore = false; onRefresh() })
+                }
+            }
+            SubscriptionActionsSheet(
+                sub = selectedActionsSub,
+                onDismiss = { actionsSubId = null },
+                onEdit = { selectedActionsSub?.let { actionsSubId = null; actions.onEdit(it) } },
+                onClone = { selectedActionsSub?.let { actionsSubId = null; actions.onClone(it) } },
+                onToggle = { selectedActionsSub?.let { sub -> actionsSubId = null; actions.onToggle(sub, !sub.isActive) { _, _ -> } } },
+                onRenew = { selectedActionsSub?.let { actionsSubId = null; renewSubId = it.id } },
+                onIcon = { selectedActionsSub?.let { actionsSubId = null; iconSubId = it.id } },
+                onTestNotify = { selectedActionsSub?.let { actionsSubId = null; testSubId = it.id } },
+                onDelete = { selectedActionsSub?.let { actionsSubId = null; deleteSubId = it.id } },
+                onHistory = { actionsSubId = null; onOpenHistory("archived") },
+            )
+            RenewSheet(
+                sub = selectedRenewSub, timezone = timezone, onDismiss = { renewSubId = null },
+                onSubmit = { req ->
+                    selectedRenewSub?.let { sub ->
+                        actions.onRenew(sub, req) { ok, msg ->
+                            if (ok) { renewSubId = null } else { renewSubId = null }
+                        }
+                    }
+                },
+            )
+            IconPickerSheet(
+                sub = selectedIconSub, onDismiss = { iconSubId = null },
+                onApply = { pref ->
+                    selectedIconSub?.let { sub ->
+                        conflictLocal = sub.id to pref
+                        val expected = sub.iconState?.revision ?: sub.revision
+                        actions.onChangeIcon(sub, pref, expected) { _, _ -> iconSubId = null }
+                    }
+                },
+            )
+            selectedDeleteSub?.let { sub ->
+                AppDialog(
+                    show = true, title = "确定删除此订阅？", destructive = true, confirmText = "删除",
+                    summary = "实例：${serverName}\n订阅：${sub.name}（ID ${sub.id.take(12)}）\n到期：${sub.expiryLabel}\n将同时删除关联的付款记录与提醒规则；该操作不可撤销。",
+                    onConfirm = {
+                        actions.onDelete(sub) { _, _ -> }; deleteSubId = null
+                    },
+                    onDismiss = { deleteSubId = null },
+                )
+            }
+            selectedTestSub?.let { sub ->
+                AppDialog(
+                    show = true, title = "发送测试通知？", confirmText = "发送",
+                    summary = "将向 ${serverName} 当前启用的真实通知渠道发送一条关于「${sub.name}」的测试通知。请确认不会打扰真实用户。",
+                    onConfirm = { actions.onTestNotify(sub) { _, _ -> }; testSubId = null },
+                    onDismiss = { testSubId = null },
+                )
+            }
+            conflictSub?.let { (sub, local, server) ->
+                IconConflictDialog(
+                    sub = sub, localIcon = local, serverState = server,
+                    onAdoptRemote = { actions.onResolveIcon(sub, true, local, server) { _, _ -> conflictLocal = null } },
+                    onOverwrite = { actions.onResolveIcon(sub, false, local, server) { _, _ -> conflictLocal = null } },
+                    onDismiss = { conflictLocal = null },
+                )
+            }
+        },
+    ) { padding ->
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding()),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            item(key = "search") {
+                if (chrome.prefs.search.name == "DETACHED") {
+                    if (query.isNotBlank()) {
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.cardSurface).padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("搜索：$query · ${matches.size} 条", color = colors.onBackground, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                            Text("清除", color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clickable { query = "" }.padding(6.dp))
+                        }
+                    }
+                } else {
+                    AppTextField(query, { query = it }, "搜索名称、分类或备注", Modifier.fillMaxWidth(),
+                        trailing = if (query.isNotEmpty()) {
+                            { androidx.compose.material3.Icon(Icons.Rounded.Close, "清空搜索", tint = colors.secondaryText,
+                                modifier = Modifier.clickable { query = "" }.padding(8.dp).size(20.dp)) }
+                        } else null)
+                }
+            }
+            if (offline || !syncError.isNullOrBlank()) {
+                item(key = "banner") {
+                    if (!syncError.isNullOrBlank() && !offline) ErrorBanner(syncError, onRetry = onRefresh)
+                    else InfoBanner(syncError ?: "当前离线，显示上次同步的缓存数据；写操作需要网络", warning = true)
+                }
+            }
+            item(key = "quick") {
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 8.dp).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SubscriptionQuickFilter.entries.forEach { q ->
+                        val selected = quick == q
+                        Row(
+                            Modifier.clip(RoundedCornerShape(50)).background(if (selected) colors.accent else colors.fill2)
+                                .clickable { quickName = q.name }.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(q.label, color = if (selected) androidx.compose.ui.graphics.Color.White else colors.onBackground, fontSize = 13.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+                            Spacer(Modifier.width(5.dp))
+                            Text((counts[q] ?: 0).toString(), color = if (selected) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.82f) else colors.secondaryText, fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+            if (subscriptions.isEmpty()) {
+                item(key = "empty") { EmptyState("还没有订阅", "点击右上角 + 创建第一条订阅，或从服务器实例同步。", "新建订阅", onAdd) }
+            } else if (matches.isEmpty()) {
+                item(key = "nomatch") {
+                    EmptyState("没有匹配的订阅", "搜索或筛选条件过窄，可清空搜索和筛选后重试。", "清空搜索与筛选", {
+                        query = ""; quickName = SubscriptionQuickFilter.ALL.name; modeCsv = ""; categoryFilter = null; typeFilter = null; sortName = SubscriptionSort.EXPIRY_ASC.name
+                    })
+                }
+            } else {
+                items(matches, key = { it.id }) { sub ->
+                    SubscriptionRow(
+                        sub = sub, timezone = timezone,
+                        onClick = { onOpen(sub.id) }, onMore = { actionsSubId = sub.id },
+                        pendingIcon = actions.pendingIcons.containsKey(sub.id) || actions.iconConflicts.containsKey(sub.id),
+                    )
+                }
+            }
+            item(key = "tail") { Spacer(Modifier.height(16.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun MoreRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, onClick: () -> Unit) {
+    val colors = AppTheme.colors
+    Row(
+        Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.material3.Icon(icon, null, tint = colors.onBackground, modifier = Modifier.size(21.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(title, color = colors.onBackground, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+    }
+}

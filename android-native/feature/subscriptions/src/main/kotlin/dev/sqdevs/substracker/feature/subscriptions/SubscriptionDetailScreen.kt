@@ -1,0 +1,326 @@
+package dev.sqdevs.substracker.feature.subscriptions
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.sqdevs.substracker.design.components.AppButton
+import dev.sqdevs.substracker.design.components.AppDialog
+import dev.sqdevs.substracker.design.components.EmptyState
+import dev.sqdevs.substracker.design.components.GlassAction
+import dev.sqdevs.substracker.design.components.InfoBanner
+import dev.sqdevs.substracker.design.components.Pill
+import dev.sqdevs.substracker.design.components.SectionCard
+import dev.sqdevs.substracker.design.glass.ScreenScaffold
+import dev.sqdevs.substracker.design.glass.ShellChrome
+import dev.sqdevs.substracker.design.glass.smoothstep
+import dev.sqdevs.substracker.design.theme.AppTheme
+import dev.sqdevs.substracker.domain.logic.ExpiryAction
+import dev.sqdevs.substracker.domain.logic.SubscriptionMode
+import dev.sqdevs.substracker.domain.logic.formatAmount
+import dev.sqdevs.substracker.domain.logic.formatExpiryCountdown
+import dev.sqdevs.substracker.domain.model.PaymentRecord
+import dev.sqdevs.substracker.domain.model.Subscription
+import dev.sqdevs.substracker.domain.model.SubscriptionIconPreference
+import java.time.Instant
+import java.util.Locale
+
+@Composable
+fun SubscriptionDetailScreen(
+    subscriptionId: String,
+    sub: Subscription?,
+    serverName: String,
+    timezone: String,
+    chrome: ShellChrome,
+    actions: SubscriptionActions,
+    onBack: () -> Unit,
+    onEdit: (Subscription) -> Unit,
+    onRefresh: () -> Unit,
+    onDeleted: () -> Unit,
+) {
+    val colors = AppTheme.colors
+    val scroll = rememberScrollState()
+    val density = LocalDensity.current
+    val collapsePx = with(density) { 56.dp.toPx() }
+    val collapse = remember(scroll.value) { smoothstep(0f, 1f, if (collapsePx > 0) (scroll.value / collapsePx).coerceIn(0f, 1f) else 1f) }
+    var showActions by remember { mutableStateOf(false) }
+    var showRenew by remember { mutableStateOf(false) }
+    var showIcon by remember { mutableStateOf(false) }
+    var showReminders by remember { mutableStateOf(false) }
+    var showDelete by remember { mutableStateOf(false) }
+    var showTest by remember { mutableStateOf(false) }
+    var paymentId by remember { mutableStateOf<String?>(null) }
+    var conflictLocal by remember { mutableStateOf<SubscriptionIconPreference?>(null) }
+
+    if (sub == null) {
+        ScreenScaffold(
+            title = "订阅详情", subtitle = null, collapse = collapse, largeTitle = false,
+            glassEnabled = chrome.glassEnabled, reduceMotion = chrome.reduceMotion,
+            showDock = false, navPrefs = chrome.prefs,
+            actions = { GlassAction(Icons.Rounded.ArrowBack, "返回", onBack) },
+        ) { padding ->
+            Column(Modifier.fillMaxWidth().padding(padding)) {
+                EmptyState("记录不存在或已被删除", "返回列表刷新后重试；同名订阅不会被自动替代。", "返回列表", onBack)
+                AppButton("刷新", onRefresh, Modifier.fillMaxWidth().padding(horizontal = 24.dp), secondary = true)
+            }
+        }
+        return
+    }
+
+    val now = Instant.now()
+    val days = sub.daysRemaining(timezone, now)
+    val payments = sub.paymentHistory.sortedByDescending { it.date }
+    val selectedPayment = payments.firstOrNull { it.id == paymentId }
+    val serverConflict = actions.iconConflicts[sub.id]
+    val expectedRevision = sub.iconState?.revision ?: sub.revision
+    val modeLabel = when (sub.mode) {
+        SubscriptionMode.CYCLE -> "循环"
+        SubscriptionMode.RESET -> "到期重置"
+        SubscriptionMode.ONCE -> "一次性"
+        SubscriptionMode.LIFETIME -> "永久"
+        SubscriptionMode.UNKNOWN -> "暂不支持"
+    }
+
+    ScreenScaffold(
+        title = sub.name.ifBlank { "订阅详情" },
+        subtitle = null, collapse = collapse, largeTitle = false,
+        glassEnabled = chrome.glassEnabled, reduceMotion = chrome.reduceMotion,
+        showDock = false, navPrefs = chrome.prefs,
+        actions = {
+            GlassAction(Icons.Rounded.ArrowBack, "返回", onBack)
+            GlassAction(Icons.Rounded.Edit, "编辑订阅", { onEdit(sub) })
+            GlassAction(Icons.Rounded.MoreVert, "更多", { showActions = true })
+        },
+        modals = {
+            SubscriptionActionsSheet(
+                sub = if (showActions) sub else null,
+                onDismiss = { showActions = false },
+                onEdit = { showActions = false; onEdit(sub) },
+                onClone = { showActions = false; actions.onClone(sub) },
+                onToggle = { showActions = false; actions.onToggle(sub, !sub.isActive) { _, _ -> } },
+                onRenew = { showActions = false; showRenew = true },
+                onIcon = { showActions = false; showIcon = true },
+                onTestNotify = { showActions = false; showTest = true },
+                onDelete = { showActions = false; showDelete = true },
+            )
+            RenewSheet(showRenewSub(sub, showRenew), timezone = timezone, onDismiss = { showRenew = false }, onSubmit = { req ->
+                actions.onRenew(sub, req) { _, _ -> showRenew = false }
+            })
+            IconPickerSheet(if (showIcon) sub else null, onDismiss = { showIcon = false }, onApply = { pref ->
+                conflictLocal = pref
+                actions.onChangeIcon(sub, pref, expectedRevision) { _, _ -> showIcon = false }
+            })
+            if (showReminders || sub.reminderRules.isNotEmpty() && false) {
+                ReminderRulesEditorSheet(sub = sub, onDismiss = { showReminders = false }, onSave = { rules ->
+                    actions.onReplaceReminders(sub, rules) { _, _, _ -> showReminders = false }
+                }, onApplyPreset = { actions.onApplyPreset(sub) { _, _ -> showReminders = false } })
+            }
+            selectedPayment?.let { payment ->
+                PaymentEditorDialog(
+                    sub = sub, payment = payment, onDismiss = { paymentId = null },
+                    onSave = { payload ->
+                        actions.onUpdatePayment(sub, payment.id, payload) { ok, _ -> if (ok) paymentId = null }
+                    },
+                    onDelete = {
+                        actions.onDeletePayment(sub, payment.id) { ok, _ -> if (ok) paymentId = null }
+                    },
+                )
+            }
+            if (showDelete) {
+                AppDialog(
+                    show = true, title = "确定删除此订阅？", destructive = true, confirmText = "删除",
+                    summary = "实例：$serverName\n订阅：${sub.name}（短 ID ${sub.id.take(12)}）\n到期：${sub.expiryLabel}\n将同时影响 ${sub.paymentHistory.size} 条付款记录与 ${sub.reminderRules.size} 条提醒规则。",
+                    onConfirm = { actions.onDelete(sub) { ok, _ -> showDelete = false; if (ok) onDeleted() } },
+                    onDismiss = { showDelete = false },
+                )
+            }
+            if (showTest) {
+                AppDialog(
+                    show = true, title = "发送测试通知？", confirmText = "发送",
+                    summary = "将向 $serverName 当前启用的真实通知渠道发送关于「${sub.name}」的测试通知，可能真实送达。",
+                    onConfirm = { actions.onTestNotify(sub) { _, _ -> }; showTest = false },
+                    onDismiss = { showTest = false },
+                )
+            }
+            if (conflictLocal != null && serverConflict != null) {
+                IconConflictDialog(
+                    sub = sub, localIcon = conflictLocal!!, serverState = serverConflict,
+                    onAdoptRemote = { actions.onResolveIcon(sub, true, conflictLocal!!, serverConflict) { _, _ -> conflictLocal = null } },
+                    onOverwrite = { actions.onResolveIcon(sub, false, conflictLocal!!, serverConflict) { _, _ -> conflictLocal = null } },
+                    onDismiss = { conflictLocal = null },
+                )
+            }
+        },
+    ) { padding ->
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(scroll).padding(horizontal = 16.dp)
+                .padding(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding()),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            SectionCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SubscriptionIconBadge(sub, 64.dp, pending = actions.pendingIcons.containsKey(sub.id) || actions.iconConflicts.containsKey(sub.id))
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(sub.name, color = colors.onBackground, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Pill("$modeLabel", colors.accent)
+                            Pill(if (sub.isActive) "启用中" else "已停用", if (sub.isActive) colors.online else colors.tertiaryText)
+                            if (sub.lifecycleState != "normal") Pill(sub.lifecycleState, colors.amber)
+                            if (actions.pendingIcons.containsKey(sub.id)) Pill("图标待同步", colors.amber)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Column(Modifier.weight(1f)) {
+                        Text(if (sub.amount == null) "未定价" else formatAmount(sub.amount, sub.currency), color = colors.onBackground, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                        Text(sub.periodLabel, color = colors.secondaryText, fontSize = 13.sp)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(sub.expiryLabel, color = colors.onBackground, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            when {
+                                sub.isLifetime -> "永久有效"
+                                days != null -> formatExpiryCountdown(days)
+                                else -> "日期待确认"
+                            },
+                            color = if (days != null && days < 0) colors.danger else if (days != null && days <= 7) colors.amber else colors.secondaryText,
+                            fontSize = 13.sp,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                if (sub.canRenew) {
+                    AppButton("续订", { showRenew = true }, Modifier.fillMaxWidth())
+                } else if (sub.isOnce) {
+                    AppButton("修改到期日与处理方式", { onEdit(sub) }, Modifier.fillMaxWidth())
+                } else if (sub.isLifetime) {
+                    InfoBanner("永久订阅不设截止日、周期、到期提醒或续订；买断金额仍会计入实付。")
+                } else if (sub.isUnknownMode) {
+                    InfoBanner("该订阅使用了当前客户端暂不支持的模式，已只读展示。", warning = true)
+                }
+            }
+
+            if (sub.notes.isNotBlank()) SectionCard(title = "备注") {
+                Text(sub.notes, color = colors.onBackground, fontSize = 14.sp)
+            }
+
+            SectionCard(title = "基本信息") {
+                InfoLine("类型 / 分类", listOf(sub.customType, sub.category).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "未设置" })
+                InfoLine("订阅模式", modeLabel)
+                InfoLine("计费周期", sub.periodLabel)
+                InfoLine("开始日期", sub.startDate?.let { it.take(10) } ?: "未设置")
+                InfoLine("到期日期", sub.expiryLabel)
+                if (sub.isRecurring) {
+                    InfoLine("自动续订", if (sub.autoRenew) "开启" else "关闭")
+                    InfoLine("按农历", if (sub.useLunar) "是" else "否")
+                    InfoLine("月底对齐", if (sub.endOfMonth) "是" else "否")
+                }
+                if (sub.isOnce) {
+                    InfoLine("到期处理", ExpiryAction.parse(sub.expiryAction)?.label ?: "保留记录")
+                    InfoLine("保留期限", "${sub.retentionDays ?: 7} 天")
+                }
+                InfoLine("版本 revision", sub.revision.toString())
+                if (!sub.processedAt.isNullOrBlank()) InfoLine("处理时间", sub.processedAt!!)
+                if (!sub.purgeAt.isNullOrBlank()) InfoLine("预计清理", sub.purgeAt!!)
+                InfoLine("订阅 ID", sub.id)
+            }
+
+            SectionCard(title = "提醒规则") {
+                if (sub.isLifetime) {
+                    Text("永久订阅不创建到期提醒。", color = colors.secondaryText, fontSize = 13.sp)
+                } else if (sub.reminderRules.isEmpty()) {
+                    Text(sub.reminderRulesSummary ?: "未单独设置规则，将使用服务端/旧版摘要或默认安排。", color = colors.secondaryText, fontSize = 13.sp)
+                } else {
+                    sub.reminderRules.forEach { rule ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(reminderLabel(rule), color = colors.onBackground, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                if (!rule.acknowledgedAt.isNullOrBlank()) Text("已确认 ${rule.acknowledgedAt}", color = colors.online, fontSize = 11.sp)
+                                else if (rule.type == "after_expiry") Text("逾期后触发，确认可停止（按 repeatUntil）", color = colors.amber, fontSize = 11.sp)
+                            }
+                            if (rule.id.isNotBlank() && rule.acknowledgedAt.isNullOrBlank() && rule.type == "after_expiry") {
+                                AppButton("确认", { actions.onAcknowledge(sub, rule.id) { _, _ -> } }, secondary = true)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                if (!sub.isLifetime) AppButton("编辑提醒规则", { showReminders = true }, Modifier.fillMaxWidth(), secondary = true)
+            }
+
+            SectionCard(title = "付款历史（${payments.size}）") {
+                if (payments.isEmpty()) {
+                    Text("暂无付款记录。", color = colors.secondaryText, fontSize = 13.sp)
+                } else {
+                    payments.forEach { payment ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { paymentId = payment.id }.padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(payment.date.take(10).ifBlank { "日期待确认" }, color = colors.onBackground, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                Text(listOf(payment.note, payment.id.take(10)).filter { it.isNotBlank() }.joinToString(" · "), color = colors.secondaryText, fontSize = 11.sp)
+                            }
+                            Text(formatAmount(payment.amount, payment.currency), color = colors.onBackground, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    val total = payments.filter { it.currency.equals(sub.currency, true) }.sumOf { it.amount }
+                    InfoLine("同币种历史合计", formatAmount(total, sub.currency))
+                }
+            }
+
+            SectionCard(title = "图标") {
+                val resolved = dev.sqdevs.substracker.domain.logic.resolveSubscriptionIcon(listOf(sub.name, sub.customType, sub.category), sub.iconState?.icon)
+                InfoLine("当前来源", sub.iconState?.icon?.let { when (it.mode) { "symbol" -> "手动图标"; "character" -> "自定义字符"; else -> if (it.color != null) "仅改颜色" else "自动匹配" } } ?: "自动匹配")
+                InfoLine("颜色", resolved.color)
+                if (!serverConflict?.let { "已与远端冲突，需选择采用远端或重新提交" }.isNullOrBlank()) {
+                    InfoBanner(serverConflict?.let { "图标与远端冲突（远端 revision ${it.revision}），请在弹窗中处理" } ?: "", warning = true)
+                }
+                Spacer(Modifier.height(8.dp))
+                AppButton("更换图标", { showIcon = true }, Modifier.fillMaxWidth(), secondary = true)
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun showRenewSub(sub: Subscription, show: Boolean): Subscription? = if (show) sub else null
+
+@Composable
+private fun InfoLine(label: String, value: String) {
+    val colors = AppTheme.colors
+    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+        Text(label, color = colors.secondaryText, fontSize = 13.sp, modifier = Modifier.width(110.dp))
+        Text(value, color = colors.onBackground, fontSize = 13.sp, modifier = Modifier.weight(1f))
+    }
+}
