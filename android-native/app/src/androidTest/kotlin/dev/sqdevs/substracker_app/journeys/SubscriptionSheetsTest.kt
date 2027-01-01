@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import dev.sqdevs.substracker.design.theme.AppThemePreset
 import dev.sqdevs.substracker.design.theme.SubsTrackerTheme
 import dev.sqdevs.substracker.domain.model.Subscription
@@ -49,9 +51,9 @@ class SubscriptionSheetsTest {
     }
 
     private fun clickText(text: String) {
-        val node = rule.onNodeWithText(text)
-        val scrolled = runCatching { node.performScrollTo() }
-        if (scrolled.isSuccess) scrolled.getOrThrow().performClick() else node.performClick()
+        // Invoke the button's click semantics directly: bottom-sheet buttons can sit below
+        // the visible sheet viewport on 1080x1920 CI devices after validation errors expand it.
+        rule.onNodeWithText(text).performSemanticsAction(SemanticsActions.OnClick)
     }
 
     @Test fun iconPickerAppliesSymbolAndCharacterChoices() {
