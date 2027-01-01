@@ -880,9 +880,9 @@ jobs:
           REC_PID=$!
           sleep 1
           set +e
-          echo "[$(date -u +%H:%M:%SZ)] Starting P3b testCloneRenewPaymentEditAndDelete"
+          echo "[$(date -u +%H:%M:%SZ)] Starting P3b + R2 once/icon-conflict UI tests"
           LOG_OUT="$RUNNER_TEMP/ios-p3b-evidence/logs/iphone-p3b-ui-tests.log"
-          python3 - "$LOG_OUT" "xcodebuild test-without-building -project SubsTrackerNative.xcodeproj -scheme SubsTrackerNative -configuration Debug -destination \"platform=iOS Simulator,id=$UDID\" -derivedDataPath \"$RUNNER_TEMP/dd-p3b\" -parallel-testing-enabled NO -test-timeouts-enabled YES -retry-tests-on-failure -test-iterations 2 -default-test-execution-time-allowance 900 -maximum-test-execution-time-allowance 1000 -only-testing:SubsTrackerNativeUITests/SubscriptionWriteJourney/testCloneRenewPaymentEditAndDelete -resultBundlePath \"$RUNNER_TEMP/ios-p3b-evidence/iphone-p3b-ui-tests.xcresult\"" <<'PY'
+          python3 - "$LOG_OUT" "xcodebuild test-without-building -project SubsTrackerNative.xcodeproj -scheme SubsTrackerNative -configuration Debug -destination \"platform=iOS Simulator,id=$UDID\" -derivedDataPath \"$RUNNER_TEMP/dd-p3b\" -parallel-testing-enabled NO -test-timeouts-enabled YES -retry-tests-on-failure -test-iterations 2 -default-test-execution-time-allowance 900 -maximum-test-execution-time-allowance 1000 -only-testing:SubsTrackerNativeUITests/SubscriptionWriteJourney/testCloneRenewPaymentEditAndDelete -only-testing:SubsTrackerNativeUITests/SubscriptionWriteJourney/testOnceAutoDeleteConfirmAndIconConflict -resultBundlePath \"$RUNNER_TEMP/ios-p3b-evidence/iphone-p3b-ui-tests.xcresult\"" <<'PY'
           import os, selectors, signal, subprocess, sys, time
           log_path = sys.argv[1]
           cmd = sys.argv[2]

@@ -241,4 +241,127 @@ final class SubscriptionWriteJourney: XCTestCase {
 
         XCTAssertTrue(app.navigationBars["订阅"].waitForExistence(timeout: 8))
     }
+
+    func testOnceAutoDeleteConfirmAndIconConflict() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-fixture", "--ui-test-modes-scenario"]
+        app.launch()
+
+        XCTAssertTrue(app.navigationBars["订阅"].waitForExistence(timeout: 12))
+
+        // 1. Disabled expired once(delete) -> reactivate requires explicit confirmation (top tab, no scroll)
+        let inactiveTab = app.buttons["quick_tab_inactive"]
+        XCTAssertTrue(inactiveTab.waitForExistence(timeout: 8))
+        inactiveTab.tap()
+
+        let expiredOnceRow = app.buttons["sub_row_sub-once-expired-1"]
+        XCTAssertTrue(expiredOnceRow.waitForExistence(timeout: 8))
+        expiredOnceRow.tap()
+
+        let moreBtn = app.buttons["detail_more_button"]
+        XCTAssertTrue(moreBtn.waitForExistence(timeout: 8))
+        moreBtn.tap()
+        let enableBtn = app.buttons["启用订阅"].firstMatch
+        XCTAssertTrue(enableBtn.waitForExistence(timeout: 6))
+        enableBtn.tap()
+
+        let reactAlert = app.alerts["启用已过期的一次性订阅？"]
+        XCTAssertTrue(reactAlert.waitForExistence(timeout: 8), "Expected expired once reactivation confirmation alert")
+        XCTAssertTrue(reactAlert.staticTexts.containing(NSPredicate(format: "label CONTAINS '移入回收站'")).firstMatch.exists)
+        snap("r2-03-once-expired-reactivate-confirm")
+
+        let confirmActivate = reactAlert.buttons["detail_confirm_expired_once_activate_button"].exists
+            ? reactAlert.buttons["detail_confirm_expired_once_activate_button"]
+            : reactAlert.buttons["确认启用"]
+        XCTAssertTrue(confirmActivate.waitForExistence(timeout: 4))
+        confirmActivate.tap()
+
+        let feedback = app.staticTexts["detail_feedback_banner"]
+        XCTAssertTrue(feedback.waitForExistence(timeout: 8))
+        XCTAssertTrue(feedback.label.contains("已启用"), "Actual feedback: \(feedback.label)")
+        snap("r2-04-once-reactivated")
+
+        // Return to list and switch back to active tab
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["订阅"].waitForExistence(timeout: 8))
+        let allActiveTab = app.buttons["quick_tab_allActive"]
+        XCTAssertTrue(allActiveTab.waitForExistence(timeout: 8))
+        allActiveTab.tap()
+
+        // 2. Icon 409 conflict real UI flow (server at rev 2, client at rev 1)
+        let sharedRow = app.buttons["sub_row_sub-shared-1"]
+        XCTAssertTrue(sharedRow.waitForExistence(timeout: 8))
+        sharedRow.tap()
+
+        let detailIconBtn = app.buttons["detail_icon_button"]
+        XCTAssertTrue(detailIconBtn.waitForExistence(timeout: 8))
+        detailIconBtn.tap()
+
+        let playChoice = app.buttons["icon_choice_play"]
+        XCTAssertTrue(playChoice.waitForExistence(timeout: 8))
+        playChoice.tap()
+        app.buttons["icon_confirm"].tap()
+
+        let conflictAlert = app.alerts["图标已被其他设备更新"]
+        XCTAssertTrue(conflictAlert.waitForExistence(timeout: 10), "Expected real HTTP 409 icon conflict alert")
+        XCTAssertTrue(conflictAlert.buttons["采用服务器版本"].exists)
+        XCTAssertTrue(conflictAlert.buttons["保留本机覆盖"].exists)
+        snap("r2-05-icon-conflict-409")
+
+        conflictAlert.buttons["保留本机覆盖"].tap()
+        XCTAssertTrue(playChoice.waitForNonExistence(timeout: 10))
+        let syncedBanner = app.staticTexts["detail_feedback_banner"]
+        XCTAssertTrue(syncedBanner.waitForExistence(timeout: 8))
+        XCTAssertTrue(syncedBanner.label.contains("图标已同步"), "Actual feedback: \(syncedBanner.label)")
+        snap("r2-06-icon-conflict-resolved")
+
+        // Back to list for creating once subscription
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["订阅"].waitForExistence(timeout: 8))
+
+        // 3. Create once subscription -> auto-delete confirm (cancel once, then confirm)
+        XCTAssertTrue(app.buttons["sub_add_button"].waitForExistence(timeout: 8))
+        app.buttons["sub_add_button"].tap()
+        sleep(1)
+        let nameField = app.textFields["editor_name_field"]
+        focusAndType(nameField, "UI-一次性流量券", in: app)
+        if app.keyboards.firstMatch.exists {
+            app.navigationBars.firstMatch.tap()
+        }
+
+        let modePicker = app.segmentedControls["editor_mode_picker"]
+        scrollToElement(modePicker, in: app, maxSwipes: 4)
+        XCTAssertTrue(modePicker.waitForExistence(timeout: 8))
+        modePicker.buttons["一次性"].tap()
+        sleep(1)
+
+        let saveBtn = app.buttons["editor_save_button"]
+        XCTAssertTrue(saveBtn.waitForExistence(timeout: 8))
+        saveBtn.tap()
+
+        let onceAlert = app.alerts["到期后移入回收站？"]
+        XCTAssertTrue(onceAlert.waitForExistence(timeout: 8), "Expected once auto-delete confirmation alert")
+        snap("r2-01-once-delete-confirm")
+
+        // Cancel must keep user inside editor without submitting
+        onceAlert.buttons["取消"].tap()
+        XCTAssertTrue(onceAlert.waitForNonExistence(timeout: 6))
+        XCTAssertTrue(saveBtn.exists, "Canceling once auto-delete alert must stay in editor")
+
+        // Save again and confirm auto-delete
+        saveBtn.tap()
+        XCTAssertTrue(onceAlert.waitForExistence(timeout: 8))
+        let confirmDeleteBtn = onceAlert.buttons["editor_confirm_once_delete_button"].exists
+            ? onceAlert.buttons["editor_confirm_once_delete_button"]
+            : onceAlert.buttons["确认自动删除"]
+        XCTAssertTrue(confirmDeleteBtn.waitForExistence(timeout: 4))
+        confirmDeleteBtn.tap()
+
+        XCTAssertTrue(app.navigationBars["订阅"].waitForExistence(timeout: 12))
+        let onceCreatedLabel = app.staticTexts["UI-一次性流量券"]
+        scrollToElement(onceCreatedLabel, in: app, maxSwipes: 6)
+        XCTAssertTrue(onceCreatedLabel.waitForExistence(timeout: 8))
+        snap("r2-02-once-created")
+    }
 }

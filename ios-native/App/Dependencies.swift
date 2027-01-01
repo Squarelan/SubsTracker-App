@@ -437,6 +437,7 @@ final class AppDependencies: ObservableObject {
         let isLockTest = coldLock || coldLockAutoSuccess || arguments.contains("--ui-test-lock")
         let isBUnauth = arguments.contains("--ui-test-b-unauth")
         let isSlowSwitch = arguments.contains("--ui-test-slow-switch")
+        let modesScenario = arguments.contains("--ui-test-modes-scenario")
         let showWidthControls = arguments.contains("--ui-test-window-width-controls")
         let initialWidth: CGFloat? = arguments.first(where: { $0.hasPrefix("--ui-test-window-width=") })
             .flatMap { Double($0.replacingOccurrences(of: "--ui-test-window-width=", with: "")) }
@@ -492,7 +493,7 @@ final class AppDependencies: ObservableObject {
             }
         }
 
-        FixtureBackendStore.shared.reset()
+        FixtureBackendStore.shared.reset(modesScenario: modesScenario)
         FixtureURLProtocol.resetState(offline: isOfflineSnapshot, slowSwitch: isSlowSwitch)
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [FixtureURLProtocol.self]
@@ -599,6 +600,9 @@ final class FixtureBackendStore: @unchecked Sendable {
     private let lock = NSLock()
     private var dataA: BootstrapData!
     private var dataB: BootstrapData!
+    private var trashedA: [SubscriptionHistoryItem] = []
+    private var archivedA: [SubscriptionHistoryItem] = []
+    private var serverIconRevisions: [String: (rev: Int, pref: SubscriptionIconPreference)] = [:]
     private var createSeq = 0
     private var paymentSeq = 0
 
@@ -606,14 +610,140 @@ final class FixtureBackendStore: @unchecked Sendable {
         reset()
     }
 
-    func reset() {
+    func reset(modesScenario: Bool = false) {
         lock.lock()
         defer { lock.unlock() }
         let dec = JSONDecoder()
         dataA = try! dec.decode(BootstrapEnvelope.self, from: Data(Self.bootstrapAJSON.utf8)).data!
         dataB = try! dec.decode(BootstrapEnvelope.self, from: Data(Self.bootstrapBJSON.utf8)).data!
+        trashedA = []
+        archivedA = []
+        serverIconRevisions = [:]
         createSeq = 0
         paymentSeq = 0
+        if modesScenario {
+            let caps = BootstrapCapabilities(
+                subscriptionIcons: true,
+                subscriptionModes: SubscriptionModesCapability(
+                    version: 1,
+                    modes: ["cycle", "reset", "once", "lifetime"],
+                    actions: ["delete", "archive", "keep"],
+                    retentionDays: 7,
+                    automationReady: true,
+                    serverNow: "2026-12-28T05:00:00Z",
+                    timezone: "Asia/Shanghai"
+                )
+            )
+            var subs = dataA.subscriptions.map { sub -> Subscription in
+                if sub.id == "sub-shared-1" {
+                    return Subscription(
+                        id: sub.id, name: sub.name, subscriptionMode: sub.subscriptionMode, customType: sub.customType,
+                        category: sub.category, startDate: sub.startDate, expiryDate: sub.expiryDate, expiryDay: sub.expiryDay,
+                        periodValue: sub.periodValue, periodUnit: sub.periodUnit, endOfMonth: sub.endOfMonth,
+                        notes: sub.notes, amount: sub.amount, currency: sub.currency, lastPaymentDate: sub.lastPaymentDate,
+                        paymentHistory: sub.paymentHistory, isActive: sub.isActive, autoRenew: sub.autoRenew,
+                        useLunar: sub.useLunar, expiryAction: sub.expiryAction, retentionDays: sub.retentionDays,
+                        lifecycleState: sub.lifecycleState, revision: sub.revision, processedAt: sub.processedAt,
+                        purgeAt: sub.purgeAt, reminderRules: sub.reminderRules,
+                        reminderRulesSummary: sub.reminderRulesSummary, reminderUnit: sub.reminderUnit,
+                        reminderValue: sub.reminderValue,
+                        iconState: SubscriptionIconState(revision: 1, icon: .symbol("cloud", color: "blue"))
+                    )
+                }
+                return sub
+            }
+            // Server already advanced sub-shared-1 icon to rev 2 so first UI edit triggers real 409 conflict
+            serverIconRevisions["sub-shared-1"] = (rev: 2, pref: .symbol("music", color: "green"))
+            subs.append(
+                Subscription(
+                    id: "sub-once-expired-1",
+                    name: "A-已过期一次性券",
+                    subscriptionMode: "once",
+                    customType: "券",
+                    category: "流媒体",
+                    startDate: "2026-12-01",
+                    expiryDate: "2026-12-20T00:00:00Z",
+                    expiryDay: "2026-12-20",
+                    notes: "已停用且已过期的一次性订阅",
+                    amount: 19.9,
+                    currency: "CNY",
+                    isActive: false,
+                    autoRenew: false,
+                    useLunar: false,
+                    expiryAction: "delete",
+                    retentionDays: 7,
+                    lifecycleState: "normal",
+                    revision: 2
+                )
+            )
+            dataA = BootstrapData(
+                version: dataA.version,
+                serverTime: dataA.serverTime,
+                timezone: dataA.timezone,
+                config: dataA.config,
+                categories: dataA.categories,
+                subscriptions: subs,
+                capabilities: caps
+            )
+            trashedA = [
+                SubscriptionHistoryItem(
+                    subscription: Subscription(
+                        id: "sub-trashed-once-1",
+                        name: "A-过期流量券",
+                        subscriptionMode: "once",
+                        customType: "流量",
+                        category: "云服务",
+                        startDate: "2026-12-01",
+                        expiryDate: "2026-12-26T00:00:00Z",
+                        expiryDay: "2026-12-26",
+                        amount: 12.0,
+                        currency: "CNY",
+                        isActive: true,
+                        autoRenew: false,
+                        expiryAction: "delete",
+                        retentionDays: 7,
+                        lifecycleState: "trashed",
+                        revision: 3,
+                        processedAt: "2026-12-27T00:00:00Z",
+                        purgeAt: "2027-01-03T00:00:00Z"
+                    ),
+                    lifecycleState: "trashed",
+                    revision: 3,
+                    processedAt: "2026-12-27T00:00:00Z",
+                    purgeAt: "2027-01-03T00:00:00Z",
+                    retentionDays: 7,
+                    canRestore: true
+                )
+            ]
+            archivedA = [
+                SubscriptionHistoryItem(
+                    subscription: Subscription(
+                        id: "sub-archived-once-1",
+                        name: "A-已归档季卡",
+                        subscriptionMode: "once",
+                        customType: "会员",
+                        category: "流媒体",
+                        startDate: "2026-09-01",
+                        expiryDate: "2026-12-01T00:00:00Z",
+                        expiryDay: "2026-12-01",
+                        amount: 45.0,
+                        currency: "CNY",
+                        isActive: true,
+                        autoRenew: false,
+                        expiryAction: "archive",
+                        lifecycleState: "archived",
+                        revision: 2,
+                        processedAt: "2026-12-02T00:00:00Z"
+                    ),
+                    lifecycleState: "archived",
+                    revision: 2,
+                    processedAt: "2026-12-02T00:00:00Z",
+                    purgeAt: nil,
+                    retentionDays: nil,
+                    canRestore: true
+                )
+            ]
+        }
     }
 
     private func get(_ isB: Bool) -> BootstrapData { isB ? dataB : dataA }
@@ -652,13 +782,18 @@ final class FixtureBackendStore: @unchecked Sendable {
         guard let obj = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else {
             return (400, Data(#"{"success":false,"message":"无效请求体"}"#.utf8))
         }
+        let reqMode = (obj["subscriptionMode"] as? String) ?? "cycle"
+        let reqAction = obj["expiryAction"] as? String
+        if reqMode == "once" && reqAction == "delete" && (obj["deleteConfirmed"] as? Bool) != true {
+            return (422, Data(#"{"success":false,"code":"DELETE_CONFIRM_REQUIRED","message":"启用自动删除或提前清理日期前必须显式确认"}"#.utf8))
+        }
         createSeq += 1
         let newID = "sub-created-\(createSeq)"
         let sub = decodeSubscription(id: newID, obj: obj, existingPayments: [])
         var current = get(isB)
         var list = current.subscriptions
         list.append(sub)
-        set(isB, BootstrapData(version: current.version, serverTime: current.serverTime, timezone: current.timezone, config: current.config, categories: current.categories, subscriptions: list))
+        set(isB, BootstrapData(version: current.version, serverTime: current.serverTime, timezone: current.timezone, config: current.config, categories: current.categories, subscriptions: list, capabilities: current.capabilities))
         return wrapSubscriptionResponse(sub)
     }
 
@@ -673,10 +808,15 @@ final class FixtureBackendStore: @unchecked Sendable {
             return (400, Data(#"{"success":false,"message":"无效请求体"}"#.utf8))
         }
         let existing = current.subscriptions[idx]
-        let updated = decodeSubscription(id: id, obj: obj, existingPayments: existing.paymentHistory)
+        let reqMode = (obj["subscriptionMode"] as? String) ?? existing.subscriptionMode
+        let reqAction = (obj["expiryAction"] as? String) ?? existing.expiryAction
+        if reqMode == "once" && reqAction == "delete" && (existing.subscriptionMode != "once" || existing.expiryAction != "delete") && (obj["deleteConfirmed"] as? Bool) != true {
+            return (422, Data(#"{"success":false,"code":"DELETE_CONFIRM_REQUIRED","message":"启用自动删除或提前清理日期前必须显式确认"}"#.utf8))
+        }
+        let updated = decodeSubscription(id: id, obj: obj, existingPayments: existing.paymentHistory, existingIconState: existing.iconState)
         var list = current.subscriptions
         list[idx] = updated
-        set(isB, BootstrapData(version: current.version, serverTime: current.serverTime, timezone: current.timezone, config: current.config, categories: current.categories, subscriptions: list))
+        set(isB, BootstrapData(version: current.version, serverTime: current.serverTime, timezone: current.timezone, config: current.config, categories: current.categories, subscriptions: list, capabilities: current.capabilities))
         return wrapSubscriptionResponse(updated)
     }
 
@@ -766,18 +906,144 @@ final class FixtureBackendStore: @unchecked Sendable {
         let obj = (try? JSONSerialization.jsonObject(with: body) as? [String: Any]) ?? [:]
         let old = current.subscriptions[idx]
         let nextActive = (obj["isActive"] as? Bool) ?? !old.isActive
+        let expDay = old.expiryDay ?? String(old.expiryDate.prefix(10))
+        if !old.isActive && nextActive && old.isOnce && old.expiryAction == "delete" && expDay < "2026-12-28" && (obj["deleteConfirmed"] as? Bool) != true {
+            return (422, Data(#"{"success":false,"code":"DELETE_CONFIRM_REQUIRED","message":"该一次性订阅已过期，确认后启用可能立即移入回收站"}"#.utf8))
+        }
         let updated = Subscription(
             id: old.id, name: old.name, subscriptionMode: old.subscriptionMode, customType: old.customType,
-            category: old.category, startDate: old.startDate, expiryDate: old.expiryDate,
+            category: old.category, startDate: old.startDate, expiryDate: old.expiryDate, expiryDay: old.expiryDay,
             periodValue: old.periodValue, periodUnit: old.periodUnit, endOfMonth: old.endOfMonth,
             notes: old.notes, amount: old.amount, currency: old.currency, lastPaymentDate: old.lastPaymentDate,
             paymentHistory: old.paymentHistory, isActive: nextActive, autoRenew: old.autoRenew,
-            useLunar: old.useLunar, reminderRules: old.reminderRules
+            useLunar: old.useLunar, expiryAction: old.expiryAction, retentionDays: old.retentionDays,
+            lifecycleState: old.lifecycleState, revision: old.revision + 1, reminderRules: old.reminderRules,
+            iconState: old.iconState
         )
         var list = current.subscriptions
         list[idx] = updated
-        set(isB, BootstrapData(version: current.version, serverTime: current.serverTime, timezone: current.timezone, config: current.config, categories: current.categories, subscriptions: list))
+        set(isB, BootstrapData(version: current.version, serverTime: current.serverTime, timezone: current.timezone, config: current.config, categories: current.categories, subscriptions: list, capabilities: current.capabilities))
         return (200, Data(#"{"success":true}"#.utf8))
+    }
+
+    func listHistory(isB: Bool, state: String, query: String?) -> (Int, Data) {
+        lock.lock()
+        defer { lock.unlock() }
+        let source: [SubscriptionHistoryItem]
+        if isB {
+            source = []
+        } else {
+            source = state == "trashed" ? trashedA : archivedA
+        }
+        let q = query?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+        let filtered = q.isEmpty ? source : source.filter {
+            $0.name.lowercased().contains(q) || $0.subscription.category.lowercased().contains(q)
+        }
+        let page = SubscriptionHistoryPage(
+            state: state == "trashed" ? "trashed" : "archived",
+            items: filtered,
+            nextCursor: nil,
+            serverNow: "2026-12-28T05:00:00Z",
+            retentionDays: 7,
+            timezone: get(isB).timezone
+        )
+        return (200, (try? JSONEncoder().encode(page)) ?? Data(#"{"state":"trashed","items":[]}"#.utf8))
+    }
+
+    func restoreHistory(isB: Bool, id: String, body: Data) -> (Int, Data) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !isB else {
+            return (404, Data(#"{"success":false,"message":"记录不存在"}"#.utf8))
+        }
+        let obj = (try? JSONSerialization.jsonObject(with: body) as? [String: Any]) ?? [:]
+        let expectedRev = obj["expectedRevision"] as? Int
+        let found: SubscriptionHistoryItem?
+        if let idx = trashedA.firstIndex(where: { $0.id == id }) {
+            let item = trashedA[idx]
+            if let expectedRev, expectedRev != item.revision {
+                return (409, Data(#"{"success":false,"code":"REVISION_CONFLICT","message":"记录状态已变更"}"#.utf8))
+            }
+            found = trashedA.remove(at: idx)
+        } else if let idx = archivedA.firstIndex(where: { $0.id == id }) {
+            let item = archivedA[idx]
+            if let expectedRev, expectedRev != item.revision {
+                return (409, Data(#"{"success":false,"code":"REVISION_CONFLICT","message":"记录状态已变更"}"#.utf8))
+            }
+            found = archivedA.remove(at: idx)
+        } else {
+            found = nil
+        }
+        guard let item = found else {
+            return (404, Data(#"{"success":false,"message":"记录不存在"}"#.utf8))
+        }
+        let s = item.subscription
+        let restored = Subscription(
+            id: s.id, name: s.name, subscriptionMode: s.subscriptionMode, customType: s.customType,
+            category: s.category, startDate: s.startDate, expiryDate: s.expiryDate, expiryDay: s.expiryDay,
+            periodValue: s.periodValue, periodUnit: s.periodUnit, endOfMonth: s.endOfMonth,
+            notes: s.notes, amount: s.amount, currency: s.currency, lastPaymentDate: s.lastPaymentDate,
+            paymentHistory: s.paymentHistory, isActive: true, autoRenew: false,
+            useLunar: false, expiryAction: "keep", retentionDays: nil,
+            lifecycleState: "normal", revision: item.revision + 1, reminderRules: s.reminderRules,
+            iconState: s.iconState
+        )
+        let current = get(false)
+        var list = current.subscriptions
+        list.append(restored)
+        set(false, BootstrapData(version: current.version, serverTime: current.serverTime, timezone: current.timezone, config: current.config, categories: current.categories, subscriptions: list, capabilities: current.capabilities))
+        return wrapSubscriptionResponse(restored)
+    }
+
+    func putIcon(isB: Bool, id: String, body: Data) -> (Int, Data) {
+        lock.lock()
+        defer { lock.unlock() }
+        var current = get(isB)
+        guard let idx = current.subscriptions.firstIndex(where: { $0.id == id }) else {
+            return (404, Data(#"{"success":false,"message":"订阅不存在"}"#.utf8))
+        }
+        let obj = (try? JSONSerialization.jsonObject(with: body) as? [String: Any]) ?? [:]
+        let expectedRev = (obj["expectedRevision"] as? Int) ?? 0
+        guard let iconObj = obj["icon"],
+              let iconData = try? JSONSerialization.data(withJSONObject: iconObj),
+              let pref = try? JSONDecoder().decode(SubscriptionIconPreference.self, from: iconData) else {
+            return (422, Data(#"{"success":false,"message":"图标参数无效"}"#.utf8))
+        }
+        let old = current.subscriptions[idx]
+        let serverInfo = serverIconRevisions[id] ?? (rev: old.iconState?.revision ?? 0, pref: old.iconState?.icon ?? .auto())
+        if expectedRev != serverInfo.rev {
+            let state = SubscriptionIconState(revision: serverInfo.rev, icon: serverInfo.pref)
+            struct ConflictEnv: Encodable {
+                let success: Bool
+                let code: String
+                let message: String
+                let iconState: SubscriptionIconState
+            }
+            let payload = ConflictEnv(
+                success: false,
+                code: "revision_conflict",
+                message: "图标已被其他设备更新",
+                iconState: state
+            )
+            return (409, (try? JSONEncoder().encode(payload)) ?? Data())
+        }
+        let nextState = SubscriptionIconState(revision: serverInfo.rev + 1, icon: pref)
+        serverIconRevisions[id] = (rev: nextState.revision, pref: pref)
+        let updated = Subscription(
+            id: old.id, name: old.name, subscriptionMode: old.subscriptionMode, customType: old.customType,
+            category: old.category, startDate: old.startDate, expiryDate: old.expiryDate, expiryDay: old.expiryDay,
+            periodValue: old.periodValue, periodUnit: old.periodUnit, endOfMonth: old.endOfMonth,
+            notes: old.notes, amount: old.amount, currency: old.currency, lastPaymentDate: old.lastPaymentDate,
+            paymentHistory: old.paymentHistory, isActive: old.isActive, autoRenew: old.autoRenew,
+            useLunar: old.useLunar, expiryAction: old.expiryAction, retentionDays: old.retentionDays,
+            lifecycleState: old.lifecycleState, revision: old.revision, reminderRules: old.reminderRules,
+            iconState: nextState
+        )
+        var list = current.subscriptions
+        list[idx] = updated
+        set(isB, BootstrapData(version: current.version, serverTime: current.serverTime, timezone: current.timezone, config: current.config, categories: current.categories, subscriptions: list, capabilities: current.capabilities))
+        struct OkEnv: Encodable { let success: Bool; let iconState: SubscriptionIconState }
+        return (200, (try? JSONEncoder().encode(OkEnv(success: true, iconState: nextState))) ?? Data())
     }
 
     func createCategory(isB: Bool, body: Data) -> (Int, Data) {
@@ -858,9 +1124,10 @@ final class FixtureBackendStore: @unchecked Sendable {
         return (200, Data(#"{"success":true}"#.utf8))
     }
 
-    private func decodeSubscription(id: String, obj: [String: Any], existingPayments: [PaymentRecord]) -> Subscription {
+    private func decodeSubscription(id: String, obj: [String: Any], existingPayments: [PaymentRecord], existingIconState: SubscriptionIconState? = nil) -> Subscription {
         let expRaw = (obj["expiryDate"] as? String) ?? "2027-01-27"
         let expISO = expRaw.contains("T") ? expRaw : "\(expRaw)T00:00:00Z"
+        let expDay = String(expRaw.prefix(10))
         let amount = obj["amount"] as? Double
         var rules: [ReminderRule] = []
         if let rawRules = obj["reminderRules"],
@@ -868,14 +1135,18 @@ final class FixtureBackendStore: @unchecked Sendable {
            let decodedRules = try? JSONDecoder().decode([ReminderRule].self, from: rData) {
             rules = decodedRules
         }
+        let mode = (obj["subscriptionMode"] as? String) ?? "cycle"
+        let expiryAction = mode == "once" ? ((obj["expiryAction"] as? String) ?? "keep") : nil
+        let retentionDays = (mode == "once" && expiryAction == "delete") ? ((obj["retentionDays"] as? Int) ?? 7) : nil
         return Subscription(
             id: id,
             name: (obj["name"] as? String) ?? "",
-            subscriptionMode: (obj["subscriptionMode"] as? String) ?? "cycle",
+            subscriptionMode: mode,
             customType: (obj["customType"] as? String) ?? "",
             category: (obj["category"] as? String) ?? "",
             startDate: obj["startDate"] as? String,
-            expiryDate: expISO,
+            expiryDate: mode == "lifetime" ? "" : expISO,
+            expiryDay: mode == "lifetime" ? nil : expDay,
             periodValue: (obj["periodValue"] as? Int) ?? 1,
             periodUnit: (obj["periodUnit"] as? String) ?? "month",
             endOfMonth: (obj["endOfMonth"] as? Bool) ?? false,
@@ -886,7 +1157,12 @@ final class FixtureBackendStore: @unchecked Sendable {
             isActive: (obj["isActive"] as? Bool) ?? true,
             autoRenew: (obj["autoRenew"] as? Bool) ?? true,
             useLunar: (obj["useLunar"] as? Bool) ?? false,
-            reminderRules: rules
+            expiryAction: expiryAction,
+            retentionDays: retentionDays,
+            lifecycleState: "normal",
+            revision: ((obj["expectedRevision"] as? Int) ?? 0) + 1,
+            reminderRules: rules,
+            iconState: existingIconState
         )
     }
 
@@ -1409,6 +1685,15 @@ private final class FixtureURLProtocol: URLProtocol {
             return
         }
 
+        if path == "/api/subscription-history" && method == "GET" {
+            let qItems = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            let state = qItems.first(where: { $0.name == "state" })?.value ?? "archived"
+            let q = qItems.first(where: { $0.name == "q" })?.value
+            let (st, data) = FixtureBackendStore.shared.listHistory(isB: isB, state: state, query: q)
+            sendData(url: url, status: st, data: data)
+            return
+        }
+
         if path == "/api/subscriptions" && method == "POST" {
             let (st, data) = FixtureBackendStore.shared.createSubscription(isB: isB, body: bodyData)
             sendData(url: url, status: st, data: data)
@@ -1465,6 +1750,18 @@ private final class FixtureURLProtocol: URLProtocol {
                 case "toggle-status":
                     let (st, data) = FixtureBackendStore.shared.toggleStatus(isB: isB, id: id, body: bodyData)
                     sendData(url: url, status: st, data: data)
+                    return
+                case "restore":
+                    let (st, data) = FixtureBackendStore.shared.restoreHistory(isB: isB, id: id, body: bodyData)
+                    sendData(url: url, status: st, data: data)
+                    return
+                case "icon":
+                    if method == "PUT" {
+                        let (st, data) = FixtureBackendStore.shared.putIcon(isB: isB, id: id, body: bodyData)
+                        sendData(url: url, status: st, data: data)
+                        return
+                    }
+                    sendData(url: url, status: 404, data: Data(#"{"success":false,"message":"not found"}"#.utf8))
                     return
                 case "test-notify":
                     sendData(url: url, status: 200, data: Data(#"{"success":true,"message":"测试通知已发送"}"#.utf8))

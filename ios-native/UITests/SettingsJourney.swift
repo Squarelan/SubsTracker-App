@@ -123,4 +123,62 @@ final class SettingsJourney: XCTestCase {
         sleep(1)
         snap("p6-06-about-update")
     }
+
+    func testTrashHistorySearchAndRestore() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-fixture", "--ui-test-modes-scenario"]
+        app.launch()
+
+        XCTAssertTrue(app.navigationBars["订阅"].waitForExistence(timeout: 12))
+
+        // 1. Open Settings -> Archived & Trash
+        app.tabBars.buttons["设置"].tap()
+        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 15))
+        let historyLink = app.buttons["settings_history_link"]
+        for _ in 0..<5 where !(historyLink.exists && historyLink.isHittable) {
+            app.swipeUp()
+        }
+        XCTAssertTrue(historyLink.waitForExistence(timeout: 10))
+        historyLink.tap()
+
+        // 2. Verify archived item appears, then switch segmented picker to Trash
+        XCTAssertTrue(app.staticTexts["A-已归档季卡"].waitForExistence(timeout: 10))
+        let statePicker = app.segmentedControls["history_state_picker"]
+        XCTAssertTrue(statePicker.waitForExistence(timeout: 8))
+        statePicker.buttons["回收站"].tap()
+
+        let trashedName = app.staticTexts["A-过期流量券"]
+        XCTAssertTrue(trashedName.waitForExistence(timeout: 10))
+        let restoreBtn = app.buttons["history_restore_sub-trashed-once-1"]
+        XCTAssertTrue(restoreBtn.waitForExistence(timeout: 8))
+        snap("r2-07-trash-list")
+
+        // 3. Trigger restore confirmation alert & confirm
+        restoreBtn.tap()
+        let restoreAlert = app.alerts["恢复订阅"]
+        XCTAssertTrue(restoreAlert.waitForExistence(timeout: 8))
+        XCTAssertTrue(restoreAlert.staticTexts.containing(NSPredicate(format: "label CONTAINS '不会再次自动删除'")).firstMatch.exists)
+        snap("r2-08-trash-restore-confirm")
+
+        let confirmBtn = restoreAlert.buttons["history_confirm_restore_button"].exists
+            ? restoreAlert.buttons["history_confirm_restore_button"]
+            : restoreAlert.buttons["确认恢复"]
+        XCTAssertTrue(confirmBtn.waitForExistence(timeout: 4))
+        confirmBtn.tap()
+
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS '已恢复并改为保留记录'")).firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(restoreBtn.waitForNonExistence(timeout: 8))
+        snap("r2-09-trash-restored")
+
+        // 4. Verify restored item is back in active subscriptions list
+        app.tabBars.buttons["订阅"].tap()
+        XCTAssertTrue(app.navigationBars["订阅"].waitForExistence(timeout: 10))
+        let restoredRow = app.buttons["sub_row_sub-trashed-once-1"]
+        for _ in 0..<6 where !(restoredRow.exists && restoredRow.isHittable) {
+            app.swipeUp()
+        }
+        XCTAssertTrue(restoredRow.waitForExistence(timeout: 10))
+        snap("r2-10-restored-in-list")
+    }
 }
