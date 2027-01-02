@@ -411,11 +411,11 @@ jobs:
           working-directory: android-native
           script: |
             adb shell getprop ro.build.version.sdk
+            mkdir -p app/build/iosref-api24-xml/auth app/build/iosref-api24-xml/isolation
             ./gradlew --no-daemon -PiosParity=true :app:connectedQaAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=dev.sqdevs.substracker_app.journeys.AuthJourneyTest
-            mkdir -p app/build/iosref-api24-xml
-            cp -r app/build/outputs/androidTest-results/connected/qa/. app/build/iosref-api24-xml/
+            cp -r app/build/outputs/androidTest-results/connected/qa/. app/build/iosref-api24-xml/auth/
             ./gradlew --no-daemon -PiosParity=true :app:connectedQaAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=dev.sqdevs.substracker_app.journeys.ParityBuildIsolationTest
-            cp -r app/build/outputs/androidTest-results/connected/qa/. app/build/iosref-api24-xml/
+            cp -r app/build/outputs/androidTest-results/connected/qa/. app/build/iosref-api24-xml/isolation/
       - name: Require executed passing API 24 iosref tests
         run: |
           python3 - <<'PY'

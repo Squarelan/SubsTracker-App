@@ -185,49 +185,76 @@ class ParityFixtureServer(
                 }
             }
 
-            // Seed logs
+            // Seed logs (matching both HttpApi canonical keys and legacy keys)
             notifyLogs.add(
                 JSONObject().apply {
                     put("id", "nl-1")
+                    put("key", "nl-1")
                     put("subscriptionId", "sub-3")
+                    put("subId", "sub-3")
+                    put("ruleId", "r-overdue-1")
                     put("title", "A 逾期提醒失败")
                     put("channel", "webhook")
                     put("status", "failed")
                     put("createdAt", "2026-12-28T03:00:00Z")
+                    put("timestamp", "2026-12-28T03:00:00Z")
+                    put("content", "投递目标 https://api.example.com/hook?token=secret-tok&key=abc 错误: HTTP 502 Bad Gateway {\"token\":\"secret-tok\",\"status\":502}")
+                    put("error", "HTTP 502 Bad Gateway {\"token\":\"secret-tok\",\"status\":502}")
                     put("message", "投递目标 https://api.example.com/hook?token=secret-tok&key=abc 错误: HTTP 502 Bad Gateway {\"token\":\"secret-tok\",\"status\":502}")
                 }
             )
             notifyLogs.add(
                 JSONObject().apply {
                     put("id", "nl-2")
+                    put("key", "nl-2")
                     put("subscriptionId", "sub-shared-1")
+                    put("subId", "sub-shared-1")
+                    put("ruleId", "r1")
                     put("title", "A 到期提醒已发送")
                     put("channel", "bark")
                     put("status", "success")
                     put("createdAt", "2026-12-27T09:00:00Z")
+                    put("timestamp", "2026-12-27T09:00:00Z")
+                    put("content", "已推送至 Bark")
                     put("message", "已推送至 Bark")
                 }
             )
             notifyLogs.add(
                 JSONObject().apply {
                     put("id", "nl-3")
+                    put("key", "nl-3")
                     put("subscriptionId", "sub-2")
+                    put("subId", "sub-2")
                     put("title", "A 续订提醒已发送")
                     put("channel", "telegram")
                     put("status", "success")
                     put("createdAt", "2026-12-26T09:00:00Z")
+                    put("timestamp", "2026-12-26T09:00:00Z")
+                    put("content", "Telegram 送达")
                     put("message", "Telegram 送达")
                 }
             )
             schedulerLogs.add(
                 JSONObject().apply {
                     put("id", "sl-1")
+                    put("key", "sl-1")
                     put("runAt", "2026-12-28T05:00:00Z")
+                    put("startedAt", "2026-12-28T05:00:00Z")
+                    put("finishedAt", "2026-12-28T05:00:01Z")
+                    put("timezone", "Asia/Shanghai")
+                    put("currentHour", "13:00")
+                    put("configuredHours", JSONArray(listOf("09:00", "18:00")))
+                    put("inWindow", true)
                     put("status", "ok")
                     put("checkedCount", subscriptions.count { it.optBoolean("isActive", true) })
+                    put("matchedCount", 3)
+                    put("dedupedCount", 0)
+                    put("autoRenewedCount", 1)
                     put("sentCount", 2)
                     put("failedCount", 1)
+                    put("sendResult", JSONObject().put("attempted", 3).put("successCount", 2).put("failedCount", 1))
                     put("durationMs", 142)
+                    put("reason", "定期检查完成")
                     put("summary", "检查活跃订阅并完成调度")
                 }
             )

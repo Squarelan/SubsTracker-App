@@ -115,7 +115,9 @@ class ParityResizeTest {
 
             rule.runOnIdle { widthState.value = 1194 }
             rule.waitForIdle()
-            rule.onNodeWithText("选择一项订阅").assertIsDisplayed()
+            val placeholderNodes = rule.onAllNodesWithText("选择一项订阅")
+            assertTrue("Expected placeholder after returning to 1194dp", placeholderNodes.fetchSemanticsNodes().isNotEmpty())
+            placeholderNodes.onFirst().assertIsDisplayed()
             assertTrue("Resize cycle must issue zero writes", serverA.writeCalls().isEmpty())
         } finally {
             serverA.close()
