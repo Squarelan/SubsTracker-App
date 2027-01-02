@@ -1,0 +1,11 @@
+Preview5 -> Preview6 overlay (same preview keystore, final Preview6 APK)
+preview5 apk: 2.0.0-native.preview.5-qa (versionCode 3005), seeded subs_theme_mode=dark via MainActivityGlassCaptureTest
+preview6 apk: 2.0.0-native.preview.6-qa (versionCode 3006), sha256 6455cf5544c8c055d2e076288b70374d4d49fe4418749982fe765fd90ad50325
+adb install -r: Success
+firstInstallTime before:       firstInstallTime=2027-01-02 15:33:26
+firstInstallTime after :       firstInstallTime=2027-01-02 15:33:26
+DataStore sha256 before: c2678e9a8d033047c3af40376dffcc2e9ee073afc3c195045ce644c8da693292  files/datastore/substracker_native.preferences_pb
+DataStore sha256 after : c2678e9a8d033047c3af40376dffcc2e9ee073afc3c195045ce644c8da693292  files/datastore/substracker_native.preferences_pb
+versionName after:     versionName=2.0.0-native.preview.6-qa
+cert sha256: f7333023ba83f7816b1ec2d3cbd23f73fb311ab8bb0a48c6ad5b697a3588ac18
+theme persisted: subs_theme_mode=dark; cold launch shows dark login (overlay-preview5-to-preview6-dark-login.png)

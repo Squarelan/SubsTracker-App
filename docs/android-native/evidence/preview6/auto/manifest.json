@@ -1,0 +1,41 @@
+{
+  "ids": [
+    "A01-cold-lock",
+    "A02-login",
+    "A02-login-error",
+    "S01-list",
+    "S01-empty",
+    "S02-filter",
+    "S03-detail",
+    "S03-more",
+    "S04-create",
+    "S04-clone",
+    "S05-edit",
+    "S07-date",
+    "S08-renew",
+    "S09-payment",
+    "R01-rules",
+    "D01-dashboard",
+    "L01-logs",
+    "T01-settings",
+    "T02-account",
+    "T03-schedule",
+    "T04-channels",
+    "T05-channel",
+    "T06-integration",
+    "T07-backup",
+    "T08-notify",
+    "T09-theme",
+    "T09-glass",
+    "T10-update",
+    "I01-icon-picker",
+    "I02-icon-conflict"
+  ],
+  "themes": [
+    "light",
+    "dark"
+  ],
+  "rounds": 3,
+  "width": 1080,
+  "height": 1920
+}

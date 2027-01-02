@@ -2,3 +2,5 @@
 87641f24f1b106b5aa1d5a1637d5297a7ad77320f16b092f66bf6018100f1a6b  SubsTracker-2.0.0-native.preview.4-qa-androidTest.apk
 dbd37eca9e2d74b65dda32a66e8da26d56203a5f3096a0a1cee9db3f8c9ffb52  SubsTracker-2.0.0-native.preview.5-qa.apk
 55b2ccb79f17fab1bc8d144ff337c8049c2dfcb1f9b1cfac2f7f038f0f6291b0  SubsTracker-2.0.0-native.preview.5-qa-androidTest.apk
+6455cf5544c8c055d2e076288b70374d4d49fe4418749982fe765fd90ad50325  SubsTracker-2.0.0-native.preview.6-qa.apk
+c5a2b64e478359babc201446e95dc4944b477515f46246d96c892ff8b71da799  SubsTracker-2.0.0-native.preview.6-qa-androidTest.apk

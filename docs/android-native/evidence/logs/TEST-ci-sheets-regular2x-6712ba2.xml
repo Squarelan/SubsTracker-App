@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<testsuites tests="3" failures="0" errors="0" skipped="0" time="0.000" timestamp="2027-01-02T07:53:37" hostname="localhost">
+  <testsuite name="dev.sqdevs.substracker_app.journeys.SubscriptionSheetsTest" tests="3" failures="0" errors="0" skipped="0" time="13.545" timestamp="2027-01-02T07:53:37" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="iconPickerCharacterValidationAndRealTouchAction" classname="dev.sqdevs.substracker_app.journeys.SubscriptionSheetsTest" time="5.055" />
+    <testcase name="renewSheetRejectsInvalidMultiplierThenSubmitsWithRealTouch" classname="dev.sqdevs.substracker_app.journeys.SubscriptionSheetsTest" time="5.308" />
+    <testcase name="iconPickerAppliesSymbolAndCharacterChoices" classname="dev.sqdevs.substracker_app.journeys.SubscriptionSheetsTest" time="3.182" />
+  </testsuite>
+</testsuites>

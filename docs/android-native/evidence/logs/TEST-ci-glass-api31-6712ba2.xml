@@ -1,0 +1,13 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<testsuites tests="5" failures="0" errors="0" skipped="0" time="0.000" timestamp="2027-01-02T07:47:02" hostname="localhost">
+  <testsuite name="dev.sqdevs.substracker_app.journeys.GlassRenderingTest" tests="5" failures="0" errors="0" skipped="0" time="9.207" timestamp="2027-01-02T07:47:02" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="agslProbeRecordsShaderPathSeparatelyFromUiPolicy" classname="dev.sqdevs.substracker_app.journeys.GlassRenderingTest" time="1.581" />
+    <testcase name="glassLabUsesRealNavIconsAndIndependentTopBottomBackgrounds" classname="dev.sqdevs.substracker_app.journeys.GlassRenderingTest" time="4.472" />
+    <testcase name="glassLabScreenShowsActiveTierAndDegradationReason" classname="dev.sqdevs.substracker_app.journeys.GlassRenderingTest" time="1.515" />
+    <testcase name="emulatorEnvironmentReportsDegradedPathAndNeverClaimsOpticalRefraction" classname="dev.sqdevs.substracker_app.journeys.GlassRenderingTest" time="0.885" />
+    <testcase name="tierCapabilitiesDistinguishFallbackBlurAndAgsllPaths" classname="dev.sqdevs.substracker_app.journeys.GlassRenderingTest" time="0.754" />
+  </testsuite>
+</testsuites>

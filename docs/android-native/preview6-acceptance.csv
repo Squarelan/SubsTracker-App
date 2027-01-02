@@ -1,0 +1,27 @@
+编号,检查项,状态,实现,组件验证,端到端/真机验证,证据
+P6-01,R01 重复提醒 09/11/13×2 只投递三次,PASS（自动化）,已完成,通过,模拟器通过；真机待复验,ReminderPlannerTest hourlyIntervalOccurrences;SystemIntegrationTest intervalOccurrences
+P6-02,R01 失败重试与并发 claim,PASS（自动化）,已完成,通过,DAO 模拟器测试通过,SystemIntegrationTest reminderClaimIsAtomicRetryable
+P6-03,R01 旧 planGeneration/停用规则/停用订阅/旧实例丢弃,PASS（自动化）,已完成,通过,模拟器通过,SystemIntegrationTest reminderReceiverDropsStale
+P6-04,R02 迟到登录不覆盖新实例,PASS（自动化）,已完成,通过,模拟器 MockWebServer 通过,SessionIsolationTest lateLoginAfterSwitchingToBIsIgnored
+P6-05,R02 慢刷新不覆盖新实例,PASS（自动化）,已完成,通过,模拟器 MockWebServer 通过,SessionIsolationTest slowRefreshFromOldInstanceCannotOverwrite
+P6-06,R02 I01 登录→冷开→401→重登请求计数,PASS（自动化）,已完成,通过,模拟器端到端通过；真机待复验,SessionIsolationTest loginPersistsColdReopenThen401Relogin
+P6-07,R03 启动图标安全区与录屏,PASS（资源+自动化+模拟器录屏）,已完成,通过,模拟器首帧通过；真机 ROM 待复验,BrandAndLoginLayoutTest splash;evidence/preview6/splash-f007.png
+P6-08,R04 路由转场与底栏可打断收展,PASS（代码+真实录屏）,已完成,通过,模拟器真实主壳录屏通过,MainActivityInteractionTest;preview6-main-interaction-tour.mp4
+P6-09,R04 长列表深处反向恢复,PASS（单测）,已完成,通过,真机手势待复验,ScrollCollapseTest;SubscriptionsScreen rememberScrollCollapse
+P6-10,R05 速度时间采样与 60/120Hz 一致,PASS（单测）,已完成,通过,真机逐帧待复验,DockDragMathTest velocity
+P6-11,R05 跨半格/快速反向/抬手/取消不跳变,PASS（触摸测试+单测）,已完成,通过,模拟器触摸通过,DockInteractionTest;DockDragMathTest
+P6-12,R06 局部小图 PixelCopy 采样与错误记录,PASS（模拟器）,已完成,通过,模拟器通过；FULL 真机待测,GlassReadabilitySamplerTest
+P6-13,R06 可读性/高光单滑块像素对照,PASS（模拟器）,已完成,通过,模拟器通过,GlassMaterialPixelTest
+P6-14,R06 GlassLab FULL 唯一标签断言,PASS（自动化）,已完成,通过,模拟器通过,GlassRenderingTest glass-lab-tier-value
+P6-15,R07 INLINE 底栏内嵌搜索槽,PASS（触摸测试）,已完成,通过,模拟器通过,DockInteractionTest inlineSearch
+P6-16,R07 DETACHED 独立悬浮搜索键与活动搜索,PASS（真实主壳）,已完成,通过,模拟器通过,MainActivityInteractionTest;Preview5BehaviorTest
+P6-17,R08 公历/农历可视网格选择,PASS（自动化）,已完成,通过,模拟器通过,Preview5BehaviorTest datePicker
+P6-18,R08 表单草稿 Activity 重建保留,PASS（自动化）,已完成,通过,模拟器通过,Preview5BehaviorTest formDraftSurvivesStateRestoration
+P6-19,R08 订阅列表跨午夜分钟刷新,PASS（代码）,已完成,通过,真机静置跨日待复验,SubscriptionsScreen minute ticker
+P6-20,R10 I20 历史分段/搜索/恢复确认,PASS（自动化）,已完成,通过,模拟器通过；真机录像待补,Preview5BehaviorTest history
+P6-21,JVM 单测 99 条,PASS（本地）,已完成,通过,本地通过,docs/android-native/evidence/preview6/preview6-test-summary.txt
+P6-22,本地 API35 instrumentation 60 条,PASS（本地）,已完成,通过,CI 60/60；本地全量 58 + 新增 formDraft 与拆分日历单项复验通过,preview6-test-summary.txt
+P6-23,AutoCapture 30×light/dark×3,PASS（模拟器）,已完成,通过,本地/CI 通过,evidence/preview6/auto-rounds-report.json
+P6-24,Preview5→6 同签覆盖保留数据,PASS（模拟器）,已完成,通过,模拟器通过,evidence/preview6/overlay-preview5-to-preview6.txt
+P6-25,真实操作录屏（启动首帧+主壳交互）,PASS（模拟器）,已完成,通过,模拟器录屏,evidence/preview6/recording/*.mp4
+P6-26,GitHub Actions 9/9,PASS（run 53266403576 / 6712ba2）,已完成,通过,CI 全绿,docs/android-native/ci.md;docs/android-native/evidence/logs/github-actions-run-53266403576.json

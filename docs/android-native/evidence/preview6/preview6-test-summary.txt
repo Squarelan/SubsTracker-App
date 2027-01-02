@@ -1,0 +1,14 @@
+Preview6 local verification (2027-01-02, emulator st_api35 Android 15, 1080x1920 @420dpi)
+code commit: 6712ba246bb4c38ef6caffaecff1945fab36e599
+JVM unit tests: 99 PASS (domain 40, data 34, feature/logs 2, app 23; +ReminderPlanner occurrence test, +ScrollCollapseTest 2, +DockDragMath velocity test)
+Lint :app:lintDebug: PASS
+Builds: assembleQa, assembleQaAndroidTest, assembleRelease: PASS
+Local API35 instrumentation main suite: CI full suite 60/60 PASS; local full 58 + formDraftSurvivesStateRestoration + split solar/lunar calendar tests individually PASS
+  New: SessionIsolationTest 3, SystemIntegrationTest reminder dedupe/claim 4+2, GlassReadabilitySamplerTest 1, GlassMaterialPixelTest 2, DockInteractionTest inline search +4, Preview5BehaviorTest +3 (search active, date visual, history), BrandAndLoginLayoutTest splash safe zone +1
+Preview6 QA APK sha256: 6455cf5544c8c055d2e076288b70374d4d49fe4418749982fe765fd90ad50325 (local final build)
+Preview6 androidTest APK sha256: c5a2b64e478359babc201446e95dc4944b477515f46246d96c892ff8b71da799
+cert sha256: f7333023ba83f7816b1ec2d3cbd23f73fb311ab8bb0a48c6ad5b697a3588ac18
+overlay Preview5->Preview6: firstInstallTime unchanged (2027-01-02 15:33:26), DataStore sha256 unchanged (c2678e9a...), versionName 2.0.0-native.preview.6-qa
+Recordings: preview6-main-interaction-tour.mp4, preview6-launch-login.mp4 (splash safe-zone frame at splash-f007.png)
+
+GitHub Actions run 53266403576 (commit 6712ba2) 9/9 success: build JVM 99, smoke API24 2, smoke API35 69 XML entries (60 main + sheets 3+3+3, threshold >=66), tablet API35 60, glass API31/33/36 each 5, capture 30x3 + MainActivity 4 blocked=0. CI QA APK sha256 fc9527aae4e5a75c06cb890da902f0695b6c98da8f9e4c85aa373c2bd6861784 (local docs APK 6455cf...).

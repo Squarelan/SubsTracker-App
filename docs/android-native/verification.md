@@ -2,6 +2,18 @@
 
 > 所有 PASS 均绑定本机实际执行结果；未执行、部分通过、BLOCKED 均不冒充通过。提交：`9b244bd16bac17dbd813eb3f03a60912c6851207`（初始原生重构）+ `c5577e9112de161376a75768d8c041f3aeb6b0ba`（WorkManager 图标 outbox）+ `d5ceabc280e31755f9ebe5446892342b6b440f03`（API24 URLEncoder 兼容修复）+ `d7ccdc4f56644168ccff992c0904a4c9fd7f9eb1`（R8 保留规则）+ `874c5dc862c6569d41794ce229bb9451699c77f5`（订阅列表/删除确认 instrumentation）+ `7359aa78c25e84f85abe35bcf2962a2963c8705c`（图标/续订弹层 instrumentation）+ `58a1c556331300e8ec3414ad645c5c687e1efcba`（旧偏好迁移 instrumentation）+ `5791be86c8acbca542bb98b05ca627f29e107673` + `36eeca12280c0d62cbbe3dc16518769db2c72988` + `8994a67312eea9cb040d6dda1c2c6a3852136e43` + `ecffd3afa2993ab478d8fda0dfbc290838ebfa68` + `76e10489cbe313599634b915eef2770f02dd759e` + `56f252075eb83356c96d0c233e918efff32923b8` + `d4485a08900fd84e7e001f3e3a63cbf555d81a6a` + `7b5d4791f2b04ba444f12d6cc4d233dd4316be71` + `57a94ec998101f21dbd8ce40de9f1205bf4ded57` + `005f4190baa718daf608d2c38893a11d45a97038` + `287560ef86bbcc5f4aa2da534b36b1809d6f6922`（Preview4，`feat/android-native-compose`，起点 `75c8c69`）；最新文档提交见 `git log -1`。
 
+## 0. Preview 6 增量验证（2027-01-02）
+
+- 复审报告：`Preview5-Review.zip` Review.md 10 项；代码提交 `6712ba246bb4c38ef6caffaecff1945fab36e599`（分支 `feat/android-native-compose`）；起点 Preview5 `3d2bc6e` / `ee5076b`。
+- JVM 99 tests PASS（domain 40、data 34、logs 2、app 23；+ReminderPlanner 1、+ScrollCollapse 2、+DockDragMath velocity 1）。
+- Lint PASS；assembleQa/QaAndroidTest/Release PASS；QA/androidTest 证书 SHA-256 `f7333023…`。
+- 本地 API35 instrumentation 60 tests PASS（新增/更新 SessionIsolation 3、SystemIntegration 6、GlassReadabilitySampler 1、GlassMaterialPixel 2、DockInteraction 4、Preview5Behavior 9、BrandAndLogin 7 等）；`formDraft` 与平板农历选择单独复验通过。
+- AutoCapture 30 检查点×light/dark×3 轮 blocked=0，映射 34/107；CI capture artifact 已保存到 `evidence/preview6/auto/`。
+- 录屏：`evidence/preview6/recording/preview6-main-interaction-tour.mp4`、`preview6-launch-login.mp4`（启动首帧安全区抽帧 `splash-f007.png`）。
+- Preview5→6 同签覆盖：firstInstallTime 保持 2027-01-02 15:33:26，DataStore SHA-256 不变，深色主题保留，versionName 3006（`evidence/preview6/overlay-preview5-to-preview6.txt`）。
+- 复审整改表：`preview6-findings.csv`（R01–R10）、`preview6-acceptance.csv`（26 行，分列实现/组件/端到端）。
+- GitHub Actions run `53266403576`（commit `6712ba2`）**9/9 全绿**：build（JVM 99、lint、release 签名隔离、QA APK）、frames、capture（AutoCapture 30×3 + MainActivity 4，blocked=0）、smoke API24 2/2、smoke API35 69 条通过（60 主 + sheets 3+3+3，阈值 ≥66）、glass API31/33/36 各 5/5、tablet API35 60/60。证据 `evidence/logs/github-actions-run-53266403576.json`、`TEST-ci-*-6712ba2.xml`、`capture-ci-*-6712ba2.*`。
+
 ## 0. Preview 5 增量验证（2027-01-02）
 
 - 代码提交 `3d2bc6e471107372e4f7f6b74c6d516f2f57b1e2`（分支 `feat/android-native-compose`）；起点 Preview4 `287560e` / `dbed512`。
