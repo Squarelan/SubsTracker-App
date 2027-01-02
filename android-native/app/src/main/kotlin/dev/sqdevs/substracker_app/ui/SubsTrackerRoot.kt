@@ -35,7 +35,10 @@ import dev.sqdevs.substracker.design.components.AppDialog
 import dev.sqdevs.substracker.design.components.BrandMark
 import dev.sqdevs.substracker.design.components.SnackbarBanner
 import dev.sqdevs.substracker.design.theme.AppTheme
+import dev.sqdevs.substracker.design.theme.LocalUiExperienceMode
 import dev.sqdevs.substracker.design.theme.SubsTrackerTheme
+import dev.sqdevs.substracker.design.theme.UiExperienceMode
+import dev.sqdevs.substracker_app.BuildConfig
 import dev.sqdevs.substracker_app.platform.StartupThemeCache
 import dev.sqdevs.substracker.feature.auth.AppLockScreen
 import dev.sqdevs.substracker.feature.auth.LoginScreen
@@ -97,6 +100,8 @@ fun SubsTrackerRoot() {
     val fallbackMode = remember { StartupThemeCache.readMode(context) ?: "system" }
     val fallbackPreset = remember { dev.sqdevs.substracker.design.theme.AppThemePreset.fromId(StartupThemeCache.readPreset(context)) }
     val bootFrame = state.lockBootShield || state.phase == StartupPhase.LOADING
+    val experienceMode = if (BuildConfig.IOS_PARITY) UiExperienceMode.IOS_PARITY else UiExperienceMode.NATIVE
+    androidx.compose.runtime.CompositionLocalProvider(LocalUiExperienceMode provides experienceMode) {
     SubsTrackerTheme(if (bootFrame) fallbackPreset else state.themePreset, if (bootFrame) fallbackMode else state.themeMode) {
         val dark = AppTheme.isDark
         val view = LocalView.current
@@ -238,6 +243,7 @@ fun SubsTrackerRoot() {
                 },
             )
         }
+    }
     }
 }
 

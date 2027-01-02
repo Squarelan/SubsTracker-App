@@ -14,7 +14,7 @@
         android:fullBackupContent="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
-        android:label="SubsTracker"
+        android:label="${appLabel}"
         android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
         android:theme="@style/Theme.SubsTracker">
@@ -34,7 +34,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="substracker" />
+                <data android:scheme="${deepLinkScheme}" />
             </intent-filter>
         </activity>
         <receiver android:name=".SubsTrackerSmallWidgetProvider" android:exported="true" android:label="SubsTracker 概览">

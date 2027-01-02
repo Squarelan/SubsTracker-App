@@ -4,6 +4,8 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+val iosParity = providers.gradleProperty("iosParity").orNull == "true"
+
 android {
     namespace = "dev.sqdevs.substracker_app"
     compileSdk = 37
@@ -24,6 +26,10 @@ android {
         versionCode = 3006
         versionName = "2.0.0-native.preview.7-proto"
         buildConfigField("String", "GIT_SHA", "\"$gitSha\"")
+        buildConfigField("boolean", "IOS_PARITY", "false")
+        buildConfigField("String", "DEEP_LINK_SCHEME", "\"substracker\"")
+        manifestPlaceholders["appLabel"] = "SubsTracker"
+        manifestPlaceholders["deepLinkScheme"] = "substracker"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
     }
@@ -85,8 +91,14 @@ android {
         }
         create("qa") {
             initWith(getByName("debug"))
-            applicationIdSuffix = ".native.qa"
-            versionNameSuffix = "-qa"
+            applicationIdSuffix = if (iosParity) ".native.iosref" else ".native.qa"
+            versionNameSuffix = if (iosParity) "-iosref-qa" else "-qa"
+            buildConfigField("boolean", "IOS_PARITY", iosParity.toString())
+            buildConfigField("String", "DEEP_LINK_SCHEME", if (iosParity) "\"substracker-iosref\"" else "\"substracker\"")
+            if (iosParity) {
+                manifestPlaceholders["appLabel"] = "SubsTracker 对照"
+                manifestPlaceholders["deepLinkScheme"] = "substracker-iosref"
+            }
             matchingFallbacks += listOf("debug")
             isDebuggable = true
             signingConfig = signingConfigs.getByName("preview")

@@ -85,7 +85,26 @@ fun SubsTrackerTheme(
         else -> isSystemInDarkTheme()
     }
     SideEffect { AppThemeRuntime.currentDark = dark }
-    val semantic = if (dark) darkSemantic(preset) else lightSemantic(preset)
+    val uiMode = LocalUiExperienceMode.current
+    val baseSemantic = if (dark) darkSemantic(preset) else lightSemantic(preset)
+    val semantic = if (uiMode == UiExperienceMode.IOS_PARITY) {
+        val ios = IosReferenceTokens.palette(dark)
+        val useIosBlue = preset == AppThemePreset.VERCEL_BLACK || preset == AppThemePreset.CLASSIC_BLUE_BLACK
+        baseSemantic.copy(
+            background = ios.groupedBackground,
+            cardSurface = ios.groupedSurface,
+            onBackground = ios.label,
+            secondaryText = ios.secondaryLabel,
+            tertiaryText = ios.tertiaryLabel,
+            border = ios.separator,
+            accent = if (useIosBlue) ios.accent else baseSemantic.accent,
+            online = ios.positive,
+            amber = ios.warning,
+            danger = ios.destructive,
+            fill1 = if (dark) Color(0x1AFFFFFF) else Color(0x0D000000),
+            fill2 = ios.fillTertiary,
+        )
+    } else baseSemantic
     val baseMiuix: Colors = if (dark) {
         darkColorScheme(
             primary = Color(preset.darkAccent), onPrimary = Color(0xFF07101F),

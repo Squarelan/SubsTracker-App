@@ -1329,13 +1329,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     // ---------------- deep link / messages ----------------
 
     private fun handleDeepLink(uri: String) {
-        if (!uri.startsWith("substracker://")) return
-        val s = _state.value
-        if (s.phase != StartupPhase.READY || s.isLocked) {
-            _state.update { it.copy(pendingDeepLink = uri) }
-        } else {
-            _state.update { it.copy(pendingDeepLink = uri) }
-        }
+        val normalized = dev.sqdevs.substracker_app.platform.AppDeepLinks.normalizeIncoming(uri)
+            ?: if (uri.startsWith("substracker://", ignoreCase = true) && !BuildConfig.IOS_PARITY) uri else return
+        _state.update { it.copy(pendingDeepLink = normalized) }
     }
 
     fun consumeDeepLink(): String? {

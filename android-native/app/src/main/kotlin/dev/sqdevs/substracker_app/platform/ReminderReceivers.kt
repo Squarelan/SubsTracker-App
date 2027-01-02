@@ -26,7 +26,7 @@ import kotlinx.coroutines.launch
 
 class ReminderAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val deepLink = intent.getStringExtra("deepLink") ?: "substracker://dashboard"
+        val deepLink = intent.getStringExtra("deepLink") ?: AppDeepLinks.dashboardUri()
         val title = intent.getStringExtra("title") ?: "订阅提醒"
         val body = intent.getStringExtra("body") ?: "有一条订阅需要处理"
         val serverId = intent.getStringExtra("serverId")
@@ -81,7 +81,8 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                 }
                 if (!claimed) return@launch // duplicate/concurrent delivery or already delivered
                 AndroidSchedulerGateway.ensureChannel(context)
-                val uri = runCatching { Uri.parse(deepLink) }.getOrNull() ?: Uri.parse("substracker://dashboard")
+                val uri = runCatching { Uri.parse(AppDeepLinks.toActiveUri(deepLink)) }.getOrNull()
+                    ?: Uri.parse(AppDeepLinks.dashboardUri())
                 val open = Intent(Intent.ACTION_VIEW, uri).apply {
                     setPackage(context.packageName)
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP

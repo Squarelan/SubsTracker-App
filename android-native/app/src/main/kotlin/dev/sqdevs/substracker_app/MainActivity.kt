@@ -26,6 +26,7 @@ import dev.sqdevs.substracker.design.glass.FoldLayoutPolicy
 import dev.sqdevs.substracker.design.glass.FoldInfo
 import dev.sqdevs.substracker.design.glass.LocalFoldInfo
 import kotlinx.coroutines.launch
+import dev.sqdevs.substracker_app.platform.AppDeepLinks
 import dev.sqdevs.substracker_app.ui.SubsTrackerRoot
 import dev.sqdevs.substracker.design.components.BrandAssets
 import dev.sqdevs.substracker.design.theme.AppThemeRuntime
@@ -103,7 +104,8 @@ class MainActivity : FragmentActivity() {
 
     private fun handleIntent(intent: Intent?) {
         val data = intent?.data?.toString() ?: return
-        if (data.startsWith("substracker://", true)) graph.deepLinks.tryEmit(data)
+        val normalized = AppDeepLinks.normalizeIncoming(data) ?: return
+        graph.deepLinks.tryEmit(normalized)
     }
 
     private fun configureEdgeToEdge() {
@@ -194,7 +196,8 @@ class MainActivity : FragmentActivity() {
         privacyMark?.setImageResource(BrandAssets.markRes(isDark))
         if (privacyDark != isDark) {
             privacyDark = isDark
-            overlay.setBackgroundColor(if (isDark) Color.parseColor("#000000") else Color.parseColor("#F5F6F8"))
+            val lightBg = if (BuildConfig.IOS_PARITY) "#F2F2F7" else "#F5F6F8"
+            overlay.setBackgroundColor(if (isDark) Color.parseColor("#000000") else Color.parseColor(lightBg))
         }
         if (overlay.parent == null) {
             val content = findViewById<ViewGroup>(android.R.id.content) ?: root

@@ -203,11 +203,11 @@ class AndroidSchedulerGateway(private val context: Context) : SchedulerGateway {
                 ?: reminder.intervalKey?.let { "interval:$it|${reminder.scheduledAt.epochSecond}" }
                 ?: "sched:${reminder.serverId ?: ""}|${reminder.subscriptionId}|${reminder.scheduledAt.epochSecond}"
             val intent = Intent(context, ReminderAlarmReceiver::class.java).apply {
-                action = "dev.sqdevs.substracker.REMINDER.${reminder.serverId ?: ""}.${reminder.subscriptionId}.${reminder.ruleId ?: "legacy"}.${reminder.scheduledAt.epochSecond}"
-                data = Uri.parse("substracker://reminder/${Uri.encode(reminder.subscriptionId)}/${reminder.scheduledAt.epochSecond}")
+                action = "${context.packageName}.REMINDER.${reminder.serverId ?: ""}.${reminder.subscriptionId}.${reminder.ruleId ?: "legacy"}.${reminder.scheduledAt.epochSecond}"
+                data = Uri.parse(AppDeepLinks.toActiveUri("substracker://reminder/${Uri.encode(reminder.subscriptionId)}/${reminder.scheduledAt.epochSecond}"))
                 putExtra("title", reminder.title)
                 putExtra("body", reminder.body)
-                putExtra("deepLink", reminder.deepLink)
+                putExtra("deepLink", AppDeepLinks.toActiveUri(reminder.deepLink))
                 putExtra("serverId", reminder.serverId)
                 putExtra("subscriptionId", reminder.subscriptionId)
                 putExtra("ruleId", reminder.ruleId)

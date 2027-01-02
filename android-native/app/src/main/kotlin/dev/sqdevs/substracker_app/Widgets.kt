@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
+import dev.sqdevs.substracker_app.platform.AppDeepLinks
 import dev.sqdevs.substracker.domain.logic.WidgetSnapshot
 import dev.sqdevs.substracker.domain.logic.formatDaysBadge
 
@@ -35,8 +36,11 @@ object NativeWidgetStore {
     }
 
     fun deepLinkIntent(context: Context, uriString: String, requestCode: Int): PendingIntent {
-        val uri = runCatching { Uri.parse(uriString) }.getOrDefault(Uri.parse("substracker://dashboard"))
-        if (uri.scheme != "substracker") return deepLinkIntent(context, "substracker://dashboard", requestCode)
+        val activeUriString = AppDeepLinks.toActiveUri(uriString)
+        val uri = runCatching { Uri.parse(activeUriString) }.getOrDefault(Uri.parse(AppDeepLinks.dashboardUri()))
+        if (!uri.scheme.equals(AppDeepLinks.activeScheme, ignoreCase = true)) {
+            return deepLinkIntent(context, AppDeepLinks.dashboardUri(), requestCode)
+        }
         val intent = Intent(Intent.ACTION_VIEW, uri).apply {
             setPackage(context.packageName)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
