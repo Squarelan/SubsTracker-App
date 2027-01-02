@@ -471,9 +471,9 @@ jobs:
           adb install -r "$apk"
           adb install -r "$test_apk"
           adb shell am force-stop "$pkg"
-          adb shell am instrument -w -e class dev.sqdevs.substracker_app.journeys.ParityBuildIsolationTest,dev.sqdevs.substracker_app.journeys.ParityPhoneJourneyTest "${pkg}.test/androidx.test.runner.AndroidJUnitRunner" > iosref-phone-journeys.log 2>&1 || true
+          adb shell am instrument -w -e class dev.sqdevs.substracker_app.journeys.ParityBuildIsolationTest,dev.sqdevs.substracker_app.journeys.ParityPhoneJourneyTest,dev.sqdevs.substracker_app.journeys.LiquidGlassDockTest "${pkg}.test/androidx.test.runner.AndroidJUnitRunner" > iosref-phone-journeys.log 2>&1 || true
           cat iosref-phone-journeys.log
-          grep -Eq 'OK \(2 tests\)' iosref-phone-journeys.log
+          grep -Eq 'OK \(3 tests\)' iosref-phone-journeys.log
           adb shell am force-stop "$pkg"
           adb shell am instrument -w -e class dev.sqdevs.substracker_app.journeys.ParityCaptureTest -e parity_scope phone "${pkg}.test/androidx.test.runner.AndroidJUnitRunner" > iosref-phone-capture.log 2>&1 || true
           cat iosref-phone-capture.log
@@ -669,15 +669,19 @@ jobs:
           working-directory: android-native
           script: |
             adb shell getprop ro.build.version.sdk
+            mkdir -p app/build/iosref-glass-xml/rendering app/build/iosref-glass-xml/dock
             ./gradlew --no-daemon -PiosParity=true :app:connectedQaAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=dev.sqdevs.substracker_app.journeys.GlassRenderingTest
+            cp -r app/build/outputs/androidTest-results/connected/qa/. app/build/iosref-glass-xml/rendering/
+            ./gradlew --no-daemon -PiosParity=true :app:connectedQaAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=dev.sqdevs.substracker_app.journeys.LiquidGlassDockTest
+            cp -r app/build/outputs/androidTest-results/connected/qa/. app/build/iosref-glass-xml/dock/
       - name: Require executed passing glass tests
         run: |
           python3 - <<'PY'
           import pathlib, xml.etree.ElementTree as ET
-          files = list(pathlib.Path('app/build/outputs/androidTest-results').rglob('*.xml'))
+          files = list(pathlib.Path('app/build/iosref-glass-xml').rglob('*.xml'))
           tests = [t for f in files for t in ET.parse(f).iter('testcase')]
           bad = [t.attrib.get('name') for t in tests if t.find('skipped') is not None or t.find('failure') is not None or t.find('error') is not None]
-          if not tests or bad:
+          if len(tests) < 2 or bad:
               raise SystemExit(f'No passing iosref glass suite: tests={len(tests)} bad={bad}')
           print(f'executed {len(tests)} passing tests across {len(files)} xml files')
           PY
@@ -687,6 +691,7 @@ jobs:
           name: iosref-glass-${{ matrix.api }}-${{ github.sha }}-${{ github.run_attempt }}
           path: |
             android-native/app/build/outputs/androidTest-results/
+            android-native/app/build/iosref-glass-xml/
             android-native/app/build/reports/androidTests/
           if-no-files-found: error
           retention-days: 14

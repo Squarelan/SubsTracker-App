@@ -59,13 +59,19 @@ import dev.sqdevs.substracker.design.glass.DockItem
 import dev.sqdevs.substracker.design.glass.LiquidDock
 import dev.sqdevs.substracker.design.glass.LocalGlassEnvironment
 import dev.sqdevs.substracker.design.glass.LocalBackdropSource
+import dev.sqdevs.substracker.design.glass.LocalMiuixBackdrop
 import dev.sqdevs.substracker.design.glass.ScreenScaffold
 import dev.sqdevs.substracker.design.glass.TopBarAction
 import dev.sqdevs.substracker.design.glass.ShellChrome
 import dev.sqdevs.substracker.design.glass.detectGlassEnvironment
+import dev.sqdevs.substracker.design.glass.isMiuixLiquidGlassRuntimeAvailable
 import dev.sqdevs.substracker.design.glass.rememberGlassBackdropSource
 import dev.sqdevs.substracker.design.theme.AppTheme
 import dev.sqdevs.substracker.design.theme.AppThemePreset
+import dev.sqdevs.substracker.design.theme.LocalUiExperienceMode
+import dev.sqdevs.substracker.design.theme.UiExperienceMode
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import dev.sqdevs.substracker.domain.model.DockId
 import dev.sqdevs.substracker.domain.model.DockLabels
 import dev.sqdevs.substracker.domain.model.DockMotion
@@ -196,12 +202,28 @@ fun AppearanceScreen(
             }
 
             SectionCard(title = "真实底栏实时预览") {
+                val isIosParity = LocalUiExperienceMode.current == UiExperienceMode.IOS_PARITY
+                val previewMiuixEnabled = isIosParity &&
+                    isMiuixLiquidGlassRuntimeAvailable() &&
+                    env.tier.allowsRefraction &&
+                    draftGlass &&
+                    !draftReduceMotion
+                val previewMiuixBackdrop = if (previewMiuixEnabled) {
+                    rememberLayerBackdrop {
+                        drawRect(colors.background)
+                        drawContent()
+                    }
+                } else null
                 Box(Modifier.fillMaxWidth().height(230.dp).clip(RoundedCornerShape(20.dp))) {
                     BackdropHost(
                         source = previewSource,
                         modifier = Modifier.fillMaxWidth().height(230.dp),
                         content = {
-                            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                            Column(
+                                Modifier.fillMaxWidth()
+                                    .then(if (previewMiuixBackdrop != null) Modifier.layerBackdrop(previewMiuixBackdrop) else Modifier)
+                                    .verticalScroll(rememberScrollState()),
+                            ) {
                                 Box(Modifier.fillMaxWidth().height(70.dp).background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF4C8DFF), Color(0xFFF59E0B), Color(0xFFDB2777)))))
                                 Box(Modifier.fillMaxWidth().height(60.dp).background(Color(0xFFF5F6F8)))
                                 Box(Modifier.fillMaxWidth().height(70.dp).background(Color(0xFF05070B)))
@@ -212,7 +234,10 @@ fun AppearanceScreen(
                             }
                         },
                         overlay = { s ->
-                            androidx.compose.runtime.CompositionLocalProvider(LocalBackdropSource provides s) {
+                            androidx.compose.runtime.CompositionLocalProvider(
+                                LocalBackdropSource provides s,
+                                LocalMiuixBackdrop provides previewMiuixBackdrop,
+                            ) {
                                 if (previewItems.isNotEmpty()) {
                                     Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp)) {
                                         LiquidDock(
@@ -221,6 +246,7 @@ fun AppearanceScreen(
                                             onSelect = { previewIndex = it },
                                             onReselect = { previewIndex = it },
                                             prefs = draftNav,
+                                            searchPlacement = draftNav.search,
                                             lumaEstimate = 0.55f,
                                         )
                                     }

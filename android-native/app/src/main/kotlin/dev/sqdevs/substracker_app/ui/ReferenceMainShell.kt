@@ -71,12 +71,16 @@ import dev.sqdevs.substracker.design.glass.LocalDockCollapse
 import dev.sqdevs.substracker.design.glass.LocalFoldInfo
 import dev.sqdevs.substracker.design.glass.LocalGlassEnvironment
 import dev.sqdevs.substracker.design.glass.LocalGlassForegroundDark
+import dev.sqdevs.substracker.design.glass.LocalMiuixBackdrop
 import dev.sqdevs.substracker.design.glass.LocalNavigationPreferences
 import dev.sqdevs.substracker.design.glass.ReferenceWorkspace
 import dev.sqdevs.substracker.design.glass.ScreenScaffold
 import dev.sqdevs.substracker.design.glass.ShellChrome
 import dev.sqdevs.substracker.design.glass.detectGlassEnvironment
+import dev.sqdevs.substracker.design.glass.isMiuixLiquidGlassRuntimeAvailable
 import dev.sqdevs.substracker.design.glass.rememberGlassBackdropSource
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import dev.sqdevs.substracker.design.theme.AppTheme
 import dev.sqdevs.substracker.design.theme.IosReferenceTokens
 import dev.sqdevs.substracker.domain.model.DockId
@@ -433,8 +437,19 @@ fun ReferenceMainShell(
                 val showPhoneDock = route == AppRoute.Subscriptions || route == AppRoute.Dashboard ||
                     route == AppRoute.Logs || route == AppRoute.Settings || route is AppRoute.SubscriptionDetail
                 val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                val enableMiuixLiquidDock = isMiuixLiquidGlassRuntimeAvailable() &&
+                    dockEnvironment.tier.allowsRefraction &&
+                    state.glassEnabled &&
+                    !state.reduceMotion
+                val miuixBackdrop = if (enableMiuixLiquidDock) {
+                    rememberLayerBackdrop {
+                        drawRect(palette.groupedBackground)
+                        drawContent()
+                    }
+                } else null
                 Box(Modifier.fillMaxSize()) {
                     val saveKey = (state.activeServerId ?: "") + ":iosref:" + route.key + (if (showingProjectedDetail) ":sel" else "")
+                    Box(Modifier.fillMaxSize().then(if (miuixBackdrop != null) Modifier.layerBackdrop(miuixBackdrop) else Modifier)) {
                     stateHolder.SaveableStateProvider(saveKey) {
                         when {
                             showingProjectedDetail -> SubscriptionDetailHost(
@@ -578,18 +593,24 @@ fun ReferenceMainShell(
                             else -> Unit
                         }
                     }
+                    }
                     if (showPhoneDock) {
                         Box(
                             Modifier.align(Alignment.BottomCenter)
                                 .padding(bottom = navBottom + if (state.navPrefs.floating) state.navPrefs.bottomGap.dp else 0.dp)
                         ) {
-                            CompositionLocalProvider(LocalBackdropSource provides dockSource) {
+                            CompositionLocalProvider(
+                                LocalBackdropSource provides dockSource,
+                                LocalMiuixBackdrop provides miuixBackdrop,
+                            ) {
                                 LiquidDock(
                                     items = dockItems,
                                     selectedIndex = selectedIdx,
                                     onSelect = { idx -> dockItems.getOrNull(idx)?.let { nav.selectTab(it.id) } },
                                     onReselect = { idx -> dockItems.getOrNull(idx)?.let { nav.reselectTab(it.id) } },
                                     prefs = state.navPrefs,
+                                    searchPlacement = state.navPrefs.search,
+                                    onSearch = { nav.requestSearch() },
                                 )
                             }
                         }

@@ -27,6 +27,7 @@ dependencies {
     api(libs.androidx.compose.material3)
     api(libs.miuix.ui)
     api(libs.miuix.preference)
+    api(libs.miuix.blur)
     api(libs.miuix.shader)
     api(libs.miuix.squircle)
     api(libs.miuix.icons)
@@ -38,4 +39,5 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     debugImplementation(libs.androidx.compose.ui.tooling)
     implementation(libs.androidx.compose.ui.tooling.preview)
+    testImplementation(libs.junit)
 }

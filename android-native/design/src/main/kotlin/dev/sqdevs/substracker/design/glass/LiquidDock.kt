@@ -80,6 +80,7 @@ import dev.sqdevs.substracker.domain.model.DockId
 import dev.sqdevs.substracker.domain.model.DockLabels
 import dev.sqdevs.substracker.domain.model.DockMotion
 import dev.sqdevs.substracker.domain.model.DockSearch
+import dev.sqdevs.substracker.domain.model.GlassPreset
 import dev.sqdevs.substracker.domain.model.NavigationPreferences
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -145,6 +146,31 @@ fun LiquidDock(
 ) {
     if (items.isEmpty()) return
     val env = LocalGlassEnvironment.current
+    val miuixBackdrop = LocalMiuixBackdrop.current
+    val useMiuixLiquidGlass = LocalUiExperienceMode.current == UiExperienceMode.IOS_PARITY &&
+        miuixBackdrop != null &&
+        isMiuixLiquidGlassRuntimeAvailable() &&
+        env.tier.allowsRefraction &&
+        !env.reduceMotion &&
+        prefs.preset != GlassPreset.SOLID &&
+        !legacyMaterialFallback &&
+        baseRefractionEnabled &&
+        indicatorRefractionEnabled &&
+        onTraceFrame == null
+    if (useMiuixLiquidGlass) {
+        LiquidGlassDockSurface(
+            items = items,
+            selectedIndex = selectedIndex,
+            onSelect = onSelect,
+            onReselect = onReselect,
+            prefs = prefs,
+            backdrop = miuixBackdrop!!,
+            modifier = modifier,
+            searchPlacement = searchPlacement,
+            onSearch = onSearch,
+        )
+        return
+    }
     val source = LocalBackdropSource.current
     val dark = AppTheme.isDark
     val foregroundDark = LocalGlassForegroundDark.current
