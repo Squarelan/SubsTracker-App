@@ -17,11 +17,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 19da93f9047f2c406e910f31d9535226638200d0
+          ref: 90c6b7968f0e1af384dd7c09416c3a08d052066f
           persist-credentials: false
       - name: Verify source and toolchain
         run: |
-          test "$(git rev-parse HEAD)" = 19da93f9047f2c406e910f31d9535226638200d0
+          test "$(git rev-parse HEAD)" = 90c6b7968f0e1af384dd7c09416c3a08d052066f
           bash ios-native/Scripts/ci-xcode.sh "${{ inputs.toolchain }}"
       - name: Build unsigned iPhone and iPad app
         working-directory: ios-native
@@ -39,11 +39,11 @@ jobs:
           mkdir -p "$RUNNER_TEMP/package/Payload"
           ditto "$app" "$RUNNER_TEMP/package/Payload/SubsTrackerNative.app"
           cd "$RUNNER_TEMP/package"
-          zip -qry SubsTracker-Preview-19da93f-unsigned.ipa Payload
+          zip -qry SubsTracker-Preview-90c6b79-unsigned.ipa Payload
           shasum -a 256 *.ipa > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: unsigned-preview-19da93f
+          name: unsigned-preview-90c6b79
           path: |
             ${{ runner.temp }}/package/*.ipa
             ${{ runner.temp }}/package/SHA256SUMS.txt
