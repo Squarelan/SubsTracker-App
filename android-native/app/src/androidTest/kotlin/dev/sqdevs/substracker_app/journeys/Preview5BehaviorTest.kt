@@ -271,13 +271,63 @@ class Preview5BehaviorTest {
         rule.waitForIdle()
         rule.onNodeWithContentDescription("农历 2月初一").performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("确定").performClick()
+        rule.onNodeWithText("确定").assertIsDisplayed().performClick()
         rule.waitForIdle()
         val date = picked
         assertTrue("lunar pick must resolve to a solar date", date != null)
         val lunar = LunarCalendar.solarToLunar(date!!.year, date.monthValue, date.dayOfMonth)
         assertEquals(2, lunar?.month)
         assertEquals(1, lunar?.day)
+    }
+
+    @Test fun historySegmentsSearchAndRestoreConfirmation() {
+        val loads = mutableListOf<Pair<String?, String?>>()
+        var restoreCalls = 0
+        val item = Subscription(
+            id = "h1", name = "归档的 Netflix", subscriptionMode = "once", customType = "", category = "影音",
+            expiryDate = LocalDate.now(ZoneId.of(zone)).minusDays(1).toString(), periodValue = 1, periodUnit = "month",
+            amount = 10.0, currency = "CNY", isActive = false, autoRenew = false, revision = 4,
+            lifecycleState = "archived", processedAt = "2027-01-01T00:00:00Z",
+        )
+        rule.setContent {
+            Host {
+                SubscriptionHistoryScreen(
+                    stateName = "archived", serverName = "Test", timezone = zone,
+                    chrome = ShellChrome(glassEnabled = false, reduceMotion = true), onBack = {},
+                    load = { cursor, query, cb ->
+                        loads += cursor to query
+                        if (query == "none") cb(ApiResult.Success(SubscriptionHistoryPage(state = "archived", items = emptyList())))
+                        else cb(ApiResult.Success(SubscriptionHistoryPage(state = "archived", items = listOf(item))))
+                    },
+                    onRestore = { _, _, cb -> restoreCalls++; cb(true, "已恢复") },
+                )
+            }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithText("归档的 Netflix").assertIsDisplayed()
+        rule.onNodeWithText("回收站").performClick()
+        rule.waitForIdle()
+        assertTrue(loads.any { it.second == null })
+        rule.onNodeWithText("已归档").performClick()
+        rule.waitForIdle()
+        rule.onAllNodes(hasSetTextAction())[0].performTextInput("none")
+        rule.onNodeWithContentDescription("搜索").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("没有匹配的历史记录").assertIsDisplayed()
+        rule.onNodeWithText("清空搜索").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("归档的 Netflix").assertIsDisplayed()
+        rule.onAllNodesWithText("恢复").onLast().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("取消归档？").assertExists()
+        rule.onNodeWithText("取消").performClick()
+        rule.waitForIdle()
+        assertEquals(0, restoreCalls)
+        rule.onAllNodesWithText("恢复").onLast().performClick()
+        rule.waitForIdle()
+        rule.onAllNodesWithText("恢复").onLast().performClick()
+        rule.waitForIdle()
+        assertEquals(1, restoreCalls)
     }
 
     @Test fun formDraftSurvivesStateRestoration() {

@@ -676,7 +676,7 @@ fun DatePickerDialog(
         onConfirm = { val c = solarCandidate; if (c != null) onPick(c) else if (allowEmpty) onPick(null) },
         onDismiss = onDismiss,
     ) {
-        Column(Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
+        Column(Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FormChip("公历", !lunarMode) { lunarMode = false }
                 FormChip("农历", lunarMode) {
