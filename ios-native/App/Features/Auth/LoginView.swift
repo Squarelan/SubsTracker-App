@@ -1,6 +1,27 @@
 import SwiftUI
 import SubsTrackerCore
 
+// Keep the line's full measured height until it fades, including when it wraps.
+private struct LoginDescriptionLayout: Layout {
+    var expansion: CGFloat
+
+    var animatableData: CGFloat {
+        get { expansion }
+        set { expansion = newValue }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let line = subviews.first else { return .zero }
+        let size = line.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        return CGSize(width: size.width, height: size.height * min(1, max(0, expansion * 2)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading,
+                              proposal: ProposedViewSize(width: bounds.width, height: nil))
+    }
+}
+
 struct LoginView: View {
     @StateObject private var model = LoginModel()
     let profiles: [ServerProfile]
@@ -35,23 +56,26 @@ struct LoginView: View {
                     .font(.title3.weight(.bold))
                     .accessibilityIdentifier("login_brand_title")
 
-                // Keep the text anchored to the title while its reserved space collapses.
-                Text("连接你的自托管实例，数据仅保存在本机与服务端之间")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 10)
-                    .frame(height: compact ? 0 : nil, alignment: .top)
-                    .opacity(compact ? 0 : 1)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(compact)
-                    .accessibilityIdentifier("login_brand_description")
+                LoginDescriptionLayout(expansion: compact ? 0 : 1) {
+                    Text("连接你的自托管实例，数据仅保存在本机与服务端之间")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 10)
+                        .opacity(compact ? 0 : 1)
+                        .animation(compact ? .easeOut(duration: 0.05) : .easeIn(duration: 0.10).delay(0.07),
+                                   value: compact)
+                        .accessibilityIdentifier("login_brand_description")
+                }
+                .clipped()
+                .allowsHitTesting(false)
+                .accessibilityHidden(compact)
             }
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 6)
-        .animation(.easeInOut(duration: reduceMotion ? 0.12 : 0.24), value: compact)
+        .animation(reduceMotion ? nil : .easeOut(duration: compact ? 0.15 : 0.18), value: compact)
     }
 
     private var loginButton: some View {
@@ -70,7 +94,7 @@ struct LoginView: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            Form {
+            let form = Form {
                 if !wideLogin {
                     Section {
                         brandHeader
@@ -156,13 +180,7 @@ struct LoginView: View {
             }
             .scrollIndicators(wideLogin ? .hidden : .automatic, axes: .vertical)
             .scrollDismissesKeyboard(.interactively)
-            .safeAreaInset(edge: .top, spacing: 0) {
-                if wideLogin {
-                    brandHeader
-                        .padding(.horizontal, 16)
-                        .background(Color(.systemGroupedBackground))
-                }
-            }
+            .clipped()
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if wideLogin {
                     loginButton
@@ -170,6 +188,16 @@ struct LoginView: View {
                         .padding(.vertical, 10)
                         .background(Color(.systemGroupedBackground))
                 }
+            }
+
+            VStack(spacing: 0) {
+                if wideLogin {
+                    brandHeader
+                        .padding(.horizontal, 16)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .clipped()
+                }
+                form
             }
             .centeredAdaptiveMaxWidth(layoutMetrics.loginFormMaxWidth)
             .frame(maxHeight: wideLogin ? (profiles.isEmpty ? 540 : 660) : .infinity)
