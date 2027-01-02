@@ -765,7 +765,11 @@ final class FixtureBackendStore: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         guard let sub = get(isB).subscriptions.first(where: { $0.id == id }) else { return nil }
-        return try? JSONEncoder().encode(sub)
+        // 与单条 GET 一致，提醒规则只由独立接口返回。
+        guard let data = try? JSONEncoder().encode(sub),
+              var fields = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        fields.removeValue(forKey: "reminderRules")
+        return try? JSONSerialization.data(withJSONObject: fields)
     }
 
     func getReminders(isB: Bool, id: String) -> Data {
@@ -1173,7 +1177,13 @@ final class FixtureBackendStore: @unchecked Sendable {
             let success: Bool
             let config: SafeConfig
         }
-        return (200, (try? JSONEncoder().encode(Env(success: true, config: get(isB).config))) ?? Data(#"{"success":true,"config":{}}"#.utf8))
+        var fields = get(isB).config.dictionary
+        if !isB && fields["REMINDER_RULE_TEMPLATES"] == nil {
+            let rule: [String: Any] = ["type": "before_expiry", "value": 6, "unit": "hours"]
+            fields["REMINDER_RULE_TEMPLATES"] = [["id": "tpl-six", "name": "提前六小时", "rules": [rule]] as [String: Any]]
+        }
+        let config = SafeConfig(dictionary: fields)
+        return (200, (try? JSONEncoder().encode(Env(success: true, config: config))) ?? Data(#"{"success":true,"config":{}}"#.utf8))
     }
 
     func saveConfig(isB: Bool, body: Data) -> (Int, Data) {

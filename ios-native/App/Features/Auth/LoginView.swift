@@ -19,23 +19,51 @@ struct LoginView: View {
         case url, alias, username, password
     }
 
+    private var wideLogin: Bool {
+        layoutMetrics.usesSplitShell && layoutMetrics.windowHeight >= 320 && !layoutMetrics.isAccessibilityCategory
+    }
+
+    private var brandHeader: some View {
+        let compact = wideLogin && (focusedField != nil || layoutMetrics.windowHeight < 600)
+        return VStack(spacing: compact ? 4 : 10) {
+            BrandAppIconView(size: compact ? 40 : 56)
+            Text("登录 SubsTracker")
+                .font(.title3.weight(.bold))
+                .accessibilityIdentifier("login_brand_title")
+            if !compact {
+                Text("连接你的自托管实例，数据仅保存在本机与服务端之间")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 6)
+    }
+
+    private var loginButton: some View {
+        Button(action: submitLogin) {
+            if model.isSubmitting {
+                ProgressView().frame(maxWidth: .infinity)
+            } else {
+                Text("登录").fontWeight(.semibold).frame(maxWidth: .infinity)
+            }
+        }
+        .nativeAction(prominent: true)
+        .controlSize(.large)
+        .disabled(model.isSubmitting)
+        .accessibilityIdentifier("login_submit_button")
+    }
+
     var body: some View {
         ScrollViewReader { proxy in
             Form {
-                Section {
-                    VStack(spacing: 10) {
-                        BrandAppIconView(size: 56)
-                        Text("登录 SubsTracker")
-                            .font(.title3.weight(.bold))
-                        Text("连接你的自托管实例，数据仅保存在本机与服务端之间")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
+                if !wideLogin {
+                    Section {
+                        brandHeader
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
+                    .listRowBackground(Color.clear)
                 }
-                .listRowBackground(Color.clear)
 
                 if !profiles.isEmpty {
                     Section("已保存实例") {
@@ -105,26 +133,34 @@ struct LoginView: View {
                     .id("login_error_anchor")
                 }
 
-                Section {
-                    Button(action: submitLogin) {
-                        if model.isSubmitting {
-                            ProgressView()
-                                .frame(maxWidth: .infinity)
-                        } else {
-                            Text("登录")
-                                .fontWeight(.semibold)
-                                .frame(maxWidth: .infinity)
-                        }
+                if !wideLogin {
+                    Section {
+                        loginButton
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
                     }
-                    .nativeAction(prominent: true)
-                    .controlSize(.large)
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
-                    .disabled(model.isSubmitting)
-                    .accessibilityIdentifier("login_submit_button")
+                }
+            }
+            .scrollIndicators(wideLogin ? .hidden : .automatic, axes: .vertical)
+            .scrollDismissesKeyboard(.interactively)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if wideLogin {
+                    brandHeader
+                        .padding(.horizontal, 16)
+                        .background(Color(.systemGroupedBackground))
+                }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if wideLogin {
+                    loginButton
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 10)
+                        .background(Color(.systemGroupedBackground))
                 }
             }
             .centeredAdaptiveMaxWidth(layoutMetrics.loginFormMaxWidth)
+            .frame(maxHeight: wideLogin ? (profiles.isEmpty ? 540 : 660) : .infinity)
+            .frame(maxHeight: .infinity)
             .background(Color(.systemGroupedBackground))
             .onChange(of: model.errorMessage) { _, next in
                 if next != nil {
@@ -134,8 +170,9 @@ struct LoginView: View {
                 }
             }
         }
-        .navigationTitle(showsCancel ? (cancelTitle == "取消切换" ? "登录目标实例" : "新增实例") : "SubsTracker")
-        .navigationBarTitleDisplayMode(showsCancel ? .inline : .large)
+        .navigationTitle(showsCancel ? (cancelTitle == "取消切换" ? "登录目标实例" : "新增实例") : "")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(showsCancel ? .visible : .hidden, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 if showsCancel, let onCancel {

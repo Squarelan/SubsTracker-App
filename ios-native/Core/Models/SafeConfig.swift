@@ -45,12 +45,22 @@ public struct SafeConfig: Codable, Equatable, Sendable {
         (dictionary["ENABLED_NOTIFIERS"] as? [Any])?.map { "\($0)" } ?? []
     }
     public var reminderRuleTemplates: [ReminderRuleTemplate] {
-        guard let raw = dictionary["REMINDER_RULE_TEMPLATES"],
-              let data = try? JSONSerialization.data(withJSONObject: raw),
-              let decoded = try? JSONDecoder().decode([ReminderRuleTemplate].self, from: data) else {
-            return []
+        reminderTemplateResult.templates
+    }
+
+    public var reminderTemplateResult: (templates: [ReminderRuleTemplate], incomplete: Bool) {
+        guard let raw = dictionary["REMINDER_RULE_TEMPLATES"] else { return ([], false) }
+        guard let entries = raw as? [Any] else { return ([], true) }
+        var seen = Set<String>()
+        let templates = entries.compactMap { entry -> ReminderRuleTemplate? in
+            guard let object = entry as? [String: Any],
+                  let data = try? JSONSerialization.data(withJSONObject: object),
+                  let item = try? JSONDecoder().decode(ReminderRuleTemplate.self, from: data),
+                  !item.id.isEmpty, !item.name.isEmpty, !item.rules.isEmpty,
+                  seen.insert(item.id).inserted else { return nil }
+            return item
         }
-        return decoded
+        return (templates, templates.count != entries.count)
     }
     public func isSecretConfigured(_ key: String) -> Bool {
         dictionary["\(key)_CONFIGURED"] as? Bool ?? false

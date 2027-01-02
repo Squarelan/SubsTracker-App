@@ -80,6 +80,17 @@ public struct ReminderRule: Codable, Identifiable, Equatable, Sendable {
 }
 
 public struct ReminderRuleTemplate: Codable, Identifiable, Equatable, Sendable {
+    public static let systemPreset = ReminderRuleTemplate(
+        id: "builtin-7310", name: "系统预设",
+        rules: [7, 3, 1].map {
+            ReminderRule(id: "", type: "before_expiry", value: $0, unit: "days", matchMode: "exact")
+        } + [ReminderRule(id: "", type: "on_expiry", value: 0, unit: "days")]
+    )
+
+    public func applicableRules(allowAfterExpiry: Bool) -> [ReminderRule] {
+        rules.filter { allowAfterExpiry || $0.type != "after_expiry" }
+    }
+
     public let id: String
     public let name: String
     public let rules: [ReminderRule]

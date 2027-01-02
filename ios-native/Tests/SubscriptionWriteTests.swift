@@ -3,6 +3,51 @@ import XCTest
 @testable import SubsTrackerCore
 
 final class SubscriptionWriteTests: XCTestCase {
+    func testEditLoadsIndependentRulesAndRejectsMissingOrFailedResponse() async throws {
+        let store = InMemoryCredentialStore(initial: [
+            "srv-a": AuthSession(token: "tok", expiresAt: Date().addingTimeInterval(86400), expiresInSeconds: 86400)
+        ])
+        StubURLProtocol.setHandler { request in
+            let url = request.url!
+            let json: String
+            switch url.path {
+            case "/api/subscriptions/sub-1": json = #"{"id":"sub-1","name":"测试","expiryDate":"2027-02-01"}"#
+            case "/api/subscriptions/sub-1/reminders": json = #"{"success":true,"rules":[{"id":"r1","value":2,"unit":"hours","isEnabled":false}]}"#
+            case "/api/subscriptions/empty/reminders": json = #"{"rules":[]}"#
+            case "/api/subscriptions/rejected/reminders": json = #"{"success":false,"rules":[]}"#
+            default: json = #"{"success":true}"#
+            }
+            return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(json.utf8))
+        }
+        defer { StubURLProtocol.setHandler(nil) }
+        let client = APIClient(serverID: "srv-a", baseURL: "https://a.fixture.invalid", tokenStore: store, session: StubURLProtocol.makeSession())
+        let repo = SubscriptionRepository(client: client)
+        let sub = try await repo.getForEditing("sub-1")
+        var draft = SubscriptionDraft(editingSubscription: sub)
+        draft.name = "只修改名称"
+        XCTAssertEqual(draft.toPayload().reminderRules, [ReminderRule(id: "r1", type: "before_expiry", value: 2, unit: "hours", isEnabled: false)])
+        let empty = try await repo.getReminders(subID: "empty")
+        XCTAssertTrue(empty.isEmpty)
+        for id in ["rejected", "missing"] {
+            do {
+                _ = try await repo.getReminders(subID: id)
+                XCTFail("读取失败不能当成空规则")
+            } catch is APIError {}
+        }
+    }
+
+    func testDraftPresetAndWebTemplates() throws {
+        let config = SafeConfig(rawJSONData: Data(#"{"REMINDER_RULE_TEMPLATES":[null,{"id":"a","name":"混合","rules":[{"type":"on_expiry"},{"type":"after_expiry"}]}]}"#.utf8))
+        XCTAssertTrue(config.reminderTemplateResult.incomplete)
+        let template = try XCTUnwrap(config.reminderRuleTemplates.first)
+        XCTAssertEqual(template.applicableRules(allowAfterExpiry: false).map(\.type), ["on_expiry"])
+        XCTAssertEqual(template.applicableRules(allowAfterExpiry: true).count, 2)
+        let rules = SubscriptionDraft.cloneReminderRulesFresh(ReminderRuleTemplate.systemPreset.rules)
+        XCTAssertEqual(rules.map(\.value), [7, 3, 1, 0])
+        XCTAssertEqual(rules.last?.type, "on_expiry")
+        XCTAssertEqual(Set(rules.map(\.id)).count, 4)
+    }
+
     func testDisplayDateUsesInstanceTimezoneWithoutShiftingPlainDays() {
         let zone = "Asia/Shanghai"
         XCTAssertEqual(CalendarDay.displayDate("2026-12-26T12:19:35.388Z", timezone: zone), "2026-12-26")

@@ -57,6 +57,12 @@ final class AdaptiveJourney: XCTestCase {
         revealSubscriptionListIfNeeded(in: app)
         let firstRow = app.buttons["sub_row_sub-shared-1"]
         XCTAssertTrue(firstRow.waitForExistence(timeout: 12))
+        for key in ["allActive", "dueSoon", "overdue", "inactive"] {
+            let filter = app.buttons["quick_tab_\(key)"]
+            XCTAssertTrue(filter.waitForExistence(timeout: 5))
+            XCTAssertTrue(filter.isHittable, "Filter must be visible without horizontal scrolling: \(key)")
+            XCTAssertLessThanOrEqual(filter.frame.maxX, firstRow.frame.maxX + 1)
+        }
         firstRow.tap()
 
         let detailName = app.staticTexts["detail_sub_name"]
@@ -91,16 +97,30 @@ final class AdaptiveJourney: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["detail_pane_sub-shared-1"].waitForExistence(timeout: 6))
         XCTAssertEqual(detailName.label, "A-iCloud+ 家庭")
 
-        // Narrow sidebar discoverability: scroll quick-filter bar and tap 已停用
         let inactiveTab = app.buttons["quick_tab_inactive"]
-        let scroll = app.scrollViews.firstMatch
-        if !inactiveTab.isHittable && scroll.exists {
-            scroll.swipeLeft()
-        }
         XCTAssertTrue(inactiveTab.waitForExistence(timeout: 6))
+        XCTAssertTrue(inactiveTab.isHittable)
         inactiveTab.tap()
         XCTAssertTrue(app.buttons["sub_row_sub-inactive-1"].waitForExistence(timeout: 6))
         snap("p2-ipad-05-narrow-sidebar-inactive")
+
+        app.terminate()
+        app.launchArguments = ["--ui-test-fixture", "--ui-test-unauth"]
+        app.launch()
+        let alias = app.textFields["login_alias_field"]
+        XCTAssertTrue(alias.waitForExistence(timeout: 12))
+        alias.tap()
+        alias.typeText("QA")
+        let title = app.staticTexts["login_brand_title"]
+        let submit = app.buttons["login_submit_button"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.navigationBars["SubsTracker"].exists)
+        XCTAssertTrue(submit.isHittable)
+        XCTAssertLessThan(title.frame.maxY, alias.frame.minY)
+        if app.keyboards.firstMatch.exists {
+            XCTAssertLessThanOrEqual(submit.frame.maxY, app.keyboards.firstMatch.frame.minY + 1)
+        }
+        snap("p2-ipad-06-login-focused")
     }
 
     /// P8 Batch 1: Continuous width resize (1194 -> 768 -> 390 -> 1194) on the SAME selected item,

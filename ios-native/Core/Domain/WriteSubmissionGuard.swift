@@ -776,7 +776,7 @@ public final class SubscriptionSaveGuard: @unchecked Sendable {
 
         do {
             if mode == .edit, let editingID {
-                let fetched = try await repo.getByID(editingID)
+                let fetched = try await repo.getForEditing(editingID)
                 guard await coordinator.isCurrent(stamp: stamp) else { return state }
                 guard let submitted = lastSubmittedPayload else {
                     info.isVerifying = false

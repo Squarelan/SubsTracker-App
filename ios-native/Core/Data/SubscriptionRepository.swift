@@ -32,6 +32,15 @@ public struct SubscriptionRepository: Sendable {
         return try JSONDecoder().decode(Subscription.self, from: data)
     }
 
+    // 单条订阅不含独立存储的规则。编辑保存会整体替换规则，读取失败不能降级为空。
+    public func getForEditing(_ id: String) async throws -> Subscription {
+        let sub = try await getByID(id)
+        guard sub.id == id else { throw APIError(message: "订阅编号不匹配，请重新加载") }
+        if sub.isLifetime { return sub.withReminderRules([]) }
+        let rules = try await getReminders(subID: id)
+        return sub.withReminderRules(rules)
+    }
+
     public func create(_ payload: SubscriptionWritePayload) async throws -> Subscription {
         let body = try JSONEncoder().encode(payload)
         let (data, _) = try await client.sendData(method: "POST", path: "/api/subscriptions", body: body)
@@ -141,10 +150,17 @@ public struct SubscriptionRepository: Sendable {
     }
 
     public func getReminders(subID: String) async throws -> [ReminderRule] {
-        struct Envelope: Codable { let rules: [ReminderRule]? }
+        struct Envelope: Decodable {
+            let success: Bool?
+            let rules: [ReminderRule]?
+        }
         let encoded = Endpoint.encodeSegment(subID)
         let (data, _) = try await client.sendData(method: "GET", path: "/api/subscriptions/\(encoded)/reminders")
-        return (try JSONDecoder().decode(Envelope.self, from: data)).rules ?? []
+        guard let result = try? JSONDecoder().decode(Envelope.self, from: data),
+              result.success != false, let rules = result.rules else {
+            throw APIError(message: "提醒规则读取失败，请重试")
+        }
+        return rules
     }
 
     public func acknowledgeRule(subID: String, ruleID: String) async throws {

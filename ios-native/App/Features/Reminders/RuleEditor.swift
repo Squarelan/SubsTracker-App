@@ -13,15 +13,15 @@ struct RuleEditor: View {
         case draft(rules: Binding<[ReminderRule]>)
         case live(
             subscriptionID: String,
-            initialRules: [ReminderRule],
-            stamp: SessionStamp?,
-            coordinator: SessionCoordinator,
-            bootstrapStore: BootstrapStore,
             onSaved: ([ReminderRule]) -> Void
         )
     }
 
     let mode: Mode
+    let stamp: SessionStamp?
+    let coordinator: SessionCoordinator
+    @State private var loadingTemplates = true
+    @State private var templateError: String?
     let allowAfterExpiry: Bool
 
     @State private var rules: [ReminderRule]
@@ -35,7 +35,11 @@ struct RuleEditor: View {
     @State private var statusMessage: String?
     @State private var statusIsError = false
 
-    init(draftRules: Binding<[ReminderRule]>, allowAfterExpiry: Bool = true) {
+    init(draftRules: Binding<[ReminderRule]>, stamp: SessionStamp?, coordinator: SessionCoordinator,
+         bootstrapStore: BootstrapStore, allowAfterExpiry: Bool = true) {
+        self.stamp = stamp
+        self.coordinator = coordinator
+        self._templates = State(initialValue: bootstrapStore.data?.config.reminderRuleTemplates ?? [])
         self.mode = .draft(rules: draftRules)
         self.allowAfterExpiry = allowAfterExpiry
         self._rules = State(initialValue: draftRules.wrappedValue)
@@ -50,14 +54,9 @@ struct RuleEditor: View {
         allowAfterExpiry: Bool = true,
         onSaved: @escaping ([ReminderRule]) -> Void
     ) {
-        self.mode = .live(
-            subscriptionID: subscriptionID,
-            initialRules: initialRules,
-            stamp: stamp,
-            coordinator: coordinator,
-            bootstrapStore: bootstrapStore,
-            onSaved: onSaved
-        )
+        self.stamp = stamp
+        self.coordinator = coordinator
+        self.mode = .live(subscriptionID: subscriptionID, onSaved: onSaved)
         self.allowAfterExpiry = allowAfterExpiry
         self._rules = State(initialValue: initialRules)
         self._templates = State(initialValue: bootstrapStore.data?.config.reminderRuleTemplates ?? [])
@@ -115,6 +114,7 @@ struct RuleEditor: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            .accessibilityIdentifier("rule_editor_row_\(idx)")
 
                             Toggle("", isOn: Binding(
                                 get: { rules[idx].isEnabled },
@@ -155,50 +155,59 @@ struct RuleEditor: View {
                 Text(allowAfterExpiry ? base : "\(base) 一次性订阅仅支持到期前或到期当天提醒。")
             }
 
-            if isLive {
-                Section("快捷模板") {
-                    Button {
-                        applyPreset()
-                    } label: {
-                        Label("套用系统预设", systemImage: "wand.and.stars")
-                    }
-                    .disabled(isBusy)
-                    .accessibilityIdentifier("rule_editor_preset_button")
+            Section("快捷模板") {
+                Button {
+                    applyPreset()
+                } label: {
+                    Label("套用系统预设（提前 7、3、1 天及当天）", systemImage: "wand.and.stars")
+                }
+                .disabled(isBusy)
+                .accessibilityIdentifier("rule_editor_preset_button")
 
+                if isLive {
                     Button {
                         templateName = ""
                         showingSaveTemplate = true
                     } label: {
                         Label("另存为模板", systemImage: "square.and.arrow.down")
                     }
-                    .disabled(isBusy || rules.isEmpty)
+                    .disabled(isBusy || rules.isEmpty || loadingTemplates || templateError != nil)
                     .accessibilityIdentifier("rule_editor_save_template_button")
+                }
 
-                    if !templates.isEmpty {
-                        ForEach(templates) { tpl in
-                            Button {
-                                applyTemplate(tpl)
-                            } label: {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(tpl.name)
-                                            .foregroundStyle(.primary)
-                                        Text("\(tpl.rules.count) 条规则")
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    Spacer()
-                                    Text("套用")
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(.blue)
-                                }
+                if loadingTemplates {
+                    ProgressView("正在加载模板…")
+                } else if let templateError {
+                    Text(templateError).font(.footnote).foregroundStyle(.secondary)
+                    Button("重新加载模板") { Task { await loadTemplates() } }
+                } else if templates.isEmpty {
+                    Text("暂无自定义模板").foregroundStyle(.secondary)
+                }
+                ForEach(templates) { tpl in
+                    let count = tpl.applicableRules(allowAfterExpiry: allowAfterExpiry).count
+                    Button {
+                        applyTemplate(tpl)
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(tpl.name)
+                                    .foregroundStyle(.primary)
+                                Text(count == tpl.rules.count ? "\(count) 条规则" : "\(count) 条可用，已排除逾期提醒")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
                             }
-                            .disabled(isBusy)
+                            Spacer()
+                            Text("套用")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.blue)
                         }
                     }
+                    .disabled(isBusy || count == 0)
+                    .accessibilityIdentifier("rule_template_\(tpl.id)")
                 }
             }
         }
+        .task { await loadTemplates() }
         .navigationTitle("管理提醒规则")
         .navigationBarTitleDisplayMode(.inline)
         .interactiveDismissDisabled(isBusy)
@@ -206,6 +215,7 @@ struct RuleEditor: View {
             ToolbarItem(placement: .cancellationAction) {
                 SystemToolbarAction(.cancel, "取消") { dismiss() }
                     .disabled(isBusy)
+                    .accessibilityIdentifier("rule_editor_cancel_button")
                     .keyboardShortcut(.cancelAction)
             }
             ToolbarItem(placement: .confirmationAction) {
@@ -319,28 +329,41 @@ struct RuleEditor: View {
         return parts.joined(separator: " · ")
     }
 
-    private func applyTemplate(_ tpl: ReminderRuleTemplate) {
-        rules = tpl.rules.map { rule in
-            ReminderRule(
-                id: Self.generateRuleID(),
-                type: rule.type,
-                value: rule.value,
-                unit: rule.unit,
-                matchMode: rule.matchMode,
-                repeatInWindow: rule.repeatInWindow,
-                repeatInterval: rule.repeatInterval,
-                repeatUntil: rule.repeatUntil,
-                isEnabled: rule.isEnabled,
-                createdAt: nil,
-                acknowledgedAt: nil
-            )
+    private func loadTemplates() async {
+        loadingTemplates = true
+        defer { loadingTemplates = false }
+        guard let stamp, await coordinator.isCurrent(stamp: stamp),
+              let client = await coordinator.currentClient(), client.currentStamp == stamp else {
+            templateError = "当前会话已失效，请重新登录"
+            return
         }
-        statusMessage = "已套用模板「\(tpl.name)」，点击右上角保存生效"
+        do {
+            let config = try await ConfigRepository(client: client).getConfig()
+            guard await coordinator.isCurrent(stamp: stamp), !Task.isCancelled else { return }
+            let result = config.reminderTemplateResult
+            templates = result.templates
+            templateError = result.incomplete ? "部分模板格式异常，仅显示有效模板。" : nil
+        } catch {
+            guard await coordinator.isCurrent(stamp: stamp) else { return }
+            templateError = templates.isEmpty ? "无法加载自定义模板。" : "刷新失败，当前显示缓存模板。"
+        }
+    }
+
+    private func applyTemplate(_ tpl: ReminderRuleTemplate) {
+        let applicable = tpl.applicableRules(allowAfterExpiry: allowAfterExpiry)
+        guard !applicable.isEmpty else { return }
+        rules = SubscriptionDraft.cloneReminderRulesFresh(applicable)
+        let hint = isLive ? "点击保存生效" : "点击完成后，随订阅保存生效"
+        statusMessage = "已套用「\(tpl.name)」，\(hint)"
         statusIsError = false
     }
 
     private func applyPreset() {
-        guard case .live(let subID, _, let stamp, let coordinator, _, _) = mode, !isBusy else { return }
+        guard !isBusy else { return }
+        guard case .live(let subID, _) = mode else {
+            applyTemplate(.systemPreset)
+            return
+        }
         isBusy = true
         statusMessage = nil
         Task {
@@ -370,7 +393,7 @@ struct RuleEditor: View {
     }
 
     private func commitTemplateSave(name: String, allowOverwrite: Bool) {
-        guard case .live(_, _, let stamp, let coordinator, _, _) = mode, !isBusy else { return }
+        guard isLive, !isBusy, !loadingTemplates, templateError == nil else { return }
         isBusy = true
         statusMessage = nil
         let clonedRules = rules.map {
@@ -423,7 +446,7 @@ struct RuleEditor: View {
         case .draft(let binding):
             binding.wrappedValue = rules
             dismiss()
-        case .live(let subID, _, let stamp, let coordinator, _, let onSaved):
+        case .live(let subID, let onSaved):
             guard !isBusy else { return }
             isBusy = true
             statusMessage = nil

@@ -422,10 +422,12 @@ struct AppRoot: View {
                                 .font(router.selectedTab == tab ? .body.weight(.semibold) : .body)
                         }
                         .listRowBackground(
-                            router.selectedTab == tab
-                                ? Color.accentColor.opacity(0.14)
-                                : Color.clear
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(Color.accentColor.opacity(router.selectedTab == tab ? 0.14 : 0))
+                                .padding(.horizontal, 4)
+                                .padding(.vertical, 2)
                         )
+                        .accessibilityAddTraits(router.selectedTab == tab ? .isSelected : [])
                         .accessibilityIdentifier("sidebar_tab_\(tab.rawValue)")
                         .hoverEffect(.highlight)
                     }
@@ -437,15 +439,18 @@ struct AppRoot: View {
                     router.isShowingServerPicker = true
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
-                        Label(profile.name, systemImage: "server.rack")
+                        let name = profile.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                        Label(name.isEmpty ? profile.hostDisplay : name, systemImage: "server.rack")
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
-                        Text(profile.hostDisplay)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
+                        if !name.isEmpty && name.caseInsensitiveCompare(profile.hostDisplay) != .orderedSame {
+                            Text(profile.hostDisplay)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
                     }
                 }
                 .popover(
@@ -910,8 +915,10 @@ private struct AdaptiveSplitHost<Sidebar: View, Content: View, Detail: View>: Vi
             if usesMiddleColumn {
                 NavigationSplitView(columnVisibility: $columnVisibility) {
                     sidebar()
+                        .navigationSplitViewColumnWidth(min: 200, ideal: 224, max: 280)
                 } content: {
                     content()
+                        .navigationSplitViewColumnWidth(min: 300, ideal: 390, max: 480)
                 } detail: {
                     detail()
                 }
@@ -919,6 +926,7 @@ private struct AdaptiveSplitHost<Sidebar: View, Content: View, Detail: View>: Vi
             } else {
                 NavigationSplitView(columnVisibility: $columnVisibility) {
                     sidebar()
+                        .navigationSplitViewColumnWidth(min: 200, ideal: 224, max: 280)
                 } detail: {
                     detail()
                 }

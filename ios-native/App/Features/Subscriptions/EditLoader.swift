@@ -75,13 +75,13 @@ struct EditLoader: View {
         errorMessage = nil
         guard let stamp,
               await coordinator.isCurrent(stamp: stamp),
-              let client = await coordinator.currentClient() else {
+              let client = await coordinator.currentClient(), client.currentStamp == stamp else {
             isLoading = false
             errorMessage = "当前会话已失效，请重新登录"
             return
         }
         do {
-            let sub = try await SubscriptionRepository(client: client).getByID(subscriptionID)
+            let sub = try await SubscriptionRepository(client: client).getForEditing(subscriptionID)
             guard await coordinator.isCurrent(stamp: stamp) else { return }
             loadedSubscription = sub
             isLoading = false

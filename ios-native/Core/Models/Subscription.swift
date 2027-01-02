@@ -26,7 +26,13 @@ public struct Subscription: Codable, Identifiable, Equatable, Sendable {
     public let revision: Int
     public let processedAt: String?
     public let purgeAt: String?
-    public let reminderRules: [ReminderRule]
+    public private(set) var reminderRules: [ReminderRule]
+
+    public func withReminderRules(_ rules: [ReminderRule]) -> Self {
+        var copy = self
+        copy.reminderRules = rules
+        return copy
+    }
     public let reminderRulesSummary: String?
     public let reminderUnit: String?
     public let reminderValue: Int?

@@ -989,9 +989,13 @@ final class AppWiringRemediationTests: XCTestCase {
             if url.path == "/api/subscriptions/sub-e1" && req.httpMethod == "PUT" {
                 throw URLError(.timedOut)
             }
+            if url.path == "/api/subscriptions/sub-e1/reminders" && req.httpMethod == "GET" {
+                let http = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                return (http, try JSONEncoder().encode(["rules": serverSub.reminderRules]))
+            }
             if url.path == "/api/subscriptions/sub-e1" && req.httpMethod == "GET" {
                 let http = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
-                return (http, try! JSONEncoder().encode(serverSub))
+                return (http, try JSONEncoder().encode(serverSub.withReminderRules([])))
             }
             return (HTTPURLResponse(url: url, statusCode: 404, httpVersion: "HTTP/1.1", headerFields: nil)!, Data("{}".utf8))
         }

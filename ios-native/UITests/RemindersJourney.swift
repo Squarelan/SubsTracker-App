@@ -30,6 +30,52 @@ final class RemindersJourney: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [exp2], timeout: timeout), .completed, "Toolbar button \(button.identifier) did not dismiss")
     }
 
+    func testEditLoadsRulesAndTemplatesWithoutWritingOnCancel() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-fixture"]
+        app.launch()
+        let row = app.buttons["sub_row_sub-3"]
+        XCTAssertTrue(row.waitForExistence(timeout: 12))
+        row.tap()
+        let edit = app.buttons["detail_edit_button"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 8))
+        func openRules() {
+            edit.tap()
+            XCTAssertTrue(app.buttons["editor_save_button"].waitForExistence(timeout: 8))
+            let manage = app.buttons["editor_manage_rules_button"]
+            for _ in 0..<6 {
+                if manage.exists && manage.isHittable { break }
+                app.swipeUp(velocity: .slow)
+            }
+            XCTAssertTrue(manage.isHittable)
+            manage.tap()
+            XCTAssertTrue(app.buttons["rule_editor_preset_button"].waitForExistence(timeout: 6))
+        }
+        openRules()
+        let original = app.buttons["rule_editor_row_0"]
+        XCTAssertTrue(original.waitForExistence(timeout: 6))
+        XCTAssertTrue(original.label.contains("逾期 1 天"))
+        let template = app.buttons["rule_template_tpl-six"]
+        XCTAssertTrue(template.waitForExistence(timeout: 8))
+        snap("p4-edit-loaded-rules-and-templates")
+        template.tap()
+        tapToolbarAndWaitDismiss(app.buttons["rule_editor_cancel_button"])
+        tapToolbarAndWaitDismiss(app.buttons["editor_cancel_button"])
+        openRules()
+        XCTAssertTrue(original.waitForExistence(timeout: 6))
+        XCTAssertTrue(original.label.contains("逾期 1 天"))
+        XCTAssertTrue(template.waitForExistence(timeout: 8))
+        template.tap()
+        tapToolbarAndWaitDismiss(app.buttons["rule_editor_save_button"])
+        XCTAssertTrue(app.staticTexts["提前 6 小时"].waitForExistence(timeout: 6))
+        tapToolbarAndWaitDismiss(app.buttons["editor_save_button"])
+        XCTAssertTrue(edit.waitForExistence(timeout: 8))
+        openRules()
+        XCTAssertTrue(original.waitForExistence(timeout: 6))
+        XCTAssertTrue(original.label.contains("提前 6 小时"))
+    }
+
     func testOverdueAckRuleEditorTemplateAndLocalNotifyPreview() throws {
         continueAfterFailure = false
         let app = XCUIApplication()

@@ -150,7 +150,7 @@ struct PrivacyLockWindowHost: UIViewRepresentable {
 private struct PrivacyCurtainView: View {
     var body: some View {
         VStack(spacing: 16) {
-            BrandAppIconView(size: 72)
+            BrandAppIconView(size: 56)
             Text("SubsTracker")
                 .font(.title3.weight(.semibold))
         }

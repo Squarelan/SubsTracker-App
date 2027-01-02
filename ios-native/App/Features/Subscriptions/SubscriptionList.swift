@@ -147,17 +147,9 @@ struct SubscriptionList: View {
             bannerSections()
 
             Section {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        quickFilterButton(tab: .allActive, count: snap.activeCount, tint: .accentColor)
-                        quickFilterButton(tab: .dueSoon, count: snap.dueSoonCount, tint: .orange)
-                        quickFilterButton(tab: .overdue, count: snap.overdueCount, tint: .red)
-                        quickFilterButton(tab: .inactive, count: snap.inactiveCount, tint: .secondary)
-                    }
-                    .padding(.vertical, 2)
-                }
-                .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
-                .listRowBackground(Color.clear)
+                quickFilters(snap)
+                    .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0))
+                    .listRowBackground(Color.clear)
             }
 
             if bootstrapStore.filter.activeExtraCount > 0 {
@@ -179,6 +171,8 @@ struct SubscriptionList: View {
         }
         let configuredList = baseList
             .listStyle(.insetGrouped)
+            .contentMargins(.top, isEmbeddedInSplit ? 8 : nil, for: .scrollContent)
+            .listSectionSpacing(isEmbeddedInSplit ? 12 : 20)
             .navigationTitle("订阅")
             .navigationBarTitleDisplayMode(isEmbeddedInSplit ? .inline : .large)
             .searchable(
@@ -760,6 +754,24 @@ struct SubscriptionList: View {
         }
     }
 
+    private func quickFilters(_ snap: SubscriptionListSnapshot) -> some View {
+        let active = quickFilterButton(tab: .allActive, count: snap.activeCount, tint: .accentColor)
+        let soon = quickFilterButton(tab: .dueSoon, count: snap.dueSoonCount, tint: .orange)
+        let overdue = quickFilterButton(tab: .overdue, count: snap.overdueCount, tint: .red)
+        let inactive = quickFilterButton(tab: .inactive, count: snap.inactiveCount, tint: .secondary)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) { active; soon; overdue; inactive }
+                .fixedSize(horizontal: true, vertical: false)
+            Grid(horizontalSpacing: 8, verticalSpacing: 4) {
+                GridRow { active; soon }
+                GridRow { overdue; inactive }
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            VStack(spacing: 4) { active; soon; overdue; inactive }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
     private func quickFilterButton(tab: SubscriptionQuickTab, count: Int, tint: Color) -> some View {
         let isSelected = bootstrapStore.filter.tab == tab
         return Button {
@@ -772,7 +784,7 @@ struct SubscriptionList: View {
                     .foregroundStyle(isSelected ? .white.opacity(0.9) : .secondary)
             }
             .font(.subheadline.weight(.medium))
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 8)
             .padding(.vertical, 8)
             .foregroundStyle(isSelected ? .white : .primary)
             .background(
@@ -816,7 +828,7 @@ struct SubscriptionList: View {
                 Text(sub.name)
                     .font(.body.weight(.semibold))
                     .foregroundStyle(.primary)
-                    .lineLimit(1)
+                    .lineLimit(isEmbeddedInSplit ? 2 : 1)
                 HStack(spacing: 6) {
                     if !sub.category.isEmpty {
                         Text(sub.category)

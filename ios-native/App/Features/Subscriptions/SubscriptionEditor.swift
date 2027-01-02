@@ -466,7 +466,8 @@ struct SubscriptionEditor: View {
         case .category:
             addCategorySheet
         case .rules:
-            RuleEditor(draftRules: $draft.rules, allowAfterExpiry: draft.subscriptionMode != "once")
+            RuleEditor(draftRules: $draft.rules, stamp: stamp, coordinator: coordinator,
+                       bootstrapStore: bootstrapStore, allowAfterExpiry: draft.subscriptionMode != "once")
         case .calculator:
             MathKeypadSheet(initialExpression: draft.amountText, currency: draft.currency) {
                 draft.amountText = $0

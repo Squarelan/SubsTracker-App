@@ -234,6 +234,10 @@ struct SubscriptionDetail: View {
     @State private var canRetryReconcileOnly = false
     @State private var isRetryingReconcile = false
 
+    private var rulesReady: Bool {
+        store.rules != nil && !store.isLoadingRules && store.rulesErrorMessage == nil
+    }
+
     private var activeSub: Subscription? {
         store.subscription ?? fallback
     }
@@ -298,6 +302,7 @@ struct SubscriptionDetail: View {
                         } label: {
                             Label("克隆订阅", systemImage: "doc.on.doc")
                         }
+                        .disabled(!sub.isLifetime && !rulesReady)
                         Button {
                             toggleStatus(sub)
                         } label: {
@@ -367,7 +372,7 @@ struct SubscriptionDetail: View {
         .sheet(isPresented: $showingCloneSheet) {
             if let sub = activeSub {
                 SubscriptionEditor(
-                    cloneFrom: sub,
+                    cloneFrom: sub.withReminderRules(store.rules ?? []),
                     timezone: timezone,
                     stamp: stamp,
                     coordinator: coordinator,
@@ -407,10 +412,10 @@ struct SubscriptionDetail: View {
             }
         }
         .sheet(isPresented: $showingRuleEditor) {
-            if let sub = activeSub {
+            if let sub = activeSub, let rules = store.rules {
                 RuleEditor(
                     subscriptionID: subscriptionID,
-                    initialRules: store.rules ?? sub.reminderRules,
+                    initialRules: rules,
                     stamp: stamp,
                     coordinator: coordinator,
                     bootstrapStore: bootstrapStore,
@@ -869,11 +874,15 @@ struct SubscriptionDetail: View {
                             showingRenewSheet = true
                         } label: {
                             Text("立即续订")
-                                .font(.body.weight(.semibold))
-                                .frame(maxWidth: .infinity, minHeight: 30, alignment: .center)
+                                .font(.subheadline.weight(.semibold))
+                                .multilineTextAlignment(.center)
+                                .frame(maxWidth: .infinity, minHeight: 32)
+                                .contentShape(Rectangle())
                         }
                         .nativeAction(prominent: true)
-                        .controlSize(.large)
+                        .controlSize(.regular)
+                        .frame(maxWidth: 280, minHeight: 44)
+                        .frame(maxWidth: .infinity, alignment: .center)
                         .disabled(isMutating)
                         .accessibilityIdentifier("detail_renew_button")
                     }
@@ -920,6 +929,10 @@ struct SubscriptionDetail: View {
                 stamp: stamp,
                 coordinator: coordinator,
                 onManageRules: {
+                    guard rulesReady else {
+                        showFeedback(store.rulesErrorMessage ?? "正在加载提醒规则，请稍后再试", isError: true)
+                        return
+                    }
                     showingRuleEditor = true
                 },
                 onRetryLoad: reload,
