@@ -103,7 +103,15 @@ class MainActivityInteractionTest {
             try {
                 check(device.wait(Until.hasObject(By.textContains("Netflix 家庭组")), 15000)) { "subscriptions list not shown" }
                 device.waitForIdle()
-
+                // Large screens use the side rail + dual pane instead of the bottom dock; verify the
+                // shared tab host exists and switches there, while the drag/keypad journey runs on phones.
+                val largeScreen = context.resources.configuration.screenWidthDp >= 840
+                if (largeScreen) {
+                    check(device.wait(Until.hasObject(By.desc("设置")), 3000)) { "side rail settings not found" }
+                    device.findObject(By.desc("设置"))?.click()
+                    check(device.wait(Until.hasObject(By.textContains("当前实例")), 5000)) { "tablet settings pane not shown" }
+                }
+                if (!largeScreen) {
                 // Scroll list to exercise compact dock and header collapse, then return.
                 device.swipe(540, 1500, 540, 600, 30)
                 device.waitForIdle(); Thread.sleep(350)
@@ -183,6 +191,7 @@ class MainActivityInteractionTest {
                 check(discard != null) { "discard confirmation not shown" }
                 discard.click()
                 check(device.wait(Until.hasObject(By.textContains("Netflix 家庭组")), 5000)) { "list not restored after form cancel" }
+                }
             } finally {
                 scenario.close()
             }
