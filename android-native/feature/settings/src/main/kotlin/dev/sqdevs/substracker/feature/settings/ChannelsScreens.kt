@@ -139,7 +139,7 @@ fun ChannelsScreen(
                             Text(d.summary, color = colors.secondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
                             Text("${d.fields.size} 个字段", color = colors.tertiaryText, fontSize = 11.sp)
                         }
-                        androidx.compose.material3.Switch(
+                        top.yukonga.miuix.kmp.basic.Switch(
                             checked = enabled,
                             onCheckedChange = { toggle(d, it) },
                             enabled = savingId == null,

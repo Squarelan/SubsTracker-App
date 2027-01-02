@@ -204,20 +204,24 @@ fun SettingsHomeScreen(
             item(key = "account") {
                 SectionCard(title = "账号与安全") {
                     PreferenceRow("账号与应用锁", if (lockEnabled) "应用锁已开启 · 后台超过 5 秒需重新验证" else "应用锁未开启", Icons.Rounded.Lock, colors.accent, onClick = onOpenAccount)
+                    SettingsRowDivider()
                     PreferenceRow("时区与调度", "实例时区、通知时段与下一次提醒预览", Icons.Rounded.Schedule, colors.accent, onClick = onOpenSchedule)
                 }
             }
             item(key = "notify_group") {
                 SectionCard(title = "通知与组件") {
                     PreferenceRow("通知渠道", "11 种渠道与 32 个字段，支持试发", Icons.Rounded.Notifications, Color(0xFFB45309), onClick = onOpenChannels)
+                    SettingsRowDivider()
                     PreferenceRow("本地通知与小组件", "权限、排程、测试通知与 2×2 / 4×2 组件", Icons.Rounded.Widgets, Color(0xFF8339BB), onClick = onOpenLocalNotify)
                 }
             }
             item(key = "appearance") {
                 SectionCard(title = "外观与导航") {
                     PreferenceRow("外观与导航", "主题、五套配色、实时底栏预览与自定义材质", Icons.Rounded.Palette, Color(0xFFBF2676), onClick = onOpenAppearance)
+                    SettingsRowDivider()
                     PreferenceRow("玻璃渲染诊断（本机）", "查看当前渲染路径、降级原因与设备信息", Icons.Rounded.Tune, Color(0xFF007978), onClick = onOpenGlassLab)
                     if (onOpenQaComparison != null) {
+                        SettingsRowDivider()
                         PreferenceRow(
                             "P7 玻璃三版对照（仅 QA）",
                             "纯内存 32 行演示 · P6 / 仅修运动 / 新玻璃 · ${qaBuildTag ?: ""}",
@@ -231,7 +235,9 @@ fun SettingsHomeScreen(
             item(key = "data") {
                 SectionCard(title = "集成与数据") {
                     PreferenceRow("已归档与回收站", "同一页分段查看已归档与回收站，搜索/恢复均以服务端为准", Icons.Rounded.DeleteSweep, colors.accent, onClick = onOpenArchivedTrash)
+                    SettingsRowDivider()
                     PreferenceRow("MCP 与第三方 API", "令牌、端点与客户端配置示例", Icons.Rounded.Code, Color(0xFF494BC2), onClick = onOpenMcp)
+                    SettingsRowDivider()
                     PreferenceRow("备份与恢复", "导出默认不含密钥；导入 5MiB 上限与预检", Icons.Rounded.Backup, Color(0xFF147D4A), onClick = onOpenBackup)
                 }
             }
@@ -261,3 +267,10 @@ fun SettingsHomeScreen(
 
 private fun Modifier.androidx_clickable(onClick: () -> Unit): Modifier =
     this.clickable(onClick = onClick)
+
+@Composable
+private fun SettingsRowDivider() {
+    androidx.compose.foundation.layout.Box(
+        Modifier.fillMaxWidth().padding(start = 46.dp).height(0.5.dp).background(AppTheme.colors.border),
+    )
+}

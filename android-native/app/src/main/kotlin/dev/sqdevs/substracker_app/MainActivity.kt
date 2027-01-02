@@ -167,7 +167,7 @@ class MainActivity : FragmentActivity() {
         val isDark = AppThemeRuntime.currentDark
             ?: ((resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES)
         if (privacyOverlay == null) {
-            val sizePx = (72 * resources.displayMetrics.density).toInt()
+            val sizePx = (56 * resources.displayMetrics.density).toInt()
             val radiusPx = sizePx * 0.235f
             val mark = ImageView(this).apply {
                 setImageResource(R.drawable.brand_mark)

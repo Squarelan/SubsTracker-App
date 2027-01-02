@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -350,7 +352,7 @@ fun SubscriptionsScreen(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = padding.calculateStartPadding(layoutDirection), end = padding.calculateEndPadding(layoutDirection), top = 0.dp, bottom = padding.calculateBottomPadding()),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (searchActive || chrome.prefs.search.name == "TOP") {
                 item(key = "searchTop") {
@@ -380,20 +382,48 @@ fun SubscriptionsScreen(
                 }
             }
             if (!searchActive) item(key = "quick") {
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 8.dp).horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    SubscriptionQuickFilter.entries.filter { it != SubscriptionQuickFilter.ALL }.forEach { q ->
-                        val selected = !includeAll && quick == q
-                        Row(
-                            Modifier.clip(RoundedCornerShape(50)).background(if (selected) colors.accent else colors.fill2)
-                                .clickable { includeAll = false; quickName = q.name }.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(q.label, color = if (selected) androidx.compose.ui.graphics.Color.White else colors.onBackground, fontSize = 13.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
-                            Spacer(Modifier.width(5.dp))
-                            Text((counts[q] ?: 0).toString(), color = if (selected) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.82f) else colors.secondaryText, fontSize = 11.sp)
+                val quickFilters = SubscriptionQuickFilter.entries.filter { it != SubscriptionQuickFilter.ALL }
+                val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+                BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    val columns = when {
+                        maxWidth >= 360.dp && fontScale < 1.35f -> 4
+                        maxWidth >= 230.dp && fontScale < 1.85f -> 2
+                        else -> 1
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        quickFilters.chunked(columns).forEach { rowItems ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                rowItems.forEach { q ->
+                                    val selected = !includeAll && quick == q
+                                    Row(
+                                        Modifier.weight(1f)
+                                            .clip(RoundedCornerShape(50))
+                                            .background(if (selected) colors.accent else colors.fill2)
+                                            .clickable { includeAll = false; quickName = q.name }
+                                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            q.label,
+                                            color = if (selected) androidx.compose.ui.graphics.Color.White else colors.onBackground,
+                                            fontSize = 12.sp,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            (counts[q] ?: 0).toString(),
+                                            color = if (selected) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f) else colors.secondaryText,
+                                            fontSize = 11.sp,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    }
+                                }
+                                repeat(columns - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                            }
                         }
                     }
                 }

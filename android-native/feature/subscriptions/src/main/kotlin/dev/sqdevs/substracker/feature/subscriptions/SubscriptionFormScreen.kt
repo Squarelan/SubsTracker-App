@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -554,7 +555,14 @@ fun SubscriptionFormScreen(
                 AppTextField(notes, { notes = it; businessDirty = true }, "备注（可选）", Modifier.fillMaxWidth(), singleLine = false, minLines = 2, maxLines = 5)
             }
 
-            AppButton(if (saving) "正在保存…" else if (isEditing) "保存修改" else if (isClone) "创建副本" else "创建订阅", { submit() }, Modifier.fillMaxWidth(), enabled = !saving)
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                AppButton(
+                    if (saving) "正在保存…" else if (isEditing) "保存修改" else if (isClone) "创建副本" else "创建订阅",
+                    { submit() },
+                    Modifier.widthIn(max = 280.dp).fillMaxWidth(),
+                    enabled = !saving,
+                )
+            }
             Text("ID 由服务端生成；新建后单独保存显式图标。请勿重复点击保存。", color = colors.tertiaryText, fontSize = 11.sp)
             Spacer(Modifier.height(20.dp))
         }

@@ -169,7 +169,7 @@ fun SwipeableSubscriptionRow(
             Modifier.fillMaxWidth()
                 .offset { IntOffset(offsetX.roundToInt(), 0) }
                 .clip(RoundedCornerShape(18.dp))
-                .background(colors.background)
+                .background(colors.cardSurface)
                 .pointerInput(sub.id, leftPx, rightPx) {
                     detectHorizontalDragGestures(
                         onHorizontalDrag = { change, amount ->
@@ -244,7 +244,7 @@ fun SubscriptionRow(
             .clip(RoundedCornerShape(18.dp))
             .background(if (highlight) colors.accent.copy(alpha = 0.10f) else Color.Transparent)
             .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 6.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SubscriptionIconBadge(sub, pending = pendingIcon)

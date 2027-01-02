@@ -12,12 +12,14 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -183,10 +185,11 @@ fun LoginScreen(
         onLogin(name, baseUrl, username, password, null)
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(colors.background)) {
-        val compactBrand = maxHeight < 600.dp
+    BoxWithConstraints(Modifier.fillMaxSize().background(colors.background), contentAlignment = Alignment.TopCenter) {
+        val imeVisible = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+        val compactBrand = maxHeight < 620.dp || imeVisible
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding()
+            Modifier.widthIn(max = 480.dp).fillMaxSize().verticalScroll(rememberScrollState()).imePadding()
                 .windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(horizontal = 24.dp, vertical = 16.dp),
         ) {
@@ -206,20 +209,22 @@ fun LoginScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                BrandMark(if (compactBrand) 48.dp else 76.dp)
+                BrandMark(if (compactBrand) 44.dp else 72.dp)
                 Spacer(Modifier.height(if (compactBrand) 8.dp else 14.dp))
                 Text(
                     if (editTargetProfile != null) "编辑实例" else "连接 SubsTracker",
-                    color = colors.onBackground, fontSize = 24.sp, fontWeight = FontWeight.Bold,
+                    color = colors.onBackground, fontSize = if (compactBrand) 20.sp else 24.sp, fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                 )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    if (editTargetProfile != null) "更新实例信息和登录凭据" else "登录到你的自托管订阅服务",
-                    color = colors.secondaryText, fontSize = 13.sp, textAlign = TextAlign.Center,
-                )
+                if (!compactBrand) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        if (editTargetProfile != null) "更新实例信息和登录凭据" else "登录到你的自托管订阅服务",
+                        color = colors.secondaryText, fontSize = 13.sp, textAlign = TextAlign.Center,
+                    )
+                }
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(if (compactBrand) 14.dp else 24.dp))
             AppTextField(baseUrl, { baseUrl = it; localError = null }, "服务器地址", Modifier.fillMaxWidth(),
                 error = localError?.takeIf { baseUrl.isBlank() }, enabled = !busy,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next))
@@ -275,7 +280,8 @@ fun LoginScreen(
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(p.name, color = colors.onBackground, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("${p.baseUrl} · ${p.username}", color = colors.secondaryText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                val sub = if (p.name.trim().equals(p.baseUrl.trim(), ignoreCase = true)) p.username else "${p.baseUrl} · ${p.username}"
+                                Text(sub, color = colors.secondaryText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             Text("切换", color = colors.accent, fontSize = 13.sp)
                         }

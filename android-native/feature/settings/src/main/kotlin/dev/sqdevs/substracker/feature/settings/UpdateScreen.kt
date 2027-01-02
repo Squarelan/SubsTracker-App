@@ -22,7 +22,7 @@ import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -142,7 +142,7 @@ fun UpdateScreen(
                         if (checksumMissing) InfoBanner("发布中缺少 SHA256SUMS.txt，无法校验摘要，禁止下载安装。", warning = true)
                         if (update.downloading) {
                             Spacer(Modifier.height(6.dp))
-                            LinearProgressIndicator(progress = { update.progress }, modifier = Modifier.fillMaxWidth())
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), progress = update.progress)
                         }
                         Spacer(Modifier.height(8.dp))
                         AppButton(if (update.downloading) "下载中…" else "下载并校验", {

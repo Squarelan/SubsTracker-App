@@ -29,8 +29,8 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
+import top.yukonga.miuix.kmp.basic.Slider
+import top.yukonga.miuix.kmp.basic.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -389,9 +389,15 @@ private fun SliderRow(label: String, value: Float, range: ClosedFloatingPointRan
             Text(valueText, color = colors.secondaryText, fontSize = 12.sp)
         }
         Slider(
-            value = value.coerceIn(range.start, range.endInclusive), onValueChange = onChange, valueRange = range,
-            colors = SliderDefaults.colors(thumbColor = colors.accent, activeTrackColor = colors.accent, inactiveTrackColor = colors.fill2),
-            modifier = Modifier.fillMaxWidth().height(32.dp),
+            value = value.coerceIn(range.start, range.endInclusive),
+            onValueChange = onChange,
+            valueRange = range,
+            colors = SliderDefaults.sliderColors(
+                foregroundColor = colors.accent,
+                backgroundColor = colors.fill2,
+                thumbColor = Color.White,
+            ),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         )
     }
 }

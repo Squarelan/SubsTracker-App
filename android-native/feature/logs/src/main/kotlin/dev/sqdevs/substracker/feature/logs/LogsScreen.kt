@@ -49,7 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.sqdevs.substracker.design.components.AppButton
-import androidx.compose.material3.AlertDialog
+import dev.sqdevs.substracker.design.components.AppDialog
 import dev.sqdevs.substracker.design.components.AppTextField
 import dev.sqdevs.substracker.design.components.EmptyState
 import dev.sqdevs.substracker.design.components.ErrorBanner
@@ -419,21 +419,21 @@ private fun duration(start: String, end: String): String {
 @Composable
 private fun LogDetailDialog(title: String, lines: List<Pair<String, String>>, onDismiss: () -> Unit, onCopy: () -> Unit) {
     val colors = AppTheme.colors
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = colors.cardSurface,
-        title = { Text(title, color = colors.onBackground, fontWeight = FontWeight.Bold) },
-        text = {
-            Column(Modifier.height(460.dp).verticalScroll(rememberScrollState())) {
-                lines.forEach { (label, value) ->
-                    Text(label, color = colors.secondaryText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
-                    Text(LogRedactor.redact(value).ifBlank { "未知" }, color = colors.onBackground, fontSize = 13.sp)
-                }
+    AppDialog(
+        show = true,
+        title = title,
+        confirmText = "复制脱敏内容",
+        dismissText = "关闭",
+        onConfirm = { onCopy(); onDismiss() },
+        onDismiss = onDismiss,
+    ) {
+        Column(Modifier.height(360.dp).verticalScroll(rememberScrollState())) {
+            lines.forEach { (label, value) ->
+                Text(label, color = colors.secondaryText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
+                Text(LogRedactor.redact(value).ifBlank { "未知" }, color = colors.onBackground, fontSize = 13.sp)
             }
-        },
-        confirmButton = { AppButton("复制脱敏内容", { onCopy(); onDismiss() }, secondary = true) },
-        dismissButton = { AppButton("关闭", onDismiss, secondary = true) },
-    )
+        }
+    }
 }
 
 private fun copyRedacted(context: Context, raw: String) {
