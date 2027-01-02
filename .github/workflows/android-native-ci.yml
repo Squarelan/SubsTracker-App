@@ -411,12 +411,16 @@ jobs:
           working-directory: android-native
           script: |
             adb shell getprop ro.build.version.sdk
-            ./gradlew --no-daemon -PiosParity=true :app:connectedQaAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=dev.sqdevs.substracker_app.journeys.AuthJourneyTest,dev.sqdevs.substracker_app.journeys.ParityBuildIsolationTest
+            ./gradlew --no-daemon -PiosParity=true :app:connectedQaAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=dev.sqdevs.substracker_app.journeys.AuthJourneyTest
+            mkdir -p app/build/iosref-api24-xml
+            cp -r app/build/outputs/androidTest-results/connected/qa/. app/build/iosref-api24-xml/
+            ./gradlew --no-daemon -PiosParity=true :app:connectedQaAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=dev.sqdevs.substracker_app.journeys.ParityBuildIsolationTest
+            cp -r app/build/outputs/androidTest-results/connected/qa/. app/build/iosref-api24-xml/
       - name: Require executed passing API 24 iosref tests
         run: |
           python3 - <<'PY'
           import pathlib, xml.etree.ElementTree as ET
-          files = list(pathlib.Path('app/build/outputs/androidTest-results').rglob('*.xml'))
+          files = list(pathlib.Path('app/build/iosref-api24-xml').rglob('*.xml'))
           tests = [t for f in files for t in ET.parse(f).iter('testcase')]
           bad = [t.attrib.get('name') for t in tests if t.find('skipped') is not None or t.find('failure') is not None or t.find('error') is not None]
           if len(tests) < 3 or bad:
@@ -429,6 +433,7 @@ jobs:
           name: iosref-smoke-24-${{ github.sha }}-${{ github.run_attempt }}
           path: |
             android-native/app/build/outputs/androidTest-results/
+            android-native/app/build/iosref-api24-xml/
             android-native/app/build/reports/androidTests/
           if-no-files-found: error
           retention-days: 14

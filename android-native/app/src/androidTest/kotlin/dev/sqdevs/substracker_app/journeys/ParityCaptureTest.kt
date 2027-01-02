@@ -108,8 +108,11 @@ class ParityCaptureTest {
                     assertNotNull("Expected channels", device.wait(Until.findObject(By.text("Bark")), 8_000))
                     snap("M87-channels-light")
 
-                    device.findObject(By.text("Bark"))?.click()
-                    assertNotNull("Expected Bark detail", device.wait(Until.findObject(By.textContains("服务器地址")), 8_000))
+                    val barkItem = ParityTestSupport.scrollToAndFind(device, "Bark")
+                        ?: device.findObject(By.textContains("Bark iOS"))
+                    assertNotNull("Expected Bark row to click", barkItem)
+                    barkItem?.click()
+                    assertNotNull("Expected Bark detail", device.wait(Until.findObject(By.text("渠道字段")), 8_000))
                     snap("M88-bark-channel-light")
                 }
 
@@ -167,8 +170,11 @@ class ParityCaptureTest {
 
                     ParityTestSupport.scrollToAndFind(device, "通知渠道")?.click()
                     assertNotNull("Expected pad channels", device.wait(Until.findObject(By.text("Bark")), 8_000))
-                    device.findObject(By.text("Bark"))?.click()
-                    assertNotNull("Expected pad Bark detail", device.wait(Until.findObject(By.textContains("服务器地址")), 8_000))
+                    val padBark = ParityTestSupport.scrollToAndFind(device, "Bark")
+                        ?: device.findObject(By.textContains("Bark iOS"))
+                    assertNotNull("Expected pad Bark row to click", padBark)
+                    padBark?.click()
+                    assertNotNull("Expected pad Bark detail", device.wait(Until.findObject(By.text("渠道字段")), 8_000))
                     snap("P21-pad-channels-light")
                 }
 

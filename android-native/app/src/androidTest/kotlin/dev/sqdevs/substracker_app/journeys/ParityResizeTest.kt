@@ -6,6 +6,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -82,17 +84,26 @@ class ParityResizeTest {
                 }
             }
             rule.waitForIdle()
-            // 1194 (3-col): select sub-2 (A-GitHub Pro, expiry 2027-01-02 visible above the fold)
+            // 1194 (3-col): select sub-2 (A-GitHub Pro, expiry 2027-01-02 appears in list AND detail hero card)
             rule.runOnIdle { nav.selectSubscriptionInSplit("sub-2") }
             rule.waitForIdle()
-            rule.onNodeWithText("2027-01-02", substring = true).assertIsDisplayed()
+            assertTrue(
+                "Expected sub-2 expiry in both list and detail at 1194dp",
+                rule.onAllNodesWithText("2027-01-02", substring = true).fetchSemanticsNodes().size >= 2,
+            )
+            rule.onNodeWithText("立即续订").assertIsDisplayed()
 
             // 1194 -> 768 (2-col) -> 390 (1-col) -> 1194 (3-col): sub-2 remains selected
             for (w in listOf(768, 390, 1194)) {
                 rule.runOnIdle { widthState.value = w }
                 rule.waitForIdle()
                 assertEquals("sub-2 must survive resize to $w", "sub-2", nav.selectedSubscriptionId)
-                rule.onNodeWithText("2027-01-02", substring = true).assertIsDisplayed()
+                val expiryNodes = rule.onAllNodesWithText("2027-01-02", substring = true)
+                expiryNodes.onFirst().assertIsDisplayed()
+                if (w >= 768) {
+                    assertTrue("Expected list+detail expiry nodes at $w", expiryNodes.fetchSemanticsNodes().size >= 2)
+                }
+                rule.onNodeWithText("立即续订").assertIsDisplayed()
             }
 
             // P22: shrink to 390, back out of detail, expand back to 1194 -> MUST show placeholder
