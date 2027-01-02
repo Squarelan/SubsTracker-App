@@ -1,56 +1,39 @@
 import SwiftUI
 import SubsTrackerCore
 
-private struct LoginBrandHeader: View, Animatable {
-    var collapse: CGFloat
-    @State private var descriptionHeight: CGFloat = 0
-
-    var animatableData: CGFloat {
-        get { collapse }
-        set { collapse = newValue }
-    }
+private struct LoginBrandHeader: View {
+    let compact: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let progress = min(1, max(0, collapse))
-        let expanded = (1 - progress) * (1 - progress)
-        let fadeEnd: CGFloat = 1.0 / 3.0
-        let remaining = min(1, (1 - progress) / (1 - fadeEnd))
-
         VStack(spacing: 0) {
-            BrandAppIconView(size: 40 + 16 * expanded)
-                .padding(.bottom, 4 + 6 * expanded)
+            BrandAppIconView(size: 56)
+                .scaleEffect(compact ? 40.0 / 56.0 : 1)
+                .frame(height: compact ? 40 : 56)
+                .padding(.bottom, compact ? 4 : 10)
             Text("登录 SubsTracker")
                 .font(.title3.weight(.bold))
                 .accessibilityIdentifier("login_brand_title")
 
-            // Once transparent, only empty space can move through the header.
-            if progress < fadeEnd {
+            if !compact {
                 Text("连接你的自托管实例，数据仅保存在本机与服务端之间")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 10)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
-                        descriptionHeight = $0
-                    }
-                    .opacity(Double(1 - progress / fadeEnd))
                     .accessibilityIdentifier("login_brand_description")
-                    .transition(.identity)
-            } else {
-                Color.clear
-                    .frame(height: descriptionHeight * remaining * remaining)
-                    .accessibilityHidden(true)
-                    .transition(.identity)
+                    .transition(reduceMotion ? AnyTransition.identity : .asymmetric(
+                        insertion: .opacity.animation(.easeIn(duration: 0.16)),
+                        removal: .opacity.animation(.easeOut(duration: 0.05))
+                    ))
             }
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 6)
         .allowsHitTesting(false)
-        .transaction { transaction in
-            transaction.animation = nil
-            transaction.disablesAnimations = true
-        }
+        .clipped()
+        .animation(reduceMotion ? nil : .easeOut(duration: compact ? 0.15 : 0.18), value: compact)
     }
 }
 
@@ -66,7 +49,6 @@ struct LoginView: View {
     var onLoggedIn: (() -> Void)?
 
     @Environment(\.workspaceLayoutMetrics) private var layoutMetrics
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focusedField: Field?
 
     private enum Field {
@@ -74,17 +56,12 @@ struct LoginView: View {
     }
 
     private var wideLogin: Bool {
-        layoutMetrics.usesSplitShell && layoutMetrics.windowHeight >= 320 && !layoutMetrics.isAccessibilityCategory
+        // Keyboard insets change the height. Keep the same form and focus hierarchy.
+        layoutMetrics.usesSplitShell && !layoutMetrics.isAccessibilityCategory
     }
 
     private var brandHeader: some View {
-        // A keyboard can reduce the available height below the pinned header threshold.
-        // Keep the same compact state even when the header moves into the scrolling form.
-        let compact = layoutMetrics.usesSplitShell && !layoutMetrics.isAccessibilityCategory
-            && (focusedField != nil || layoutMetrics.windowHeight < 600)
-        return LoginBrandHeader(collapse: compact ? 1 : 0)
-            .animation(reduceMotion ? nil : .linear(duration: compact ? 0.15 : 0.18), value: compact)
-            .transition(.identity)
+        LoginBrandHeader(compact: wideLogin && (focusedField != nil || layoutMetrics.windowHeight < 600))
     }
 
     private var loginButton: some View {
@@ -190,23 +167,20 @@ struct LoginView: View {
             .scrollIndicators(wideLogin ? .hidden : .automatic, axes: .vertical)
             .scrollDismissesKeyboard(.interactively)
             .clipped()
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if wideLogin {
-                    loginButton
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 10)
-                        .background(Color(.systemGroupedBackground))
-                }
-            }
 
             VStack(spacing: 0) {
                 if wideLogin {
                     brandHeader
                         .padding(.horizontal, 16)
                         .fixedSize(horizontal: false, vertical: true)
-                        .clipped()
                 }
                 form
+                if wideLogin {
+                    loginButton
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 10)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .centeredAdaptiveMaxWidth(layoutMetrics.loginFormMaxWidth)
             .frame(maxHeight: wideLogin ? (profiles.isEmpty ? 540 : 660) : .infinity)
