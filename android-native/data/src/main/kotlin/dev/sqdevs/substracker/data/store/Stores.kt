@@ -20,7 +20,10 @@ import dev.sqdevs.substracker.domain.port.SessionPersistDiagnostic
 import dev.sqdevs.substracker.domain.port.SessionPersistStage
 import dev.sqdevs.substracker.domain.port.SessionStore
 import dev.sqdevs.substracker.domain.port.SettingsStore
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.security.GeneralSecurityException
@@ -210,11 +213,19 @@ private class AndroidKeyStoreCryptoBackend : SessionCryptoBackend {
 class KeystoreSessionStore internal constructor(
     private val kv: SessionKeyValueStore,
     private val crypto: SessionCryptoBackend,
+    private val ioDispatcher: CoroutineDispatcher,
     private val logger: (SessionPersistDiagnostic) -> Unit,
 ) : SessionStore {
+    internal constructor(
+        kv: SessionKeyValueStore,
+        crypto: SessionCryptoBackend,
+        logger: (SessionPersistDiagnostic) -> Unit,
+    ) : this(kv = kv, crypto = crypto, ioDispatcher = Dispatchers.IO, logger = logger)
+
     constructor(context: Context) : this(
         kv = SharedPrefsSessionKV(context),
         crypto = AndroidKeyStoreCryptoBackend(),
+        ioDispatcher = Dispatchers.IO,
         logger = { diag ->
             runCatching { Log.w("SessionStore", "session persist: ${diag.safeCode()}") }
         },
@@ -280,10 +291,13 @@ class KeystoreSessionStore internal constructor(
         if (previous != null) kv.putCommit(key, previous) else kv.removeCommit(key)
     }
 
-    override suspend fun readSession(serverId: String): AuthSession? {
-        val envelope = kv.getString("session_$serverId") ?: return null
-        val (session, _) = decodeEnvelope(envelope)
-        return session
+    override suspend fun readSession(serverId: String): AuthSession? = withContext(ioDispatcher) {
+        val envelope = kv.getString("session_$serverId") ?: return@withContext null
+        val (session, diag) = decodeEnvelope(envelope)
+        if (diag != null) {
+            recordFailure(diag.stage, diag.exceptionClass)
+        }
+        session
     }
 
     private fun tryWriteAndVerify(
@@ -313,7 +327,7 @@ class KeystoreSessionStore internal constructor(
         return CryptoOutcome.Ok(Unit)
     }
 
-    override suspend fun saveSession(serverId: String, session: AuthSession): Boolean {
+    override suspend fun saveSession(serverId: String, session: AuthSession): Boolean = withContext(ioDispatcher) {
         val key = "session_$serverId"
         val previous = kv.getString(key)
         val encodedJson = json.encodeToString(session)
@@ -324,49 +338,50 @@ class KeystoreSessionStore internal constructor(
         when (val first = tryWriteAndVerify(key, primaryAlias, encodedJson, session.token)) {
             is CryptoOutcome.Ok -> {
                 recordSuccess()
-                return true
+                true
             }
             is CryptoOutcome.Fail -> {
                 if (!first.recoverable) {
                     restorePrevious(key, previous)
                     recordFailure(first.stage, first.exceptionClass)
-                    return false
-                }
-                // Automatic non-destructive recovery on ALIAS_V2; never delete ALIAS_V1.
-                if (primaryAlias == ALIAS_V2 && !otherV2SessionReadable(key)) {
-                    when (val del = crypto.deleteKey(ALIAS_V2)) {
+                    false
+                } else {
+                    // Automatic non-destructive recovery on ALIAS_V2; never delete ALIAS_V1.
+                    if (primaryAlias == ALIAS_V2 && !otherV2SessionReadable(key)) {
+                        when (val del = crypto.deleteKey(ALIAS_V2)) {
+                            is CryptoOutcome.Fail -> {
+                                restorePrevious(key, previous)
+                                recordFailure(first.stage, first.exceptionClass)
+                                return@withContext false
+                            }
+                            is CryptoOutcome.Ok -> Unit
+                        }
+                    }
+                    when (val ensure = crypto.ensureKey(ALIAS_V2)) {
                         is CryptoOutcome.Fail -> {
                             restorePrevious(key, previous)
-                            recordFailure(first.stage, first.exceptionClass)
-                            return false
+                            recordFailure(ensure.stage, ensure.exceptionClass)
+                            return@withContext false
                         }
                         is CryptoOutcome.Ok -> Unit
                     }
-                }
-                when (val ensure = crypto.ensureKey(ALIAS_V2)) {
-                    is CryptoOutcome.Fail -> {
-                        restorePrevious(key, previous)
-                        recordFailure(ensure.stage, ensure.exceptionClass)
-                        return false
-                    }
-                    is CryptoOutcome.Ok -> Unit
-                }
-                when (val retry = tryWriteAndVerify(key, ALIAS_V2, encodedJson, session.token)) {
-                    is CryptoOutcome.Ok -> {
-                        recordSuccess(recoveredAlias = ALIAS_V2)
-                        return true
-                    }
-                    is CryptoOutcome.Fail -> {
-                        restorePrevious(key, previous)
-                        recordFailure(retry.stage, retry.exceptionClass)
-                        return false
+                    when (val retry = tryWriteAndVerify(key, ALIAS_V2, encodedJson, session.token)) {
+                        is CryptoOutcome.Ok -> {
+                            recordSuccess(recoveredAlias = ALIAS_V2)
+                            true
+                        }
+                        is CryptoOutcome.Fail -> {
+                            restorePrevious(key, previous)
+                            recordFailure(retry.stage, retry.exceptionClass)
+                            false
+                        }
                     }
                 }
             }
         }
     }
 
-    override suspend fun clearSession(serverId: String) {
+    override suspend fun clearSession(serverId: String) = withContext(ioDispatcher) {
         kv.removeApply("session_$serverId")
     }
 

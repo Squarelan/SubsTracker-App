@@ -59,7 +59,8 @@ object GlassSpecResolver {
         fun clampAlpha(v: Float) = v.coerceIn(0.10f, 0.94f)
         return when (role) {
             GlassSurfaceRole.DOCK_BASE -> GlassResolvedSpec(
-                blurRadiusDp = (m.blur * presetBlurScale).coerceAtMost(24f),
+                // Readability-first BiliPai-calibrated base blur dissolves underlying prices into soft color blocks.
+                blurRadiusDp = (m.blur * 1.30f * presetBlurScale).coerceAtMost(24f),
                 tintAlpha = clampAlpha(baseAlpha + presetAlphaDelta),
                 refractionHeightDp = baseBandDp,
                 refractionAmountDp = (m.refraction * presetRefractionScale).coerceAtMost(maxOf(baseDispCap, m.refraction * 0.5f)),
@@ -68,17 +69,22 @@ object GlassSpecResolver {
                 readabilityScrimAlpha = (m.readability * 0.16f).coerceIn(0f, 0.20f),
                 useBackdropFilter = true, forceSolid = false,
             )
-            GlassSurfaceRole.DOCK_INDICATOR -> GlassResolvedSpec(
-                // Resting indicator uses zero blur/refraction -> selects TINT_ONLY (translucent pill, never opaque 0.92 white).
-                blurRadiusDp = (3f * dp).coerceAtMost(6f),
-                tintAlpha = (if (isDark) 0.18f else 0.15f) * (1f - 0.35f * dp),
-                refractionHeightDp = (9f * dp * m.indicatorStrength).coerceAtMost(14f),
-                refractionAmountDp = (lensDispCap * dp * m.indicatorStrength).coerceAtMost(14f),
-                highlightAlpha = ((0.28f + 0.38f * dp) * (0.65f + 0.35f * m.highlight)).coerceAtMost(1.2f),
-                innerShadowAlpha = 0.14f * dp,
-                chromaticAberration = (m.dispersion * dp * 0.35f).coerceAtMost(0.45f),
-                vibrancy = 1.25f, readabilityScrimAlpha = 0f, useBackdropFilter = true, forceSolid = false,
-            )
+            GlassSurfaceRole.DOCK_INDICATOR -> {
+                // Activation gate keeps blur & refraction strictly coupled: ZERO spurious 1-frame BLUR path
+                // on FULL tier (transitions cleanly TINT_ONLY <-> FULL for qa/trace_gate.py).
+                val opticalOn = dp >= 0.06f
+                val opticalT = if (opticalOn) ((dp - 0.06f) / 0.94f).coerceIn(0f, 1f) else 0f
+                GlassResolvedSpec(
+                    blurRadiusDp = if (opticalOn) (0.6f + 2.4f * opticalT).coerceAtMost(6f) else 0f,
+                    tintAlpha = (if (isDark) 0.16f else 0.12f) * (1f - 0.30f * dp),
+                    refractionHeightDp = if (opticalOn) ((6f + 5f * opticalT) * m.indicatorStrength).coerceAtMost(14f) else 0f,
+                    refractionAmountDp = if (opticalOn) ((2.2f + (lensDispCap - 2.2f) * opticalT) * m.indicatorStrength).coerceAtMost(14f) else 0f,
+                    highlightAlpha = ((0.28f + 0.38f * dp) * (0.65f + 0.35f * m.highlight)).coerceAtMost(1.2f),
+                    innerShadowAlpha = 0.14f * dp,
+                    chromaticAberration = if (opticalOn) (m.dispersion * opticalT * 0.35f).coerceAtMost(0.45f) else 0f,
+                    vibrancy = 1.25f, readabilityScrimAlpha = 0f, useBackdropFilter = true, forceSolid = false,
+                )
+            }
             GlassSurfaceRole.ICON_BUTTON -> GlassResolvedSpec(
                 blurRadiusDp = (6f * presetBlurScale).coerceAtMost(18f),
                 tintAlpha = clampAlpha((if (isDark) 0.34f else 0.50f) + presetAlphaDelta * 0.7f),

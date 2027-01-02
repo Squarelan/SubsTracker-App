@@ -71,9 +71,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.sqdevs.substracker.domain.logic.GlassResolvedSpec
 import dev.sqdevs.substracker.domain.logic.GlassSurfaceRole
 import dev.sqdevs.substracker.domain.model.NavigationPreferences
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 import top.yukonga.miuix.kmp.shader.isRuntimeShaderSupported
 import java.util.concurrent.atomic.AtomicLong
@@ -400,33 +402,42 @@ object ReadabilitySampler {
         } catch (t: Throwable) {
             return LumaSampleResult(null, 0, SystemClock.uptimeMillis() - started, t.message ?: "bitmap create failed")
         }
-        return suspendCancellableCoroutine { cont ->
-            try {
-                PixelCopy.request(window, rect, dest, { copyResult ->
-                    val duration = SystemClock.uptimeMillis() - started
-                    if (copyResult != PixelCopy.SUCCESS) {
-                        if (cont.isActive) cont.resume(LumaSampleResult(null, 0, duration, "PixelCopy code $copyResult"))
-                        return@request
-                    }
-                    val values = ArrayList<Float>(cols * rws)
-                    for (y in 0 until dest.height) for (x in 0 until dest.width) {
-                        runCatching {
-                            val p = dest.getPixel(x, y)
-                            values += ReadabilityMath.perceivedLuma(
-                                android.graphics.Color.red(p) / 255f,
-                                android.graphics.Color.green(p) / 255f,
-                                android.graphics.Color.blue(p) / 255f,
-                            )
-                        }.onFailure { err ->
-                            if (cont.isActive) cont.resume(LumaSampleResult(null, values.size, duration, "getPixel: ${err.message}"))
-                            return@request
+        return withContext(NonCancellable) {
+            suspendCancellableCoroutine { cont ->
+                var handedOffToPixelCopy = false
+                try {
+                    PixelCopy.request(window, rect, dest, { copyResult ->
+                        val duration = SystemClock.uptimeMillis() - started
+                        try {
+                            if (copyResult != PixelCopy.SUCCESS) {
+                                if (cont.isActive) cont.resume(LumaSampleResult(null, 0, duration, "PixelCopy code $copyResult"))
+                                return@request
+                            }
+                            val values = ArrayList<Float>(cols * rws)
+                            for (y in 0 until dest.height) for (x in 0 until dest.width) {
+                                runCatching {
+                                    val p = dest.getPixel(x, y)
+                                    values += ReadabilityMath.perceivedLuma(
+                                        android.graphics.Color.red(p) / 255f,
+                                        android.graphics.Color.green(p) / 255f,
+                                        android.graphics.Color.blue(p) / 255f,
+                                    )
+                                }.onFailure { err ->
+                                    if (cont.isActive) cont.resume(LumaSampleResult(null, values.size, duration, "getPixel: ${err.message}"))
+                                    return@request
+                                }
+                            }
+                            val luma = ReadabilityMath.trimmedMean(values)
+                            if (cont.isActive) cont.resume(LumaSampleResult(luma, values.size, duration, if (luma == null) "no valid samples" else null))
+                        } finally {
+                            if (!dest.isRecycled) dest.recycle()
                         }
-                    }
-                    val luma = ReadabilityMath.trimmedMean(values)
-                    if (cont.isActive) cont.resume(LumaSampleResult(luma, values.size, duration, if (luma == null) "no valid samples" else null))
-                }, Handler(Looper.getMainLooper()))
-            } catch (t: Throwable) {
-                if (cont.isActive) cont.resume(LumaSampleResult(null, 0, SystemClock.uptimeMillis() - started, t.message ?: t.javaClass.simpleName))
+                    }, Handler(Looper.getMainLooper()))
+                    handedOffToPixelCopy = true
+                } catch (t: Throwable) {
+                    if (!handedOffToPixelCopy && !dest.isRecycled) dest.recycle()
+                    if (cont.isActive) cont.resume(LumaSampleResult(null, 0, SystemClock.uptimeMillis() - started, t.message ?: t.javaClass.simpleName))
+                }
             }
         }
     }
@@ -625,6 +636,63 @@ private object GlassEffect31 {
         android.graphics.RenderEffect.createChainEffect(lens, base)
 }
 
+private class GlassEffectCache {
+    private var lastTier: GlassQualityTier? = null
+    private var lastW = Float.NaN
+    private var lastH = Float.NaN
+    private var lastR = Float.NaN
+    private var lastSigma = Float.NaN
+    private var lastVibrancy = Float.NaN
+    private var lastBand = Float.NaN
+    private var lastAmount = Float.NaN
+    private var lastDisp = Float.NaN
+    private var lastUseLens = false
+    private var cachedEffect: RenderEffect? = null
+
+    fun getOrBuild(
+        tier: GlassQualityTier,
+        widthPx: Float,
+        heightPx: Float,
+        radiusPx: Float,
+        blurSigmaPx: Float,
+        vibrancy: Float,
+        bandPx: Float,
+        amountPx: Float,
+        dispersion: Float,
+        useLens: Boolean,
+        build: () -> RenderEffect?,
+    ): RenderEffect? {
+        val cached = cachedEffect
+        if (cached != null &&
+            lastTier == tier &&
+            lastUseLens == useLens &&
+            kotlin.math.abs(widthPx - lastW) < 0.5f &&
+            kotlin.math.abs(heightPx - lastH) < 0.5f &&
+            kotlin.math.abs(radiusPx - lastR) < 0.5f &&
+            kotlin.math.abs(blurSigmaPx - lastSigma) < 0.25f &&
+            kotlin.math.abs(vibrancy - lastVibrancy) < 0.02f &&
+            kotlin.math.abs(bandPx - lastBand) < 0.25f &&
+            kotlin.math.abs(amountPx - lastAmount) < 0.25f &&
+            kotlin.math.abs(dispersion - lastDisp) < 0.01f
+        ) {
+            return cached
+        }
+        return build().also { built ->
+            cachedEffect = built
+            lastTier = tier
+            lastW = widthPx; lastH = heightPx; lastR = radiusPx
+            lastSigma = blurSigmaPx; lastVibrancy = vibrancy
+            lastBand = bandPx; lastAmount = amountPx
+            lastDisp = dispersion; lastUseLens = useLens
+        }
+    }
+
+    fun clear() {
+        cachedEffect = null
+        lastTier = null
+    }
+}
+
 @Composable
 fun GlassSurface(
     source: GlassBackdropSource?,
@@ -656,22 +724,38 @@ fun GlassSurface(
     val needsEffect = needsBackdropEffect(blurSigmaPx, bandPx, amountPx)
     val backdropReady = source != null && source.controller.active && tier.allowsBackdrop
 
-    // Per-node cached shader holder (API 33 only): avoids per-frame RuntimeShader allocation.
+    // Per-node cached shader holder & final composed RenderEffect cache: avoids per-frame allocations.
     val shaderHolder = remember(tier) {
         if (Build.VERSION.SDK_INT >= 33 && tier == GlassQualityTier.FULL) LensShaderHolder() else null
     }
+    val effectCache = remember { GlassEffectCache() }
 
     var effectFailed = false
+    val useLens = canLens && wantsLens && Build.VERSION.SDK_INT >= 33 && shaderHolder != null
     val effect: RenderEffect? = if (backdropReady && !isSolid && needsEffect && Build.VERSION.SDK_INT >= 31) {
         try {
-            val base = if (wantsBlur) GlassEffect31.blur(blurSigmaPx, spec.vibrancy) else null
-            if (canLens && wantsLens && Build.VERSION.SDK_INT >= 33 && shaderHolder != null) {
-                val lens = shaderHolder.effect(widthPx, heightPx, radiusPx, bandPx, amountPx, spec.chromaticAberration)
-                (if (base != null) GlassEffect31.combine(base, lens) else lens).asComposeRenderEffect()
-            } else {
-                base?.asComposeRenderEffect()
+            effectCache.getOrBuild(
+                tier = tier,
+                widthPx = widthPx,
+                heightPx = heightPx,
+                radiusPx = radiusPx,
+                blurSigmaPx = blurSigmaPx,
+                vibrancy = spec.vibrancy,
+                bandPx = bandPx,
+                amountPx = amountPx,
+                dispersion = spec.chromaticAberration,
+                useLens = useLens,
+            ) {
+                val base = if (wantsBlur) GlassEffect31.blur(blurSigmaPx, spec.vibrancy) else null
+                if (useLens && Build.VERSION.SDK_INT >= 33 && shaderHolder != null) {
+                    val lens = shaderHolder.effect(widthPx, heightPx, radiusPx, bandPx, amountPx, spec.chromaticAberration)
+                    (if (base != null) GlassEffect31.combine(base, lens) else lens).asComposeRenderEffect()
+                } else {
+                    base?.asComposeRenderEffect()
+                }
             }
         } catch (t: Throwable) {
+            effectCache.clear()
             effectFailed = true
             android.util.Log.e("GlassEffect", "buildGlassEffect failed API=${Build.VERSION.SDK_INT} tier=$tier: ${t.message}", t)
             null
@@ -745,6 +829,7 @@ fun GlassSurface(
                         highlightAlpha = spec.highlightAlpha,
                         innerShadowAlpha = spec.innerShadowAlpha,
                         hotspotFraction = hotspotFraction,
+                        lightEdgeStroke = !isDark,
                     )
                 )
         )
@@ -761,19 +846,23 @@ fun GlassSurface(
     }
 }
 
-/** Directional outer rim highlight (with optional touch hotspot); never paints the center. */
+/** Directional outer rim highlight (with optional touch hotspot & subtle light-mode edge separation); never paints the center. */
 fun Modifier.glassRim(
     shape: Shape,
     highlightAlpha: Float,
     strokeWidthDp: Float = 0.75f,
     innerShadowAlpha: Float = 0f,
     hotspotFraction: Float? = null,
+    lightEdgeStroke: Boolean = false,
 ): Modifier = drawWithContent {
     drawContent()
-    if (highlightAlpha <= 0f && innerShadowAlpha <= 0f) return@drawWithContent
+    if (highlightAlpha <= 0f && innerShadowAlpha <= 0f && !lightEdgeStroke) return@drawWithContent
     val outline = shape.createOutline(size, layoutDirection, this)
     val path = Path().apply { addOutline(outline) }
     val strokePx = strokeWidthDp.dp.toPx()
+    if (lightEdgeStroke) {
+        drawPath(path, Color.Black.copy(alpha = 0.06f), style = Stroke(width = strokePx))
+    }
     if (innerShadowAlpha > 0.001f) {
         drawPath(path, Color.Black.copy(alpha = innerShadowAlpha.coerceIn(0f, 0.35f)), style = Stroke(width = strokePx * 2.0f))
     }

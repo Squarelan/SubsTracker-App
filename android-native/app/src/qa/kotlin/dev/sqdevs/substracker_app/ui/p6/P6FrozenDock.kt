@@ -75,7 +75,15 @@ import dev.sqdevs.substracker.design.glass.LocalBackdropSource
 import dev.sqdevs.substracker.design.glass.LocalGlassEnvironment
 import dev.sqdevs.substracker.design.glass.LocalGlassForegroundDark
 import dev.sqdevs.substracker.design.glass.UseGlassBackdrop
-import dev.sqdevs.substracker.design.glass.buildBlurEffectFor
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.RuntimeShader
+import android.graphics.Shader as AndroidShader
+import android.os.Build
+import androidx.annotation.RequiresApi
+import androidx.compose.ui.graphics.RenderEffect
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.unit.Density
 import dev.sqdevs.substracker.design.glass.fallbackGlassColor
 import dev.sqdevs.substracker.design.glass.glassRim
 import dev.sqdevs.substracker.design.theme.AppTheme
@@ -124,11 +132,115 @@ private object P6DragMath {
     }
 }
 
+private const val P6_LENS_SHADER = """
+uniform shader content;
+uniform float2 lensSize;
+uniform float2 lensOffset;
+uniform float cornerRadius;
+uniform float refractionHeight;
+uniform float refractionAmount;
+uniform float dispersion;
+
+float sdRoundRect(float2 p, float2 b, float r) {
+    float2 q = abs(p) - b + float2(r);
+    return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
+}
+
+float2 gradRoundRect(float2 p, float2 b, float r) {
+    float2 q = abs(p) - b + float2(r);
+    if (q.x > 0.0 || q.y > 0.0) {
+        float2 g = max(q, float2(0.0));
+        if (length(g) > 0.0001) return normalize(g) * sign(p);
+        return float2(0.0);
+    }
+    float blend = smoothstep(-1.0, 1.0, q.x - q.y);
+    return normalize(float2(blend, 1.0 - blend)) * sign(p);
+}
+
+half4 main(float2 coord) {
+    float2 halfSize = lensSize * 0.5;
+    float2 p = coord + lensOffset - halfSize;
+    float r = min(cornerRadius, min(halfSize.x, halfSize.y));
+    float sd = sdRoundRect(p, halfSize, r);
+    if (sd >= 0.0) return content.eval(coord);
+    float band = min(refractionHeight, min(halfSize.x, halfSize.y));
+    if (band <= 0.01) return content.eval(coord);
+    float edge = -sd;
+    if (edge >= band) return content.eval(coord);
+    float t = clamp(edge / band, 0.0, 1.0);
+    float profile = 1.0 - smoothstep(0.0, 1.0, t);
+    float2 g = gradRoundRect(p, halfSize, r);
+    if (length(g) < 0.0001) return content.eval(coord);
+    float d = profile * refractionAmount;
+    float2 dir = -g;
+    if (dispersion > 0.01) {
+        half rr = content.eval(coord + dir * (d * (1.0 + dispersion * 0.045))).r;
+        half4 center = content.eval(coord + dir * d);
+        half bb = content.eval(coord + dir * (d * (1.0 - dispersion * 0.045))).b;
+        return half4(rr, center.g, bb, center.a);
+    }
+    return content.eval(coord + dir * d);
+}
+"""
+
+@RequiresApi(33)
+private object P6GlassEffect33 {
+    fun lens(
+        widthPx: Float, heightPx: Float, radiusPx: Float,
+        refractionHeightPx: Float, refractionAmountPx: Float, dispersion: Float,
+    ): android.graphics.RenderEffect {
+        val shader = RuntimeShader(P6_LENS_SHADER)
+        shader.setFloatUniform("lensSize", widthPx, heightPx)
+        shader.setFloatUniform("lensOffset", 0f, 0f)
+        shader.setFloatUniform("cornerRadius", radiusPx)
+        shader.setFloatUniform("refractionHeight", refractionHeightPx)
+        shader.setFloatUniform("refractionAmount", refractionAmountPx)
+        shader.setFloatUniform("dispersion", dispersion.coerceIn(0f, 1f))
+        return android.graphics.RenderEffect.createRuntimeShaderEffect(shader, "content")
+    }
+}
+
+@RequiresApi(31)
+private object P6GlassEffect31 {
+    fun blur(sigmaPx: Float, saturation: Float): android.graphics.RenderEffect {
+        val blur = android.graphics.RenderEffect.createBlurEffect(sigmaPx, sigmaPx, AndroidShader.TileMode.CLAMP)
+        if (saturation == 1f) return blur
+        val cm = ColorMatrix().apply { setSaturation(saturation) }
+        return android.graphics.RenderEffect.createColorFilterEffect(ColorMatrixColorFilter(cm), blur)
+    }
+
+    fun combine(base: android.graphics.RenderEffect, lens: android.graphics.RenderEffect): android.graphics.RenderEffect =
+        android.graphics.RenderEffect.createChainEffect(lens, base)
+}
+
+private fun buildP6GlassEffect(
+    tier: GlassQualityTier,
+    widthPx: Float, heightPx: Float, radiusPx: Float,
+    blurRadiusDp: Float, saturation: Float,
+    refractionHeightDp: Float, refractionAmountDp: Float, dispersion: Float,
+    density: Density,
+): RenderEffect? {
+    if (Build.VERSION.SDK_INT < 31 || tier == GlassQualityTier.BASIC) return null
+    return try {
+        val sigma = (blurRadiusDp * density.density * 0.55f).coerceIn(0f, 40f)
+        val base = if (sigma > 0.05f) P6GlassEffect31.blur(sigma, saturation) else null
+        val bandPx = with(density) { refractionHeightDp.dp.toPx() }
+        val amountPx = with(density) { refractionAmountDp.dp.toPx() }
+        if (Build.VERSION.SDK_INT >= 33 && tier == GlassQualityTier.FULL && bandPx > 0.5f && amountPx > 0.5f) {
+            val lens = P6GlassEffect33.lens(widthPx, heightPx, radiusPx, bandPx, amountPx, dispersion)
+            (if (base != null) P6GlassEffect31.combine(base, lens) else lens).asComposeRenderEffect()
+        } else base?.asComposeRenderEffect()
+    } catch (_: Throwable) { null }
+}
+
 @Composable
 private fun P6GlassSurface(
     source: GlassBackdropSource?,
     tier: GlassQualityTier,
     shape: Shape,
+    widthPx: Float,
+    heightPx: Float,
+    radiusPx: Float,
     spec: GlassResolvedSpec,
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit = {},
@@ -136,9 +248,12 @@ private fun P6GlassSurface(
     val density = LocalDensity.current
     val useOptical = source != null && source.controller.active && tier.allowsBackdrop && spec.useBackdropFilter && !spec.forceSolid
     val samplingEpoch = source?.samplingEpoch ?: 0
-    val effect = remember(useOptical, samplingEpoch, density.density, tier, spec.blurRadiusDp) {
-        if (!useOptical || spec.blurRadiusDp <= 0.05f) null
-        else buildBlurEffectFor(spec.blurRadiusDp, density, tier)
+    val effect = remember(useOptical, samplingEpoch, density.density, tier, widthPx, heightPx, radiusPx, spec.blurRadiusDp, spec.vibrancy, spec.refractionHeightDp, spec.refractionAmountDp, spec.chromaticAberration) {
+        if (!useOptical) null
+        else buildP6GlassEffect(
+            tier, widthPx, heightPx, radiusPx,
+            spec.blurRadiusDp, spec.vibrancy, spec.refractionHeightDp, spec.refractionAmountDp, spec.chromaticAberration, density,
+        )
     }
     var origin by remember { mutableStateOf(Offset.Zero) }
     val opticalActive = effect != null && source != null
@@ -269,8 +384,12 @@ fun P6LiquidDock(
         // P6 original duplicate RTL inversion.
         val visualPos: Float = if (layoutDirection == LayoutDirection.Rtl) (count - 1).toFloat() - logicalPos else logicalPos
 
+        val widthPx = with(density) { widthDp.toPx() }
+        val heightPx = with(density) { heightDp.toPx() }
+        val indicatorWidthPx = with(density) { indicatorWidth.toPx() }
+        val indicatorHeightPx = with(density) { indicatorHeight.toPx() }
         Box(Modifier.padding(horizontal = sideMargin).width(widthDp).height(heightDp)) {
-            P6GlassSurface(source, env.tier, shellShape, specBase, Modifier.matchParentSize())
+            P6GlassSurface(source, env.tier, shellShape, widthPx, heightPx, heightPx / 2f, specBase, Modifier.matchParentSize())
             if (hasSelection) {
                 val stretch = if (dragging) (abs(dragVelocity) * 0.35f).coerceIn(0f, 0.12f) else 0f
                 Box(
@@ -287,7 +406,7 @@ fun P6LiquidDock(
                             scaleY = 1f - 0.04f * interactionProgress - stretch * 0.4f
                         }
                 ) {
-                    P6GlassSurface(source, env.tier, indicatorShape, specInd, Modifier.matchParentSize())
+                    P6GlassSurface(source, env.tier, indicatorShape, indicatorWidthPx, indicatorHeightPx, indicatorHeightPx / 2f, specInd, Modifier.matchParentSize())
                 }
             }
             Row(

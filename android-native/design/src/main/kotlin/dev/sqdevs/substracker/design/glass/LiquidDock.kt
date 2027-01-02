@@ -1,13 +1,16 @@
 package dev.sqdevs.substracker.design.glass
 
-import android.os.SystemClock
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +52,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -164,9 +168,10 @@ fun LiquidDock(
     val positionAnim = remember { Animatable(safeInitial.toFloat()) }
     var settleJob by remember { mutableStateOf<Job?>(null) }
 
+    var isPressedDown by remember { mutableStateOf(false) }
     var isDragging by remember { mutableStateOf(false) }
     var previewIndex by remember { mutableIntStateOf(safeInitial) }
-    var dragPosSlots by remember { mutableFloatStateOf(safeInitial.toFloat()) }
+    val dragPosSlotsState = remember { mutableFloatStateOf(safeInitial.toFloat()) }
     var targetStretch by remember { mutableFloatStateOf(0f) }
     var hotspotFraction by remember { mutableFloatStateOf(0.5f) }
     var dragActiveTrace by remember { mutableStateOf(false) }
@@ -177,7 +182,7 @@ fun LiquidDock(
 
     var basePath by remember { mutableStateOf(MaterialPath.SOLID) }
     var indicatorPath by remember { mutableStateOf(MaterialPath.TINT_ONLY) }
-    var indicatorFinalAlpha by remember { mutableFloatStateOf(if (dark) 0.18f else 0.15f) }
+    var indicatorFinalAlpha by remember { mutableFloatStateOf(if (dark) 0.16f else 0.12f) }
 
     var lastSlotPx by remember { mutableFloatStateOf(1f) }
     var lastVisibleFraction by remember { mutableFloatStateOf(1f) }
@@ -192,7 +197,7 @@ fun LiquidDock(
     fun launchSettle(fromSlots: Float, targetSlot: Int, velocitySlotsPerSec: Float) {
         settleJob?.cancel()
         val animSpec = dockSettleSpec(currentMotion, currentReduceMotion)
-        // UNDISPATCHED ensures snapTo(fromSlots) executes synchronously before ownership flips
+        // UNDISPATCHED guarantees snapTo(fromSlots) executes synchronously before ownership flips
         // from drag to animation, eliminating any 1-frame snap-back.
         settleJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             positionAnim.snapTo(fromSlots)
@@ -219,9 +224,10 @@ fun LiquidDock(
             settleJob?.cancel()
             val safe = currentSelected.coerceIn(0, (items.size - 1).coerceAtLeast(0))
             controller.onResetForConfigChange(safe, items.size)
+            isPressedDown = false
             isDragging = false
             previewIndex = safe
-            dragPosSlots = safe.toFloat()
+            dragPosSlotsState.floatValue = safe.toFloat()
             targetStretch = 0f
             positionAnim.snapTo(safe.toFloat())
         }
@@ -234,7 +240,6 @@ fun LiquidDock(
             val safe = selectedIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
             previewIndex = safe
             targetStretch = 0f
-            // Tap / external navigation uses 0 initial velocity (never borrows prior drag speed).
             launchSettle(positionAnim.value, safe, velocitySlotsPerSec = 0f)
         } else if (!isDragging) {
             previewIndex = controller.previewIndex
@@ -242,38 +247,51 @@ fun LiquidDock(
     }
 
     val noMotion = env.reduceMotion || prefs.motion == DockMotion.STATIC
-    val pressProgress by animateFloatAsState(
-        targetValue = if (isDragging || anyPressed) 1f else 0f,
-        animationSpec = if (noMotion) tween(0) else tween(if (isDragging || anyPressed) 90 else 160),
+    val pressProgressState = animateFloatAsState(
+        targetValue = if (isDragging || isPressedDown || anyPressed) 1f else 0f,
+        animationSpec = if (noMotion) tween(0) else tween(if (isDragging || isPressedDown || anyPressed) 90 else 160),
         label = "dockPress",
     )
-    val smoothStretch by animateFloatAsState(
+    val smoothStretchState = animateFloatAsState(
         targetValue = if (isDragging) targetStretch else 0f,
         animationSpec = if (noMotion) tween(0) else tween(if (isDragging) 60 else 150),
         label = "dockStretch",
     )
 
-    val logicalPos = if (isDragging) dragPosSlots else positionAnim.value
+    val interactionProgress = maxOf(pressProgressState.value, if (isDragging) 1f else 0f)
     val hasSelection = selectedIndex in items.indices
-    val interactionProgress = maxOf(pressProgress, if (isDragging) 1f else 0f)
     val specIndicator = GlassSpecResolver.resolve(
         GlassSurfaceRole.DOCK_INDICATOR, dark, prefs, glassAllowed, env.reduceMotion,
         dragProgress = interactionProgress,
     )
-    val specInd = specIndicator.copy(
-        refractionHeightDp = if (interactionProgress > 0.005f) specIndicator.refractionHeightDp else 0f,
-        refractionAmountDp = if (interactionProgress > 0.005f) specIndicator.refractionAmountDp else 0f,
-        chromaticAberration = if (interactionProgress > 0.005f) specIndicator.chromaticAberration else 0f,
+
+    // Smooth 200ms readability polarity transition for unselected tab labels/icons (BiliPai parity).
+    val targetUnselectedColor = when {
+        opticalReady -> if (foregroundDark) Color(0xFF101318).copy(alpha = 0.86f) else Color.White.copy(alpha = 0.86f)
+        else -> colors.secondaryText
+    }
+    val unselectedContentColor by animateColorAsState(
+        targetValue = targetUnselectedColor,
+        animationSpec = if (noMotion) tween(0) else tween(200),
+        label = "dockUnselectedColor",
     )
+
+    fun currentPathName(): String = when (indicatorPath) {
+        MaterialPath.FULL -> "FULL"
+        MaterialPath.TINT_ONLY -> "TINT_ONLY"
+        MaterialPath.BLUR -> "BLUR"
+        MaterialPath.DEGRADED -> "DEGRADED"
+        MaterialPath.SOLID -> "SOLID"
+    }
 
     // Frame-accurate trace emission when a caller attaches [onTraceFrame].
     LaunchedEffect(dragActiveTrace, currentOnTrace != null) {
         if (!dragActiveTrace || currentOnTrace == null) return@LaunchedEffect
         traceStartNanos = withFrameNanos { it }
-        traceLastMs = -1L
+        traceLastMs = 0L
         while (isActive) {
             val frameNanos = withFrameNanos { it }
-            val rawMs = ((frameNanos - traceStartNanos) / 1_000_000L).coerceAtLeast(0L)
+            val rawMs = ((frameNanos - traceStartNanos) / 1_000_000L).coerceAtLeast(1L)
             val ms = if (rawMs <= traceLastMs) traceLastMs + 1L else rawMs
             traceLastMs = ms
             val releaseFlag = if (traceReleasePending) {
@@ -281,14 +299,7 @@ fun LiquidDock(
                 traceReleaseAtNanos = frameNanos
                 1
             } else 0
-            val pos = if (isDragging) dragPosSlots else positionAnim.value
-            val pathName = when (indicatorPath) {
-                MaterialPath.FULL -> "FULL"
-                MaterialPath.TINT_ONLY -> "TINT_ONLY"
-                MaterialPath.BLUR -> "BLUR"
-                MaterialPath.DEGRADED -> "DEGRADED"
-                MaterialPath.SOLID -> "SOLID"
-            }
+            val pos = if (isDragging) dragPosSlotsState.floatValue else positionAnim.value
             currentOnTrace?.invoke(
                 DockTraceFrame(
                     ms = ms,
@@ -299,7 +310,7 @@ fun LiquidDock(
                     commitCount = controller.commitCountInGesture,
                     release = releaseFlag,
                     source = currentTraceSource,
-                    path = pathName,
+                    path = currentPathName(),
                 ),
             )
             val doneTail = !isDragging && traceReleaseAtNanos > 0L &&
@@ -340,20 +351,12 @@ fun LiquidDock(
         val indicatorShape = RoundedCornerShape(indicatorHeight / 2)
         lastSlotPx = slotPx
 
-        val lensScaleX = 1f + 0.06f * interactionProgress + smoothStretch
-        val lensScaleY = 1f - 0.03f * interactionProgress - smoothStretch * 0.35f
-        val scaledHalfW = (indicatorWidthPx * lensScaleX) / 2f
-        val rawCenterX = shellHPadPx + slotPx * (logicalPos + 0.5f)
-        val minCenter = shellHPadPx + scaledHalfW
-        val maxCenter = (widthPx - shellHPadPx - scaledHalfW).coerceAtLeast(minCenter)
-        val clampedCenterX = rawCenterX.coerceIn(minCenter, maxCenter)
-        val rawLeft = clampedCenterX - scaledHalfW
-        val rawRight = clampedCenterX + scaledHalfW
-        val visLeft = max(rawLeft, shellHPadPx)
-        val visRight = min(rawRight, widthPx - shellHPadPx)
-        lastVisibleFraction = if (rawRight > rawLeft) ((visRight - visLeft) / (rawRight - rawLeft)).coerceIn(0f, 1f) else 1f
-        // Single RTL flip: Modifier.offset already measures x from the start edge (right in RTL).
-        val indicatorOffsetX = (clampedCenterX - indicatorWidthPx / 2f).roundToInt()
+        // Neutral translucent resting pill matching BiliPai; accent remains crisp on selected icon/label.
+        val indicatorTintColor: Color? = when {
+            legacyMaterialFallback -> null
+            dark -> Color.White
+            else -> Color(0xFF101318)
+        }
 
         Box(
             Modifier
@@ -376,16 +379,37 @@ fun LiquidDock(
             )
 
             if (hasSelection) {
+                // Deferred reads in offset{} & graphicsLayer{} keep drag/settle off composition thread.
                 Box(
                     Modifier
-                        .offset { IntOffset(indicatorOffsetX, 5.dp.roundToPx()) }
+                        .offset {
+                            val pos = if (isDragging) dragPosSlotsState.floatValue else positionAnim.value
+                            val p = maxOf(pressProgressState.value, if (isDragging) 1f else 0f)
+                            val sx = 1f + 0.06f * p + smoothStretchState.value
+                            val scaledHalfW = (indicatorWidthPx * sx) / 2f
+                            val rawCenterX = shellHPadPx + slotPx * (pos + 0.5f)
+                            val minCenter = shellHPadPx + scaledHalfW
+                            val maxCenter = (widthPx - shellHPadPx - scaledHalfW).coerceAtLeast(minCenter)
+                            val clampedCenterX = rawCenterX.coerceIn(minCenter, maxCenter)
+                            val rawLeft = clampedCenterX - scaledHalfW
+                            val rawRight = clampedCenterX + scaledHalfW
+                            val visLeft = max(rawLeft, shellHPadPx)
+                            val visRight = min(rawRight, widthPx - shellHPadPx)
+                            lastVisibleFraction = if (rawRight > rawLeft) {
+                                ((visRight - visLeft) / (rawRight - rawLeft)).coerceIn(0f, 1f)
+                            } else 1f
+                            // Single RTL flip: Modifier.offset measures x from start edge (right in RTL).
+                            IntOffset((clampedCenterX - indicatorWidthPx / 2f).roundToInt(), 5.dp.roundToPx())
+                        }
                         .width(indicatorWidth)
                         .height(indicatorHeight)
                         .testTag("dock-indicator")
                         .graphicsLayer {
+                            val p = maxOf(pressProgressState.value, if (isDragging) 1f else 0f)
+                            val st = smoothStretchState.value
                             transformOrigin = TransformOrigin.Center
-                            scaleX = lensScaleX
-                            scaleY = lensScaleY
+                            scaleX = 1f + 0.06f * p + st
+                            scaleY = 1f - 0.03f * p - st * 0.35f
                         }
                 ) {
                     GlassSurface(
@@ -395,8 +419,8 @@ fun LiquidDock(
                         widthPx = indicatorWidthPx,
                         heightPx = indicatorHeightPx,
                         radiusPx = indicatorHeightPx / 2f,
-                        spec = specInd,
-                        tintColor = if (legacyMaterialFallback) null else colors.accent,
+                        spec = specIndicator,
+                        tintColor = indicatorTintColor,
                         allowRefraction = indicatorRefractionEnabled,
                         legacyFallback = legacyMaterialFallback,
                         hotspotFraction = if (interactionProgress > 0.05f) hotspotFraction else null,
@@ -416,30 +440,64 @@ fun LiquidDock(
                     .padding(horizontal = shellHPad)
                     .pointerInput(count, prefs.drag, prefs.haptics, slotPx, isRtl, noMotion) {
                         if (!prefs.drag || count <= 1 || noMotion) return@pointerInput
-                        detectHorizontalDragGestures(
-                            onDragStart = { startOffset ->
-                                settleJob?.cancel()
-                                val current = positionAnim.value
-                                val now = SystemClock.uptimeMillis()
-                                controller.onDragStart(current, currentSelected, count, now)
-                                isDragging = true
-                                dragPosSlots = controller.dragPosSlots
-                                previewIndex = controller.previewIndex
-                                targetStretch = 0f
-                                val rowW = (slotPx * totalSlots).coerceAtLeast(1f)
-                                hotspotFraction = (startOffset.x / rowW).coerceIn(0f, 1f)
-                                if (currentOnTrace != null) {
-                                    traceReleasePending = false
-                                    traceReleaseAtNanos = 0L
-                                    dragActiveTrace = true
-                                }
-                            },
-                            onHorizontalDrag = { change, amount ->
+                        awaitEachGesture {
+                            // Down interrupts any active settle immediately and records the resting start frame.
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            settleJob?.cancel()
+                            val downPos = positionAnim.value
+                            controller.onPressDown(downPos, currentSelected, count)
+                            isPressedDown = true
+                            val rowW = (slotPx * totalSlots).coerceAtLeast(1f)
+                            hotspotFraction = (down.position.x / rowW).coerceIn(0f, 1f)
+                            if (currentOnTrace != null) {
+                                traceReleasePending = false
+                                traceReleaseAtNanos = 0L
+                                traceLastMs = 0L
+                                currentOnTrace?.invoke(
+                                    DockTraceFrame(
+                                        ms = 0L,
+                                        positionSlots = downPos,
+                                        slotPx = lastSlotPx,
+                                        lensTintAlpha = indicatorFinalAlpha.coerceIn(0f, 1f),
+                                        visibleFraction = lastVisibleFraction.coerceIn(0f, 1f),
+                                        commitCount = 0,
+                                        release = 0,
+                                        source = currentTraceSource,
+                                        path = currentPathName(),
+                                    ),
+                                )
+                            }
+
+                            var lastPointerUptimeMs = down.uptimeMillis
+                            val dragStartChange = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ ->
+                                lastPointerUptimeMs = change.uptimeMillis
                                 change.consume()
-                                val nextPreview = controller.onDragDelta(amount, slotPx, isRtl, change.uptimeMillis)
-                                dragPosSlots = controller.dragPosSlots
+                            }
+                            if (dragStartChange == null) {
+                                isPressedDown = false
+                                controller.onSettleFinished()
+                                return@awaitEachGesture
+                            }
+
+                            // Crossed horizontal slop: start dragging using the SAME pointer uptimeMillis clock domain.
+                            lastPointerUptimeMs = dragStartChange.uptimeMillis
+                            controller.onDragStart(positionAnim.value, currentSelected, count, dragStartChange.uptimeMillis)
+                            isDragging = true
+                            dragPosSlotsState.floatValue = controller.dragPosSlots
+                            previewIndex = controller.previewIndex
+                            targetStretch = 0f
+                            hotspotFraction = (dragStartChange.position.x / rowW).coerceIn(0f, 1f)
+                            if (currentOnTrace != null) {
+                                dragActiveTrace = true
+                            }
+
+                            val finishedNormally = horizontalDrag(down.id) { change ->
+                                val dx = change.positionChange().x
+                                change.consume()
+                                lastPointerUptimeMs = change.uptimeMillis
+                                val nextPreview = controller.onDragDelta(dx, slotPx, isRtl, change.uptimeMillis)
+                                dragPosSlotsState.floatValue = controller.dragPosSlots
                                 targetStretch = controller.velocityStretch()
-                                val rowW = (slotPx * totalSlots).coerceAtLeast(1f)
                                 hotspotFraction = (change.position.x / rowW).coerceIn(0f, 1f)
                                 if (nextPreview != previewIndex) {
                                     previewIndex = nextPreview
@@ -447,24 +505,26 @@ fun LiquidDock(
                                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     }
                                 }
-                            },
-                            onDragEnd = {
-                                val decision = controller.onDragEnd(SystemClock.uptimeMillis())
-                                targetStretch = 0f
+                            }
+                            isPressedDown = false
+                            targetStretch = 0f
+                            if (finishedNormally) {
+                                // Use the last pointer event's uptimeMillis (never mix SystemClock with Compose virtual clock).
+                                val upEventMs = currentEvent.changes.firstOrNull { it.id == down.id }?.uptimeMillis
+                                    ?: lastPointerUptimeMs
+                                val decision = controller.onDragEnd(upEventMs)
                                 if (currentOnTrace != null) traceReleasePending = true
                                 launchSettle(decision.fromSlots, decision.targetSlot, decision.velocitySlotsPerSec)
                                 if (decision.shouldCommit) {
                                     currentOnSelect(decision.targetSlot)
                                 }
-                            },
-                            onDragCancel = {
+                            } else {
                                 val decision = controller.onDragCancel()
-                                targetStretch = 0f
                                 previewIndex = decision.targetSlot
                                 if (currentOnTrace != null) traceReleasePending = true
                                 launchSettle(decision.fromSlots, decision.targetSlot, 0f)
-                            },
-                        )
+                            }
+                        }
                     },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -473,11 +533,7 @@ fun LiquidDock(
                     val previewSelected = if (isDragging) index == previewIndex else isSelected
                     val showLabel = prefs.labels != DockLabels.ICONS
                     val showIcon = prefs.labels != DockLabels.TEXT
-                    val contentColor = when {
-                        previewSelected -> colors.accent
-                        opticalReady -> if (foregroundDark) Color(0xFF101318).copy(alpha = 0.86f) else Color.White.copy(alpha = 0.86f)
-                        else -> colors.secondaryText
-                    }
+                    val contentColor = if (previewSelected) colors.accent else unselectedContentColor
                     Column(
                         Modifier
                             .weight(1f)
@@ -521,10 +577,7 @@ fun LiquidDock(
                     }
                 }
                 if (inlineSearch) {
-                    val searchColor = when {
-                        opticalReady -> if (foregroundDark) Color(0xFF101318) else Color.White
-                        else -> colors.secondaryText
-                    }
+                    val searchColor = unselectedContentColor
                     Column(
                         Modifier
                             .weight(1f)

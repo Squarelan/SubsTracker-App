@@ -44,7 +44,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.sqdevs.substracker.design.glass.BackdropHost
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import dev.sqdevs.substracker.design.glass.DockItem
 import dev.sqdevs.substracker.design.glass.DockTraceFrame
 import dev.sqdevs.substracker.design.glass.GlassShaderTelemetry
@@ -53,11 +54,13 @@ import dev.sqdevs.substracker.design.glass.LocalAppChromeHost
 import dev.sqdevs.substracker.design.glass.LocalBackdropSource
 import dev.sqdevs.substracker.design.glass.LocalChromeBackdropSource
 import dev.sqdevs.substracker.design.glass.LocalGlassEnvironment
+import dev.sqdevs.substracker.design.glass.LocalGlassForegroundDark
 import dev.sqdevs.substracker.design.glass.LocalNavigationPreferences
 import dev.sqdevs.substracker.design.glass.MaterialPath
 import dev.sqdevs.substracker.design.glass.ShellChrome
 import dev.sqdevs.substracker.design.glass.detectGlassEnvironment
 import dev.sqdevs.substracker.design.glass.rememberGlassBackdropSource
+import dev.sqdevs.substracker.design.glass.rememberReadabilityDark
 import dev.sqdevs.substracker.design.theme.AppTheme
 import dev.sqdevs.substracker.design.theme.AppThemePreset
 import dev.sqdevs.substracker.design.theme.SubsTrackerTheme
@@ -216,8 +219,15 @@ fun DockComparisonHost(
     }
 
     SubsTrackerTheme(AppThemePreset.VERCEL_BLACK, themeMode) {
+        val isDark = AppTheme.isDark
         val env = remember(themeMode) { detectGlassEnvironment(context, glassEnabled = true, reduceMotion = false) }
         val source = rememberGlassBackdropSource(glassEnabled = true, tier = env.tier)
+        var dockWindowRect by remember { mutableStateOf(android.graphics.Rect()) }
+        val adaptiveForegroundDark = rememberReadabilityDark(
+            source = source,
+            fallbackDark = !isDark,
+            enabled = true,
+        ) { dockWindowRect.takeIf { it.width() > 0 && it.top > 0 } }
         val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val chrome = ShellChrome(
@@ -230,79 +240,79 @@ fun DockComparisonHost(
             onDockReselect = { selectedTab = it },
         )
 
+        // Exact MainShell single-backdrop-host pattern: ScreenScaffold creates the SOLE BackdropHost(source)
+        // and reserves dock bottom padding; the QA dock sits as a sibling overlay above it (never recursive!).
         CompositionLocalProvider(
             LocalAppChromeHost provides true,
             LocalChromeBackdropSource provides source,
             LocalNavigationPreferences provides navPrefs,
             LocalGlassEnvironment provides env,
+            LocalGlassForegroundDark provides adaptiveForegroundDark,
         ) {
             Box(Modifier.fillMaxSize().background(AppTheme.colors.background)) {
-                BackdropHost(
-                    source = source,
-                    modifier = Modifier.fillMaxSize(),
-                    content = {
-                        SubscriptionsScreen(
-                            subscriptions = subscriptions,
-                            categories = QaDemoFixtures.categories,
-                            timezone = "Asia/Shanghai",
-                            serverName = "QA 对照 · ${variant.label}",
-                            lastSyncAt = null,
-                            syncing = false,
-                            offline = false,
-                            syncError = null,
-                            chrome = chrome,
-                            actions = actions,
-                            onRefresh = {},
-                            onAdd = {},
-                            onOpen = { selectedSubId = it },
-                            onOpenServers = {},
-                            onOpenHistory = {},
-                            showDock = false,
-                            selectedId = selectedSubId,
-                            listState = listState,
-                        )
-                    },
-                    overlay = { s ->
-                        CompositionLocalProvider(LocalBackdropSource provides s) {
-                            // Mount strictly ONE dock renderer at a time; share identical state/list/theme.
-                            Box(
-                                Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .padding(bottom = navBottom + navPrefs.bottomGap.dp)
-                            ) {
-                                when (variant) {
-                                    Variant.P6 -> P6LiquidDock(
-                                        items = dockItems,
-                                        selectedIndex = selectedTab,
-                                        onSelect = { selectedTab = it },
-                                        onReselect = { selectedTab = it },
-                                        prefs = navPrefs,
-                                    )
-                                    Variant.MOTION -> LiquidDock(
-                                        items = dockItems,
-                                        selectedIndex = selectedTab,
-                                        onSelect = { selectedTab = it },
-                                        onReselect = { selectedTab = it },
-                                        prefs = navPrefs,
-                                        legacyMaterialFallback = true,
-                                        onMaterialPathsChanged = { b, i -> basePath = b; indicatorPath = i },
-                                        onTraceFrame = if (recording) { frame -> traceFrames.add(frame) } else null,
-                                    )
-                                    Variant.GLASS -> LiquidDock(
-                                        items = dockItems,
-                                        selectedIndex = selectedTab,
-                                        onSelect = { selectedTab = it },
-                                        onReselect = { selectedTab = it },
-                                        prefs = navPrefs,
-                                        legacyMaterialFallback = false,
-                                        onMaterialPathsChanged = { b, i -> basePath = b; indicatorPath = i },
-                                        onTraceFrame = if (recording) { frame -> traceFrames.add(frame) } else null,
-                                    )
-                                }
-                            }
-                        }
-                    },
+                SubscriptionsScreen(
+                    subscriptions = subscriptions,
+                    categories = QaDemoFixtures.categories,
+                    timezone = "Asia/Shanghai",
+                    serverName = "QA 对照 · ${variant.label}",
+                    lastSyncAt = null,
+                    syncing = false,
+                    offline = false,
+                    syncError = null,
+                    chrome = chrome,
+                    actions = actions,
+                    onRefresh = {},
+                    onAdd = {},
+                    onOpen = { selectedSubId = it },
+                    onOpenServers = {},
+                    onOpenHistory = {},
+                    showDock = true,
+                    selectedId = selectedSubId,
+                    listState = listState,
                 )
+
+                CompositionLocalProvider(LocalBackdropSource provides source) {
+                    // Mount strictly ONE dock renderer at a time; share identical state/list/theme.
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = navBottom + navPrefs.bottomGap.dp)
+                            .onGloballyPositioned { coords ->
+                                val b = coords.boundsInWindow()
+                                dockWindowRect = android.graphics.Rect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt())
+                            }
+                    ) {
+                        when (variant) {
+                            Variant.P6 -> P6LiquidDock(
+                                items = dockItems,
+                                selectedIndex = selectedTab,
+                                onSelect = { selectedTab = it },
+                                onReselect = { selectedTab = it },
+                                prefs = navPrefs,
+                            )
+                            Variant.MOTION -> LiquidDock(
+                                items = dockItems,
+                                selectedIndex = selectedTab,
+                                onSelect = { selectedTab = it },
+                                onReselect = { selectedTab = it },
+                                prefs = navPrefs,
+                                legacyMaterialFallback = true,
+                                onMaterialPathsChanged = { b, i -> basePath = b; indicatorPath = i },
+                                onTraceFrame = if (recording) { frame -> traceFrames.add(frame) } else null,
+                            )
+                            Variant.GLASS -> LiquidDock(
+                                items = dockItems,
+                                selectedIndex = selectedTab,
+                                onSelect = { selectedTab = it },
+                                onReselect = { selectedTab = it },
+                                prefs = navPrefs,
+                                legacyMaterialFallback = false,
+                                onMaterialPathsChanged = { b, i -> basePath = b; indicatorPath = i },
+                                onTraceFrame = if (recording) { frame -> traceFrames.add(frame) } else null,
+                            )
+                        }
+                    }
+                }
 
                 // Compact collapsible QA overlay HUD at top (never modifies real preferences).
                 Column(

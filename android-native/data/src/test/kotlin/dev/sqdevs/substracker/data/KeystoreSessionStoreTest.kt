@@ -160,4 +160,21 @@ class KeystoreSessionStoreTest {
         assertEquals(SessionPersistStage.PREFS_COMMIT, store.lastDiagnostic()?.stage)
         assertEquals("PREFS_COMMIT:CommitReturnedFalse", store.lastDiagnostic()?.safeCode())
     }
+
+    @Test fun readSessionFailureRecordsRedactedDiagnostic() = runTest {
+        val kv = InMemoryKV()
+        val crypto = FakeCryptoBackend()
+        val logs = mutableListOf<SessionPersistDiagnostic>()
+        val store = KeystoreSessionStore(kv, crypto) { logs.add(it) }
+
+        assertTrue(store.saveSession("srv-1", AuthSession(token = "secret-read-token")))
+        crypto.failDecryptAliases[KeystoreSessionStore.ALIAS_V1] =
+            CryptoOutcome.Fail(SessionPersistStage.DECRYPT, "AEADBadTagException", true)
+
+        assertNull(store.readSession("srv-1"))
+        assertEquals(SessionPersistStage.DECRYPT, store.lastDiagnostic()?.stage)
+        assertEquals("DECRYPT:AEADBadTagException", store.lastDiagnostic()?.safeCode())
+        assertEquals(1, logs.size)
+        assertFalse(logs.single().safeCode().contains("secret-read-token"))
+    }
 }

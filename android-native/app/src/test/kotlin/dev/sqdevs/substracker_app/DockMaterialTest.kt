@@ -120,4 +120,36 @@ class DockMaterialTest {
             assertEquals(1f, len, 0.01f)
         }
     }
+
+    @Test fun dockIndicatorNeverFallsIntoBlurPathAcrossFullDragSweep() {
+        val prefs = dev.sqdevs.substracker.domain.model.NavigationPreferences.DEFAULT
+        val density = 2.625f
+        for (step in 0..100) {
+            val dp = step / 100f
+            val spec = dev.sqdevs.substracker.domain.logic.GlassSpecResolver.resolve(
+                dev.sqdevs.substracker.domain.logic.GlassSurfaceRole.DOCK_INDICATOR,
+                isDark = false,
+                prefs = prefs,
+                globalGlassEnabled = true,
+                disableAnimations = false,
+                dragProgress = dp,
+            )
+            val sigma = (spec.blurRadiusDp * density * 0.55f).coerceIn(0f, 40f)
+            val bandPx = spec.refractionHeightDp * density
+            val amountPx = spec.refractionAmountDp * density
+            val needs = needsBackdropEffect(sigma, bandPx, amountPx)
+            val path = selectPath(
+                solid = false,
+                failed = false,
+                needsEffect = needs,
+                canLens = true,
+                wantsLens = bandPx > 0.5f && amountPx > 0.5f,
+                hasBlur = sigma > 0.05f,
+            )
+            assertTrue(
+                "Unexpected path=$path at dragProgress=$dp (sigma=$sigma, bandPx=$bandPx, amountPx=$amountPx)",
+                path == MaterialPath.TINT_ONLY || path == MaterialPath.FULL,
+            )
+        }
+    }
 }
