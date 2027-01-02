@@ -2,6 +2,17 @@
 
 > 所有 PASS 均绑定本机实际执行结果；未执行、部分通过、BLOCKED 均不冒充通过。提交：`9b244bd16bac17dbd813eb3f03a60912c6851207`（初始原生重构）+ `c5577e9112de161376a75768d8c041f3aeb6b0ba`（WorkManager 图标 outbox）+ `d5ceabc280e31755f9ebe5446892342b6b440f03`（API24 URLEncoder 兼容修复）+ `d7ccdc4f56644168ccff992c0904a4c9fd7f9eb1`（R8 保留规则）+ `874c5dc862c6569d41794ce229bb9451699c77f5`（订阅列表/删除确认 instrumentation）+ `7359aa78c25e84f85abe35bcf2962a2963c8705c`（图标/续订弹层 instrumentation）+ `58a1c556331300e8ec3414ad645c5c687e1efcba`（旧偏好迁移 instrumentation）+ `5791be86c8acbca542bb98b05ca627f29e107673` + `36eeca12280c0d62cbbe3dc16518769db2c72988` + `8994a67312eea9cb040d6dda1c2c6a3852136e43` + `ecffd3afa2993ab478d8fda0dfbc290838ebfa68` + `76e10489cbe313599634b915eef2770f02dd759e` + `56f252075eb83356c96d0c233e918efff32923b8` + `d4485a08900fd84e7e001f3e3a63cbf555d81a6a` + `7b5d4791f2b04ba444f12d6cc4d233dd4316be71` + `57a94ec998101f21dbd8ce40de9f1205bf4ded57` + `005f4190baa718daf608d2c38893a11d45a97038` + `287560ef86bbcc5f4aa2da534b36b1809d6f6922`（Preview4，`feat/android-native-compose`，起点 `75c8c69`）；最新文档提交见 `git log -1`。
 
+## 0. Preview 5 增量验证（2027-01-02）
+
+- 代码提交 `3d2bc6e471107372e4f7f6b74c6d516f2f57b1e2`（分支 `feat/android-native-compose`）；起点 Preview4 `287560e` / `dbed512`。
+- JVM 95 tests PASS（domain 39、data 34、logs 2、app 20；新增 DockDragMathTest 3、ReadabilityTest 3）。
+- Lint `:app:lintDebug` PASS；assembleQa/QaAndroidTest/Release PASS；QA/androidTest 证书 SHA-256 `f7333023ba83f7816b1ec2d3cbd23f73fb311ab8bb0a48c6ad5b697a3588ac18`。
+- 本地 API35 instrumentation 主套件 46 tests PASS（DockInteractionTest 3、Preview5BehaviorTest 5、MainActivityInteractionTest 1、SubscriptionListTest 3、SystemIntegrationTest 4 等）；AutoCapture 30×light/dark×3 轮 blocked=0，映射 34/107。
+- 真实操作录屏：`evidence/preview5/recording/preview5-main-interaction-tour.mp4`、`preview5-launch-login.mp4`。
+- Preview4→5 同签覆盖：`firstInstallTime` 保持 2027-01-02 05:37:31，DataStore SHA-256 不变，`subs_theme_mode=dark` 保留，版本 3005（`evidence/preview5/overlay-preview4-to-preview5.txt`）。
+- 逐项状态：`preview5-findings.csv`（A01–A25）、`preview5-parity.csv`（I01–I30）、`preview5-acceptance.csv`（33 行）。
+- GitHub Actions run `53245933267`（commit `3d2bc6e`）**9/9 job 全绿**：build（JVM 95、lint、release 签名隔离、QA APK）、frames、capture（AutoCapture 30×3 + MainActivity 4 张，blocked=0）、smoke API24（2/2）、smoke API35（46 主套件 + 3+3+3 双字号 sheets，合计 55 条全部通过，阈值≥52）、glass API31/33/36（各 5/5）、tablet API35（46/46）；证据 `evidence/logs/github-actions-run-53245933267.json`、`TEST-ci-*-3d2bc6e.xml`、`capture-ci-*-3d2bc6e.*`。
+
 ## 1. 自动检查（已执行）
 
 | 检查 | 命令/证据 | 结果 |

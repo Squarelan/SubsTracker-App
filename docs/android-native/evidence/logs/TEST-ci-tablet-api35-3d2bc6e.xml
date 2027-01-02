@@ -1,0 +1,139 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<testsuites tests="46" failures="0" errors="0" skipped="0" time="0.000" timestamp="2027-01-02T04:27:24" hostname="localhost">
+  <testsuite name="dev.sqdevs.substracker_app.journeys.AccessibilitySemanticsTest" tests="2" failures="0" errors="0" skipped="0" time="7.915" timestamp="2027-01-02T04:27:24" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="sideRailExposesTabRoleLabelSelectedStateAndClickForTalkBack" classname="dev.sqdevs.substracker_app.journeys.AccessibilitySemanticsTest" time="4.212" />
+    <testcase name="collapsedSideRailAndDockKeepAccessibleTapTargets" classname="dev.sqdevs.substracker_app.journeys.AccessibilitySemanticsTest" time="3.703" />
+  </testsuite>
+  <testsuite name="dev.sqdevs.substracker_app.journeys.AdaptiveLayoutTest" tests="2" failures="0" errors="0" skipped="0" time="0.000" timestamp="2027-01-02T04:27:24" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="breakpointsMatchHandoffThresholds" classname="dev.sqdevs.substracker_app.journeys.AdaptiveLayoutTest" time="0.000" />
+    <testcase name="breakpointsMoveExactlyAtPlusOrMinusOneDp" classname="dev.sqdevs.substracker_app.journeys.AdaptiveLayoutTest" time="0.000" />
+  </testsuite>
+  <testsuite name="dev.sqdevs.substracker_app.journeys.AuthJourneyTest" tests="2" failures="0" errors="0" skipped="0" time="10.735" timestamp="2027-01-02T04:27:24" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="loginFormEditsAndRejectsEmptySubmit" classname="dev.sqdevs.substracker_app.journeys.AuthJourneyTest" time="6.884" />
+    <testcase name="emptySubmitNeverCallsNetwork" classname="dev.sqdevs.substracker_app.journeys.AuthJourneyTest" time="3.851" />
+  </testsuite>
+  <testsuite name="dev.sqdevs.substracker_app.journeys.AutoCaptureTest" tests="1" failures="0" errors="0" skipped="0" time="180.279" timestamp="2027-01-02T04:27:24" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="captureLightDarkThreeRounds" classname="dev.sqdevs.substracker_app.journeys.AutoCaptureTest" time="180.279" />
+  </testsuite>
+  <testsuite name="dev.sqdevs.substracker_app.journeys.BrandAndLoginLayoutTest" tests="6" failures="0" errors="0" skipped="0" time="24.588" timestamp="2027-01-02T04:27:24" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="brandMarkUsesRoundedClipAndExplicitAppThemeResourcesAgainstSystemTheme" classname="dev.sqdevs.substracker_app.journeys.BrandAndLoginLayoutTest" time="1.973" />
+    <testcase name="lockAndStartupScreensShareTheSameBrandAssetAndClip" classname="dev.sqdevs.substracker_app.journeys.BrandAndLoginLayoutTest" time="1.689" />
+    <testcase name="loginFlowAtTablet1280x8002xFontAndRealClick" classname="dev.sqdevs.substracker_app.journeys.BrandAndLoginLayoutTest" time="5.108" />
+    <testcase name="loginFlowAtLandscape640x3602xFontUses48dpBrandAndRealClick" classname="dev.sqdevs.substracker_app.journeys.BrandAndLoginLayoutTest" time="4.822" />
+    <testcase name="loginFlowWithSimulatedImeInsetKeepsButtonReachableByScrollAndClick" classname="dev.sqdevs.substracker_app.journeys.BrandAndLoginLayoutTest" time="5.615" />
+    <testcase name="loginFlowAt360x640Dp2xFontUses76dpBrandAndRealClick" classname="dev.sqdevs.substracker_app.journeys.BrandAndLoginLayoutTest" time="5.381" />
+  </testsuite>
+  <testsuite name="dev.sqdevs.substracker_app.journeys.DashboardRenderingTest" tests="1" failures="0" errors="0" skipped="0" time="2.417" timestamp="2027-01-02T04:27:24" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="dashboardShowsDistinctSummaryChartsAndLegendSelection" classname="dev.sqdevs.substracker_app.journeys.DashboardRenderingTest" time="2.417" />
+  </testsuite>
+  <testsuite name="dev.sqdevs.substracker_app.journeys.DeleteConfirmJourneyTest" tests="2" failures="0" errors="0" skipped="0" time="14.776" timestamp="2027-01-02T04:27:24" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="createOnceDeleteRequiresRealRiskDialogBeforeSendingDeleteConfirmed" classname="dev.sqdevs.substracker_app.journeys.DeleteConfirmJourneyTest" time="7.756" />
+    <testcase name="editRecomputesConfirmationWhenExpiryAdvancesAndNeverSendsUnconditionalTrue" classname="dev.sqdevs.substracker_app.journeys.DeleteConfirmJourneyTest" time="7.020" />
+  </testsuite>
+  <testsuite name="dev.sqdevs.substracker_app.journeys.DockInteractionTest" tests="3" failures="0" errors="0" skipped="0" time="7.934" timestamp="2027-01-02T04:27:24" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="geometryRemainsWithinOneDpOn360And600DpAndIconsMode" classname="dev.sqdevs.substracker_app.journeys.DockInteractionTest" time="2.845" />
+    <testcase name="tapAndReselectWorkAndGeometryAlignsLastSlotWithinOneDp" classname="dev.sqdevs.substracker_app.journeys.DockInteractionTest" time="2.300" />
+    <testcase name="dragOneAndHalfSlotsCommitsExactlyOnceAndSmallDragDoesNotCommit" classname="dev.sqdevs.substracker_app.journeys.DockInteractionTest" time="2.789" />
+  </testsuite>
+  <testsuite name="dev.sqdevs.substracker_app.journeys.GlassEnvironmentTest" tests="1" failures="0" errors="0" skipped="0" time="0.094" timestamp="2027-01-02T04:27:24" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="environmentAlwaysResolvesToSafeSupportedTier" classname="dev.sqdevs.substracker_app.journeys.GlassEnvironmentTest" time="0.094" />
+  </testsuite>
+  <testsuite name="dev.sqdevs.substracker_app.journeys.GlassRenderingTest" tests="5" failures="0" errors="0" skipped="0" time="14.410" timestamp="2027-01-02T04:27:24" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="agslProbeRecordsShaderPathSeparatelyFromUiPolicy" classname="dev.sqdevs.substracker_app.journeys.GlassRenderingTest" time="2.328" />
+    <testcase name="glassLabUsesRealNavIconsAndIndependentTopBottomBackgrounds" classname="dev.sqdevs.substracker_app.journeys.GlassRenderingTest" time="5.458" />
+    <testcase name="glassLabScreenShowsActiveTierAndDegradationReason" classname="dev.sqdevs.substracker_app.journeys.GlassRenderingTest" time="2.547" />
+    <testcase name="emulatorEnvironmentReportsDegradedPathAndNeverClaimsOpticalRefraction" classname="dev.sqdevs.substracker_app.journeys.GlassRenderingTest" time="1.775" />
+    <testcase name="tierCapabilitiesDistinguishFallbackBlurAndAgsllPaths" classname="dev.sqdevs.substracker_app.journeys.GlassRenderingTest" time="2.302" />
+  </testsuite>
+  <testsuite name="dev.sqdevs.substracker_app.journeys.LegacyMigrationTest" tests="1" failures="0" errors="0" skipped="0" time="0.810" timestamp="2027-01-02T04:27:24" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="readsLegacyFlutterPrefsReadOnlyAndNeverExposesCredentials" classname="dev.sqdevs.substracker_app.journeys.LegacyMigrationTest" time="0.810" />
+  </testsuite>
+  <testsuite name="dev.sqdevs.substracker_app.journeys.MainActivityGlassCaptureTest" tests="1" failures="0" errors="0" skipped="0" time="19.289" timestamp="2027-01-02T04:27:24" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="captureRealMainActivityGlassAndLoginLightDark" classname="dev.sqdevs.substracker_app.journeys.MainActivityGlassCaptureTest" time="19.289" />
+  </testsuite>
+  <testsuite name="dev.sqdevs.substracker_app.journeys.MainActivityInteractionTest" tests="1" failures="0" errors="0" skipped="0" time="5.427" timestamp="2027-01-02T04:27:24" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="realMainActivityJourneyDockScrollFilterCalculatorSettings" classname="dev.sqdevs.substracker_app.journeys.MainActivityInteractionTest" time="5.427" />
+  </testsuite>
+  <testsuite name="dev.sqdevs.substracker_app.journeys.Preview5BehaviorTest" tests="5" failures="0" errors="0" skipped="0" time="25.525" timestamp="2027-01-02T04:27:24" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="searchModeDetachedUsesHeaderActionAndSheet" classname="dev.sqdevs.substracker_app.journeys.Preview5BehaviorTest" time="2.266" />
+    <testcase name="loginEditSplitsRenameFromRelogin" classname="dev.sqdevs.substracker_app.journeys.Preview5BehaviorTest" time="3.642" />
+    <testcase name="searchModeTopShowsTopFieldInlineShowsInlineFieldDetachedUsesHeaderSheet" classname="dev.sqdevs.substracker_app.journeys.Preview5BehaviorTest" time="2.204" />
+    <testcase name="searchModeInlineShowsInlineField" classname="dev.sqdevs.substracker_app.journeys.Preview5BehaviorTest" time="2.549" />
+    <testcase name="calculatorKeypadComputesAndCancelKeepsFormAmount" classname="dev.sqdevs.substracker_app.journeys.Preview5BehaviorTest" time="14.864" />
+  </testsuite>
+  <testsuite name="dev.sqdevs.substracker_app.journeys.SubscriptionListTest" tests="3" failures="0" errors="0" skipped="0" time="11.845" timestamp="2027-01-02T04:27:24" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="deleteSheetRequiresConfirmAndCancelDoesNothing" classname="dev.sqdevs.substracker_app.journeys.SubscriptionListTest" time="3.380" />
+    <testcase name="quickFiltersSearchAndRowTapAreDeterministic" classname="dev.sqdevs.substracker_app.journeys.SubscriptionListTest" time="4.598" />
+    <testcase name="filterSheetIncludeAllRevealsInactiveAndResetReturnsToActive" classname="dev.sqdevs.substracker_app.journeys.SubscriptionListTest" time="3.867" />
+  </testsuite>
+  <testsuite name="dev.sqdevs.substracker_app.journeys.SubscriptionSheetsTest" tests="3" failures="0" errors="0" skipped="0" time="18.030" timestamp="2027-01-02T04:27:24" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="iconPickerCharacterValidationAndRealTouchAction" classname="dev.sqdevs.substracker_app.journeys.SubscriptionSheetsTest" time="4.347" />
+    <testcase name="renewSheetRejectsInvalidMultiplierThenSubmitsWithRealTouch" classname="dev.sqdevs.substracker_app.journeys.SubscriptionSheetsTest" time="8.802" />
+    <testcase name="iconPickerAppliesSymbolAndCharacterChoices" classname="dev.sqdevs.substracker_app.journeys.SubscriptionSheetsTest" time="4.881" />
+  </testsuite>
+  <testsuite name="dev.sqdevs.substracker_app.journeys.SystemIntegrationTest" tests="4" failures="0" errors="0" skipped="0" time="2.082" timestamp="2027-01-02T04:27:24" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="reminderReceiverPostsAndDeduplicatesSameLedgerKey" classname="dev.sqdevs.substracker_app.journeys.SystemIntegrationTest" time="1.090" />
+    <testcase name="reminderReceiverDropsOccurrenceAfterSwitchingInstance" classname="dev.sqdevs.substracker_app.journeys.SystemIntegrationTest" time="0.927" />
+    <testcase name="widgetViewsBindPublicDataAndRedactPrivateSnapshot" classname="dev.sqdevs.substracker_app.journeys.SystemIntegrationTest" time="0.048" />
+    <testcase name="notificationChannelAndTestNotificationAreActive" classname="dev.sqdevs.substracker_app.journeys.SystemIntegrationTest" time="0.017" />
+  </testsuite>
+  <testsuite name="dev.sqdevs.substracker_app.journeys.TopBarLayoutTest" tests="3" failures="0" errors="0" skipped="0" time="14.209" timestamp="2027-01-02T04:27:24" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="allPagesPlaceBackOnLeftAndBusinessActionsOnRightWithStableSpacing" classname="dev.sqdevs.substracker_app.journeys.TopBarLayoutTest" time="6.472" />
+    <testcase name="narrowLargeFontSubscriptionsMovesSecondaryActionsIntoMoreMenu" classname="dev.sqdevs.substracker_app.journeys.TopBarLayoutTest" time="3.848" />
+    <testcase name="collapseScrollingKeepsBackAndSaveAtSamePosition" classname="dev.sqdevs.substracker_app.journeys.TopBarLayoutTest" time="3.889" />
+  </testsuite>
+</testsuites>

@@ -1,0 +1,11 @@
+Preview4 -> Preview5 overlay (same preview keystore)
+preview4 apk: 2.0.0-native.preview.4-qa (versionCode 3004), seeded subs_theme_mode=dark via MainActivityGlassCaptureTest
+preview5 apk: 2.0.0-native.preview.5-qa (versionCode 3005)
+adb install -r: Success
+firstInstallTime before: 2027-01-02 05:37:31
+firstInstallTime after : 2027-01-02 05:37:31 (unchanged)
+DataStore sha256 before: c2678e9a8d033047c3af40376dffcc2e9ee073afc3c195045ce644c8da693292
+DataStore sha256 after : c2678e9a8d033047c3af40376dffcc2e9ee073afc3c195045ce644c8da693292 (unchanged)
+versionName after: 2.0.0-native.preview.5-qa
+cert sha256: f7333023ba83f7816b1ec2d3cbd23f73fb311ab8bb0a48c6ad5b697a3588ac18
+theme persisted: subs_theme_mode=dark; cold launch shows dark login (overlay-preview4-to-preview5-dark-login.png)

@@ -1,0 +1,18 @@
+Preview5 local verification (2027-01-02, emulator st_api35 Android 15, 1080x1920 @420dpi)
+code commit: 3d2bc6e471107372e4f7f6b74c6d516f2f57b1e2
+JVM unit tests: 95 PASS (domain 39, data 34, feature/logs 2, app 20; new DockDragMathTest 3 + ReadabilityTest 3)
+Lint :app:lintDebug: PASS
+Builds: assembleQa, assembleQaAndroidTest, assembleRelease: PASS
+Local API35 instrumentation main suite: 46 PASS
+  AccessibilitySemanticsTest 2, AdaptiveLayoutTest 2, AuthJourneyTest 2, AutoCaptureTest 1,
+  BrandAndLoginLayoutTest 6, DashboardRenderingTest 1, DeleteConfirmJourneyTest 2,
+  DockInteractionTest 3, GlassEnvironmentTest 1, GlassRenderingTest 5, LegacyMigrationTest 1,
+  MainActivityGlassCaptureTest 1, MainActivityInteractionTest 1, Preview5BehaviorTest 5,
+  SubscriptionListTest 3, SubscriptionSheetsTest 3, SystemIntegrationTest 4, TopBarLayoutTest 3
+AutoCapture: 30 checkpoints x light/dark x 3 rounds; blockedFrames=0; check_frames --require-round-set PASS; capture-status 34/107
+Preview5 QA APK sha256: dbd37eca9e2d74b65dda32a66e8da26d56203a5f3096a0a1cee9db3f8c9ffb52 (local final build in docs/android-native/preview)
+Preview5 androidTest APK sha256: 55b2ccb79f17fab1bc8d144ff337c8049c2dfcb1f9b1cfac2f7f038f0f6291b0
+cert sha256: f7333023ba83f7816b1ec2d3cbd23f73fb311ab8bb0a48c6ad5b697a3588ac18
+overlay Preview4->Preview5: firstInstallTime unchanged (2027-01-02 05:37:31), DataStore sha256 unchanged (c2678e9a...), versionName 2.0.0-native.preview.5-qa
+
+GitHub Actions run 53245933267 (commit 3d2bc6e) 9/9 success: build JVM 95, smoke API24 2, smoke API35 55 XML entries (46 main + sheets 3+3+3, threshold >=52), tablet API35 46, glass API31/33/36 each 5, capture 30x3 + MainActivity 4 blocked=0

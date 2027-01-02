@@ -1,0 +1,34 @@
+编号,检查项,状态,证据
+P5-01,A01 登录/重登/改名意图分离（同身份填密码走登录，空密码零网络改名）,PASS（自动化）,android-native/app/src/androidTest/kotlin/dev/sqdevs/substracker_app/journeys/Preview5BehaviorTest.kt;docs/android-native/preview5-findings.csv
+P5-02,A02 会话保存加密 commit+读回校验，失败不切会话,PASS（自动化）,android-native/data/src/main/kotlin/dev/sqdevs/substracker/data/store/Stores.kt;android-native/data/src/test/kotlin/dev/sqdevs/substracker/data/LoginRefreshContractTest.kt
+P5-03,A03 实例 epoch 隔离旧请求/401/写操作回写,PASS（代码+本地 API35）,android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/AppViewModel.kt;docs/android-native/evidence/preview5/preview5-test-summary.txt
+P5-04,A04 登出先清计划/Widget；旧实例通知不触发；通知成功后才写 ledger,PASS（自动化）,android-native/app/src/androidTest/kotlin/dev/sqdevs/substracker_app/journeys/SystemIntegrationTest.kt
+P5-05,A05 持久化导航宿主（单一底栏跨路由不重建）,PASS（真实交互）,android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/ui/MainShell.kt;docs/android-native/evidence/preview5/recording/preview5-main-interaction-tour.mp4
+P5-06,A06 底栏连续分数拖动/跨槽一次提交/取消回位/反向,PASS（自动化+录屏）,android-native/app/src/androidTest/kotlin/dev/sqdevs/substracker_app/journeys/DockInteractionTest.kt;docs/android-native/evidence/preview5/recording/preview5-main-interaction-tour.mp4
+P5-07,A07 按压/位移/速度形变/松手回弹；进度归零阶段未完整,PARTIAL（真机待复验）,android-native/design/src/main/kotlin/dev/sqdevs/substracker/design/glass/LiquidDock.kt;docs/android-native/preview5-remediation.md
+P5-08,A08 底栏几何统一（411/360/600dp 对齐 ≤1dp）,PASS（自动化）,android-native/app/src/androidTest/kotlin/dev/sqdevs/substracker_app/journeys/DockInteractionTest.kt
+P5-09,A09 深色/降级底栏可读性与选中强调色（BASIC 实色防透字）,PASS（模拟器；深色真机待复验）,android-native/design/src/main/kotlin/dev/sqdevs/substracker/design/glass/Glass.kt;docs/android-native/evidence/preview5/screenshots/S01-list-dark-r1.png
+P5-10,A10 低频背景亮度采样 5×5 + 350ms 稳定 + 1.5s 滞回,PASS（单测；FULL 真机采样待复验）,android-native/app/src/test/kotlin/dev/sqdevs/substracker_app/ReadabilityTest.kt;android-native/design/src/main/kotlin/dev/sqdevs/substracker/design/glass/Glass.kt
+P5-11,A11 scrim/内阴影/按压高光已接入；单变量像素测试未加,PARTIAL,android-native/design/src/main/kotlin/dev/sqdevs/substracker/design/components/Components.kt;android-native/design/src/main/kotlin/dev/sqdevs/substracker/design/glass/Glass.kt
+P5-12,A12 GlassAction 使用真实导航偏好与玻璃按钮开关,PASS（代码+外观页）,android-native/design/src/main/kotlin/dev/sqdevs/substracker/design/components/Components.kt
+P5-13,A13 滚动累积位移 COMPACT/HIDE 与 floating 全宽贴底,PASS（模拟器；真机待复验）,docs/android-native/evidence/preview5/recording/preview5-main-interaction-tour.mp4
+P5-14,A14 搜索 TOP/INLINE/DETACHED 三路径,PASS（自动化）,android-native/app/src/androidTest/kotlin/dev/sqdevs/substracker_app/journeys/Preview5BehaviorTest.kt
+P5-15,A15 详情/紧凑顶栏唯一更多，窄屏收纳不重复,PASS（自动化）,android-native/app/src/androidTest/kotlin/dev/sqdevs/substracker_app/journeys/TopBarLayoutTest.kt
+P5-16,A16 启动首帧与启动资源沿用 Preview4 并通过录屏核对,PASS（模拟器；真机 ROM 待复验）,docs/android-native/evidence/preview5/recording/preview5-launch-login.mp4;docs/android-native/evidence/preview5/splash-launch-frame.png
+P5-17,A17 外观真实四图标预览与长按拖动重排（保留箭头）,PASS（自动化+真实页面）,android-native/feature/settings/src/main/kotlin/dev/sqdevs/substracker/feature/settings/AppearanceScreen.kt;docs/android-native/evidence/preview5/recording/preview5-main-interaction-tour.mp4
+P5-18,A18 列表下拉刷新/左右滑动作/长按更多/类型搜索,PASS（自动化+录屏）,android-native/feature/subscriptions/src/main/kotlin/dev/sqdevs/substracker/feature/subscriptions/SubscriptionUi.kt;docs/android-native/evidence/preview5/recording/preview5-main-interaction-tour.mp4
+P5-19,A19 金额真实数字键盘/括号/实时结果/取消保留/除零不提交,PASS（自动化）,android-native/app/src/androidTest/kotlin/dev/sqdevs/substracker_app/journeys/Preview5BehaviorTest.kt
+P5-20,A20 日期按实例时区归一（详情/付款/表单）,PASS（代码+测试；跨午夜真机待复验）,android-native/feature/subscriptions/src/main/kotlin/dev/sqdevs/substracker/feature/subscriptions/SubscriptionFormScreen.kt
+P5-21,A21 草稿按 serverId 与路由隔离，旋转保留,PASS（代码+SaveableStateProvider）,android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/ui/MainShell.kt
+P5-22,A22 历史同页分段/250ms 防抖/旧回调取消/重复游标停止/恢复 mutationId 复用,PASS（代码）,android-native/feature/subscriptions/src/main/kotlin/dev/sqdevs/substracker/feature/subscriptions/SubscriptionHistoryScreen.kt
+P5-23,A23 减少动态启动读回并沿用到 dock 动画,PASS（代码）,android-native/app/src/main/kotlin/dev/sqdevs/substracker_app/AppViewModel.kt
+P5-24,A24 列表滚动按数据版本预计算模型/分类/币种/时间,PASS（JVM+instrumentation）,android-native/feature/subscriptions/src/main/kotlin/dev/sqdevs/substracker/feature/subscriptions/SubscriptionsScreen.kt
+P5-25,A25 真实主壳拖动/切页/筛选/计算器/脏退交互测试与录屏；真机 17 项未跑,PARTIAL,android-native/app/src/androidTest/kotlin/dev/sqdevs/substracker_app/journeys/MainActivityInteractionTest.kt;docs/android-native/evidence/preview5/recording/preview5-main-interaction-tour.mp4
+P5-26,I01-I30 交互对齐逐项状态见 preview5-parity.csv,部分验收（逐项见 30 行）,docs/android-native/preview5-parity.csv
+P5-27,JVM 单测 domain39+data34+logs2+app20=95 全通过,PASS（本地）,docs/android-native/evidence/preview5/preview5-test-summary.txt
+P5-28,本地 API35 instrumentation 46 主套件通过（另紧凑/常规 2× 各 3 条）,PASS（本地）,docs/android-native/evidence/preview5/preview5-test-summary.txt
+P5-29,Preview4→Preview5 同签覆盖安装：firstInstallTime/DataStore 不变，版本 3005,PASS（模拟器）,docs/android-native/evidence/preview5/overlay-preview4-to-preview5.txt;docs/android-native/evidence/preview5/overlay-preview4-to-preview5-dark-login.png
+P5-30,GitHub Actions 最终 run 9/9 全绿,PASS（run 53245933267 / 3d2bc6e）,docs/android-native/evidence/logs/github-actions-run-53245933267.json;docs/android-native/ci.md;docs/android-native/evidence/logs/TEST-ci-*-3d2bc6e.xml
+P5-31,真实操作录屏（动作前/中/后）包含主壳列表滚动/底栏拖动/设置/筛选/计算器/脏退与登录输入,PASS（模拟器）,docs/android-native/evidence/preview5/recording/preview5-main-interaction-tour.mp4;docs/android-native/evidence/preview5/recording/preview5-launch-login.mp4
+P5-32,AutoCapture 30 检查点 × light/dark ×3 轮无 blocked，映射 34/107,PASS（模拟器）,docs/android-native/evidence/preview5/auto-rounds-report.json;docs/android-native/evidence/preview5/capture-quality.json;docs/android-native/capture-status.csv
+P5-33,Preview5 QA/androidTest APK 与固定预览证书 f7333023…,PASS（本地）,docs/android-native/preview/SHA256SUMS.txt;docs/android-native/preview5-windows-retest.md

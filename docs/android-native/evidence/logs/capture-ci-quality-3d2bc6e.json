@@ -1,0 +1,6 @@
+{
+  "blockedFrames": 0,
+  "stabilizationRetries": 183,
+  "stableDoubleFrame": true,
+  "overlayGuardPackage": "dev.sqdevs.substracker.native.qa"
+}
