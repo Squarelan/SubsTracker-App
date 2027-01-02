@@ -2,7 +2,7 @@ name: Android Native CI
 
 on:
   push:
-    branches: ['feat/android-native-compose']
+    branches: ['feat/android-native-compose', 'feat/android-ios-parity']
     paths: ['android-native/**', '.github/workflows/android-native-ci.yml']
   pull_request:
     paths: ['android-native/**', '.github/workflows/android-native-ci.yml']
@@ -302,5 +302,454 @@ jobs:
           path: |
             android-native/app/build/outputs/androidTest-results/
             android-native/app/build/reports/androidTests/
+          if-no-files-found: error
+          retention-days: 14
+
+  iosref-build:
+    name: iOS Parity · JVM build · unit · lint · APKs
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: android-actions/setup-android@v4
+      - name: Install SDK packages
+        run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "platform-tools"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build iosref QA, androidTest, and verify untouched release
+        run: |
+          set -eu
+          ./gradlew --no-daemon -PiosParity=true :domain:test testDebugUnitTest :app:testQaUnitTest :app:lintQa :app:assembleQa :app:assembleQaAndroidTest :app:assembleRelease
+      - name: Verify iosref APK isolation, label, scheme, and clean entries
+        run: |
+          set -eu
+          apk=app/build/outputs/apk/qa/app-qa.apk
+          test_apk=app/build/outputs/apk/androidTest/qa/app-qa-androidTest.apk
+          test -s "$apk"
+          test -s "$test_apk"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$apk" | tee iosref-badging.txt
+          grep -q "package: name='dev.sqdevs.substracker.native.iosref'" iosref-badging.txt
+          grep -q "application-label:'SubsTracker 对照'" iosref-badging.txt
+          grep -q "minSdkVersion:'24'" iosref-badging.txt
+          "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump xmltree "$apk" --file AndroidManifest.xml > iosref-manifest.txt
+          grep -q "substracker-iosref" iosref-manifest.txt
+          unzip -Z1 "$apk" > iosref-apk-entries.txt
+          if grep -E '(^|/)(flutter_assets|libflutter\.so|libapp\.so|assets/flutter_assets)|\.jks$|\.p12$|\.keystore$' iosref-apk-entries.txt; then
+            echo "Forbidden Flutter/WebView or key material found in iosref APK" >&2
+            exit 1
+          fi
+          sha256sum "$apk" "$test_apk" > iosref-SHA256SUMS.txt
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$apk" > iosref-certs.txt
+      - name: Verify release APK never contains iosref or preview signing
+        run: |
+          set -eu
+          release_apk=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          test -s "$release_apk"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$release_apk" > iosref-release-badging.txt
+          grep -q "package: name='dev.sqdevs.substracker'" iosref-release-badging.txt
+          if grep -q "iosref\|SubsTracker 对照" iosref-release-badging.txt; then
+            echo "Release APK must never carry iosref identity or label" >&2
+            exit 1
+          fi
+          "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump xmltree "$release_apk" --file AndroidManifest.xml > iosref-release-manifest.txt
+          if grep -q "substracker-iosref" iosref-release-manifest.txt; then
+            echo "Release APK must never register substracker-iosref scheme" >&2
+            exit 1
+          fi
+          if "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$release_apk" > iosref-release-certs.txt 2>&1; then
+            if grep -q "f7333023ba83f7816b1ec2d3cbd23f73fb311ab8bb0a48c6ad5b697a3588ac18" iosref-release-certs.txt; then
+              echo "Release APK must never be signed with the public preview test key" >&2
+              exit 1
+            fi
+          else
+            echo "Release APK is unsigned (no production keystore supplied)" | tee iosref-release-unsigned.txt
+          fi
+      - name: Upload iosref build evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iosref-build-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            android-native/iosref-SHA256SUMS.txt
+            android-native/iosref-badging.txt
+            android-native/iosref-certs.txt
+            android-native/iosref-apk-entries.txt
+            android-native/iosref-release-badging.txt
+            android-native/app/build/outputs/apk/qa/
+            android-native/app/build/outputs/apk/androidTest/qa/
+            android-native/app/build/outputs/apk/release/
+            android-native/**/build/reports/
+            android-native/**/build/test-results/
+          retention-days: 14
+
+  iosref-smoke-api24:
+    name: iOS Parity · KVM smoke · API 24
+    needs: iosref-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 24
+          arch: x86_64
+          target: google_apis
+          profile: pixel_2
+          emulator-options: -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect
+          disable-animations: true
+          working-directory: android-native
+          script: |
+            adb shell getprop ro.build.version.sdk
+            ./gradlew --no-daemon -PiosParity=true :app:connectedQaAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=dev.sqdevs.substracker_app.journeys.AuthJourneyTest,dev.sqdevs.substracker_app.journeys.ParityBuildIsolationTest
+      - name: Require executed passing API 24 iosref tests
+        run: |
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          files = list(pathlib.Path('app/build/outputs/androidTest-results').rglob('*.xml'))
+          tests = [t for f in files for t in ET.parse(f).iter('testcase')]
+          bad = [t.attrib.get('name') for t in tests if t.find('skipped') is not None or t.find('failure') is not None or t.find('error') is not None]
+          if len(tests) < 3 or bad:
+              raise SystemExit(f'No passing iosref API 24 suite: tests={len(tests)} bad={bad}')
+          print(f'executed {len(tests)} passing tests across {len(files)} xml files')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iosref-smoke-24-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            android-native/app/build/outputs/androidTest-results/
+            android-native/app/build/reports/androidTests/
+          if-no-files-found: error
+          retention-days: 14
+
+  iosref-phone-api35:
+    name: iOS Parity · Phone · API 35
+    needs: iosref-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: iosref-build-${{ github.sha }}-${{ github.run_attempt }}
+          path: .
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager "platform-tools" "build-tools;37.0.0"
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install pillow
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_2
+          emulator-options: -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect
+          disable-animations: true
+          working-directory: android-native
+          script: |
+            set -eu
+            apk=app/build/outputs/apk/qa/app-qa.apk
+            test_apk=app/build/outputs/apk/androidTest/qa/app-qa-androidTest.apk
+            pkg=$("$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$apk" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -1)
+            test "$pkg" = "dev.sqdevs.substracker.native.iosref"
+            adb shell wm size
+            adb shell wm density
+            adb install -r "$apk"
+            adb install -r "$test_apk"
+            adb shell am force-stop "$pkg"
+            adb shell am instrument -w -e class dev.sqdevs.substracker_app.journeys.ParityBuildIsolationTest,dev.sqdevs.substracker_app.journeys.ParityPhoneJourneyTest "${pkg}.test/androidx.test.runner.AndroidJUnitRunner" > iosref-phone-journeys.log 2>&1
+            cat iosref-phone-journeys.log
+            grep -Eq 'OK \(2 tests\)' iosref-phone-journeys.log
+            adb shell am force-stop "$pkg"
+            adb shell am instrument -w -e class dev.sqdevs.substracker_app.journeys.ParityCaptureTest -e parity_scope phone "${pkg}.test/androidx.test.runner.AndroidJUnitRunner" > iosref-phone-capture.log 2>&1
+            cat iosref-phone-capture.log
+            grep -Eq 'OK \(1 test\)' iosref-phone-capture.log
+            mkdir -p ios-parity-capture/phone
+            adb exec-out run-as "$pkg" sh -c 'cd files && tar -cf - ios-parity-capture/phone' > iosref-phone.tar
+            tar -xf iosref-phone.tar -C ios-parity-capture/phone --strip-components=2
+            rm -f iosref-phone.tar
+            adb shell wm size 720x1280
+            adb shell wm density 320
+            adb shell settings put system font_scale 2.0
+            adb shell am force-stop "$pkg"
+            adb shell am instrument -w -e class dev.sqdevs.substracker_app.journeys.SubscriptionSheetsTest "${pkg}.test/androidx.test.runner.AndroidJUnitRunner" > iosref-phone-compact-2x.log 2>&1
+            cat iosref-phone-compact-2x.log
+            grep -Eq 'OK \([1-9][0-9]* tests?\)' iosref-phone-compact-2x.log
+      - name: Validate phone screenshots and manifest
+        run: |
+          python3 - <<'PY'
+          import json, pathlib
+          from PIL import Image, ImageStat
+          base = pathlib.Path('ios-parity-capture/phone')
+          manifest = json.loads((base / 'manifest.json').read_text(encoding='utf-8'))
+          assert manifest.get('packageName') == 'dev.sqdevs.substracker.native.iosref', manifest
+          caps = manifest.get('captures', [])
+          assert len(caps) >= 12, f'Expected >=12 phone captures, got {len(caps)}: {caps}'
+          for name in caps:
+              p = base / f'{name}.png'
+              assert p.is_file() and p.stat().st_size > 10_000, f'Missing or tiny PNG: {p}'
+              img = Image.open(p).convert('L')
+              std = ImageStat.Stat(img).stddev[0]
+              assert std > 5.0, f'Blank/flat PNG detected: {p} std={std:.2f}'
+              print(f'OK {p.name} ({p.stat().st_size} bytes, std={std:.2f})')
+          print(f'Validated {len(caps)} phone captures (writes={manifest.get("writeCount")}, reqs={manifest.get("requestCount")})')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iosref-phone-35-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            android-native/ios-parity-capture/phone/
+            android-native/iosref-phone-journeys.log
+            android-native/iosref-phone-capture.log
+            android-native/iosref-phone-compact-2x.log
+          if-no-files-found: error
+          retention-days: 14
+
+  iosref-pad-api35:
+    name: iOS Parity · Pad & Resize · API 35
+    needs: iosref-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: iosref-build-${{ github.sha }}-${{ github.run_attempt }}
+          path: .
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager "platform-tools" "build-tools;37.0.0"
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install pillow
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_c
+          emulator-options: -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect
+          disable-animations: true
+          working-directory: android-native
+          script: |
+            set -eu
+            apk=app/build/outputs/apk/qa/app-qa.apk
+            test_apk=app/build/outputs/apk/androidTest/qa/app-qa-androidTest.apk
+            pkg=$("$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$apk" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -1)
+            test "$pkg" = "dev.sqdevs.substracker.native.iosref"
+            adb shell settings put system accelerometer_rotation 0
+            adb shell settings put system user_rotation 0
+            sleep 1
+            adb shell wm size
+            adb shell wm density
+            adb install -r "$apk"
+            adb install -r "$test_apk"
+            adb shell am force-stop "$pkg"
+            adb shell am instrument -w -e class dev.sqdevs.substracker_app.journeys.ParityBuildIsolationTest,dev.sqdevs.substracker_app.journeys.ParityPadJourneyTest,dev.sqdevs.substracker_app.journeys.ParityResizeTest "${pkg}.test/androidx.test.runner.AndroidJUnitRunner" > iosref-pad-journeys.log 2>&1
+            cat iosref-pad-journeys.log
+            grep -Eq 'OK \(3 tests\)' iosref-pad-journeys.log
+            adb shell am force-stop "$pkg"
+            adb shell am instrument -w -e class dev.sqdevs.substracker_app.journeys.ParityCaptureTest -e parity_scope pad "${pkg}.test/androidx.test.runner.AndroidJUnitRunner" > iosref-pad-capture.log 2>&1
+            cat iosref-pad-capture.log
+            grep -Eq 'OK \(1 test\)' iosref-pad-capture.log
+            mkdir -p ios-parity-capture/pad
+            adb exec-out run-as "$pkg" sh -c 'cd files && tar -cf - ios-parity-capture/pad' > iosref-pad.tar
+            tar -xf iosref-pad.tar -C ios-parity-capture/pad --strip-components=2
+            rm -f iosref-pad.tar
+      - name: Validate pad screenshots and manifest
+        run: |
+          python3 - <<'PY'
+          import json, pathlib
+          from PIL import Image, ImageStat
+          base = pathlib.Path('ios-parity-capture/pad')
+          manifest = json.loads((base / 'manifest.json').read_text(encoding='utf-8'))
+          assert manifest.get('packageName') == 'dev.sqdevs.substracker.native.iosref', manifest
+          caps = manifest.get('captures', [])
+          assert len(caps) >= 8, f'Expected >=8 pad captures, got {len(caps)}: {caps}'
+          for name in caps:
+              p = base / f'{name}.png'
+              assert p.is_file() and p.stat().st_size > 10_000, f'Missing or tiny PNG: {p}'
+              img = Image.open(p).convert('L')
+              std = ImageStat.Stat(img).stddev[0]
+              assert std > 5.0, f'Blank/flat PNG detected: {p} std={std:.2f}'
+              print(f'OK {p.name} ({p.stat().st_size} bytes, std={std:.2f})')
+          print(f'Validated {len(caps)} pad captures (writes={manifest.get("writeCount")}, reqs={manifest.get("requestCount")})')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iosref-pad-35-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            android-native/ios-parity-capture/pad/
+            android-native/iosref-pad-journeys.log
+            android-native/iosref-pad-capture.log
+          if-no-files-found: error
+          retention-days: 14
+
+  iosref-glass:
+    name: iOS Parity · KVM glass · API ${{ matrix.api }}
+    needs: iosref-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [31, 33, 36]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          profile: pixel_2
+          emulator-options: -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect
+          disable-animations: true
+          working-directory: android-native
+          script: |
+            adb shell getprop ro.build.version.sdk
+            ./gradlew --no-daemon -PiosParity=true :app:connectedQaAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=dev.sqdevs.substracker_app.journeys.GlassRenderingTest
+      - name: Require executed passing glass tests
+        run: |
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          files = list(pathlib.Path('app/build/outputs/androidTest-results').rglob('*.xml'))
+          tests = [t for f in files for t in ET.parse(f).iter('testcase')]
+          bad = [t.attrib.get('name') for t in tests if t.find('skipped') is not None or t.find('failure') is not None or t.find('error') is not None]
+          if not tests or bad:
+              raise SystemExit(f'No passing iosref glass suite: tests={len(tests)} bad={bad}')
+          print(f'executed {len(tests)} passing tests across {len(files)} xml files')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iosref-glass-${{ matrix.api }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            android-native/app/build/outputs/androidTest-results/
+            android-native/app/build/reports/androidTests/
+          if-no-files-found: error
+          retention-days: 14
+
+  iosref-anim-video:
+    name: iOS Parity · Video (${{ matrix.scope }}) · API 35
+    needs: iosref-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { scope: phone, profile: pixel_2 }
+          - { scope: pad, profile: pixel_c }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: iosref-build-${{ github.sha }}-${{ github.run_attempt }}
+          path: .
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager "platform-tools" "build-tools;37.0.0"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: ${{ matrix.profile }}
+          emulator-options: -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect
+          disable-animations: false
+          working-directory: android-native
+          script: |
+            set -eu
+            apk=app/build/outputs/apk/qa/app-qa.apk
+            test_apk=app/build/outputs/apk/androidTest/qa/app-qa-androidTest.apk
+            pkg=$("$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$apk" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -1)
+            test "$pkg" = "dev.sqdevs.substracker.native.iosref"
+            if [ "${{ matrix.scope }}" = "pad" ]; then
+              adb shell settings put system accelerometer_rotation 0
+              adb shell settings put system user_rotation 0
+              sleep 1
+            fi
+            adb shell wm size
+            adb install -r "$apk"
+            adb install -r "$test_apk"
+            adb shell am force-stop "$pkg"
+            adb shell screenrecord --time-limit 45 --bit-rate 4000000 "/sdcard/iosref-${{ matrix.scope }}.mp4" &
+            REC_PID=$!
+            sleep 1
+            set +e
+            adb shell am instrument -w -e class dev.sqdevs.substracker_app.journeys.ParityVideoJourneyTest "${pkg}.test/androidx.test.runner.AndroidJUnitRunner" > "iosref-video-${{ matrix.scope }}.log" 2>&1
+            INST_RC=$?
+            set -e
+            adb shell pkill -2 screenrecord || true
+            wait "$REC_PID" || true
+            sleep 2
+            cat "iosref-video-${{ matrix.scope }}.log"
+            test "$INST_RC" -eq 0
+            grep -Eq 'OK \(1 test\)' "iosref-video-${{ matrix.scope }}.log"
+            mkdir -p ios-parity-videos
+            adb pull "/sdcard/iosref-${{ matrix.scope }}.mp4" "ios-parity-videos/iosref-${{ matrix.scope }}.mp4"
+            ls -lh "ios-parity-videos/iosref-${{ matrix.scope }}.mp4"
+      - name: Verify recorded MP4
+        run: |
+          set -eu
+          mp4="ios-parity-videos/iosref-${{ matrix.scope }}.mp4"
+          test -s "$mp4"
+          sz=$(stat -c%s "$mp4")
+          echo "MP4 size: $sz bytes"
+          test "$sz" -gt 50000
+          if command -v ffprobe >/dev/null 2>&1; then
+            ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height,duration -of default=noprint_wrappers=1 "$mp4"
+          else
+            MP4="$mp4" python3 - <<'PY'
+          import os, pathlib
+          data = pathlib.Path(os.environ['MP4']).read_bytes()
+          assert b'ftyp' in data[:32] and b'moov' in data, 'Invalid MP4 container headers'
+          print('MP4 container headers validated (ftyp + moov present)')
+          PY
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iosref-video-${{ matrix.scope }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            android-native/ios-parity-videos/
+            android-native/iosref-video-${{ matrix.scope }}.log
           if-no-files-found: error
           retention-days: 14
