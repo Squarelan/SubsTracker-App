@@ -99,10 +99,10 @@ fun SubscriptionsScreen(
     selectedId: String? = null,
     searchRequestTick: Int = 0,
     onSearchActiveChange: (Boolean) -> Unit = {},
+    listState: androidx.compose.foundation.lazy.LazyListState = rememberLazyListState(),
 ) {
     val layoutDirection = LocalLayoutDirection.current
     val colors = AppTheme.colors
-    val listState = rememberLazyListState()
     var query by rememberSaveable { mutableStateOf("") }
     var searchActive by rememberSaveable { mutableStateOf(false) }
     val searchFocus = remember { FocusRequester() }

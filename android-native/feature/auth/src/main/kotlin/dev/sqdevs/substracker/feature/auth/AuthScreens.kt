@@ -148,6 +148,8 @@ fun LoginScreen(
     onRemoveProfile: (ServerProfile) -> Unit,
     onRenameProfile: (profileId: String, name: String) -> Unit,
     onOfflineCache: () -> Unit,
+    qaActionLabel: String? = null,
+    onQaAction: (() -> Unit)? = null,
 ) {
     val colors = AppTheme.colors
     val focus = LocalFocusManager.current
@@ -253,6 +255,10 @@ fun LoginScreen(
             if (hasOfflineCache) {
                 Spacer(Modifier.height(10.dp))
                 AppButton("离线查看上次缓存", onOfflineCache, Modifier.fillMaxWidth(), secondary = true)
+            }
+            if (!qaActionLabel.isNullOrBlank() && onQaAction != null) {
+                Spacer(Modifier.height(10.dp))
+                AppButton(qaActionLabel, onQaAction, Modifier.fillMaxWidth(), secondary = true)
             }
             Spacer(Modifier.height(24.dp))
             InfoBanner("密码仅用于本次登录并换取 Bearer Token，不会写入日志或缓存。服务器地址支持 HTTPS 子路径；HTTP 仅适用于隔离测试实例。")

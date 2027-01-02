@@ -106,6 +106,8 @@ fun SettingsHomeScreen(
     onOpenGlassLab: () -> Unit,
     onLogout: () -> Unit,
     onLogoutAll: () -> Unit,
+    onOpenQaComparison: (() -> Unit)? = null,
+    qaBuildTag: String? = null,
 ) {
     val layoutDirection = LocalLayoutDirection.current
     val colors = AppTheme.colors
@@ -215,6 +217,15 @@ fun SettingsHomeScreen(
                 SectionCard(title = "外观与导航") {
                     PreferenceRow("外观与导航", "主题、五套配色、实时底栏预览与自定义材质", Icons.Rounded.Palette, Color(0xFFBF2676), onClick = onOpenAppearance)
                     PreferenceRow("玻璃渲染诊断（本机）", "查看当前渲染路径、降级原因与设备信息", Icons.Rounded.Tune, Color(0xFF007978), onClick = onOpenGlassLab)
+                    if (onOpenQaComparison != null) {
+                        PreferenceRow(
+                            "P7 玻璃三版对照（仅 QA）",
+                            "纯内存 32 行演示 · P6 / 仅修运动 / 新玻璃 · ${qaBuildTag ?: ""}",
+                            Icons.Rounded.Tune,
+                            colors.accent,
+                            onClick = onOpenQaComparison,
+                        )
+                    }
                 }
             }
             item(key = "data") {

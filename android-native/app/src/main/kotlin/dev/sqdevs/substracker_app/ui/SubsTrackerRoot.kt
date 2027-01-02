@@ -202,6 +202,10 @@ fun SubsTrackerRoot() {
                         onRemoveProfile = { p -> vm.removeProfile(p.id) },
                         onRenameProfile = { id, name -> vm.updateProfileName(id, name) { _, _ -> vm.hideLogin() } },
                         onOfflineCache = { vm.useOfflineCache() },
+                        qaActionLabel = QaFeatureEntry.loginButtonLabel,
+                        onQaAction = if (QaFeatureEntry.isAvailable) {
+                            { QaFeatureEntry.openComparison(context, state.lastSessionDiagnostic) }
+                        } else null,
                     )
                 }
                 else -> MainShell(state, vm, nav, stateHolder)

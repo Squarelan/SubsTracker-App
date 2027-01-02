@@ -8,12 +8,22 @@ android {
     namespace = "dev.sqdevs.substracker_app"
     compileSdk = 37
 
+    val gitSha = providers.exec {
+        workingDir = rootProject.projectDir.parentFile ?: rootProject.projectDir
+        commandLine("git", "rev-parse", "--short=7", "HEAD")
+        isIgnoreExitValue = true
+    }.standardOutput.asText.map { text ->
+        val clean = text.trim()
+        if (clean.matches(Regex("[0-9a-fA-F]{7,40}"))) clean else "unknown"
+    }.orElse("unknown").get()
+
     defaultConfig {
         applicationId = "dev.sqdevs.substracker"
         minSdk = 24
         targetSdk = 36
         versionCode = 3006
-        versionName = "2.0.0-native.preview.6"
+        versionName = "2.0.0-native.preview.7-proto"
+        buildConfigField("String", "GIT_SHA", "\"$gitSha\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
     }

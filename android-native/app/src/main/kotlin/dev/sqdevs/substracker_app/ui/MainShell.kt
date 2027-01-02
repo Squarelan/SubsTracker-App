@@ -365,7 +365,12 @@ fun MainShell(
         detectGlassEnvironment(context, state.glassEnabled, state.reduceMotion)
     }
     val dockSource = rememberGlassBackdropSource(state.glassEnabled && !state.reduceMotion, dockEnvironment.tier)
-    val adaptiveForegroundDark = rememberReadabilityDark(dockSource, !AppTheme.isDark) { dockWindowRect.takeIf { it.width() > 0 && it.top > 0 } }
+    val preDockVisible = rootDockRoute && !useSideRailRoot && !(nav.currentTab == DockId.SUBSCRIPTIONS && subSearchActive)
+    val preHideTarget = state.navPrefs.effectiveScroll == dev.sqdevs.substracker.domain.model.DockScrollMode.HIDE && dockCollapseState.floatValue > 0.35f
+    val samplingEnabled = preDockVisible && !preHideTarget && !state.appBackgrounded && state.glassEnabled && !state.reduceMotion
+    val adaptiveForegroundDark = rememberReadabilityDark(
+        dockSource, !AppTheme.isDark, enabled = samplingEnabled,
+    ) { dockWindowRect.takeIf { it.width() > 0 && it.top > 0 } }
     Box(Modifier.fillMaxSize()) {
     CompositionLocalProvider(
         LocalAppChromeHost provides true,
@@ -497,6 +502,10 @@ fun MainShell(
                     onOpenUpdate = { nav.push(AppRoute.Update) },
                     onOpenGlassLab = { nav.push(AppRoute.GlassLab) },
                     onLogout = { vm.logoutCurrent() }, onLogoutAll = { vm.logoutAll() },
+                    onOpenQaComparison = if (QaFeatureEntry.isAvailable) {
+                        { QaFeatureEntry.openComparison(context, state.lastSessionDiagnostic) }
+                    } else null,
+                    qaBuildTag = QaFeatureEntry.buildTag,
                 )
                 is AppRoute.SubscriptionDetail -> {
                     val sub = subscriptions.firstOrNull { it.id == route.id }
