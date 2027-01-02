@@ -76,7 +76,16 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import top.yukonga.miuix.kmp.shader.isRuntimeShaderSupported
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
+
+/** Live telemetry for AGSL shader allocation count (verifies per-node caching, no per-frame churn). */
+object GlassShaderTelemetry {
+    private val creations = AtomicLong(0L)
+    fun recordCreated() { creations.incrementAndGet() }
+    fun count(): Long = creations.get()
+    fun resetForTest() { creations.set(0L) }
+}
 
 /** Rendering tiers recorded in diagnostics and used for graceful degradation. */
 enum class GlassQualityTier(val label: String, val allowsBackdrop: Boolean, val allowsRefraction: Boolean) {
@@ -105,6 +114,8 @@ val LocalChromeBackdropSource = staticCompositionLocalOf<GlassBackdropSource?> {
 val LocalDockCollapse = androidx.compose.runtime.compositionLocalOf { mutableFloatStateOf(0f) }
 /** True when glass foreground should be dark over a bright sampled backdrop (null/fallback = theme). */
 val LocalGlassForegroundDark = androidx.compose.runtime.compositionLocalOf { false }
+/** Independent header/top-bar foreground polarity; never inherited from bottom dock sampling. */
+val LocalHeaderForegroundDark = androidx.compose.runtime.compositionLocalOf<Boolean?> { null }
 
 fun detectGlassEnvironment(context: Context, glassEnabled: Boolean, reduceMotion: Boolean): GlassEnvironment {
     val api = Build.VERSION.SDK_INT
@@ -430,6 +441,7 @@ object ReadabilitySampler {
 fun rememberReadabilityDark(
     source: GlassBackdropSource?,
     fallbackDark: Boolean,
+    enabled: Boolean = true,
     sampleRectProvider: (() -> Rect?)? = null,
 ): Boolean {
     val controller = remember(source) { GlassReadabilityController(fallbackDark) }
@@ -437,15 +449,22 @@ fun rememberReadabilityDark(
     val view = LocalView.current
     val density = LocalDensity.current
     val latestProvider by rememberUpdatedState(sampleRectProvider)
-    LaunchedEffect(source, fallbackDark) {
+    LaunchedEffect(source, fallbackDark, enabled) {
         controller.clear(); dark = fallbackDark
     }
     val epoch = source?.samplingEpoch ?: 0
-    LaunchedEffect(source, epoch) {
+    LaunchedEffect(source, epoch, enabled) {
         val s = source ?: return@LaunchedEffect
+        if (!enabled) {
+            controller.clear()
+            dark = fallbackDark
+            return@LaunchedEffect
+        }
         controller.clear()
         while (isActive) {
             if (!s.controller.active) {
+                controller.clear()
+                dark = fallbackDark
                 delay(500)
                 continue
             }
@@ -463,6 +482,8 @@ fun rememberReadabilityDark(
                 s.lastSampleError = "no sample rect"
                 s.lastSampleDurationMs = 0L
                 s.lastSampleAt = now
+                controller.clear()
+                dark = fallbackDark
                 delay(1000)
                 continue
             }
@@ -472,11 +493,16 @@ fun rememberReadabilityDark(
             s.lastSampleError = result.error
             s.lastSampleLuma = result.luma
             s.lastSampleAt = SystemClock.uptimeMillis()
-            if (result.luma != null) dark = controller.update(result.luma, now)
+            if (result.luma != null) {
+                dark = controller.update(result.luma, now)
+            } else {
+                controller.clear()
+                dark = fallbackDark
+            }
             delay(if (controller.isSettling) 400 else 1500)
         }
     }
-    return if (source != null && source.controller.active) dark else fallbackDark
+    return if (enabled && source != null && source.controller.active) dark else fallbackDark
 }
 
 // ---------------------------------------------------------------------------
@@ -538,19 +564,47 @@ half4 main(float2 coord) {
 """
 
 @RequiresApi(33)
-private object GlassEffect33 {
-    fun lens(
-        widthPx: Float, heightPx: Float, radiusPx: Float,
-        refractionHeightPx: Float, refractionAmountPx: Float, dispersion: Float,
+private class LensShaderHolder {
+    private val shader = RuntimeShader(LENS_SHADER).also { GlassShaderTelemetry.recordCreated() }
+    private var lastW = Float.NaN
+    private var lastH = Float.NaN
+    private var lastR = Float.NaN
+    private var lastBand = Float.NaN
+    private var lastAmount = Float.NaN
+    private var lastDisp = Float.NaN
+    private var lastEffect: android.graphics.RenderEffect? = null
+
+    fun effect(
+        widthPx: Float,
+        heightPx: Float,
+        radiusPx: Float,
+        refractionHeightPx: Float,
+        refractionAmountPx: Float,
+        dispersion: Float,
     ): android.graphics.RenderEffect {
-        val shader = RuntimeShader(LENS_SHADER)
+        val d = dispersion.coerceIn(0f, 1f)
+        val cached = lastEffect
+        if (cached != null &&
+            kotlin.math.abs(widthPx - lastW) < 0.5f &&
+            kotlin.math.abs(heightPx - lastH) < 0.5f &&
+            kotlin.math.abs(radiusPx - lastR) < 0.5f &&
+            kotlin.math.abs(refractionHeightPx - lastBand) < 0.25f &&
+            kotlin.math.abs(refractionAmountPx - lastAmount) < 0.25f &&
+            kotlin.math.abs(d - lastDisp) < 0.01f
+        ) {
+            return cached
+        }
         shader.setFloatUniform("lensSize", widthPx, heightPx)
         shader.setFloatUniform("lensOffset", 0f, 0f)
         shader.setFloatUniform("cornerRadius", radiusPx)
         shader.setFloatUniform("refractionHeight", refractionHeightPx)
         shader.setFloatUniform("refractionAmount", refractionAmountPx)
-        shader.setFloatUniform("dispersion", dispersion.coerceIn(0f, 1f))
-        return android.graphics.RenderEffect.createRuntimeShaderEffect(shader, "content")
+        shader.setFloatUniform("dispersion", d)
+        lastW = widthPx; lastH = heightPx; lastR = radiusPx
+        lastBand = refractionHeightPx; lastAmount = refractionAmountPx; lastDisp = d
+        return android.graphics.RenderEffect.createRuntimeShaderEffect(shader, "content").also {
+            lastEffect = it
+        }
     }
 }
 
@@ -571,29 +625,6 @@ private object GlassEffect31 {
         android.graphics.RenderEffect.createChainEffect(lens, base)
 }
 
-private fun buildGlassEffect(
-    tier: GlassQualityTier,
-    widthPx: Float, heightPx: Float, radiusPx: Float,
-    blurRadiusDp: Float, saturation: Float,
-    refractionHeightDp: Float, refractionAmountDp: Float, dispersion: Float,
-    density: Density,
-): RenderEffect? {
-    if (Build.VERSION.SDK_INT < 31 || tier == GlassQualityTier.BASIC) return null
-    return try {
-        val sigma = (blurRadiusDp * density.density * 0.55f).coerceIn(0f, 40f)
-        val base = if (sigma > 0.05f) GlassEffect31.blur(sigma, saturation) else null
-        val bandPx = with(density) { refractionHeightDp.dp.toPx() }
-        val amountPx = with(density) { refractionAmountDp.dp.toPx() }
-        if (Build.VERSION.SDK_INT >= 33 && tier == GlassQualityTier.FULL && bandPx > 0.5f && amountPx > 0.5f) {
-            val lens = GlassEffect33.lens(widthPx, heightPx, radiusPx, bandPx, amountPx, dispersion)
-            (if (base != null) GlassEffect31.combine(base, lens) else lens).asComposeRenderEffect()
-        } else if (base != null) base.asComposeRenderEffect() else null
-    } catch (t: Throwable) {
-        android.util.Log.e("GlassEffect", "buildGlassEffect failed API=${android.os.Build.VERSION.SDK_INT} tier=$tier: ${t.message}", t)
-        null
-    }
-}
-
 @Composable
 fun GlassSurface(
     source: GlassBackdropSource?,
@@ -606,21 +637,86 @@ fun GlassSurface(
     modifier: Modifier = Modifier,
     bleed: Boolean = false,
     tintColor: Color? = null,
+    allowRefraction: Boolean = true,
+    legacyFallback: Boolean = false,
+    hotspotFraction: Float? = null,
+    onResolvedPath: ((MaterialPath, Float) -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit = {},
 ) {
     val density = LocalDensity.current
-    val useOptical = source != null && source.controller.active && tier.allowsBackdrop && spec.useBackdropFilter && !spec.forceSolid
-    val samplingEpoch = source?.samplingEpoch ?: 0
-    val effect = remember(useOptical, samplingEpoch, density.density, tier, widthPx, heightPx, radiusPx, spec.blurRadiusDp, spec.vibrancy, spec.refractionHeightDp, spec.refractionAmountDp, spec.chromaticAberration) {
-        if (!useOptical) null else buildGlassEffect(
-            tier, widthPx, heightPx, radiusPx, spec.blurRadiusDp, spec.vibrancy,
-            spec.refractionHeightDp, spec.refractionAmountDp, spec.chromaticAberration, density,
-        )
+    val isDark = dev.sqdevs.substracker.design.theme.AppTheme.isDark
+    val cardSurface = dev.sqdevs.substracker.design.theme.AppTheme.colors.cardSurface
+    val isSolid = spec.forceSolid || !spec.useBackdropFilter
+    val blurSigmaPx = if (isSolid) 0f else (spec.blurRadiusDp * density.density * 0.55f).coerceIn(0f, 40f)
+    val bandPx = if (isSolid || !allowRefraction) 0f else with(density) { spec.refractionHeightDp.dp.toPx() }
+    val amountPx = if (isSolid || !allowRefraction) 0f else with(density) { spec.refractionAmountDp.dp.toPx() }
+    val wantsBlur = blurSigmaPx > 0.05f && Build.VERSION.SDK_INT >= 31 && tier.allowsBackdrop
+    val wantsLens = bandPx > 0.5f && amountPx > 0.5f
+    val canLens = Build.VERSION.SDK_INT >= 33 && tier == GlassQualityTier.FULL && allowRefraction
+    val needsEffect = needsBackdropEffect(blurSigmaPx, bandPx, amountPx)
+    val backdropReady = source != null && source.controller.active && tier.allowsBackdrop
+
+    // Per-node cached shader holder (API 33 only): avoids per-frame RuntimeShader allocation.
+    val shaderHolder = remember(tier) {
+        if (Build.VERSION.SDK_INT >= 33 && tier == GlassQualityTier.FULL) LensShaderHolder() else null
     }
+
+    var effectFailed = false
+    val effect: RenderEffect? = if (backdropReady && !isSolid && needsEffect && Build.VERSION.SDK_INT >= 31) {
+        try {
+            val base = if (wantsBlur) GlassEffect31.blur(blurSigmaPx, spec.vibrancy) else null
+            if (canLens && wantsLens && Build.VERSION.SDK_INT >= 33 && shaderHolder != null) {
+                val lens = shaderHolder.effect(widthPx, heightPx, radiusPx, bandPx, amountPx, spec.chromaticAberration)
+                (if (base != null) GlassEffect31.combine(base, lens) else lens).asComposeRenderEffect()
+            } else {
+                base?.asComposeRenderEffect()
+            }
+        } catch (t: Throwable) {
+            effectFailed = true
+            android.util.Log.e("GlassEffect", "buildGlassEffect failed API=${Build.VERSION.SDK_INT} tier=$tier: ${t.message}", t)
+            null
+        }
+    } else null
+
+    val actualPath = selectPath(
+        solid = isSolid,
+        failed = effectFailed || (needsEffect && !backdropReady && !legacyFallback),
+        needsEffect = needsEffect,
+        canLens = canLens,
+        wantsLens = wantsLens,
+        hasBlur = wantsBlur,
+    )
+    val opticalActive = effect != null && source != null &&
+        (actualPath == MaterialPath.FULL || actualPath == MaterialPath.BLUR)
+
+    // Compute exact final fill color and effective alpha so telemetry matches rendered pixels.
+    val effectiveFillColor: Color = when {
+        legacyFallback && !opticalActive -> {
+            // QA MOTION comparison mode preserves P6's 0.92/0.86 fallback bug intentionally.
+            tintColor?.copy(alpha = 0.24f) ?: fallbackGlassColor(isDark, spec.tintAlpha, cardSurface)
+        }
+        actualPath == MaterialPath.FULL || actualPath == MaterialPath.BLUR -> {
+            (tintColor ?: if (isDark) Color.Black else Color.White).copy(alpha = spec.tintAlpha)
+        }
+        actualPath == MaterialPath.TINT_ONLY -> {
+            // Resting lens stays translucent: NEVER falls back to opaque 0.92 card color!
+            val base = tintColor ?: if (isDark) Color.White else Color(0xFF101318)
+            base.copy(alpha = spec.tintAlpha.coerceIn(0f, 0.35f))
+        }
+        else -> {
+            // DEGRADED or SOLID (explicit user/policy choice or real render failure).
+            tintColor?.copy(alpha = spec.tintAlpha.coerceAtLeast(0.78f))
+                ?: fallbackGlassColor(isDark, spec.tintAlpha, cardSurface)
+        }
+    }
+
+    LaunchedEffect(actualPath, effectiveFillColor.alpha) {
+        onResolvedPath?.invoke(actualPath, effectiveFillColor.alpha)
+    }
+
     var origin by remember { mutableStateOf(Offset.Zero) }
-    val opticalActive = effect != null && source != null
     Box(modifier) {
-        if (opticalActive) {
+        if (opticalActive && source != null) {
             Box(
                 Modifier.matchParentSize()
                     .onGloballyPositioned { origin = it.positionInWindow() }
@@ -632,6 +728,7 @@ fun GlassSurface(
                     }
                     .drawBehind {
                         // Subscribe draw invalidation to resampling epoch and re-align origins.
+                        @Suppress("UNUSED_VARIABLE")
                         val epoch = source.samplingEpoch
                         val dx = (origin.x - source.contentOrigin.x).roundToInt().toFloat()
                         val dy = (origin.y - source.contentOrigin.y).roundToInt().toFloat()
@@ -641,18 +738,21 @@ fun GlassSurface(
         }
         Box(
             Modifier.matchParentSize().clip(shape)
-                .background(
-                    if (opticalActive) (tintColor ?: if (dev.sqdevs.substracker.design.theme.AppTheme.isDark) Color.Black else Color.White).copy(alpha = spec.tintAlpha)
-                    else tintColor?.copy(alpha = 0.24f)
-                        ?: fallbackGlassColor(dev.sqdevs.substracker.design.theme.AppTheme.isDark, spec.tintAlpha, dev.sqdevs.substracker.design.theme.AppTheme.colors.cardSurface)
+                .background(effectiveFillColor)
+                .then(
+                    Modifier.glassRim(
+                        shape = shape,
+                        highlightAlpha = spec.highlightAlpha,
+                        innerShadowAlpha = spec.innerShadowAlpha,
+                        hotspotFraction = hotspotFraction,
+                    )
                 )
-                .then(Modifier.glassRim(shape, spec.highlightAlpha, innerShadowAlpha = spec.innerShadowAlpha))
         )
         // Readability scrim is part of the glass material (keeps labels legible over bright cards).
         if (spec.readabilityScrimAlpha > 0.001f) {
             Box(
                 Modifier.matchParentSize().clip(shape).background(
-                    (if (dev.sqdevs.substracker.design.theme.AppTheme.isDark) Color.Black else Color.White)
+                    (if (isDark) Color.Black else Color.White)
                         .copy(alpha = spec.readabilityScrimAlpha)
                 )
             )
@@ -661,22 +761,31 @@ fun GlassSurface(
     }
 }
 
-/** Clear outer rim highlight; never a hard top/bottom divider line. */
-fun Modifier.glassRim(shape: Shape, highlightAlpha: Float, strokeWidthDp: Float = 0.75f, innerShadowAlpha: Float = 0f): Modifier = drawWithContent {
+/** Directional outer rim highlight (with optional touch hotspot); never paints the center. */
+fun Modifier.glassRim(
+    shape: Shape,
+    highlightAlpha: Float,
+    strokeWidthDp: Float = 0.75f,
+    innerShadowAlpha: Float = 0f,
+    hotspotFraction: Float? = null,
+): Modifier = drawWithContent {
     drawContent()
     if (highlightAlpha <= 0f && innerShadowAlpha <= 0f) return@drawWithContent
     val outline = shape.createOutline(size, layoutDirection, this)
     val path = Path().apply { addOutline(outline) }
     val strokePx = strokeWidthDp.dp.toPx()
     if (innerShadowAlpha > 0.001f) {
-        drawPath(path, Color.Black.copy(alpha = innerShadowAlpha.coerceIn(0f, 0.4f)), style = Stroke(width = strokePx * 2.2f))
+        drawPath(path, Color.Black.copy(alpha = innerShadowAlpha.coerceIn(0f, 0.35f)), style = Stroke(width = strokePx * 2.0f))
     }
     if (highlightAlpha > 0f) {
+        val lightStartX = hotspotFraction?.let { size.width * it.coerceIn(0f, 1f) } ?: 0f
         val brush = Brush.linearGradient(
-            0f to Color.White.copy(alpha = (highlightAlpha * 0.72f).coerceIn(0f, 0.9f)),
-            0.45f to Color.White.copy(alpha = (highlightAlpha * 0.10f).coerceIn(0f, 0.3f)),
-            1f to Color.White.copy(alpha = (highlightAlpha * 0.46f).coerceIn(0f, 0.7f)),
-            start = Offset(0f, 0f), end = Offset(size.width, size.height),
+            0f to Color.White.copy(alpha = (highlightAlpha * 0.78f).coerceIn(0f, 0.92f)),
+            0.35f to Color.White.copy(alpha = (highlightAlpha * 0.22f).coerceIn(0f, 0.40f)),
+            0.65f to Color.White.copy(alpha = (highlightAlpha * 0.06f).coerceIn(0f, 0.20f)),
+            1f to Color.White.copy(alpha = (highlightAlpha * 0.36f).coerceIn(0f, 0.58f)),
+            start = Offset(lightStartX, 0f),
+            end = Offset(size.width - lightStartX * 0.5f, size.height),
         )
         drawPath(path, brush, style = Stroke(width = strokePx))
     }

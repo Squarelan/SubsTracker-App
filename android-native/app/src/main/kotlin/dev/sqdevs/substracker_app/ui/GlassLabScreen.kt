@@ -49,9 +49,11 @@ import dev.sqdevs.substracker.design.glass.BackdropHost
 import dev.sqdevs.substracker.design.glass.DockItem
 import dev.sqdevs.substracker.design.glass.GlassLabGeometryInfo
 import dev.sqdevs.substracker.design.glass.GlassQualityTier
+import dev.sqdevs.substracker.design.glass.GlassShaderTelemetry
 import dev.sqdevs.substracker.design.glass.LiquidDock
 import dev.sqdevs.substracker.design.glass.LocalBackdropSource
 import dev.sqdevs.substracker.design.glass.LocalGlassEnvironment
+import dev.sqdevs.substracker.design.glass.MaterialPath
 import dev.sqdevs.substracker.design.glass.ScreenScaffold
 import dev.sqdevs.substracker.design.glass.TopBarAction
 import dev.sqdevs.substracker.design.glass.ShellChrome
@@ -85,8 +87,18 @@ object GlassLabPresets {
     fun prefs(base: NavigationPreferences, mode: GlassLabMode): NavigationPreferences = when (mode) {
         GlassLabMode.REAL -> base
         GlassLabMode.ZERO -> base.copy(material = base.material.copy(refraction = 0f, dispersion = 0f))
-        GlassLabMode.LENS -> base.copy(material = base.material.copy(refraction = 20f, dispersion = 0.85f))
+        GlassLabMode.LENS -> base
         GlassLabMode.SOLID -> NavigationPreferences.DEFAULT.copy(preset = GlassPreset.SOLID, labels = DockLabels.BOTH)
+    }
+
+    fun baseRefractionEnabled(mode: GlassLabMode): Boolean = when (mode) {
+        GlassLabMode.REAL, GlassLabMode.LENS -> true
+        GlassLabMode.ZERO, GlassLabMode.SOLID -> false
+    }
+
+    fun indicatorRefractionEnabled(mode: GlassLabMode): Boolean = when (mode) {
+        GlassLabMode.REAL -> true
+        GlassLabMode.ZERO, GlassLabMode.LENS, GlassLabMode.SOLID -> false
     }
 
     fun glassEnabled(chromeEnabled: Boolean, mode: GlassLabMode): Boolean = chromeEnabled && mode != GlassLabMode.SOLID
@@ -157,7 +169,11 @@ private fun LabDemo(chrome: ShellChrome) {
     val source = rememberGlassBackdropSource(glassOn, env.tier)
     val items = GlassLabIcons.items()
     var selected by remember { mutableStateOf(0) }
+    var basePath by remember { mutableStateOf(MaterialPath.SOLID) }
+    var indicatorPath by remember { mutableStateOf(MaterialPath.TINT_ONLY) }
     val modePrefs = remember(mode, base) { GlassLabPresets.prefs(base, mode) }
+    val baseRefraction = GlassLabPresets.baseRefractionEnabled(mode)
+    val indicatorRefraction = GlassLabPresets.indicatorRefractionEnabled(mode)
     Column {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             GlassLabMode.entries.forEach { item ->
@@ -212,6 +228,9 @@ private fun LabDemo(chrome: ShellChrome) {
                                     motion = DockMotion.STANDARD,
                                 ),
                                 lumaEstimate = 0.5f,
+                                baseRefractionEnabled = baseRefraction,
+                                indicatorRefractionEnabled = indicatorRefraction,
+                                onMaterialPathsChanged = { b, i -> basePath = b; indicatorPath = i },
                             )
                         }
                     }
@@ -221,6 +240,7 @@ private fun LabDemo(chrome: ShellChrome) {
         Spacer(Modifier.height(6.dp))
         Text(
             "模式：${mode.label} · 顶部：${if (topVariant == 0) "A" else "B"} · 底纹：${if (bottomVariant == 0) "C" else "D"} · " +
+                "路径：${basePath.name}/${indicatorPath.name} · Shader 构造 ${GlassShaderTelemetry.count()} · " +
                 "实际环境：${env.tier.label} · 采样重算 ${source.samplingEpoch} 次 · ${GlassLabGeometryInfo.summary(env.apiLevel)}",
             color = AppTheme.colors.secondaryText, fontSize = 11.sp,
             modifier = Modifier.testTag("glass-lab-status"),

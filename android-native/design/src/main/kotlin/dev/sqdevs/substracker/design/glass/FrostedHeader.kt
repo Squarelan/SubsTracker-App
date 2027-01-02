@@ -184,6 +184,7 @@ fun FrostedHeader(
                 // overflow three-dot; hidden secondary actions are reachable through that menu.
                 val hasExistingMore = compactActions && visible.any { it.label == "更多" || it.icon == Icons.Rounded.MoreVert }
                 val overflow = if (hasExistingMore) emptyList() else actions.filterNot { it in visible }
+                androidx.compose.runtime.CompositionLocalProvider(LocalHeaderForegroundDark provides foregroundDark) {
                 Row(
                     Modifier.fillMaxWidth().height(compactHeight).padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -213,6 +214,7 @@ fun FrostedHeader(
                             GlassAction(Icons.Rounded.MoreVert, "更多操作", { overflowOpen = true })
                         }
                     }
+                }
                 }
                 if (overflowOpen && overflow.isNotEmpty()) {
                     AppSheet(show = true, title = "更多操作", onDismiss = { overflowOpen = false }) {

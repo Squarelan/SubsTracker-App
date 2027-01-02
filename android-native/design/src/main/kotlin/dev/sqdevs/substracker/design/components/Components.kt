@@ -85,7 +85,7 @@ fun GlassAction(
     val dark = AppTheme.isDark
     val glassAllowed = source != null && env.tier.allowsBackdrop && !env.reduceMotion
     UseGlassBackdrop(source, active = glassAllowed)
-    val foregroundDark = dev.sqdevs.substracker.design.glass.LocalGlassForegroundDark.current
+    val headerForegroundDark = dev.sqdevs.substracker.design.glass.LocalHeaderForegroundDark.current ?: !dark
     val navPrefs = LocalNavigationPreferences.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -100,11 +100,16 @@ fun GlassAction(
     val touchSize = if (visualSize < 48.dp) 48.dp else visualSize
     val sizePx = with(density) { visualSize.toPx() }
     val optical = glassAllowed && source?.controller?.active == true
-    val tintColor = tint ?: when {
-        accent -> colors.accent
-        optical -> if (foregroundDark) Color(0xFF101318) else Color.White
-        else -> colors.onBackground
-    }
+    val resolvedFg = dev.sqdevs.substracker.design.glass.resolveGlassActionForeground(
+        accent = accent,
+        accentColor = colors.accent,
+        tintAlpha = spec.tintAlpha,
+        isDark = dark,
+        headerForegroundDark = headerForegroundDark,
+        pageBg = colors.background,
+        opticalActive = optical,
+    )
+    val tintColor = tint ?: resolvedFg.iconColor
     val scale by animateFloatAsState(if (pressed && enabled) 0.94f else 1f, label = "glassActionScale")
     Box(modifier.size(touchSize)) {
         Box(
@@ -127,7 +132,15 @@ fun GlassAction(
                     scaleX = scale; scaleY = scale
                 },
             ) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.fillMaxSize()
+                        .then(
+                            if (resolvedFg.scrimColor != null && tint == null) {
+                                Modifier.clip(CircleShape).background(resolvedFg.scrimColor)
+                            } else Modifier
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Icon(icon, contentDescription, tint = if (enabled) tintColor else tintColor.copy(alpha = 0.38f), modifier = Modifier.size(23.dp))
                     if (badge != null) {
                         Text(

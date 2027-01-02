@@ -126,7 +126,7 @@ fun ScreenScaffold(
                                 { GlassAction(Icons.Rounded.ArrowBack, "返回", handler) }
                             },
                             actions = actions,
-                            foregroundDarkOverride = headerForegroundDark ?: adaptiveForegroundDark,
+                            foregroundDarkOverride = headerForegroundDark ?: !dark,
                             largeTitle = largeTitle,
                             modifier = Modifier.align(Alignment.TopCenter),
                         )

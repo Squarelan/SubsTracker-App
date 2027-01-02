@@ -50,30 +50,34 @@ object GlassSpecResolver {
         )
         val m: GlassMaterialTuning = prefs.material
         val baseAlpha = if (isDark) m.alphaDark else m.alphaLight
-        val presetBlurScale = when (prefs.preset) { GlassPreset.CLEAR -> 0.65f; GlassPreset.FROSTED -> 1.45f; else -> 1f }
-        val presetAlphaDelta = when (prefs.preset) { GlassPreset.CLEAR -> -0.10f; GlassPreset.FROSTED -> 0.18f; else -> 0f }
-        val presetRefractionScale = when (prefs.preset) { GlassPreset.CLEAR -> 1.15f; GlassPreset.FROSTED -> 0.70f; else -> 1f }
+        val presetBlurScale = when (prefs.preset) { GlassPreset.CLEAR -> 0.67f; GlassPreset.FROSTED -> 1.50f; else -> 1f }
+        val presetAlphaDelta = when (prefs.preset) { GlassPreset.CLEAR -> -0.08f; GlassPreset.FROSTED -> 0.16f; else -> 0f }
+        val presetRefractionScale = when (prefs.preset) { GlassPreset.CLEAR -> 0.85f; GlassPreset.FROSTED -> 0.55f; else -> 1f }
+        val baseBandDp = when (prefs.preset) { GlassPreset.CLEAR -> 9f; GlassPreset.FROSTED -> 8f; else -> 10f }
+        val baseDispCap = when (prefs.preset) { GlassPreset.CLEAR -> 3f; GlassPreset.FROSTED -> 2f; else -> 4f }
+        val lensDispCap = when (prefs.preset) { GlassPreset.CLEAR -> 5f; GlassPreset.FROSTED -> 3f; else -> 6f }
         fun clampAlpha(v: Float) = v.coerceIn(0.10f, 0.94f)
         return when (role) {
             GlassSurfaceRole.DOCK_BASE -> GlassResolvedSpec(
                 blurRadiusDp = (m.blur * presetBlurScale).coerceAtMost(24f),
                 tintAlpha = clampAlpha(baseAlpha + presetAlphaDelta),
-                refractionHeightDp = (18f * presetRefractionScale).coerceAtMost(24f),
-                refractionAmountDp = (m.refraction * presetRefractionScale).coerceAtMost(24f),
+                refractionHeightDp = baseBandDp,
+                refractionAmountDp = (m.refraction * presetRefractionScale).coerceAtMost(maxOf(baseDispCap, m.refraction * 0.5f)),
                 highlightAlpha = m.highlight.coerceIn(0f, 1.2f), innerShadowAlpha = 0f,
-                chromaticAberration = 0f, vibrancy = 1.45f,
+                chromaticAberration = 0f, vibrancy = 1.32f,
                 readabilityScrimAlpha = (m.readability * 0.16f).coerceIn(0f, 0.20f),
                 useBackdropFilter = true, forceSolid = false,
             )
             GlassSurfaceRole.DOCK_INDICATOR -> GlassResolvedSpec(
+                // Resting indicator uses zero blur/refraction -> selects TINT_ONLY (translucent pill, never opaque 0.92 white).
                 blurRadiusDp = (3f * dp).coerceAtMost(6f),
-                tintAlpha = (if (isDark) 0.20f else 0.15f) * (1f - 0.55f * dp),
-                refractionHeightDp = (10f * dp * m.indicatorStrength).coerceAtMost(16f),
-                refractionAmountDp = (14f * dp * m.indicatorStrength).coerceAtMost(20f),
-                highlightAlpha = ((0.42f + 0.36f * dp) * (0.65f + 0.35f * m.highlight)).coerceAtMost(1.2f),
-                innerShadowAlpha = 0.15f * dp,
-                chromaticAberration = (m.dispersion * dp * 0.7f).coerceAtMost(0.9f),
-                vibrancy = 1.35f, readabilityScrimAlpha = 0f, useBackdropFilter = true, forceSolid = false,
+                tintAlpha = (if (isDark) 0.18f else 0.15f) * (1f - 0.35f * dp),
+                refractionHeightDp = (9f * dp * m.indicatorStrength).coerceAtMost(14f),
+                refractionAmountDp = (lensDispCap * dp * m.indicatorStrength).coerceAtMost(14f),
+                highlightAlpha = ((0.28f + 0.38f * dp) * (0.65f + 0.35f * m.highlight)).coerceAtMost(1.2f),
+                innerShadowAlpha = 0.14f * dp,
+                chromaticAberration = (m.dispersion * dp * 0.35f).coerceAtMost(0.45f),
+                vibrancy = 1.25f, readabilityScrimAlpha = 0f, useBackdropFilter = true, forceSolid = false,
             )
             GlassSurfaceRole.ICON_BUTTON -> GlassResolvedSpec(
                 blurRadiusDp = (6f * presetBlurScale).coerceAtMost(18f),
