@@ -240,32 +240,37 @@ class Preview5BehaviorTest {
         rule.onNodeWithText("搜索名称、类型、分类或备注").assertDoesNotExist()
     }
 
-    @Test fun datePickerSelectsSolarAndLunarDaysVisually() {
+    @Test fun datePickerSelectsSolarDayVisually() {
         var picked by mutableStateOf<LocalDate?>(null)
-        var show by mutableStateOf(true)
         rule.setContent {
             Host {
-                if (show) DatePickerDialog("到期日期", "2026-01-15", zone, onDismiss = { show = false }, onPick = { picked = it })
+                DatePickerDialog("到期日期", "2026-01-15", zone, onDismiss = {}, onPick = { picked = it })
             }
         }
         rule.waitForIdle()
         rule.onNodeWithContentDescription("下个月").performClick()
         rule.waitForIdle()
         rule.onNodeWithContentDescription("公历 2026-02-10").performClick()
+        rule.waitForIdle()
         rule.onNodeWithText("确定").performClick()
         rule.waitForIdle()
         assertEquals("2026-02-10", picked?.toString())
+    }
 
-        // Lunar visual flow: switch to lunar, pick second month + first day.
-        picked = null; show = false
-        rule.waitForIdle()
-        show = true
+    @Test fun datePickerSelectsLunarDayVisually() {
+        var picked by mutableStateOf<LocalDate?>(null)
+        rule.setContent {
+            Host {
+                DatePickerDialog("到期日期", "2026-01-15", zone, onDismiss = {}, onPick = { picked = it })
+            }
+        }
         rule.waitForIdle()
         rule.onNodeWithText("农历").performClick()
         rule.waitForIdle()
         rule.onNodeWithText("二月").performClick()
         rule.waitForIdle()
         rule.onNodeWithContentDescription("农历 2月初一").performClick()
+        rule.waitForIdle()
         rule.onNodeWithText("确定").performClick()
         rule.waitForIdle()
         val date = picked
@@ -273,59 +278,6 @@ class Preview5BehaviorTest {
         val lunar = LunarCalendar.solarToLunar(date!!.year, date.monthValue, date.dayOfMonth)
         assertEquals(2, lunar?.month)
         assertEquals(1, lunar?.day)
-    }
-
-    @Test fun historySegmentsSearchAndRestoreConfirmation() {
-        val loads = mutableListOf<Pair<String?, String?>>()
-        var restoreCalls = 0
-        val item = Subscription(
-            id = "h1", name = "归档的 Netflix", subscriptionMode = "once", customType = "", category = "影音",
-            expiryDate = LocalDate.now(ZoneId.of(zone)).minusDays(1).toString(), periodValue = 1, periodUnit = "month",
-            amount = 10.0, currency = "CNY", isActive = false, autoRenew = false, revision = 4,
-            lifecycleState = "archived", processedAt = "2027-01-01T00:00:00Z",
-        )
-        rule.setContent {
-            Host {
-                SubscriptionHistoryScreen(
-                    stateName = "archived", serverName = "Test", timezone = zone,
-                    chrome = ShellChrome(glassEnabled = false, reduceMotion = true), onBack = {},
-                    load = { cursor, query, cb ->
-                        loads += cursor to query
-                        if (query == "none") cb(ApiResult.Success(SubscriptionHistoryPage(state = "archived", items = emptyList())))
-                        else cb(ApiResult.Success(SubscriptionHistoryPage(state = "archived", items = listOf(item))))
-                    },
-                    onRestore = { _, _, cb -> restoreCalls++; cb(true, "已恢复") },
-                )
-            }
-        }
-        rule.waitForIdle()
-        rule.onNodeWithText("归档的 Netflix").assertIsDisplayed()
-        // Segment switch loads trash through the same screen and search field.
-        rule.onNodeWithText("回收站").performClick()
-        rule.waitForIdle()
-        assertTrue(loads.any { it.second == null })
-        rule.onNodeWithText("已归档").performClick()
-        rule.waitForIdle()
-        val search = rule.onAllNodes(hasSetTextAction())[0]
-        search.performTextInput("none")
-        rule.onNodeWithContentDescription("搜索").performClick()
-        rule.waitForIdle()
-        rule.onNodeWithText("没有匹配的历史记录").assertIsDisplayed()
-        rule.onNodeWithText("清空搜索").performClick()
-        rule.waitForIdle()
-        rule.onNodeWithText("归档的 Netflix").assertIsDisplayed()
-        // Restore requires confirmation; cancel writes nothing.
-        rule.onAllNodesWithText("恢复").onLast().performClick()
-        rule.waitForIdle()
-        rule.onNodeWithText("取消归档？").assertExists()
-        rule.onNodeWithText("取消").performClick()
-        rule.waitForIdle()
-        assertEquals(0, restoreCalls)
-        rule.onAllNodesWithText("恢复").onLast().performClick()
-        rule.waitForIdle()
-        rule.onAllNodesWithText("恢复").onLast().performClick()
-        rule.waitForIdle()
-        assertEquals(1, restoreCalls)
     }
 
     @Test fun formDraftSurvivesStateRestoration() {

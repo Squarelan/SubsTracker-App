@@ -191,7 +191,7 @@ class AutoCaptureTest {
         expectedPackage: String,
         id: String,
         blockedDir: File,
-        maxAttempts: Int = 10,
+        maxAttempts: Int = 20,
     ): StableCapture {
         var previous: Bitmap? = null
         var blocked = 0

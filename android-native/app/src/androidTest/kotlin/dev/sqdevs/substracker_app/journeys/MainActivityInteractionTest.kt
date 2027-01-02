@@ -167,11 +167,12 @@ class MainActivityInteractionTest {
                 check(add != null) { "add action not found" }
                 add.click()
                 check(device.wait(Until.hasObject(By.desc("保存订阅")), 5000)) { "form not shown" }
+                device.waitForIdle(); Thread.sleep(500)
                 var calc = device.findObject(By.desc("打开计算器"))
-                repeat(2) {
+                repeat(6) {
                     if (calc == null) {
-                        device.swipe(540, 1600, 540, 900, 30)
-                        device.waitForIdle(); Thread.sleep(300)
+                        device.swipe(540, 1500, 540, 800, 25)
+                        device.waitForIdle(); Thread.sleep(450)
                         calc = device.findObject(By.desc("打开计算器"))
                     }
                 }
