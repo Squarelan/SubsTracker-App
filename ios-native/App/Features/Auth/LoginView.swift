@@ -28,21 +28,25 @@ struct LoginView: View {
         let compact = wideLogin && (focusedField != nil || layoutMetrics.windowHeight < 600)
         let expandedSize: CGFloat = 56
         let compactSize: CGFloat = 40
-        let descriptionTransition: AnyTransition = reduceMotion
-            ? .opacity
-            : .scale(scale: compactSize / expandedSize, anchor: .center).combined(with: .opacity)
         return VStack(spacing: compact ? 4 : 10) {
             BrandAppIconView(size: compact ? compactSize : expandedSize)
-            Text("登录 SubsTracker")
-                .font(.title3.weight(.bold))
-                .accessibilityIdentifier("login_brand_title")
-            if !compact {
+            VStack(spacing: 0) {
+                Text("登录 SubsTracker")
+                    .font(.title3.weight(.bold))
+                    .accessibilityIdentifier("login_brand_title")
+
+                // Keep the text anchored to the title while its reserved space collapses.
                 Text("连接你的自托管实例，数据仅保存在本机与服务端之间")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 10)
+                    .frame(height: compact ? 0 : nil, alignment: .top)
+                    .opacity(compact ? 0 : 1)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(compact)
                     .accessibilityIdentifier("login_brand_description")
-                    .transition(descriptionTransition)
             }
         }
         .frame(maxWidth: .infinity)
