@@ -1,11 +1,18 @@
 name: iOS Native CI
 on:
   workflow_dispatch:
+    inputs:
+      toolchain:
+        description: Preview Xcode major
+        type: choice
+        options: ['27', '26']
+        default: '27'
+        required: true
 permissions:
   contents: read
 jobs:
   unsigned-preview:
-    runs-on: xcode-27
+    runs-on: ${{ inputs.toolchain == '26' && 'macos-26-intel' || 'xcode-27' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -15,7 +22,7 @@ jobs:
       - name: Verify source and toolchain
         run: |
           test "$(git rev-parse HEAD)" = 19da93f9047f2c406e910f31d9535226638200d0
-          bash ios-native/Scripts/ci-xcode.sh 27
+          bash ios-native/Scripts/ci-xcode.sh "${{ inputs.toolchain }}"
       - name: Build unsigned iPhone and iPad app
         working-directory: ios-native
         run: |
