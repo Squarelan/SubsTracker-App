@@ -313,7 +313,7 @@ class ParityFixtureServer(
                 json(200, JSONObject().put("success", true).put("message", "测试通知已发送"))
             }
         }
-        if (rawPath.endsWith("/api/logs/notifications") && method == "GET") {
+        if ((rawPath.endsWith("/api/notification-logs") || rawPath.endsWith("/api/logs/notifications")) && method == "GET") {
             val channel = req.requestUrl?.queryParameter("channel")
             val status = req.requestUrl?.queryParameter("status")
             val subId = req.requestUrl?.queryParameter("subscriptionId")
@@ -331,12 +331,12 @@ class ParityFixtureServer(
                 json(200, JSONObject().put("success", true).put("logs", JSONArray(slice)).put("cursor", next).put("truncated", false))
             }
         }
-        if (rawPath.endsWith("/api/logs/scheduler") && method == "GET") {
+        if ((rawPath.endsWith("/api/scheduler-logs") || rawPath.endsWith("/api/logs/scheduler")) && method == "GET") {
             return synchronized(lock) {
                 json(200, JSONObject().put("success", true).put("logs", JSONArray(schedulerLogs)))
             }
         }
-        if (rawPath.endsWith("/api/subscriptions/history") && method == "GET") {
+        if ((rawPath.endsWith("/api/subscription-history") || rawPath.endsWith("/api/subscriptions/history")) && method == "GET") {
             val state = req.requestUrl?.queryParameter("state") ?: "trashed"
             val q = req.requestUrl?.queryParameter("q")?.trim()?.lowercase().orEmpty()
             val cursor = req.requestUrl?.queryParameter("cursor")

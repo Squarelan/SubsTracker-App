@@ -256,7 +256,38 @@ data class SafeConfig(val raw: JsonObject) {
     val enabledNotifiers: List<String>
         get() = (raw["ENABLED_NOTIFIERS"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: emptyList()
     val reminderRuleTemplates: List<ReminderRuleTemplate>
-        get() = emptyList() // parsed in data layer when needed
+        get() {
+            val container = (raw["config"] as? JsonObject) ?: raw
+            val arr = container["REMINDER_RULE_TEMPLATES"] as? kotlinx.serialization.json.JsonArray ?: return emptyList()
+            return arr.mapNotNull { item ->
+                val obj = item as? JsonObject ?: return@mapNotNull null
+                val name = obj["name"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                if (name.isEmpty()) return@mapNotNull null
+                val rulesArr = obj["rules"] as? kotlinx.serialization.json.JsonArray ?: return@mapNotNull null
+                val parsedRules = rulesArr.mapNotNull { rEl ->
+                    val ro = rEl as? JsonObject ?: return@mapNotNull null
+                    val type = ro["type"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                    ReminderRule(
+                        id = ro["id"]?.jsonPrimitive?.contentOrNull ?: "",
+                        type = type,
+                        value = ro["value"]?.jsonPrimitive?.intOrNull ?: 0,
+                        unit = ro["unit"]?.jsonPrimitive?.contentOrNull ?: "days",
+                        matchMode = ro["matchMode"]?.jsonPrimitive?.contentOrNull,
+                        repeatInWindow = ro["repeatInWindow"]?.jsonPrimitive?.contentOrNull,
+                        repeatInterval = ro["repeatInterval"]?.jsonPrimitive?.intOrNull,
+                        repeatUntil = ro["repeatUntil"]?.jsonPrimitive?.contentOrNull ?: "renewed",
+                        isEnabled = ro["isEnabled"]?.jsonPrimitive?.booleanOrNull ?: true,
+                        createdAt = ro["createdAt"]?.jsonPrimitive?.contentOrNull,
+                        acknowledgedAt = ro["acknowledgedAt"]?.jsonPrimitive?.contentOrNull,
+                    )
+                }
+                ReminderRuleTemplate(
+                    id = obj["id"]?.jsonPrimitive?.contentOrNull ?: "",
+                    name = name,
+                    rules = parsedRules,
+                )
+            }
+        }
     fun isSecretConfigured(fieldKey: String): Boolean = bool("${fieldKey}_CONFIGURED")
 }
 

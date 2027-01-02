@@ -796,8 +796,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun changeIcon(id: String, icon: SubscriptionIconPreference, expectedRevision: Int, onConflict: (SubscriptionIconState?) -> Unit = {}, onDone: (Boolean, String?) -> Unit) {
         val active = _state.value.activeServerId ?: return onDone(false, "未登录")
         val epoch = instanceEpoch
+        // Reuse ONE mutationId across live PUT and offline outbox replay so retries remain idempotent.
+        val mutationId = UUID.randomUUID().toString()
         viewModelScope.launch {
-            when (val ir = graph.http.putIcon(active, id, expectedRevision, UUID.randomUUID().toString(), icon)) {
+            when (val ir = graph.http.putIcon(active, id, expectedRevision, mutationId, icon)) {
                 is ApiResult.Success -> {
                     if (!isCurrent(active, epoch)) return@launch onDone(false, "实例已切换，结果已忽略")
                     _state.update { s ->
@@ -819,7 +821,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     if (!isCurrent(active, epoch)) return@launch onDone(false, "实例已切换，结果已忽略")
                     // Keep one pending write per subscription: the latest user choice wins.
                     graph.dao.deleteIconOutboxForSubscription(active, id)
-                    graph.dao.putIconOutbox(IconOutboxEntity(UUID.randomUUID().toString(), active, id, expectedRevision, UUID.randomUUID().toString(),
+                    graph.dao.putIconOutbox(IconOutboxEntity(UUID.randomUUID().toString(), active, id, expectedRevision, mutationId,
                         json.encodeToString(SubscriptionIconPreference.serializer(), icon), System.currentTimeMillis()))
                     _state.update { it.copy(pendingIcons = it.pendingIcons + (id to icon)) }
                     IconOutboxScheduler.enqueue(getApplication(), replace = true)
@@ -984,7 +986,24 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val epoch = instanceEpoch
         viewModelScope.launch {
             when (val r = graph.http.get(active, id)) {
-                is ApiResult.Success -> { if (!isCurrent(active, epoch)) return@launch; replaceSubscription(r.value, active, epoch); onDone(r.value) }
+                is ApiResult.Success -> {
+                    if (!isCurrent(active, epoch)) return@launch
+                    val existingRules = _state.value.bootstrap?.subscriptions?.firstOrNull { it.id == id }?.reminderRules
+                    val merged = if (r.value.reminderRules.isEmpty() && !existingRules.isNullOrEmpty()) {
+                        r.value.copy(reminderRules = existingRules)
+                    } else r.value
+                    replaceSubscription(merged, active, epoch)
+                    // Independently fetch /reminders so missing rules in single-item GET never overwrite cache.
+                    when (val rr = graph.http.getReminders(active, id)) {
+                        is ApiResult.Success -> {
+                            if (isCurrent(active, epoch)) {
+                                replaceSubscription(merged.copy(reminderRules = rr.value), active, epoch)
+                                onDone(merged.copy(reminderRules = rr.value))
+                            }
+                        }
+                        else -> onDone(merged)
+                    }
+                }
                 is ApiResult.Invalid -> {
                     if (!isCurrent(active, epoch)) return@launch
                     if (r.message.contains("不存在") || r.message.contains("已删除")) {
@@ -998,6 +1017,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 else -> onDone(null)
             }
+        }
+    }
+
+    fun loadReminders(subId: String, onDone: (ApiResult<List<ReminderRule>>) -> Unit) {
+        val active = _state.value.activeServerId ?: return onDone(ApiResult.Failure("未登录"))
+        val epoch = instanceEpoch
+        viewModelScope.launch {
+            val r = graph.http.getReminders(active, subId)
+            if (!isCurrent(active, epoch)) return@launch onDone(ApiResult.Failure("实例已切换，结果已忽略"))
+            if (r is ApiResult.Success) {
+                val cur = _state.value.bootstrap?.subscriptions?.firstOrNull { it.id == subId }
+                if (cur != null) replaceSubscription(cur.copy(reminderRules = r.value), active, epoch)
+            }
+            onDone(r)
         }
     }
 

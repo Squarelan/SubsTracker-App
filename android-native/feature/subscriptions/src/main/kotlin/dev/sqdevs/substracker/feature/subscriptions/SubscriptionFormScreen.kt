@@ -136,8 +136,8 @@ fun SubscriptionFormScreen(
     var iconDirty by rememberSaveable(initial?.id) { mutableStateOf(false) }
     var businessDirty by rememberSaveable(initial?.id) { mutableStateOf(false) }
     var mode by rememberSaveable(serverId, initial?.id) { mutableStateOf(initial?.subscriptionMode ?: "cycle") }
-    var customType by remember(initial?.id) { mutableStateOf(initial?.customType ?: "") }
-    var category by remember(initial?.id) { mutableStateOf(initial?.category ?: "") }
+    var customType by rememberSaveable(serverId, initial?.id) { mutableStateOf(initial?.customType ?: "") }
+    var category by rememberSaveable(serverId, initial?.id) { mutableStateOf(initial?.category ?: "") }
     var startDate by rememberSaveable(serverId, initial?.id) { mutableStateOf(initial?.startDate?.let { resolveCalendarDay(it, timezone)?.formatted ?: it.take(10) } ?: "") }
     var expiryDate by rememberSaveable(serverId, initial?.id) { mutableStateOf(initial?.expiryDay?.takeIf { it.isNotBlank() } ?: initial?.expiryDate?.let { resolveCalendarDay(it, timezone)?.formatted ?: it.take(10) } ?: "") }
     var periodValueText by rememberSaveable(serverId, initial?.id) { mutableStateOf((initial?.periodValue ?: 1).toString()) }
@@ -151,6 +151,7 @@ fun SubscriptionFormScreen(
     var currency by rememberSaveable(serverId, initial?.id) { mutableStateOf(initial?.currency?.uppercase() ?: "CNY") }
     var isActive by rememberSaveable(serverId, initial?.id) { mutableStateOf(initial?.isActive ?: true) }
     var notes by rememberSaveable(serverId, initial?.id) { mutableStateOf(initial?.notes ?: "") }
+    var rulesDirty by rememberSaveable(serverId, initial?.id) { mutableStateOf(false) }
     var rules by remember(serverId, initial?.id) {
         mutableStateOf(initial?.reminderRules?.map { if (isClone) it.copy(id = "", acknowledgedAt = null, createdAt = null) else it } ?: emptyList())
     }
@@ -251,18 +252,23 @@ fun SubscriptionFormScreen(
             if (mode == "once" && expiryAction == "delete") put("retentionDays", 7) else put("retentionDays", JsonNull)
             // deleteConfirmed is only sent true after the user accepts the current risk dialog.
             if (mode == "once" && expiryAction == "delete" && deleteConfirmedNow) put("deleteConfirmed", true)
-            put("reminderRules", buildJsonArray {
-                if (mode != "lifetime") rules.forEach { rule ->
-                    add(buildJsonObject {
-                        if (rule.id.isNotBlank()) put("id", rule.id)
-                        put("type", rule.type); put("value", rule.value); put("unit", rule.unit)
-                        if (rule.matchMode != null) put("matchMode", rule.matchMode)
-                        if (rule.repeatInWindow != null) put("repeatInWindow", rule.repeatInWindow)
-                        if (rule.repeatInterval != null) put("repeatInterval", rule.repeatInterval)
-                        put("repeatUntil", rule.repeatUntil); put("isEnabled", rule.isEnabled)
-                    })
-                }
-            })
+            // Only send reminderRules on create/clone or when user explicitly edited rules; ordinary edits never wipe them.
+            if (!isEditing || rulesDirty || mode == "lifetime") {
+                put("reminderRules", buildJsonArray {
+                    if (mode != "lifetime") rules.forEach { rule ->
+                        add(buildJsonObject {
+                            if (rule.id.isNotBlank()) put("id", rule.id)
+                            put("type", rule.type); put("value", rule.value); put("unit", rule.unit)
+                            if (rule.matchMode != null) put("matchMode", rule.matchMode)
+                            if (rule.repeatInWindow != null) put("repeatInWindow", rule.repeatInWindow)
+                            if (rule.repeatInterval != null) put("repeatInterval", rule.repeatInterval)
+                            if (!rule.createdAt.isNullOrBlank()) put("createdAt", rule.createdAt)
+                            if (!rule.acknowledgedAt.isNullOrBlank()) put("acknowledgedAt", rule.acknowledgedAt)
+                            put("repeatUntil", rule.repeatUntil); put("isEnabled", rule.isEnabled)
+                        })
+                    }
+                })
+            }
             if (isEditing && existing != null) {
                 put("expectedRevision", existing.revision)
                 put("mutationId", UUID.randomUUID().toString())
@@ -335,10 +341,16 @@ fun SubscriptionFormScreen(
             if (showReminders) {
                 val pillSub = (initial ?: Subscription(name = name)).copy(reminderRules = rules)
                 ReminderRulesEditorSheet(pillSub, onDismiss = { showReminders = false }, onSave = { newRules ->
-                    rules = newRules; businessDirty = true; showReminders = false
+                    rules = newRules; rulesDirty = true; businessDirty = true; showReminders = false
                 }, onApplyPreset = {
-                    rules = listOf(ReminderRule(id = "", type = "before_expiry", value = 3, unit = "days", matchMode = "exact", repeatUntil = "renewed"))
-                    businessDirty = true; showReminders = false
+                    // System preset matches Web/iOS: 7d / 3d / 1d exact + on_expiry 0d exact.
+                    rules = listOf(
+                        ReminderRule(id = "", type = "before_expiry", value = 7, unit = "days", matchMode = "exact", repeatUntil = "renewed"),
+                        ReminderRule(id = "", type = "before_expiry", value = 3, unit = "days", matchMode = "exact", repeatUntil = "renewed"),
+                        ReminderRule(id = "", type = "before_expiry", value = 1, unit = "days", matchMode = "exact", repeatUntil = "renewed"),
+                        ReminderRule(id = "", type = "on_expiry", value = 0, unit = "days", matchMode = "exact", repeatInWindow = "once", repeatUntil = "renewed"),
+                    )
+                    rulesDirty = true; businessDirty = true; showReminders = false
                 })
             }
             if (showCalc) {

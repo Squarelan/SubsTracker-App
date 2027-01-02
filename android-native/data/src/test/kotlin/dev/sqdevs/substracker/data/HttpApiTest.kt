@@ -382,4 +382,36 @@ class HttpApiTest {
         val body = req.body.readUtf8()
         assertTrue(body.contains("\"expectedRevision\":3") && body.contains("\"mutationId\":\"mut-restore\""))
     }
+
+    @Test fun getRemindersRejectsAll5MalformedContractCases() = runTest {
+        sessions.saveSession("srv-a", AuthSession("tok", "2099-01-01T00:00:00Z", 999999))
+        val errors = listOf(
+            """{"success":false,"rules":[]}""",
+            """{"success":true}""",
+            """{"rules":null}""",
+            """{"rules":[{"id":"r1","type":"before_expiry","value":6,"unit":"hours","matchMode":"exact","isEnabled":false},null]}""",
+            """{"rules":[{"id":"r1","type":"before_expiry","value":6,"unit":"hours","matchMode":"exact","isEnabled":false},{"id":"r1","type":"before_expiry","value":6,"unit":"hours","matchMode":"exact","isEnabled":false}]}""",
+        )
+        errors.forEach { body ->
+            enqueue(200, body)
+            val res = api.getReminders("srv-a", "s1")
+            assertTrue("Expected failure for $body but got $res", res !is ApiResult.Success)
+        }
+        enqueue(200, """{"success":true,"rules":[]}""")
+        val emptyOk = api.getReminders("srv-a", "s1")
+        assertTrue(emptyOk is ApiResult.Success && emptyOk.value.isEmpty())
+        enqueue(200, """{"success":true}""")
+        val badReplace = api.replaceReminders("srv-a", "s1", emptyList())
+        assertTrue("replaceReminders must not fake success when rules missing", badReplace !is ApiResult.Success)
+    }
+
+    @Test fun safeConfigParsesTopLevelEnvelopeAndPartialTemplates() {
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        val topLevel = """{"TIMEZONE":"Asia/Shanghai","REMINDER_RULE_TEMPLATES":[{"id":"six","name":"提前六小时","rules":[{"type":"before_expiry","unit":"hours","value":6,"matchMode":"exact","isEnabled":true}]}]}"""
+        val env = """{"success":true,"config":{"TIMEZONE":"Asia/Shanghai","REMINDER_RULE_TEMPLATES":[{"id":"mix","name":"混合","rules":[{"type":"on_expiry","unit":"days","value":0},{"type":"after_expiry","repeatInterval":24}]}]}}"""
+        val partial = """{"TIMEZONE":"Asia/Shanghai","REMINDER_RULE_TEMPLATES":[{"id":"six","name":"提前六小时","rules":[{"type":"before_expiry","unit":"hours","value":6}]},null]}"""
+        assertEquals(1, dev.sqdevs.substracker.domain.model.SafeConfig(json.decodeFromString(topLevel)).reminderRuleTemplates.size)
+        assertEquals(2, dev.sqdevs.substracker.domain.model.SafeConfig(json.decodeFromString(env)).reminderRuleTemplates.first().rules.size)
+        assertEquals(1, dev.sqdevs.substracker.domain.model.SafeConfig(json.decodeFromString(partial)).reminderRuleTemplates.size)
+    }
 }

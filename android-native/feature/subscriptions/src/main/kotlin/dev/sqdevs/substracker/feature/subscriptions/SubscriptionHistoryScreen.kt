@@ -65,7 +65,7 @@ fun SubscriptionHistoryScreen(
     timezone: String,
     chrome: ShellChrome,
     onBack: () -> Unit,
-    load: (cursor: String?, query: String?, (ApiResult<SubscriptionHistoryPage>) -> Unit) -> Unit,
+    load: (segment: String, cursor: String?, query: String?, (ApiResult<SubscriptionHistoryPage>) -> Unit) -> Unit,
     onRestore: (id: String, expectedRevision: Int, (Boolean, String?) -> Unit) -> Unit,
 ) {
     val colors = AppTheme.colors
@@ -90,21 +90,26 @@ fun SubscriptionHistoryScreen(
 
     fun loadFirst(q: String) {
         val seq = ++requestSeq
+        val targetSegment = segment
         loading = true; error = null; loaded = true; seenCursors.clear()
-        load(null, q.ifBlank { null }) { result ->
-            if (seq != requestSeq) return@load
+        load(targetSegment, null, q.ifBlank { null }) { result ->
+            if (seq != requestSeq || segment != targetSegment) return@load
             loading = false
             when (result) {
                 is ApiResult.Success -> {
                     items = result.value.items
                     nextCursor = result.value.nextCursor
                     cursor = result.value.nextCursor
-                    result.value.nextCursor?.let { seenCursors.add(it) }
+                    // Do NOT pre-mark page-1 nextCursor as consumed; mark it only after loadMore(c) succeeds.
                 }
                 else -> {
                     error = when (result) {
                         ApiResult.Offline -> "网络连接失败，无法读取${if (isTrash) "回收站" else "归档"}"
-                        is ApiResult.Failure -> if (result.status == 410) "该记录已过期，无法恢复" else result.message
+                        is ApiResult.Failure -> when (result.status) {
+                            410 -> "该记录已过期，无法恢复"
+                            409 -> "记录版本冲突，请刷新后重试"
+                            else -> result.message
+                        }
                         else -> result.messageOrNull() ?: "加载失败"
                     }
                     items = emptyList(); nextCursor = null
@@ -114,13 +119,17 @@ fun SubscriptionHistoryScreen(
     }
     fun loadMore() {
         val c = nextCursor ?: return
+        val targetSegment = segment
+        val seq = requestSeq
         if (loadingMore || loading || c.isBlank()) return
         if (c in seenCursors) { nextCursor = null; return }
         loadingMore = true; error = null
-        load(c, appliedQuery.ifBlank { null }) { result ->
+        load(targetSegment, c, appliedQuery.ifBlank { null }) { result ->
+            if (seq != requestSeq || segment != targetSegment) return@load
             loadingMore = false
             when (result) {
                 is ApiResult.Success -> {
+                    seenCursors.add(c)
                     val existing = items.map { it.id }.toSet()
                     val fresh = result.value.items.filterNot { it.id in existing }
                     items = items + fresh
@@ -129,7 +138,6 @@ fun SubscriptionHistoryScreen(
                         nextCursor = null
                     } else {
                         nextCursor = next
-                        seenCursors.add(next)
                     }
                 }
                 else -> error = result.messageOrNull() ?: "加载更多失败"

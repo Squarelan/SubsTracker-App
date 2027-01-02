@@ -372,7 +372,7 @@ fun ReferenceMainShell(
             "history" -> SubscriptionHistoryScreen(
                 stateName = "trashed", serverName = serverName, timezone = timezone, chrome = chrome,
                 onBack = { nav.pop() },
-                load = { cursor, q, cb -> vm.loadHistory("trashed", cursor, q, cb) },
+                load = { seg, cursor, q, cb -> vm.loadHistory(seg, cursor, q, cb) },
                 onRestore = { id, rev, cb -> vm.restoreFromHistory(id, rev) { ok, msg -> cb(ok, msg) } },
             )
             "update" -> UpdateScreen(
@@ -509,7 +509,7 @@ fun ReferenceMainShell(
                             route is AppRoute.History -> SubscriptionHistoryScreen(
                                 stateName = route.stateName, serverName = serverName, timezone = timezone, chrome = chrome,
                                 onBack = { nav.pop() },
-                                load = { cursor, q, cb -> vm.loadHistory(route.stateName, cursor, q, cb) },
+                                load = { seg, cursor, q, cb -> vm.loadHistory(seg, cursor, q, cb) },
                                 onRestore = { id, rev, cb -> vm.restoreFromHistory(id, rev) { ok, msg -> cb(ok, msg) } },
                             )
                             route == AppRoute.Account -> SettingsDetailHost("account")

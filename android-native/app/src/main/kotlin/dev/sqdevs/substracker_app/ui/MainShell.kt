@@ -583,7 +583,7 @@ fun MainShell(
                 is AppRoute.History -> SubscriptionHistoryScreen(
                     stateName = route.stateName, serverName = serverName, timezone = timezone, chrome = chrome,
                     onBack = { nav.pop() },
-                    load = { cursor, q, cb -> vm.loadHistory(route.stateName, cursor, q, cb) },
+                    load = { seg, cursor, q, cb -> vm.loadHistory(seg, cursor, q, cb) },
                     onRestore = { id, revision, cb -> vm.restoreFromHistory(id, revision) { ok, msg -> cb(ok, msg) } },
                 )
                 AppRoute.Account -> AccountScreen(

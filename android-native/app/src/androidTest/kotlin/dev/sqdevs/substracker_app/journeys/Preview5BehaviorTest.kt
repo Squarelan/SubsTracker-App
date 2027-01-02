@@ -294,7 +294,7 @@ class Preview5BehaviorTest {
                 SubscriptionHistoryScreen(
                     stateName = "archived", serverName = "Test", timezone = zone,
                     chrome = ShellChrome(glassEnabled = false, reduceMotion = true), onBack = {},
-                    load = { cursor, query, cb ->
+                    load = { _, cursor, query, cb ->
                         loads += cursor to query
                         if (query == "none") cb(ApiResult.Success(SubscriptionHistoryPage(state = "archived", items = emptyList())))
                         else cb(ApiResult.Success(SubscriptionHistoryPage(state = "archived", items = listOf(item))))

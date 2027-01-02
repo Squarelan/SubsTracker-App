@@ -177,7 +177,7 @@ class TopBarLayoutTest {
             )
             "history" -> SubscriptionHistoryScreen(
                 stateName = "trashed", serverName = "家庭实例", timezone = zone, chrome = chrome, onBack = {},
-                load = { _, _, cb -> cb(ApiResult.Success(dev.sqdevs.substracker.domain.model.SubscriptionHistoryPage())) },
+                load = { _, _, _, cb -> cb(ApiResult.Success(dev.sqdevs.substracker.domain.model.SubscriptionHistoryPage())) },
                 onRestore = { _, _, cb -> cb(true, null) },
             )
             "account" -> AccountScreen(

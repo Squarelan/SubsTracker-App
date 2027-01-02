@@ -157,21 +157,34 @@ fun RenewSheet(
     var amountText by remember(sub.id) { mutableStateOf(sub.amount?.let { "%.2f".format(it) } ?: "") }
     var note by remember(sub.id) { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    var submitting by remember(sub.id) { mutableStateOf(false) }
+    var unknownWriteLocked by remember(sub.id) { mutableStateOf(false) }
     AppSheet(
         show = true,
         title = "续订 · ${sub.name}",
         onDismiss = onDismiss,
         actions = {
-            AppButton("确认续订", {
-                val mult = multiplierText.toIntOrNull()?.takeIf { it in 1..120 }
-                if (mult == null) { error = "周期倍数需为 1–120 的整数"; return@AppButton }
-                if (!Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(paymentDate)) { error = "付款日期格式应为 YYYY-MM-DD"; return@AppButton }
-                val amount = if (amountText.isBlank()) null else when (val ex = ExprParser.evaluate(amountText)) {
-                    is ExprResult.Success -> if (ex.value < 0) { error = "金额不能为负"; return@AppButton } else ex.value
-                    is ExprResult.Failure -> { error = ex.error; return@AppButton }
-                }
-                onSubmit(RenewRequest(paymentDate, amount, mult, note.ifBlank { null }))
-            }, Modifier.fillMaxWidth())
+            AppButton(
+                text = when {
+                    unknownWriteLocked -> "结果未知，请先刷新核对"
+                    submitting -> "提交中…"
+                    else -> "确认续订"
+                },
+                onClick = {
+                    if (submitting || unknownWriteLocked) return@AppButton
+                    val mult = multiplierText.toIntOrNull()?.takeIf { it in 1..120 }
+                    if (mult == null) { error = "周期倍数需为 1–120 的整数"; return@AppButton }
+                    if (!Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(paymentDate)) { error = "付款日期格式应为 YYYY-MM-DD"; return@AppButton }
+                    val amount = if (amountText.isBlank()) null else when (val ex = ExprParser.evaluate(amountText)) {
+                        is ExprResult.Success -> if (ex.value < 0) { error = "金额不能为负"; return@AppButton } else ex.value
+                        is ExprResult.Failure -> { error = ex.error; return@AppButton }
+                    }
+                    submitting = true
+                    onSubmit(RenewRequest(paymentDate, amount, mult, note.ifBlank { null }))
+                },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !submitting && !unknownWriteLocked,
+            )
         },
     ) {
         Text("当前截止：${sub.expiryLabel} · ${sub.periodLabel}", color = colors.secondaryText, fontSize = 13.sp)

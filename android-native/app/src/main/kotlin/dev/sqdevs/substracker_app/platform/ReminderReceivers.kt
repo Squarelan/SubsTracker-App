@@ -47,13 +47,9 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                 val cached = app.graph.http.cached(effectiveServer) ?: return@launch
                 val sub = subscriptionId?.let { id -> cached.subscriptions.firstOrNull { it.id == id } } ?: return@launch
                 if (!sub.isActive || sub.lifecycleState != "normal") return@launch
-                val effectiveRuleId = ruleId ?: "legacy"
-                val validRule = when {
-                    sub.reminderRules.isNotEmpty() ->
-                        sub.reminderRules.any { it.id == effectiveRuleId && it.isEnabled && it.acknowledgedAt.isNullOrBlank() }
-                    effectiveRuleId == "legacy" || effectiveRuleId == "default" -> true
-                    else -> false
-                }
+                val effectiveRuleId = ruleId ?: ""
+                val validRule = effectiveRuleId.isNotBlank() &&
+                    sub.reminderRules.any { it.id == effectiveRuleId && it.isEnabled && it.acknowledgedAt.isNullOrBlank() }
                 if (!validRule) return@launch
                 val planGeneration = intent.getStringExtra("planGeneration")
                 val currentGeneration = context.getSharedPreferences("native_reminder_plan", Context.MODE_PRIVATE)

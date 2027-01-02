@@ -446,9 +446,22 @@ class HttpApi(
 
     override suspend fun getReminders(serverId: String, subId: String): ApiResult<List<ReminderRule>> =
         execute(serverId, "GET", "/api/subscriptions/${enc(subId)}/reminders") { el ->
-            val obj = el as? JsonObject ?: return@execute ApiResult.Success(emptyList())
-            val arr = obj["rules"] as? JsonArray ?: return@execute ApiResult.Success(emptyList())
-            ApiResult.Success(arr.mapNotNull { parseRule(it) })
+            val obj = el as? JsonObject ?: return@execute ApiResult.ProtocolError("提醒规则响应格式异常")
+            if (obj.bool("success") == false) {
+                return@execute ApiResult.Invalid(message = obj.str("message") ?: "读取提醒规则失败")
+            }
+            val arr = obj["rules"] as? JsonArray ?: return@execute ApiResult.ProtocolError("提醒规则响应缺少 rules 字段")
+            val parsed = mutableListOf<ReminderRule>()
+            val seenIds = mutableSetOf<String>()
+            for (item in arr) {
+                val rule = (item as? JsonObject)?.let { parseRule(it) }
+                    ?: return@execute ApiResult.ProtocolError("提醒规则列表包含无效条目")
+                if (rule.id.isNotBlank() && !seenIds.add(rule.id)) {
+                    return@execute ApiResult.ProtocolError("提醒规则列表包含重复 ID: ${rule.id}")
+                }
+                parsed.add(rule)
+            }
+            ApiResult.Success(parsed)
         }
 
     override suspend fun applyPresetReminders(serverId: String, subId: String): ApiResult<Unit> =
@@ -461,10 +474,12 @@ class HttpApi(
         execute(serverId, "PUT", "/api/subscriptions/${enc(subId)}/reminders", body = buildJsonObject {
             put("rules", buildJsonArray { rules.forEach { add(json.encodeToJsonElement(ReminderRule.serializer(), it)) } })
         }, write = true) { el ->
-            val obj = el as? JsonObject
-            if (obj?.bool("success") == false) return@execute ApiResult.Invalid(message = obj.str("message") ?: "保存提醒规则失败")
-            val arr = obj?.get("rules") as? JsonArray
-            ApiResult.Success(arr?.mapNotNull { parseRule(it) } ?: rules)
+            val obj = el as? JsonObject ?: return@execute ApiResult.ProtocolError("保存提醒规则响应格式异常")
+            if (obj.bool("success") == false) return@execute ApiResult.Invalid(message = obj.str("message") ?: "保存提醒规则失败")
+            val arr = obj["rules"] as? JsonArray ?: return@execute ApiResult.ProtocolError("保存提醒规则响应缺少 rules 字段")
+            val parsed = arr.mapNotNull { (it as? JsonObject)?.let { ro -> parseRule(ro) } }
+            if (parsed.size != arr.size) return@execute ApiResult.ProtocolError("保存提醒规则响应包含无效条目")
+            ApiResult.Success(parsed)
         }
 
     override suspend fun updateReminderRule(serverId: String, subId: String, ruleId: String, payload: JsonObject): ApiResult<ReminderRule> =

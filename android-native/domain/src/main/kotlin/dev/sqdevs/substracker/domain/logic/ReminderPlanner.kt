@@ -156,15 +156,7 @@ fun buildLocalReminderPlan(
         val expiryInstant = parseExpiryInstant(rawExpiry, zone) ?: continue
         val expiryLocalDate = expiryInstant.atZone(zone).toLocalDate()
 
-        val effectiveRules: List<ReminderRule> = when {
-            sub.reminderRules.isNotEmpty() -> sub.reminderRules.filter { it.isEnabled }.ifEmpty { continue }
-            sub.reminderValue != null && sub.reminderValue >= 0 -> {
-                val unit = (sub.reminderUnit ?: "days").lowercase()
-                val normUnit = if (unit == "hour" || unit == "hours") "hours" else "days"
-                listOf(ReminderRule("legacy", if (sub.reminderValue == 0) "on_expiry" else "before_expiry", sub.reminderValue, normUnit, "exact"))
-            }
-            else -> listOf(ReminderRule("default", "before_expiry", 3, "days", "exact"))
-        }
+        val effectiveRules: List<ReminderRule> = sub.reminderRules.filter { it.isEnabled }.ifEmpty { continue }
         if (sub.isOnce && expiryLocalDate.isBefore(today)) continue
 
         val dayNonOverdue = sortedMapOf<LocalDate, MutableList<DayMatch>>()
