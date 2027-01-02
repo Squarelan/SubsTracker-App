@@ -443,12 +443,49 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: iosref-build-${{ github.sha }}-${{ github.run_attempt }}
-          path: .
+          path: android-native
       - uses: android-actions/setup-android@v4
       - run: sdkmanager "platform-tools" "build-tools;37.0.0"
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - run: pip install pillow
+      - name: Prepare phone emulator script
+        run: |
+          cat <<'EOF' > .ci-iosref-phone.sh
+          #!/usr/bin/env bash
+          set -euo pipefail
+          apk=app/build/outputs/apk/qa/app-qa.apk
+          test_apk=app/build/outputs/apk/androidTest/qa/app-qa-androidTest.apk
+          test -s "$apk" || { echo "Missing $apk"; find . -maxdepth 4 -name "*.apk"; exit 1; }
+          test -s "$test_apk" || { echo "Missing $test_apk"; exit 1; }
+          pkg=$("$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$apk" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -1)
+          echo "Resolved package: $pkg"
+          test "$pkg" = "dev.sqdevs.substracker.native.iosref"
+          adb shell wm size
+          adb shell wm density
+          adb install -r "$apk"
+          adb install -r "$test_apk"
+          adb shell am force-stop "$pkg"
+          adb shell am instrument -w -e class dev.sqdevs.substracker_app.journeys.ParityBuildIsolationTest,dev.sqdevs.substracker_app.journeys.ParityPhoneJourneyTest "${pkg}.test/androidx.test.runner.AndroidJUnitRunner" > iosref-phone-journeys.log 2>&1 || true
+          cat iosref-phone-journeys.log
+          grep -Eq 'OK \(2 tests\)' iosref-phone-journeys.log
+          adb shell am force-stop "$pkg"
+          adb shell am instrument -w -e class dev.sqdevs.substracker_app.journeys.ParityCaptureTest -e parity_scope phone "${pkg}.test/androidx.test.runner.AndroidJUnitRunner" > iosref-phone-capture.log 2>&1 || true
+          cat iosref-phone-capture.log
+          grep -Eq 'OK \(1 test\)' iosref-phone-capture.log
+          mkdir -p ios-parity-capture/phone
+          adb exec-out run-as "$pkg" sh -c 'cd files && tar -cf - ios-parity-capture/phone' > iosref-phone.tar
+          tar -xf iosref-phone.tar -C ios-parity-capture/phone --strip-components=2
+          rm -f iosref-phone.tar
+          adb shell wm size 720x1280
+          adb shell wm density 320
+          adb shell settings put system font_scale 2.0
+          adb shell am force-stop "$pkg"
+          adb shell am instrument -w -e class dev.sqdevs.substracker_app.journeys.SubscriptionSheetsTest "${pkg}.test/androidx.test.runner.AndroidJUnitRunner" > iosref-phone-compact-2x.log 2>&1 || true
+          cat iosref-phone-compact-2x.log
+          grep -Eq 'OK \([1-9][0-9]* tests?\)' iosref-phone-compact-2x.log
+          EOF
+          chmod +x .ci-iosref-phone.sh
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -463,35 +500,7 @@ jobs:
           emulator-options: -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect
           disable-animations: true
           working-directory: android-native
-          script: |
-            set -eu
-            apk=app/build/outputs/apk/qa/app-qa.apk
-            test_apk=app/build/outputs/apk/androidTest/qa/app-qa-androidTest.apk
-            pkg=$("$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$apk" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -1)
-            test "$pkg" = "dev.sqdevs.substracker.native.iosref"
-            adb shell wm size
-            adb shell wm density
-            adb install -r "$apk"
-            adb install -r "$test_apk"
-            adb shell am force-stop "$pkg"
-            adb shell am instrument -w -e class dev.sqdevs.substracker_app.journeys.ParityBuildIsolationTest,dev.sqdevs.substracker_app.journeys.ParityPhoneJourneyTest "${pkg}.test/androidx.test.runner.AndroidJUnitRunner" > iosref-phone-journeys.log 2>&1
-            cat iosref-phone-journeys.log
-            grep -Eq 'OK \(2 tests\)' iosref-phone-journeys.log
-            adb shell am force-stop "$pkg"
-            adb shell am instrument -w -e class dev.sqdevs.substracker_app.journeys.ParityCaptureTest -e parity_scope phone "${pkg}.test/androidx.test.runner.AndroidJUnitRunner" > iosref-phone-capture.log 2>&1
-            cat iosref-phone-capture.log
-            grep -Eq 'OK \(1 test\)' iosref-phone-capture.log
-            mkdir -p ios-parity-capture/phone
-            adb exec-out run-as "$pkg" sh -c 'cd files && tar -cf - ios-parity-capture/phone' > iosref-phone.tar
-            tar -xf iosref-phone.tar -C ios-parity-capture/phone --strip-components=2
-            rm -f iosref-phone.tar
-            adb shell wm size 720x1280
-            adb shell wm density 320
-            adb shell settings put system font_scale 2.0
-            adb shell am force-stop "$pkg"
-            adb shell am instrument -w -e class dev.sqdevs.substracker_app.journeys.SubscriptionSheetsTest "${pkg}.test/androidx.test.runner.AndroidJUnitRunner" > iosref-phone-compact-2x.log 2>&1
-            cat iosref-phone-compact-2x.log
-            grep -Eq 'OK \([1-9][0-9]* tests?\)' iosref-phone-compact-2x.log
+          script: bash -euo pipefail .ci-iosref-phone.sh
       - name: Validate phone screenshots and manifest
         run: |
           python3 - <<'PY'
@@ -533,12 +542,51 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: iosref-build-${{ github.sha }}-${{ github.run_attempt }}
-          path: .
+          path: android-native
       - uses: android-actions/setup-android@v4
       - run: sdkmanager "platform-tools" "build-tools;37.0.0"
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - run: pip install pillow
+      - name: Prepare pad emulator script
+        run: |
+          cat <<'EOF' > .ci-iosref-pad.sh
+          #!/usr/bin/env bash
+          set -euo pipefail
+          apk=app/build/outputs/apk/qa/app-qa.apk
+          test_apk=app/build/outputs/apk/androidTest/qa/app-qa-androidTest.apk
+          test -s "$apk" || { echo "Missing $apk"; find . -maxdepth 4 -name "*.apk"; exit 1; }
+          test -s "$test_apk" || { echo "Missing $test_apk"; exit 1; }
+          pkg=$("$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$apk" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -1)
+          echo "Resolved package: $pkg"
+          test "$pkg" = "dev.sqdevs.substracker.native.iosref"
+          adb shell settings put system accelerometer_rotation 0
+          sz=$(adb shell wm size | tr -d '\r' | tail -1 | awk '{print $NF}')
+          w=${sz%x*}
+          h=${sz#*x}
+          echo "Initial wm size: $sz (w=$w h=$h)"
+          if [ "$w" -lt "$h" ]; then
+            adb shell settings put system user_rotation 1
+            sleep 2
+          fi
+          adb shell wm size
+          adb shell wm density
+          adb install -r "$apk"
+          adb install -r "$test_apk"
+          adb shell am force-stop "$pkg"
+          adb shell am instrument -w -e class dev.sqdevs.substracker_app.journeys.ParityBuildIsolationTest,dev.sqdevs.substracker_app.journeys.ParityPadJourneyTest,dev.sqdevs.substracker_app.journeys.ParityResizeTest "${pkg}.test/androidx.test.runner.AndroidJUnitRunner" > iosref-pad-journeys.log 2>&1 || true
+          cat iosref-pad-journeys.log
+          grep -Eq 'OK \(3 tests\)' iosref-pad-journeys.log
+          adb shell am force-stop "$pkg"
+          adb shell am instrument -w -e class dev.sqdevs.substracker_app.journeys.ParityCaptureTest -e parity_scope pad "${pkg}.test/androidx.test.runner.AndroidJUnitRunner" > iosref-pad-capture.log 2>&1 || true
+          cat iosref-pad-capture.log
+          grep -Eq 'OK \(1 test\)' iosref-pad-capture.log
+          mkdir -p ios-parity-capture/pad
+          adb exec-out run-as "$pkg" sh -c 'cd files && tar -cf - ios-parity-capture/pad' > iosref-pad.tar
+          tar -xf iosref-pad.tar -C ios-parity-capture/pad --strip-components=2
+          rm -f iosref-pad.tar
+          EOF
+          chmod +x .ci-iosref-pad.sh
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -553,31 +601,7 @@ jobs:
           emulator-options: -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect
           disable-animations: true
           working-directory: android-native
-          script: |
-            set -eu
-            apk=app/build/outputs/apk/qa/app-qa.apk
-            test_apk=app/build/outputs/apk/androidTest/qa/app-qa-androidTest.apk
-            pkg=$("$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$apk" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -1)
-            test "$pkg" = "dev.sqdevs.substracker.native.iosref"
-            adb shell settings put system accelerometer_rotation 0
-            adb shell settings put system user_rotation 0
-            sleep 1
-            adb shell wm size
-            adb shell wm density
-            adb install -r "$apk"
-            adb install -r "$test_apk"
-            adb shell am force-stop "$pkg"
-            adb shell am instrument -w -e class dev.sqdevs.substracker_app.journeys.ParityBuildIsolationTest,dev.sqdevs.substracker_app.journeys.ParityPadJourneyTest,dev.sqdevs.substracker_app.journeys.ParityResizeTest "${pkg}.test/androidx.test.runner.AndroidJUnitRunner" > iosref-pad-journeys.log 2>&1
-            cat iosref-pad-journeys.log
-            grep -Eq 'OK \(3 tests\)' iosref-pad-journeys.log
-            adb shell am force-stop "$pkg"
-            adb shell am instrument -w -e class dev.sqdevs.substracker_app.journeys.ParityCaptureTest -e parity_scope pad "${pkg}.test/androidx.test.runner.AndroidJUnitRunner" > iosref-pad-capture.log 2>&1
-            cat iosref-pad-capture.log
-            grep -Eq 'OK \(1 test\)' iosref-pad-capture.log
-            mkdir -p ios-parity-capture/pad
-            adb exec-out run-as "$pkg" sh -c 'cd files && tar -cf - ios-parity-capture/pad' > iosref-pad.tar
-            tar -xf iosref-pad.tar -C ios-parity-capture/pad --strip-components=2
-            rm -f iosref-pad.tar
+          script: bash -euo pipefail .ci-iosref-pad.sh
       - name: Validate pad screenshots and manifest
         run: |
           python3 - <<'PY'
@@ -678,9 +702,57 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: iosref-build-${{ github.sha }}-${{ github.run_attempt }}
-          path: .
+          path: android-native
       - uses: android-actions/setup-android@v4
       - run: sdkmanager "platform-tools" "build-tools;37.0.0"
+      - name: Prepare video emulator script
+        run: |
+          cat <<'EOF' > .ci-iosref-video.sh
+          #!/usr/bin/env bash
+          set -euo pipefail
+          scope="$1"
+          apk=app/build/outputs/apk/qa/app-qa.apk
+          test_apk=app/build/outputs/apk/androidTest/qa/app-qa-androidTest.apk
+          test -s "$apk" || { echo "Missing $apk"; find . -maxdepth 4 -name "*.apk"; exit 1; }
+          test -s "$test_apk" || { echo "Missing $test_apk"; exit 1; }
+          pkg=$("$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$apk" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -1)
+          echo "Resolved package: $pkg"
+          test "$pkg" = "dev.sqdevs.substracker.native.iosref"
+          size_arg=""
+          if [ "$scope" = "pad" ]; then
+            adb shell settings put system accelerometer_rotation 0
+            sz=$(adb shell wm size | tr -d '\r' | tail -1 | awk '{print $NF}')
+            w=${sz%x*}
+            h=${sz#*x}
+            if [ "$w" -lt "$h" ]; then
+              adb shell settings put system user_rotation 1
+              sleep 2
+            fi
+            size_arg="--size 1280x900"
+          fi
+          adb shell wm size
+          adb install -r "$apk"
+          adb install -r "$test_apk"
+          adb shell am force-stop "$pkg"
+          adb shell screenrecord $size_arg --time-limit 45 --bit-rate 4000000 "/sdcard/iosref-${scope}.mp4" > "screenrecord-${scope}.log" 2>&1 &
+          REC_PID=$!
+          sleep 1
+          set +e
+          adb shell am instrument -w -e class dev.sqdevs.substracker_app.journeys.ParityVideoJourneyTest "${pkg}.test/androidx.test.runner.AndroidJUnitRunner" > "iosref-video-${scope}.log" 2>&1
+          INST_RC=$?
+          set -e
+          adb shell pkill -2 screenrecord || true
+          wait "$REC_PID" || true
+          sleep 2
+          cat "screenrecord-${scope}.log" || true
+          cat "iosref-video-${scope}.log"
+          test "$INST_RC" -eq 0
+          grep -Eq 'OK \(1 test\)' "iosref-video-${scope}.log"
+          mkdir -p ios-parity-videos
+          adb pull "/sdcard/iosref-${scope}.mp4" "ios-parity-videos/iosref-${scope}.mp4"
+          ls -lh "ios-parity-videos/iosref-${scope}.mp4"
+          EOF
+          chmod +x .ci-iosref-video.sh
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -695,37 +767,7 @@ jobs:
           emulator-options: -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect
           disable-animations: false
           working-directory: android-native
-          script: |
-            set -eu
-            apk=app/build/outputs/apk/qa/app-qa.apk
-            test_apk=app/build/outputs/apk/androidTest/qa/app-qa-androidTest.apk
-            pkg=$("$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$apk" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -1)
-            test "$pkg" = "dev.sqdevs.substracker.native.iosref"
-            if [ "${{ matrix.scope }}" = "pad" ]; then
-              adb shell settings put system accelerometer_rotation 0
-              adb shell settings put system user_rotation 0
-              sleep 1
-            fi
-            adb shell wm size
-            adb install -r "$apk"
-            adb install -r "$test_apk"
-            adb shell am force-stop "$pkg"
-            adb shell screenrecord --time-limit 45 --bit-rate 4000000 "/sdcard/iosref-${{ matrix.scope }}.mp4" &
-            REC_PID=$!
-            sleep 1
-            set +e
-            adb shell am instrument -w -e class dev.sqdevs.substracker_app.journeys.ParityVideoJourneyTest "${pkg}.test/androidx.test.runner.AndroidJUnitRunner" > "iosref-video-${{ matrix.scope }}.log" 2>&1
-            INST_RC=$?
-            set -e
-            adb shell pkill -2 screenrecord || true
-            wait "$REC_PID" || true
-            sleep 2
-            cat "iosref-video-${{ matrix.scope }}.log"
-            test "$INST_RC" -eq 0
-            grep -Eq 'OK \(1 test\)' "iosref-video-${{ matrix.scope }}.log"
-            mkdir -p ios-parity-videos
-            adb pull "/sdcard/iosref-${{ matrix.scope }}.mp4" "ios-parity-videos/iosref-${{ matrix.scope }}.mp4"
-            ls -lh "ios-parity-videos/iosref-${{ matrix.scope }}.mp4"
+          script: bash -euo pipefail .ci-iosref-video.sh ${{ matrix.scope }}
       - name: Verify recorded MP4
         run: |
           set -eu
@@ -751,5 +793,6 @@ jobs:
           path: |
             android-native/ios-parity-videos/
             android-native/iosref-video-${{ matrix.scope }}.log
+            android-native/screenrecord-${{ matrix.scope }}.log
           if-no-files-found: error
           retention-days: 14

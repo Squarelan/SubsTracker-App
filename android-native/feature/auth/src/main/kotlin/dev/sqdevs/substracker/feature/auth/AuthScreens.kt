@@ -201,26 +201,33 @@ fun LoginScreen(
         val compactBrand = maxHeight < 600.dp
         val hideSubtitle = compactBrand || imeVisible
         val maxFormW = if (isIosParity && largeFont) 520.dp else 480.dp
-        val brandSizeDp by animateDpAsState(
-            targetValue = when {
-                isIosParity && imeVisible -> 40.dp
-                isIosParity -> 56.dp
-                compactBrand -> 48.dp
-                else -> 76.dp
-            },
-            animationSpec = tween(240),
-            label = "loginBrandSize",
-        )
-        val subtitleAlpha by animateFloatAsState(
-            targetValue = if (hideSubtitle) 0f else 1f,
-            animationSpec = tween(240),
-            label = "loginSubAlpha",
-        )
-        val subtitleShift by animateDpAsState(
-            targetValue = if (hideSubtitle) (-5).dp else 0.dp,
-            animationSpec = tween(240),
-            label = "loginSubShift",
-        )
+        val brandSizeDp = if (isIosParity) {
+            animateDpAsState(
+                targetValue = if (imeVisible) 40.dp else 56.dp,
+                animationSpec = tween(240),
+                label = "loginBrandSize",
+            ).value
+        } else {
+            if (compactBrand) 48.dp else 76.dp
+        }
+        val subtitleAlpha = if (isIosParity) {
+            animateFloatAsState(
+                targetValue = if (hideSubtitle) 0f else 1f,
+                animationSpec = tween(240),
+                label = "loginSubAlpha",
+            ).value
+        } else {
+            1f
+        }
+        val subtitleShift = if (isIosParity) {
+            animateDpAsState(
+                targetValue = if (hideSubtitle) (-5).dp else 0.dp,
+                animationSpec = tween(240),
+                label = "loginSubShift",
+            ).value
+        } else {
+            0.dp
+        }
         Column(
             Modifier.widthIn(max = maxFormW).fillMaxSize().verticalScroll(rememberScrollState()).imePadding()
                 .windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars)
