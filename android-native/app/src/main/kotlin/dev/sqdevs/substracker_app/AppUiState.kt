@@ -64,6 +64,7 @@ data class AppUiState(
     val pendingIcons: Map<String, dev.sqdevs.substracker.domain.model.SubscriptionIconPreference> = emptyMap(),
     val iconConflicts: Map<String, dev.sqdevs.substracker.domain.model.SubscriptionIconState> = emptyMap(),
     val lockToggleBusy: Boolean = false,
+    val lastSessionDiagnostic: String? = null,
 )
 
 fun AppUiState.activeProfile(): ServerProfile? = profiles.firstOrNull { it.id == activeServerId }

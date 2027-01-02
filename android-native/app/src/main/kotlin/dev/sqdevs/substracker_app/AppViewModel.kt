@@ -399,8 +399,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     // Persist credentials only for the new identity partition and verify the
                     // encrypted read-back before switching the active profile/session.
                     if (!graph.sessions.saveSession(newId, result.value)) {
-                        _state.update { it.copy(loginBusy = false, loginError = "会话安全保存失败，请重新认证") }
+                        val code = graph.sessions.lastDiagnostic()?.safeCode() ?: "UNKNOWN"
+                        _state.update {
+                            it.copy(
+                                loginBusy = false,
+                                loginError = "会话安全保存失败，请重新认证（诊断码：$code）",
+                                lastSessionDiagnostic = code,
+                            )
+                        }
                         return@launch
+                    }
+                    val recoveredDiag = graph.sessions.lastDiagnostic()?.takeIf { it.recoveredWithAlias != null }?.safeCode()
+                    if (recoveredDiag != null) {
+                        _state.update { it.copy(lastSessionDiagnostic = recoveredDiag) }
                     }
                     if (loginEpoch != instanceEpoch) return@launch
                     graph.profiles.upsertProfile(profile)

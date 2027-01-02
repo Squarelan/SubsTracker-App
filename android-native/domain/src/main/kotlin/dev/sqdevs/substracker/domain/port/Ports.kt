@@ -100,10 +100,45 @@ interface UpdateGateway {
     suspend fun checkForUpdate(currentVersion: String): ApiResult<AppUpdateInfo>
 }
 
+enum class SessionPersistStage {
+    NONE,
+    LOAD_KEYSTORE,
+    GET_KEY,
+    GENERATE_KEY,
+    ENCRYPT,
+    PREFS_COMMIT,
+    PREFS_READBACK,
+    DECRYPT,
+    JSON_DECODE,
+    TOKEN_VERIFY,
+}
+
+data class SessionPersistDiagnostic(
+    val stage: SessionPersistStage,
+    val exceptionClass: String? = null,
+    val recoveredWithAlias: String? = null,
+    val timestampMs: Long = 0L,
+) {
+    /** Strictly redacted code: stage + exception class only, never messages/tokens/URLs. */
+    fun safeCode(): String = buildString {
+        append(stage.name)
+        if (!exceptionClass.isNullOrBlank()) {
+            append(':')
+            append(exceptionClass)
+        }
+        if (!recoveredWithAlias.isNullOrBlank()) {
+            append("(recovered:")
+            append(recoveredWithAlias)
+            append(')')
+        }
+    }
+}
+
 interface SessionStore {
     suspend fun readSession(serverId: String): AuthSession?
     suspend fun saveSession(serverId: String, session: AuthSession): Boolean
     suspend fun clearSession(serverId: String)
+    fun lastDiagnostic(): SessionPersistDiagnostic? = null
 }
 
 interface ProfileStore {
