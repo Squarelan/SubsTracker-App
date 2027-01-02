@@ -47,6 +47,7 @@ fun ScreenScaffold(
     onBack: (() -> Unit)? = null,
     actions: List<TopBarAction> = emptyList(),
     navigationIcon: (@Composable () -> Unit)? = null,
+    trailingActionsOverride: (@Composable () -> Unit)? = null,
     showDock: Boolean = true,
     dockItems: List<DockItem> = emptyList(),
     selectedDockIndex: Int = 0,
@@ -126,6 +127,7 @@ fun ScreenScaffold(
                                 { GlassAction(Icons.Rounded.ArrowBack, "返回", handler) }
                             },
                             actions = actions,
+                            trailingActionsOverride = trailingActionsOverride,
                             foregroundDarkOverride = headerForegroundDark ?: !dark,
                             largeTitle = largeTitle,
                             modifier = Modifier.align(Alignment.TopCenter),

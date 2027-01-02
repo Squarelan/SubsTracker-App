@@ -100,6 +100,8 @@ import dev.sqdevs.substracker.design.glass.rememberGlassBackdropSource
 import dev.sqdevs.substracker.design.glass.SideRail
 import dev.sqdevs.substracker.design.glass.ShellChrome
 import dev.sqdevs.substracker.design.theme.AppTheme
+import dev.sqdevs.substracker.design.theme.LocalUiExperienceMode
+import dev.sqdevs.substracker.design.theme.UiExperienceMode
 import dev.sqdevs.substracker_app.AppUiState
 import dev.sqdevs.substracker_app.activeProfile
 import kotlin.math.roundToInt
@@ -236,6 +238,35 @@ fun MainShell(
         pendingIcons = state.pendingIcons,
         iconConflicts = state.iconConflicts,
     )
+
+    if (LocalUiExperienceMode.current == UiExperienceMode.IOS_PARITY) {
+        ReferenceMainShell(
+            state = state,
+            vm = vm,
+            nav = nav,
+            stateHolder = stateHolder,
+            actions = actions,
+            timezone = timezone,
+            subscriptions = subscriptions,
+            categories = categories,
+            config = config,
+            serverName = serverName,
+        )
+        pendingToggleConfirm?.let { (sub, active, cb) ->
+            AppDialog(
+                show = true, title = "重新启用已过期订阅？",
+                summary = "「${sub.name}」是一次性订阅且到期动作设为自动删除，当前已过期（到期日 ${sub.expiryLabel}，时区 $timezone）。" +
+                    "重新启用会让服务端按自动删除策略处理并进入回收站（保留 7 天，历史实付保留）。确认后才会发送 deleteConfirmed=true。",
+                confirmText = "确认重新启用", dismissText = "取消", destructive = true,
+                onConfirm = {
+                    pendingToggleConfirm = null
+                    doToggle(sub, active, true, cb)
+                },
+                onDismiss = { pendingToggleConfirm = null; cb(false, "已取消重新启用") },
+            )
+        }
+        return
+    }
 
     val route = nav.currentRoute
     fun isSubPaneRoute(r: AppRoute): Boolean =

@@ -55,13 +55,19 @@ import dev.sqdevs.substracker.design.components.ErrorBanner
 import dev.sqdevs.substracker.design.components.GlassAction
 import dev.sqdevs.substracker.design.components.InfoBanner
 import dev.sqdevs.substracker.design.components.Pill
+import dev.sqdevs.substracker.design.components.ReferenceHairline
+import dev.sqdevs.substracker.design.components.ReferenceSection
 import dev.sqdevs.substracker.design.components.SectionCard
+import dev.sqdevs.substracker.design.glass.ReferenceWorkspace
 import dev.sqdevs.substracker.design.glass.ScreenScaffold
 import dev.sqdevs.substracker.design.glass.TopBarAction
 import dev.sqdevs.substracker.design.glass.ShellChrome
 import dev.sqdevs.substracker.design.glass.rememberScrollCollapse
 import dev.sqdevs.substracker.design.glass.smoothstep
 import dev.sqdevs.substracker.design.theme.AppTheme
+import dev.sqdevs.substracker.design.theme.IosReferenceTokens
+import dev.sqdevs.substracker.design.theme.LocalUiExperienceMode
+import dev.sqdevs.substracker.design.theme.UiExperienceMode
 import dev.sqdevs.substracker.domain.logic.DashboardPaymentEntry
 import dev.sqdevs.substracker.domain.logic.DashboardPriceState
 import dev.sqdevs.substracker.domain.logic.DashboardUpcomingEntry
@@ -77,6 +83,7 @@ import dev.sqdevs.substracker.domain.logic.upcomingEntries
 import dev.sqdevs.substracker.domain.model.DashboardStats
 import dev.sqdevs.substracker.domain.model.ExpenseSlice
 import dev.sqdevs.substracker.domain.model.Subscription
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import java.time.Instant
 import java.time.LocalDate
@@ -92,13 +99,20 @@ fun DashboardScreen(
     chrome: ShellChrome,
     onRefresh: () -> Unit,
     onOpenSubscription: (String) -> Unit,
+    leadingNavigationIcon: (@Composable () -> Unit)? = null,
+    showDock: Boolean = true,
 ) {
     val layoutDirection = LocalLayoutDirection.current
     val colors = AppTheme.colors
+    val isIosParity = LocalUiExperienceMode.current == UiExperienceMode.IOS_PARITY
+    val iosPalette = IosReferenceTokens.palette(AppTheme.isDark)
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val listState = rememberLazyListState()
     var narrowTab by rememberSaveable { mutableStateOf("upcoming") }
+    var chartTab by rememberSaveable { mutableStateOf("category") }
     var selectedCategory by rememberSaveable { mutableStateOf<String?>(null) }
     val density = LocalDensity.current
+    val largeFont = density.fontScale >= 1.5f
     val collapsePx = with(density) { 72.dp.toPx() }
     val collapse = smoothstep(0f, 1f, rememberScrollCollapse(listState, collapsePx))
     LaunchedEffect(chrome.scrollToTopTick) { if (chrome.scrollToTopTick > 0) listState.animateScrollToItem(0) }
@@ -106,11 +120,12 @@ fun DashboardScreen(
 
     ScreenScaffold(
         title = "仪表盘",
-        subtitle = "$serverName · $tz" + if (loading) " · 刷新中…" else "",
+        subtitle = if (isIosParity) null else "$serverName · $tz" + if (loading) " · 刷新中…" else "",
         collapse = collapse,
         glassEnabled = chrome.glassEnabled, reduceMotion = chrome.reduceMotion,
-        showDock = true, dockItems = chrome.dockItems, selectedDockIndex = chrome.selectedDockIndex,
+        showDock = showDock, dockItems = chrome.dockItems, selectedDockIndex = chrome.selectedDockIndex,
         onDockSelect = chrome.onDockSelect, onDockReselect = chrome.onDockReselect, navPrefs = chrome.prefs,
+        navigationIcon = leadingNavigationIcon,
         actions = listOf(TopBarAction(Icons.Rounded.Refresh, "刷新仪表盘", onRefresh, enabled = !loading)),
     ) { padding ->
         LazyColumn(
@@ -126,8 +141,89 @@ fun DashboardScreen(
                     else EmptyState("暂无仪表盘数据", "点击刷新从服务器读取统计；首次读取失败不会伪造 0 值。", "刷新", onRefresh)
                 }
             } else {
-                item(key = "summary") { SummaryCards(stats) }
-                item(key = "slices") { Charts(stats, selectedCategory) { selectedCategory = if (selectedCategory == it) null else it } }
+                if (isIosParity) {
+                    item(key = "schedulerStatus") {
+                        val meta = stats.exchangeRatesMeta
+                        ReferenceSection(header = serverName, headerTrailing = if (loading) "同步中…" else tz) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("调度状态：正常", color = iosPalette.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                    val rateText = if (meta.provider != null || meta.date != null) {
+                                        "汇率折算：${meta.provider ?: meta.source.ifBlank { "未知" }} · ${meta.date ?: "待确认"}"
+                                    } else "时区 $tz"
+                                    Text(rateText, color = iosPalette.secondaryLabel, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                                }
+                                Text(stats.asOf?.take(16)?.replace('T', ' ') ?: "", style = IosReferenceTokens.TabularDate, color = iosPalette.tertiaryLabel)
+                            }
+                        }
+                    }
+                    item(key = "iosSummary") {
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            val m = ReferenceWorkspace.resolve(maxWidth.value.toInt(), large = largeFont)
+                            val cols = m.dashboardMetricColumns
+                            val items = listOf(
+                                Triple("本月实付", formatAmount(stats.monthlyExpense.amount, "CNY"), trendLabel(stats.monthlyExpense)),
+                                Triple("年度实付", formatAmount(stats.yearlyExpense.amount, "CNY"), "月均 " + formatAmount(stats.yearlyExpense.monthlyAverage, "CNY")),
+                                Triple("折合每月", formatAmount(stats.recurringExpense.monthly, "CNY"), "年化 " + formatAmount(stats.recurringExpense.yearly, "CNY")),
+                                Triple("活跃 / 临期", "${stats.activeSubscriptions.active} / ${stats.activeSubscriptions.expiringSoon}", "7 天内到期 ›"),
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("费用概览", color = iosPalette.secondaryLabel, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 4.dp))
+                                items.chunked(cols).forEach { row ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        row.forEach { (title, value, cap) ->
+                                            val clickableMod = if (title == "活跃 / 临期") {
+                                                Modifier.weight(1f).clickable {
+                                                    narrowTab = "upcoming"
+                                                    scope.launch { listState.animateScrollToItem(3) }
+                                                }
+                                            } else Modifier.weight(1f)
+                                            StatCard(title, value, cap, clickableMod)
+                                        }
+                                        repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    item(key = "iosCharts") {
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            val m = ReferenceWorkspace.resolve(maxWidth.value.toInt(), large = largeFont)
+                            if (m.chartsSideBySide) {
+                                ReferenceSection(header = "支出分布") {
+                                    Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                                        Box(Modifier.weight(1f)) { HorizontalBarSliceList("按分类", stats.expenseByCategory) }
+                                        Box(Modifier.weight(1f)) { HorizontalBarSliceList("按类型", stats.expenseByType) }
+                                    }
+                                }
+                            } else {
+                                ReferenceSection(header = "支出分布") {
+                                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(iosPalette.fillTertiary).padding(2.dp)) {
+                                            listOf("category" to "按分类", "type" to "按类型").forEach { (k, label) ->
+                                                val sel = chartTab == k
+                                                Box(
+                                                    Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
+                                                        .background(if (sel) iosPalette.groupedSurface else Color.Transparent)
+                                                        .clickable { chartTab = k }
+                                                        .padding(vertical = 6.dp),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Text(label, color = iosPalette.label, fontSize = 13.sp, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal)
+                                                }
+                                            }
+                                        }
+                                        if (chartTab == "category") HorizontalBarSliceList(null, stats.expenseByCategory)
+                                        else HorizontalBarSliceList(null, stats.expenseByType)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    item(key = "summary") { SummaryCards(stats) }
+                    item(key = "slices") { Charts(stats, selectedCategory) { selectedCategory = if (selectedCategory == it) null else it } }
+                }
                 val wide = false
                 item(key = "lists") {
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -409,4 +505,35 @@ private fun SegChip(label: String, selected: Boolean, onClick: () -> Unit) {
         modifier = Modifier.clip(RoundedCornerShape(50)).background(if (selected) colors.accent else colors.fill2)
             .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
     )
+}
+
+@Composable
+private fun HorizontalBarSliceList(title: String?, slices: List<ExpenseSlice>) {
+    val iosPalette = IosReferenceTokens.palette(AppTheme.isDark)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (!title.isNullOrBlank()) {
+            Text(title, color = iosPalette.label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+        if (slices.isEmpty()) {
+            Text("暂无数据", color = iosPalette.secondaryLabel, fontSize = 13.sp)
+        } else {
+            val maxAmount = slices.maxOfOrNull { it.amount }?.takeIf { it > 0 } ?: 1.0
+            slices.forEach { slice ->
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(slice.label, color = iosPalette.label, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text("${slice.percentage}%", color = iosPalette.secondaryLabel, fontSize = 12.sp, style = IosReferenceTokens.TabularDate)
+                        Spacer(Modifier.width(8.dp))
+                        Text(formatAmount(slice.amount, "CNY"), color = iosPalette.label, fontSize = 13.sp, style = IosReferenceTokens.TabularAmount)
+                    }
+                    Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(iosPalette.fillTertiary)) {
+                        Box(
+                            Modifier.fillMaxWidth((slice.amount / maxAmount).coerceIn(0.03, 1.0).toFloat())
+                                .height(6.dp).clip(RoundedCornerShape(50)).background(iosPalette.accent),
+                        )
+                    }
+                }
+            }
+        }
+    }
 }

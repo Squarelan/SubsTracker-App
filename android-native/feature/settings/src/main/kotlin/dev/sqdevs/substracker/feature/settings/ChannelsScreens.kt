@@ -164,6 +164,7 @@ fun ChannelDetailScreen(
     onBack: () -> Unit,
     onSaveConfig: (JsonObject, (Boolean, String?) -> Unit) -> Unit,
     onTest: (type: String, overrides: Map<String, Any?>, (Boolean, String?) -> Unit) -> Unit,
+    onDirtyChange: (Boolean) -> Unit = {},
 ) {
     val colors = AppTheme.colors
     val descriptor = channelById(channelId)
@@ -193,6 +194,8 @@ fun ChannelDetailScreen(
     }
     var clearedSecrets by remember(channelId) { mutableStateOf(setOf<String>()) }
     var dirty by remember(channelId) { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(dirty, channelId) { onDirtyChange(dirty) }
+    androidx.compose.runtime.DisposableEffect(channelId) { onDispose { onDirtyChange(false) } }
     var busy by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }

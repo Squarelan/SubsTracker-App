@@ -89,6 +89,7 @@ fun FrostedHeader(
     modifier: Modifier = Modifier,
     navigationIcon: (@Composable () -> Unit)? = null,
     actions: List<TopBarAction> = emptyList(),
+    trailingActionsOverride: (@Composable () -> Unit)? = null,
     foregroundDarkOverride: Boolean? = null,
     onAppearanceChanged: ((darkForeground: Boolean) -> Unit)? = null,
     largeTitle: Boolean = true,
@@ -203,15 +204,19 @@ fun FrostedHeader(
                         modifier = Modifier.weight(1f).alpha(if (largeTitle) smoothstep(0.45f, 0.9f, t) else 1f),
                     )
                     Spacer(Modifier.width(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        visible.forEach { action ->
-                            GlassAction(
-                                action.icon, action.label, action.onClick,
-                                enabled = action.enabled, accent = action.accent, badge = action.badge,
-                            )
-                        }
-                        if (overflow.isNotEmpty()) {
-                            GlassAction(Icons.Rounded.MoreVert, "更多操作", { overflowOpen = true })
+                    if (trailingActionsOverride != null) {
+                        trailingActionsOverride()
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            visible.forEach { action ->
+                                GlassAction(
+                                    action.icon, action.label, action.onClick,
+                                    enabled = action.enabled, accent = action.accent, badge = action.badge,
+                                )
+                            }
+                            if (overflow.isNotEmpty()) {
+                                GlassAction(Icons.Rounded.MoreVert, "更多操作", { overflowOpen = true })
+                            }
                         }
                     }
                 }

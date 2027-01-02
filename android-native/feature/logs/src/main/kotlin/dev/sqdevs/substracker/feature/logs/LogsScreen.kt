@@ -62,6 +62,9 @@ import dev.sqdevs.substracker.design.glass.TopBarAction
 import dev.sqdevs.substracker.design.glass.ShellChrome
 import dev.sqdevs.substracker.design.glass.smoothstep
 import dev.sqdevs.substracker.design.theme.AppTheme
+import dev.sqdevs.substracker.design.theme.IosReferenceTokens
+import dev.sqdevs.substracker.design.theme.LocalUiExperienceMode
+import dev.sqdevs.substracker.design.theme.UiExperienceMode
 import dev.sqdevs.substracker.domain.model.NotifyLogEntry
 import dev.sqdevs.substracker.domain.model.NotifyLogsPage
 import dev.sqdevs.substracker.domain.model.SchedulerLogEntry
@@ -109,11 +112,20 @@ fun LogsScreen(
     chrome: ShellChrome,
     loadNotify: (subId: String?, channel: String?, status: String?, cursor: String?, (ApiResult<NotifyLogsPage>) -> Unit) -> Unit,
     loadScheduler: ((ApiResult<List<SchedulerLogEntry>>) -> Unit) -> Unit,
+    leadingNavigationIcon: (@Composable () -> Unit)? = null,
+    showDock: Boolean = true,
+    splitModeOverride: Boolean? = null,
+    selectedNotifyId: String? = null,
+    selectedSchedulerId: String? = null,
+    onSelectNotifyId: ((String?) -> Unit)? = null,
+    onSelectSchedulerId: ((String?) -> Unit)? = null,
 ) {
     val layoutDirection = LocalLayoutDirection.current
     val colors = AppTheme.colors
     val context = LocalContext.current
-    val wideLayout = LocalConfiguration.current.screenWidthDp >= 1080
+    val isIosParity = LocalUiExperienceMode.current == UiExperienceMode.IOS_PARITY
+    val iosPalette = IosReferenceTokens.palette(AppTheme.isDark)
+    val wideLayout = splitModeOverride ?: (LocalConfiguration.current.screenWidthDp >= 1080)
     val listState = rememberLazyListState()
     var tab by rememberSaveable { mutableStateOf("notify") }
     var subFilter by rememberSaveable { mutableStateOf("") }
@@ -149,6 +161,14 @@ fun LogsScreen(
                     cursor = result.value.cursor
                     seenCursors = setOfNotNull(result.value.cursor)
                     if (result.value.truncated) notifyNote = "服务端截断了部分日志"
+                    // P09/P10: clear stale selection if filtered out so notify body never lingers.
+                    if (notifyDetail != null && result.value.logs.none { it.key == notifyDetail?.key }) {
+                        notifyDetail = null
+                        onSelectNotifyId?.invoke(null)
+                    }
+                    if (selectedNotifyId != null && result.value.logs.none { it.key == selectedNotifyId }) {
+                        onSelectNotifyId?.invoke(null)
+                    }
                 }
                 else -> { notifyItems = emptyList(); nextCursor = null; notifyError = result.messageOrNull() ?: if (result == ApiResult.Offline) "网络连接失败" else "加载通知日志失败" }
             }
@@ -200,10 +220,11 @@ fun LogsScreen(
     LaunchedEffect(chrome.scrollToTopTick) { if (chrome.scrollToTopTick > 0) listState.animateScrollToItem(0) }
 
     ScreenScaffold(
-        title = "日志", subtitle = "$serverName · 时区 $timezone", collapse = collapse,
+        title = "日志", subtitle = if (isIosParity) null else "$serverName · 时区 $timezone", collapse = collapse,
         glassEnabled = chrome.glassEnabled, reduceMotion = chrome.reduceMotion,
-        showDock = true, dockItems = chrome.dockItems, selectedDockIndex = chrome.selectedDockIndex,
+        showDock = showDock, dockItems = chrome.dockItems, selectedDockIndex = chrome.selectedDockIndex,
         onDockSelect = chrome.onDockSelect, onDockReselect = chrome.onDockReselect, navPrefs = chrome.prefs,
+        navigationIcon = leadingNavigationIcon,
         actions = listOf(TopBarAction(Icons.Rounded.Refresh, "刷新日志", {
             if (tab == "notify") loadNotifyFirst() else loadSchedulerFirst()
         }, enabled = !(if (tab == "notify") notifyLoading else schedulerLoading))),
@@ -244,9 +265,13 @@ fun LogsScreen(
                     SectionCard(contentPadding = 12.dp) {
                         AppTextField(subFilter, { subFilter = it }, "订阅 ID（可选）", Modifier.fillMaxWidth())
                         Spacer(Modifier.height(8.dp))
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
                             SegChip("全部渠道", channel == null) { channel = null }
                             CHANNELS.forEach { c -> SegChip(c, channel == c) { channel = if (channel == c) null else c } }
+                            Spacer(Modifier.width(4.dp))
                         }
                         Spacer(Modifier.height(6.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -266,9 +291,14 @@ fun LogsScreen(
                 if (notifyLoading) item(key = "loading") { Text("正在加载通知日志…", color = colors.secondaryText, fontSize = 13.sp, modifier = Modifier.padding(12.dp)) }
                 else if (notifyLoaded && notifyItems.isEmpty() && notifyError.isNullOrBlank()) item(key = "empty") { EmptyState("暂无通知日志", "调整筛选条件或稍后刷新。") }
                 items(notifyItems, key = { it.key.ifBlank { it.timestamp + it.channel + it.subId } }) { entry ->
+                    val rowSelected = wideLayout && (notifyDetail?.key == entry.key || (selectedNotifyId != null && selectedNotifyId == entry.key))
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.cardSurface)
-                            .clickable { notifyDetail = entry }.padding(12.dp),
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                            .background(if (rowSelected && isIosParity) iosPalette.rowSelected else colors.cardSurface)
+                            .clickable {
+                                notifyDetail = entry
+                                onSelectNotifyId?.invoke(entry.key)
+                            }.padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
@@ -291,9 +321,14 @@ fun LogsScreen(
                 if (schedulerLoading) item(key = "loading") { Text("正在加载调度日志…", color = colors.secondaryText, fontSize = 13.sp, modifier = Modifier.padding(12.dp)) }
                 else if (schedulerLoaded && schedulerItems.isEmpty() && schedulerError.isNullOrBlank()) item(key = "empty") { EmptyState("暂无调度日志", "服务端尚未记录调度运行。") }
                 items(schedulerItems, key = { it.key.ifBlank { it.startedAt } }) { entry ->
+                    val rowSelected = wideLayout && (schedulerDetail?.key == entry.key || (selectedSchedulerId != null && selectedSchedulerId == entry.key))
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.cardSurface)
-                            .clickable { schedulerDetail = entry }.padding(12.dp),
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                            .background(if (rowSelected && isIosParity) iosPalette.rowSelected else colors.cardSurface)
+                            .clickable {
+                                schedulerDetail = entry
+                                onSelectSchedulerId?.invoke(entry.key)
+                            }.padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
@@ -319,9 +354,13 @@ fun LogsScreen(
                 )
             ) {
                 InlineLogDetail(
-                    notifyEntry = notifyDetail, schedulerEntry = schedulerDetail,
+                    notifyEntry = if (tab == "notify") notifyDetail else null,
+                    schedulerEntry = if (tab == "scheduler") schedulerDetail else null,
                     onCopy = { copyRedacted(context, it) },
-                    onClose = { notifyDetail = null; schedulerDetail = null },
+                    onClose = {
+                        if (tab == "notify") { notifyDetail = null; onSelectNotifyId?.invoke(null) }
+                        else { schedulerDetail = null; onSelectSchedulerId?.invoke(null) }
+                    },
                 )
             }
         }

@@ -52,7 +52,9 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.sqdevs.substracker.design.components.AppButton
@@ -63,12 +65,17 @@ import dev.sqdevs.substracker.design.components.EmptyState
 import dev.sqdevs.substracker.design.components.ErrorBanner
 import dev.sqdevs.substracker.design.components.GlassAction
 import dev.sqdevs.substracker.design.components.InfoBanner
+import dev.sqdevs.substracker.design.components.ReferenceHairline
+import dev.sqdevs.substracker.design.components.ReferenceSection
 import dev.sqdevs.substracker.design.glass.ScreenScaffold
 import dev.sqdevs.substracker.design.glass.TopBarAction
 import dev.sqdevs.substracker.design.glass.ShellChrome
 import dev.sqdevs.substracker.design.glass.rememberScrollCollapse
 import dev.sqdevs.substracker.design.glass.smoothstep
 import dev.sqdevs.substracker.design.theme.AppTheme
+import dev.sqdevs.substracker.design.theme.IosReferenceTokens
+import dev.sqdevs.substracker.design.theme.LocalUiExperienceMode
+import dev.sqdevs.substracker.design.theme.UiExperienceMode
 import dev.sqdevs.substracker.domain.model.Subscription
 import kotlinx.coroutines.delay
 import dev.sqdevs.substracker.domain.model.SubscriptionIconPreference
@@ -100,16 +107,26 @@ fun SubscriptionsScreen(
     showDock: Boolean = true,
     selectedId: String? = null,
     searchRequestTick: Int = 0,
+    onSearchRequestConsumed: () -> Unit = {},
     onSearchActiveChange: (Boolean) -> Unit = {},
+    leadingNavigationIcon: (@Composable () -> Unit)? = null,
+    allowTwoLineTitle: Boolean = false,
+    hiddenSelectedBanner: String? = null,
+    onClearFilterForSelection: (() -> Unit)? = null,
     listState: androidx.compose.foundation.lazy.LazyListState = rememberLazyListState(),
 ) {
     val layoutDirection = LocalLayoutDirection.current
     val colors = AppTheme.colors
+    val isIosParity = LocalUiExperienceMode.current == UiExperienceMode.IOS_PARITY
+    val iosPalette = IosReferenceTokens.palette(AppTheme.isDark)
     var query by rememberSaveable { mutableStateOf("") }
     var searchActive by rememberSaveable { mutableStateOf(false) }
     val searchFocus = remember { FocusRequester() }
     LaunchedEffect(searchRequestTick) {
-        if (searchRequestTick > 0) searchActive = true
+        if (searchRequestTick > 0) {
+            searchActive = true
+            onSearchRequestConsumed()
+        }
     }
     LaunchedEffect(searchActive) {
         onSearchActiveChange(searchActive)
@@ -205,6 +222,9 @@ fun SubscriptionsScreen(
     LaunchedEffect(chrome.scrollToTopTick) {
         if (chrome.scrollToTopTick > 0) listState.animateScrollToItem(0)
     }
+    val syncShortTime = lastSyncAt?.let {
+        runCatching { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm")) }.getOrNull()
+    }
     val syncText = when {
         offline -> "${serverName} · 离线，显示缓存"
         syncing -> "${serverName} · 同步中…"
@@ -223,7 +243,7 @@ fun SubscriptionsScreen(
     fun exitSearch() { searchActive = false; query = "" }
     ScreenScaffold(
         title = if (searchActive) "搜索订阅" else "订阅",
-        subtitle = if (searchActive) "实时结果 · ${matches.size} 项" else syncText,
+        subtitle = if (searchActive) "实时结果 · ${matches.size} 项" else if (isIosParity) null else syncText,
         collapse = if (searchActive) 1f else collapse,
         largeTitle = !searchActive,
         glassEnabled = chrome.glassEnabled,
@@ -235,9 +255,11 @@ fun SubscriptionsScreen(
         onDockReselect = chrome.onDockReselect,
         navPrefs = chrome.prefs,
         onBack = if (searchActive) ({ exitSearch() }) else null,
-        navigationIcon = if (searchActive) {
-            { GlassAction(Icons.Rounded.ArrowBack, "取消搜索", { exitSearch() }) }
-        } else null,
+        navigationIcon = when {
+            searchActive -> { { GlassAction(Icons.Rounded.ArrowBack, "取消搜索", { exitSearch() }) } }
+            leadingNavigationIcon != null -> leadingNavigationIcon
+            else -> null
+        },
         actions = buildList {
             add(TopBarAction(Icons.Rounded.FilterList, "筛选", { showFilter = true }, badge = if (filter.activeCount > 0) filter.activeCount.toString() else null, secondary = true))
             add(TopBarAction(Icons.Rounded.Add, "新建订阅", onAdd, accent = true))
@@ -354,13 +376,31 @@ fun SubscriptionsScreen(
             contentPadding = PaddingValues(start = padding.calculateStartPadding(layoutDirection), end = padding.calculateEndPadding(layoutDirection), top = 0.dp, bottom = padding.calculateBottomPadding()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (searchActive || chrome.prefs.search.name == "TOP") {
+            if (searchActive || isIosParity || chrome.prefs.search.name == "TOP") {
                 item(key = "searchTop") {
                     SubscriptionSearchField(
                         query, { query = it },
                         focusRequester = if (searchActive) searchFocus else null,
                         modifier = Modifier.padding(vertical = if (searchActive) 6.dp else 0.dp),
                     )
+                }
+            }
+            if (!hiddenSelectedBanner.isNullOrBlank()) {
+                item(key = "hiddenSelection") {
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(iosPalette.rowSelected.copy(alpha = 0.7f)).padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(hiddenSelectedBanner, color = iosPalette.label, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        if (onClearFilterForSelection != null) {
+                            Text("清除筛选", color = iosPalette.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clickable {
+                                    query = ""; quickName = SubscriptionQuickFilter.ACTIVE.name; includeAll = false
+                                    modeCsv = ""; categoryFilter = null; typeFilter = null
+                                    onClearFilterForSelection()
+                                }.padding(horizontal = 6.dp, vertical = 4.dp))
+                        }
+                    }
                 }
             }
             if (!searchActive && chrome.prefs.search.name == "DETACHED" && query.isNotBlank()) {
@@ -383,43 +423,70 @@ fun SubscriptionsScreen(
             }
             if (!searchActive) item(key = "quick") {
                 val quickFilters = SubscriptionQuickFilter.entries.filter { it != SubscriptionQuickFilter.ALL }
-                val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-                BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                    val columns = when {
-                        maxWidth >= 360.dp && fontScale < 1.35f -> 4
-                        maxWidth >= 230.dp && fontScale < 1.85f -> 2
-                        else -> 1
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                val fontScale = density.fontScale
+                val textMeasurer = rememberTextMeasurer()
+                BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                    val availPx = with(density) { maxWidth.toPx() }
+                    val gapPx = with(density) { 6.dp.toPx() }
+                    val padPx = with(density) { 16.dp.toPx() }
+                    val columns = if (isIosParity) {
+                        val measured = quickFilters.map { q ->
+                            val wLabel = textMeasurer.measure(
+                                "${q.label} ${counts[q] ?: 0}",
+                                style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+                            ).size.width.toFloat()
+                            wLabel + padPx
+                        }
+                        when {
+                            measured.sum() + gapPx * 3f <= availPx -> 4
+                            (0..1).all { r -> measured.subList(r * 2, r * 2 + 2).sum() + gapPx <= availPx } -> 2
+                            else -> 1
+                        }
+                    } else {
+                        when {
+                            maxWidth >= 360.dp && fontScale < 1.35f -> 4
+                            maxWidth >= 230.dp && fontScale < 1.85f -> 2
+                            else -> 1
+                        }
                     }
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(if (isIosParity) 0.dp else 6.dp), modifier = Modifier.fillMaxWidth()) {
                         quickFilters.chunked(columns).forEach { rowItems ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 rowItems.forEach { q ->
                                     val selected = !includeAll && quick == q
-                                    Row(
+                                    Box(
                                         Modifier.weight(1f)
-                                            .clip(RoundedCornerShape(50))
-                                            .background(if (selected) colors.accent else colors.fill2)
-                                            .clickable { includeAll = false; quickName = q.name }
-                                            .padding(horizontal = 8.dp, vertical = 8.dp),
-                                        horizontalArrangement = Arrangement.Center,
-                                        verticalAlignment = Alignment.CenterVertically,
+                                            .then(if (isIosParity) Modifier.height(48.dp) else Modifier)
+                                            .clickable { includeAll = false; quickName = q.name },
+                                        contentAlignment = Alignment.Center,
                                     ) {
-                                        Text(
-                                            q.label,
-                                            color = if (selected) androidx.compose.ui.graphics.Color.White else colors.onBackground,
-                                            fontSize = 12.sp,
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                        )
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(
-                                            (counts[q] ?: 0).toString(),
-                                            color = if (selected) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f) else colors.secondaryText,
-                                            fontSize = 11.sp,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                        )
+                                        Row(
+                                            Modifier.fillMaxWidth()
+                                                .then(if (isIosParity) Modifier.height(32.dp) else Modifier)
+                                                .clip(RoundedCornerShape(50))
+                                                .background(if (selected) (if (isIosParity) iosPalette.accent else colors.accent) else (if (isIosParity) iosPalette.groupedSurface else colors.fill2))
+                                                .padding(horizontal = 8.dp, vertical = if (isIosParity) 0.dp else 8.dp),
+                                            horizontalArrangement = Arrangement.Center,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                q.label,
+                                                color = if (selected) androidx.compose.ui.graphics.Color.White else colors.onBackground,
+                                                fontSize = 12.sp,
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                            )
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(
+                                                (counts[q] ?: 0).toString(),
+                                                color = if (selected) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f) else colors.secondaryText,
+                                                fontSize = 11.sp,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                            )
+                                        }
                                     }
                                 }
                                 repeat(columns - rowItems.size) { Spacer(Modifier.weight(1f)) }
@@ -439,6 +506,40 @@ fun SubscriptionsScreen(
                         query = ""; quickName = SubscriptionQuickFilter.ACTIVE.name; includeAll = false; modeCsv = ""; categoryFilter = null; typeFilter = null; sortName = SubscriptionSort.EXPIRY_ASC.name
                     })
                 }
+            } else if (isIosParity) {
+                item(key = "iosGroupedList") {
+                    val headerRight = when {
+                        offline -> "离线缓存"
+                        syncing -> "同步中…"
+                        syncShortTime != null -> "同步于 $syncShortTime"
+                        else -> null
+                    }
+                    ReferenceSection(
+                        header = serverName,
+                        headerTrailing = headerRight,
+                        cornerRadius = IosReferenceTokens.CardRadius,
+                    ) {
+                        matches.forEachIndexed { idx, model ->
+                            val sub = model.sub
+                            SwipeableSubscriptionRow(
+                                sub = sub, timezone = timezone,
+                                onClick = { onOpen(sub.id) }, onMore = { actionsSubId = sub.id },
+                                onRenew = { renewSubId = sub.id },
+                                onEdit = { actions.onEdit(sub) },
+                                onToggle = { actions.onToggle(sub, !sub.isActive) { _, _ -> } },
+                                onDelete = { deleteSubId = sub.id },
+                                pendingIcon = actions.pendingIcons.containsKey(sub.id) || actions.iconConflicts.containsKey(sub.id),
+                                highlight = sub.id == selectedId,
+                                now = now,
+                                allowTwoLineTitle = allowTwoLineTitle,
+                                grouped = true,
+                            )
+                            if (idx < matches.lastIndex) {
+                                ReferenceHairline(startInset = IosReferenceTokens.ListDividerStart)
+                            }
+                        }
+                    }
+                }
             } else {
                 items(matches, key = { it.sub.id }) { model ->
                     val sub = model.sub
@@ -451,6 +552,8 @@ fun SubscriptionsScreen(
                         onDelete = { deleteSubId = sub.id },
                         pendingIcon = actions.pendingIcons.containsKey(sub.id) || actions.iconConflicts.containsKey(sub.id),
                         highlight = sub.id == selectedId,
+                        now = now,
+                        allowTwoLineTitle = allowTwoLineTitle,
                     )
                 }
             }

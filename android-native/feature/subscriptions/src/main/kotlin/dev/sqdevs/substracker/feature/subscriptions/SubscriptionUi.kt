@@ -45,6 +45,9 @@ import androidx.compose.ui.unit.sp
 import dev.sqdevs.substracker.design.components.LightAction
 import dev.sqdevs.substracker.design.components.Pill
 import dev.sqdevs.substracker.design.theme.AppTheme
+import dev.sqdevs.substracker.design.theme.IosReferenceTokens
+import dev.sqdevs.substracker.design.theme.LocalUiExperienceMode
+import dev.sqdevs.substracker.design.theme.UiExperienceMode
 import dev.sqdevs.substracker.design.theme.iconColor
 import dev.sqdevs.substracker.design.theme.subscriptionIconVector
 import dev.sqdevs.substracker.domain.logic.LifecycleState
@@ -110,19 +113,32 @@ fun SubscriptionIconBadge(
     modifier: Modifier = Modifier,
 ) {
     val dark = AppTheme.isDark
+    val isIosParity = LocalUiExperienceMode.current == UiExperienceMode.IOS_PARITY
     val resolved = resolveSubscriptionIcon(
         listOf(subscription.name, subscription.customType, subscription.category),
         subscription.iconState?.icon,
     )
-    val fg = iconColor(resolved.color, dark)
+    val rawFg = iconColor(resolved.color, dark)
+    val isVeryDark = (0.299f * rawFg.red + 0.587f * rawFg.green + 0.114f * rawFg.blue) < 0.22f
+    val badgeBg = if (isIosParity) {
+        if (dark && isVeryDark) Color(0xFF3A3A3C) else iconColor(resolved.color, false)
+    } else {
+        rawFg.copy(alpha = 0.16f)
+    }
+    val glyphTint = when {
+        isIosParity -> Color.White
+        dark && isVeryDark -> Color(0xFFE5E7EB)
+        else -> rawFg
+    }
+    val corner = if (isIosParity) (size * 0.26f) else (size * 0.30f)
     Box(
-        modifier.size(size).clip(RoundedCornerShape(size * 0.30f)).background(fg.copy(alpha = 0.16f)),
+        modifier.size(size).clip(RoundedCornerShape(corner)).background(badgeBg),
         contentAlignment = Alignment.Center,
     ) {
         if (resolved.mode == "character") {
-            Text(resolved.value, color = fg, fontSize = (size.value * 0.44f).sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(resolved.value, color = glyphTint, fontSize = (size.value * 0.44f).sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         } else {
-            Icon(subscriptionIconVector(resolved.value), null, tint = fg, modifier = Modifier.size(size * 0.55f))
+            Icon(subscriptionIconVector(resolved.value), null, tint = glyphTint, modifier = Modifier.size(size * 0.55f))
         }
         if (pending) {
             Box(Modifier.align(Alignment.TopEnd).padding(3.dp).size(7.dp).clip(CircleShape).background(AppTheme.colors.amber))
@@ -144,21 +160,27 @@ fun SwipeableSubscriptionRow(
     onDelete: () -> Unit,
     pendingIcon: Boolean = false,
     highlight: Boolean = false,
+    now: Instant = Instant.now(),
+    allowTwoLineTitle: Boolean = false,
+    grouped: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val colors = AppTheme.colors
     val density = LocalDensity.current
+    val isIosParity = LocalUiExperienceMode.current == UiExperienceMode.IOS_PARITY
+    val iosPalette = IosReferenceTokens.palette(AppTheme.isDark)
     val leftReveal = if (sub.canRenew) 88.dp else 0.dp
     val rightReveal = 192.dp
     val leftPx = with(density) { leftReveal.toPx() }
     val rightPx = with(density) { rightReveal.toPx() }
     var offsetX by remember(sub.id) { mutableFloatStateOf(0f) }
-    Box(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))) {
+    val shape = if (grouped) RoundedCornerShape(0.dp) else RoundedCornerShape(18.dp)
+    Box(modifier.fillMaxWidth().clip(shape)) {
         // Only compose the reveal actions while the row is actually displaced; an idle row never
         // draws action backgrounds (prevents any corner bleeding at the rounded clip).
         if (offsetX != 0f) Row(Modifier.matchParentSize(), verticalAlignment = Alignment.CenterVertically) {
             if (sub.canRenew) {
-                SwipeAction("续订", colors.accent, modifier = Modifier.width(leftReveal).fillMaxHeight()) { offsetX = 0f; onRenew() }
+                SwipeAction("续订", if (isIosParity) iosPalette.accent else colors.accent, modifier = Modifier.width(leftReveal).fillMaxHeight()) { offsetX = 0f; onRenew() }
             }
             Spacer(Modifier.weight(1f))
             SwipeAction("编辑", colors.fill2, colors.onBackground, Modifier.width(64.dp).fillMaxHeight()) { offsetX = 0f; onEdit() }
@@ -168,8 +190,8 @@ fun SwipeableSubscriptionRow(
         Box(
             Modifier.fillMaxWidth()
                 .offset { IntOffset(offsetX.roundToInt(), 0) }
-                .clip(RoundedCornerShape(18.dp))
-                .background(colors.cardSurface)
+                .clip(shape)
+                .background(if (grouped && highlight) iosPalette.rowSelected else colors.cardSurface)
                 .pointerInput(sub.id, leftPx, rightPx) {
                     detectHorizontalDragGestures(
                         onHorizontalDrag = { change, amount ->
@@ -191,6 +213,7 @@ fun SwipeableSubscriptionRow(
             SubscriptionRow(
                 sub = sub, timezone = timezone, onClick = onClick, onMore = onMore,
                 pendingIcon = pendingIcon, highlight = highlight, onLongClick = onMore,
+                now = now, allowTwoLineTitle = allowTwoLineTitle, grouped = grouped,
             )
         }
     }
@@ -218,17 +241,95 @@ fun SubscriptionRow(
     onMore: () -> Unit,
     pendingIcon: Boolean = false,
     highlight: Boolean = false,
+    now: Instant = Instant.now(),
+    allowTwoLineTitle: Boolean = false,
+    grouped: Boolean = false,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
 ) {
     val colors = AppTheme.colors
-    val now = Instant.now()
+    val isIosParity = LocalUiExperienceMode.current == UiExperienceMode.IOS_PARITY
+    val iosPalette = IosReferenceTokens.palette(AppTheme.isDark)
     val days = sub.daysRemaining(timezone, now)
     val amountText = if (sub.amount == null) "未定价" else formatAmount(sub.amount, sub.currency)
     val metaParts = buildList {
         if (sub.category.isNotBlank()) add(sub.category)
-        if (sub.customType.isNotBlank()) add(sub.customType)
+        if (!isIosParity && sub.customType.isNotBlank()) add(sub.customType)
         add(sub.periodLabel)
+        if (isIosParity && sub.useLunar) add("农历")
+    }
+    val statusColor = when {
+        days != null && days < 0 -> if (isIosParity) iosPalette.destructive else colors.danger
+        days != null && days <= 7 -> if (isIosParity) iosPalette.warning else colors.amber
+        days != null -> if (isIosParity) iosPalette.positive else colors.online
+        else -> colors.tertiaryText
+    }
+    if (isIosParity) {
+        val dateText = when {
+            sub.isLifetime -> sub.startDate?.let { resolveCalendarDay(it, timezone)?.formatted ?: it.take(10) }?.let { "购于 $it" } ?: "永久有效"
+            else -> sub.expiryLabel
+        }
+        val rightStatus = when {
+            !sub.isActive -> "已停用"
+            sub.isLifetime -> "永久"
+            days != null -> formatExpiryCountdown(days)
+            else -> "待确认"
+        }
+        Row(
+            modifier.fillMaxWidth().heightIn(min = 66.dp)
+                .background(if (highlight) iosPalette.rowSelected else Color.Transparent)
+                .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick)
+                .padding(horizontal = IosReferenceTokens.RowHorizontalPadding, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SubscriptionIconBadge(sub, size = IosReferenceTokens.ListIconSize, pending = pendingIcon)
+            Spacer(Modifier.width(IosReferenceTokens.ListIconTextGap))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    sub.name.ifBlank { "未命名订阅" },
+                    color = iosPalette.label,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = if (allowTwoLineTitle) 2 else 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    metaParts.joinToString(" "),
+                    color = iosPalette.secondaryLabel,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+                Text(
+                    dateText,
+                    style = IosReferenceTokens.TabularDate,
+                    color = iosPalette.tertiaryLabel,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 1.dp),
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    amountText,
+                    style = IosReferenceTokens.TabularAmount,
+                    color = if (sub.amount == null) iosPalette.tertiaryLabel else iosPalette.label,
+                    maxLines = 1,
+                )
+                Text(
+                    rightStatus,
+                    color = if (!sub.isActive) iosPalette.tertiaryLabel else if (sub.isLifetime) iosPalette.positive else statusColor,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
+        return
     }
     val expiryText = buildString {
         append(sub.expiryLabel)

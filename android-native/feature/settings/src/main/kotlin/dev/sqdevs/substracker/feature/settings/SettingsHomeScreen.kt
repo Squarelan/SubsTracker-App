@@ -3,6 +3,7 @@ package dev.sqdevs.substracker.feature.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -19,8 +20,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Delete
@@ -62,6 +65,9 @@ import dev.sqdevs.substracker.design.components.GlassAction
 import dev.sqdevs.substracker.design.components.InfoBanner
 import dev.sqdevs.substracker.design.components.Pill
 import dev.sqdevs.substracker.design.components.PreferenceRow
+import dev.sqdevs.substracker.design.components.ReferenceHairline
+import dev.sqdevs.substracker.design.components.ReferenceSection
+import dev.sqdevs.substracker.design.components.ReferenceSettingsIcon
 import dev.sqdevs.substracker.design.components.SectionCard
 import dev.sqdevs.substracker.design.glass.ScreenScaffold
 import dev.sqdevs.substracker.design.glass.TopBarAction
@@ -69,6 +75,9 @@ import dev.sqdevs.substracker.design.glass.ShellChrome
 import dev.sqdevs.substracker.design.glass.rememberScrollCollapse
 import dev.sqdevs.substracker.design.glass.smoothstep
 import dev.sqdevs.substracker.design.theme.AppTheme
+import dev.sqdevs.substracker.design.theme.IosReferenceTokens
+import dev.sqdevs.substracker.design.theme.LocalUiExperienceMode
+import dev.sqdevs.substracker.design.theme.UiExperienceMode
 import dev.sqdevs.substracker.domain.model.ServerProfile
 import java.time.Instant
 import java.time.ZoneId
@@ -108,9 +117,16 @@ fun SettingsHomeScreen(
     onLogoutAll: () -> Unit,
     onOpenQaComparison: (() -> Unit)? = null,
     qaBuildTag: String? = null,
+    leadingNavigationIcon: (@Composable () -> Unit)? = null,
+    showDock: Boolean = true,
+    isDefaultPassword: Boolean = false,
+    enabledNotifierCount: Int = 0,
+    selectedSection: String? = null,
 ) {
     val layoutDirection = LocalLayoutDirection.current
     val colors = AppTheme.colors
+    val isIosParity = LocalUiExperienceMode.current == UiExperienceMode.IOS_PARITY
+    val iosPalette = IosReferenceTokens.palette(AppTheme.isDark)
     val listState = rememberLazyListState()
     val density = LocalDensity.current
     val collapsePx = with(density) { 72.dp.toPx() }
@@ -125,8 +141,9 @@ fun SettingsHomeScreen(
         title = "设置",
         subtitle = "$activeName · $activeBaseUrl",
         collapse = collapse, glassEnabled = chrome.glassEnabled, reduceMotion = chrome.reduceMotion,
-        showDock = true, dockItems = chrome.dockItems, selectedDockIndex = chrome.selectedDockIndex,
+        showDock = showDock, dockItems = chrome.dockItems, selectedDockIndex = chrome.selectedDockIndex,
         onDockSelect = chrome.onDockSelect, onDockReselect = chrome.onDockReselect, navPrefs = chrome.prefs,
+        navigationIcon = leadingNavigationIcon,
         actions = listOf(
             TopBarAction(Icons.Rounded.SwapHoriz, "实例管理", { showServers = true }, secondary = true),
             TopBarAction(Icons.Rounded.Refresh, "刷新设置", onRefresh, enabled = !syncing),
@@ -178,7 +195,91 @@ fun SettingsHomeScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             if (offline) item(key = "offline") { InfoBanner("当前离线，设置页显示缓存状态；写操作需要网络。", warning = true) }
-            item(key = "instance") {
+            if (isIosParity) {
+                if (isDefaultPassword) {
+                    item(key = "defaultPwdBanner") {
+                        ReferenceSection {
+                            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                ReferenceSettingsIcon(Icons.Rounded.Lock, iosPalette.warning)
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("正在使用默认密码", color = iosPalette.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("建议前往「账号与应用锁」尽快修改管理员密码。", color = iosPalette.secondaryLabel, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+                item(key = "iosAccount") {
+                    ReferenceSection(header = "账号与实例") {
+                        IosKvRow("实例", activeName)
+                        ReferenceHairline(startInset = 16.dp)
+                        IosKvRow("地址", activeBaseUrl)
+                        ReferenceHairline(startInset = 16.dp)
+                        IosKvRow("账号", activeUsername)
+                        ReferenceHairline(startInset = 16.dp)
+                        IosKvRow("服务端版本", serverVersion ?: "未知")
+                        ReferenceHairline(startInset = 16.dp)
+                        IosSettingsNavRow("切换或管理实例", Icons.Rounded.SwapHoriz, Color(0xFF5856D6), selected = false, onClick = { showServers = true })
+                        ReferenceHairline(startInset = 56.dp)
+                        IosSettingsNavRow("账号与应用锁", Icons.Rounded.Lock, iosPalette.accent, selected = selectedSection == "account", onClick = onOpenAccount)
+                    }
+                }
+                item(key = "iosNotify") {
+                    ReferenceSection(header = "通知与小组件") {
+                        IosSettingsNavRow("时区与通知时段", Icons.Rounded.Schedule, iosPalette.warning, selected = selectedSection == "schedule", onClick = onOpenSchedule)
+                        ReferenceHairline(startInset = 56.dp)
+                        IosSettingsNavRow(
+                            "通知渠道", Icons.AutoMirrored.Rounded.Send, iosPalette.accent,
+                            trailingText = if (enabledNotifierCount > 0) "$enabledNotifierCount 已启用" else null,
+                            selected = selectedSection == "channels", onClick = onOpenChannels,
+                        )
+                        ReferenceHairline(startInset = 56.dp)
+                        IosSettingsNavRow("本地通知与小组件", Icons.Rounded.Notifications, iosPalette.destructive, selected = selectedSection == "local-notify", onClick = onOpenLocalNotify)
+                    }
+                }
+                item(key = "iosAppearance") {
+                    ReferenceSection(header = "外观与导航") {
+                        IosSettingsNavRow("外观与导航", Icons.Rounded.Palette, Color(0xFF1C1C1E), selected = selectedSection == "appearance", onClick = onOpenAppearance)
+                        ReferenceHairline(startInset = 56.dp)
+                        IosSettingsNavRow("玻璃渲染诊断", Icons.Rounded.Tune, Color(0xFF007978), selected = selectedSection == "glass-lab", onClick = onOpenGlassLab)
+                        if (onOpenQaComparison != null) {
+                            ReferenceHairline(startInset = 56.dp)
+                            IosSettingsNavRow("P7 玻璃三版对照（仅 QA）", Icons.Rounded.Tune, iosPalette.accent, selected = false, onClick = onOpenQaComparison)
+                        }
+                    }
+                }
+                item(key = "iosData") {
+                    ReferenceSection(header = "数据与集成") {
+                        IosSettingsNavRow("MCP 与第三方 API", Icons.Rounded.Code, Color(0xFF5856D6), selected = selectedSection == "mcp", onClick = onOpenMcp)
+                        ReferenceHairline(startInset = 56.dp)
+                        IosSettingsNavRow("已归档与回收站", Icons.Rounded.DeleteSweep, Color(0xFF8E8E93), selected = selectedSection == "history", onClick = onOpenArchivedTrash)
+                        ReferenceHairline(startInset = 56.dp)
+                        IosSettingsNavRow("备份与恢复", Icons.Rounded.Backup, iosPalette.positive, selected = selectedSection == "backup", onClick = onOpenBackup)
+                    }
+                }
+                item(key = "iosVersion") {
+                    ReferenceSection(header = "版本") {
+                        IosSettingsNavRow(
+                            "版本与更新", Icons.Rounded.Update, iosPalette.accent,
+                            trailingText = if (updateAvailable) "有更新" else appVersion.substringBefore("-"),
+                            selected = selectedSection == "update", onClick = onOpenUpdate,
+                        )
+                    }
+                }
+                item(key = "iosLogout") {
+                    ReferenceSection {
+                        Box(Modifier.fillMaxWidth().clickable { confirmLogout = true }.padding(horizontal = 16.dp, vertical = 13.dp)) {
+                            Text("退出当前实例", color = iosPalette.destructive, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        }
+                        ReferenceHairline(startInset = 16.dp)
+                        Box(Modifier.fillMaxWidth().clickable { confirmLogoutAll = true }.padding(horizontal = 16.dp, vertical = 13.dp)) {
+                            Text("退出全部实例", color = iosPalette.destructive, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
+            } else {
+                item(key = "instance") {
                 SectionCard(title = "当前实例") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         BrandMark(44.dp)
@@ -254,6 +355,7 @@ fun SettingsHomeScreen(
                     AppButton("退出全部实例", { confirmLogoutAll = true }, Modifier.fillMaxWidth(), secondary = true)
                 }
             }
+            }
             item(key = "footer") {
                 Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("SubsTracker · Kotlin + Jetpack Compose + Miuix", color = colors.tertiaryText, fontSize = 11.sp)
@@ -273,4 +375,43 @@ private fun SettingsRowDivider() {
     androidx.compose.foundation.layout.Box(
         Modifier.fillMaxWidth().padding(start = 46.dp).height(0.5.dp).background(AppTheme.colors.border),
     )
+}
+
+@Composable
+private fun IosKvRow(label: String, value: String) {
+    val palette = IosReferenceTokens.palette(AppTheme.isDark)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = palette.label, fontSize = 15.sp)
+        Spacer(Modifier.width(12.dp))
+        Text(value, color = palette.secondaryLabel, fontSize = 14.sp, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun IosSettingsNavRow(
+    title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    iconBg: Color,
+    trailingText: String? = null,
+    selected: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val palette = IosReferenceTokens.palette(AppTheme.isDark)
+    Row(
+        Modifier.fillMaxWidth()
+            .background(if (selected) palette.sidebarSelectedFill else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ReferenceSettingsIcon(icon, iconBg)
+        Spacer(Modifier.width(12.dp))
+        Text(title, color = if (selected) palette.accent else palette.label, fontSize = 15.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.weight(1f))
+        if (!trailingText.isNullOrBlank()) {
+            Text(trailingText, color = palette.secondaryLabel, fontSize = 13.sp, modifier = Modifier.padding(end = 6.dp))
+        }
+        Icon(Icons.Rounded.ChevronRight, null, tint = palette.tertiaryLabel, modifier = Modifier.size(18.dp))
+    }
 }

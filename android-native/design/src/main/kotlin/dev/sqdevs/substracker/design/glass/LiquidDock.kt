@@ -71,6 +71,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.sqdevs.substracker.design.theme.AppTheme
+import dev.sqdevs.substracker.design.theme.IosReferenceTokens
+import dev.sqdevs.substracker.design.theme.LocalUiExperienceMode
+import dev.sqdevs.substracker.design.theme.UiExperienceMode
 import dev.sqdevs.substracker.domain.logic.GlassSpecResolver
 import dev.sqdevs.substracker.domain.logic.GlassSurfaceRole
 import dev.sqdevs.substracker.domain.model.DockId
@@ -266,7 +269,11 @@ fun LiquidDock(
     )
 
     // Smooth 200ms readability polarity transition for unselected tab labels/icons (BiliPai parity).
+    val uiMode = LocalUiExperienceMode.current
+    val isIosParity = uiMode == UiExperienceMode.IOS_PARITY
+    val iosPalette = IosReferenceTokens.palette(dark)
     val targetUnselectedColor = when {
+        isIosParity -> iosPalette.label
         opticalReady -> if (foregroundDark) Color(0xFF101318).copy(alpha = 0.86f) else Color.White.copy(alpha = 0.86f)
         else -> colors.secondaryText
     }
@@ -351,12 +358,15 @@ fun LiquidDock(
         val indicatorShape = RoundedCornerShape(indicatorHeight / 2)
         lastSlotPx = slotPx
 
-        // Neutral translucent resting pill matching BiliPai; accent remains crisp on selected icon/label.
+        // iOS parity uses soft translucent gray/slate resting pill matching M37/M47;
+        // Native mode retains BiliPai-style neutral resting pill.
         val indicatorTintColor: Color? = when {
             legacyMaterialFallback -> null
+            isIosParity -> iosPalette.dockPillResting
             dark -> Color.White
             else -> Color(0xFF101318)
         }
+        val baseTintColor: Color? = if (isIosParity) iosPalette.dockShellTint else null
 
         Box(
             Modifier
@@ -372,6 +382,7 @@ fun LiquidDock(
                 heightPx = heightPx,
                 radiusPx = heightPx / 2f,
                 spec = specBase,
+                tintColor = baseTintColor,
                 allowRefraction = baseRefractionEnabled,
                 legacyFallback = legacyMaterialFallback,
                 onResolvedPath = { path, _ -> basePath = path },

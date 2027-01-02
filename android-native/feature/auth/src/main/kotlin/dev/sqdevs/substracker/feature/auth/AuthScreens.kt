@@ -1,5 +1,8 @@
 package dev.sqdevs.substracker.feature.auth
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,12 +18,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalDensity
+import dev.sqdevs.substracker.design.theme.LocalUiExperienceMode
+import dev.sqdevs.substracker.design.theme.UiExperienceMode
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -186,11 +194,35 @@ fun LoginScreen(
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(colors.background), contentAlignment = Alignment.TopCenter) {
-        val imeVisible = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+        val density = LocalDensity.current
+        val isIosParity = LocalUiExperienceMode.current == UiExperienceMode.IOS_PARITY
+        val largeFont = density.fontScale >= 1.5f
+        val imeVisible = WindowInsets.ime.getBottom(density) > 0
         val compactBrand = maxHeight < 600.dp
         val hideSubtitle = compactBrand || imeVisible
+        val maxFormW = if (isIosParity && largeFont) 520.dp else 480.dp
+        val brandSizeDp by animateDpAsState(
+            targetValue = when {
+                isIosParity && imeVisible -> 40.dp
+                isIosParity -> 56.dp
+                compactBrand -> 48.dp
+                else -> 76.dp
+            },
+            animationSpec = tween(240),
+            label = "loginBrandSize",
+        )
+        val subtitleAlpha by animateFloatAsState(
+            targetValue = if (hideSubtitle) 0f else 1f,
+            animationSpec = tween(240),
+            label = "loginSubAlpha",
+        )
+        val subtitleShift by animateDpAsState(
+            targetValue = if (hideSubtitle) (-5).dp else 0.dp,
+            animationSpec = tween(240),
+            label = "loginSubShift",
+        )
         Column(
-            Modifier.widthIn(max = 480.dp).fillMaxSize().verticalScroll(rememberScrollState()).imePadding()
+            Modifier.widthIn(max = maxFormW).fillMaxSize().verticalScroll(rememberScrollState()).imePadding()
                 .windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(horizontal = 24.dp, vertical = 16.dp),
         ) {
@@ -210,18 +242,19 @@ fun LoginScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                BrandMark(if (compactBrand) 48.dp else 76.dp)
+                BrandMark(brandSizeDp)
                 Spacer(Modifier.height(if (compactBrand) 8.dp else 14.dp))
                 Text(
                     if (editTargetProfile != null) "编辑实例" else "连接 SubsTracker",
                     color = colors.onBackground, fontSize = if (hideSubtitle) 20.sp else 24.sp, fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                 )
-                if (!hideSubtitle) {
+                if (!hideSubtitle || isIosParity) {
                     Spacer(Modifier.height(4.dp))
                     Text(
                         if (editTargetProfile != null) "更新实例信息和登录凭据" else "登录到你的自托管订阅服务",
                         color = colors.secondaryText, fontSize = 13.sp, textAlign = TextAlign.Center,
+                        modifier = Modifier.offset(y = subtitleShift).alpha(subtitleAlpha),
                     )
                 }
             }
@@ -289,7 +322,7 @@ fun LoginScreen(
                     }
                 }
             }
-            Spacer(Modifier.height(30.dp))
+            Spacer(Modifier.height(48.dp))
         }
     }
 

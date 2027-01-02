@@ -39,6 +39,21 @@ class AppNavigator {
     var scrollToTopTick by mutableIntStateOf(0)
         private set
 
+    // Shared instance/epoch-isolated workspace projection state for iOS 1:1 Phone/Pad parity.
+    // Width changes ONLY re-project columns over this state — never push, select, or resurrect popped items.
+    var selectedSubscriptionId by mutableStateOf<String?>(null)
+    var selectedNotifyLogId by mutableStateOf<String?>(null)
+    var selectedSchedulerLogId by mutableStateOf<String?>(null)
+    var selectedSettingsSection by mutableStateOf("account")
+    var selectedChannelId by mutableStateOf<String?>(null)
+    var inChannelsSublist by mutableStateOf(false)
+    var sidebarVisibleIntent by mutableStateOf(true)
+    var activeDraftId by mutableStateOf<String?>(null)
+    var searchRequestTick by mutableIntStateOf(0)
+        private set
+    fun requestSearch() { searchRequestTick += 1 }
+    fun clearSearchRequest() { searchRequestTick = 0 }
+
     init { reset() }
 
     fun reset() {
@@ -49,6 +64,15 @@ class AppNavigator {
         stacks[DockId.SETTINGS] = mutableStateListOf(AppRoute.Settings)
         currentTab = DockId.SUBSCRIPTIONS
         returnTab = null
+        selectedSubscriptionId = null
+        selectedNotifyLogId = null
+        selectedSchedulerLogId = null
+        selectedSettingsSection = "account"
+        selectedChannelId = null
+        inChannelsSublist = false
+        sidebarVisibleIntent = true
+        activeDraftId = null
+        searchRequestTick = 0
     }
 
     private fun stack(tab: DockId = currentTab): androidx.compose.runtime.snapshots.SnapshotStateList<AppRoute> =
@@ -76,7 +100,12 @@ class AppNavigator {
     fun pop(): Boolean {
         val s = stack()
         if (s.size <= 1) return false
-        s.removeAt(s.lastIndex); return true
+        val removed = s.removeAt(s.lastIndex)
+        // P22 invariant: popping detail explicitly clears selection so widening back to 3-col never resurrects it.
+        if (removed is AppRoute.SubscriptionDetail && selectedSubscriptionId == removed.id) {
+            selectedSubscriptionId = null
+        }
+        return true
     }
     fun popToRoot(tab: DockId = currentTab) {
         val s = stack(tab)
@@ -101,7 +130,13 @@ class AppNavigator {
 
     fun openSubscription(id: String, fromTab: DockId? = null) {
         if (fromTab != null && fromTab != currentTab) currentTab = fromTab
+        if (currentTab == DockId.SUBSCRIPTIONS) selectedSubscriptionId = id
         stack().add(AppRoute.SubscriptionDetail(id))
+    }
+
+    /** Replaces right-pane selection in split mode without growing the back stack (P01/P02). */
+    fun selectSubscriptionInSplit(id: String?) {
+        selectedSubscriptionId = id
     }
 
     /** Applies a validated deep link. Returns true when consumed into navigation. */
