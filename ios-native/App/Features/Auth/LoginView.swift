@@ -24,29 +24,31 @@ private struct LoginBrandHeader: View {
     private struct Phase {
         var expansion: CGFloat
         var space: CGFloat
-        var opacity: CGFloat
+        var visibility: CGFloat
     }
 
     var body: some View {
         let target: CGFloat = compact ? 0 : 1
-        let end = Phase(expansion: target, space: target, opacity: target)
+        let end = Phase(expansion: target, space: target, visibility: target)
         if reduceMotion {
             header(end)
         } else {
             KeyframeAnimator(initialValue: end, trigger: compact) { phase in
                 header(phase)
             } keyframes: { start in
+                // On return, open the slot before moving any of the three elements.
+                // Both expansion and visibility then run on exactly the same frames.
                 KeyframeTrack(\.expansion) {
-                    LinearKeyframe(target, duration: 0.20)
+                    LinearKeyframe(compact ? target : start.expansion, duration: compact ? 0.20 : 0.05)
+                    LinearKeyframe(target, duration: compact ? 0.06 : 0.20)
                 }
-                // Hide before reclaiming space. On return, reserve the line before fading in.
                 KeyframeTrack(\.space) {
-                    LinearKeyframe(compact ? start.space : target, duration: 0.20)
-                    LinearKeyframe(target, duration: 0.06)
+                    LinearKeyframe(compact ? start.space : target, duration: compact ? 0.20 : 0.05)
+                    LinearKeyframe(target, duration: compact ? 0.06 : 0.20)
                 }
-                KeyframeTrack(\.opacity) {
-                    LinearKeyframe(start.opacity, duration: compact ? 0.15 : 0.20)
-                    LinearKeyframe(target, duration: compact ? 0.05 : 0.06)
+                KeyframeTrack(\.visibility) {
+                    LinearKeyframe(start.visibility, duration: compact ? 0.15 : 0.05)
+                    LinearKeyframe(target, duration: compact ? 0.05 : 0.20)
                 }
             }
         }
@@ -55,11 +57,9 @@ private struct LoginBrandHeader: View {
     private func header(_ phase: Phase) -> some View {
         let expansion = smoothStep(phase.expansion)
         let size = 40 + 16 * expansion
-        let opacity = phase.space >= 1 ? phase.opacity : 0
+        let opacity = smoothStep(phase.visibility)
         return VStack(spacing: 0) {
-            BrandAppIconView(size: 56)
-                .scaleEffect(size / 56, anchor: .top)
-                .frame(height: size, alignment: .top)
+            BrandAppIconView(size: size)
                 .padding(.bottom, 4 + 6 * expansion)
 
             Text("登录 SubsTracker")
@@ -114,7 +114,8 @@ struct LoginView: View {
     }
 
     private var brandHeader: some View {
-        let compact = wideLogin && (focusedField != nil || layoutMetrics.windowHeight < 600)
+        // Keyboard-driven height changes must not restart or delay the return animation.
+        let compact = wideLogin && focusedField != nil
         return LoginBrandHeader(compact: compact)
     }
 
