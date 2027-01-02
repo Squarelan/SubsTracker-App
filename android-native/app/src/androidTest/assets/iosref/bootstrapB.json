@@ -1,0 +1,55 @@
+{
+  "success": true,
+  "data": {
+    "version": "3.2.0",
+    "serverTime": "2026-12-28T05:00:00Z",
+    "timezone": "UTC",
+    "config": {
+      "ADMIN_USERNAME": "work",
+      "TIMEZONE": "UTC",
+      "SHOW_LUNAR": false
+    },
+    "categories": [
+      "办公",
+      "主机"
+    ],
+    "subscriptions": [
+      {
+        "id": "sub-shared-1",
+        "name": "B-隔离主机节点",
+        "subscriptionMode": "cycle",
+        "customType": "VPS",
+        "category": "主机",
+        "expiryDate": "2027-01-10T00:00:00Z",
+        "periodValue": 1,
+        "periodUnit": "month",
+        "notes": "实例 B 同 ID 隔离验证",
+        "amount": 9.9,
+        "currency": "USD",
+        "isActive": true,
+        "autoRenew": true,
+        "useLunar": false,
+        "reminderRules": [],
+        "paymentHistory": []
+      },
+      {
+        "id": "sub-b2",
+        "name": "B-团队协作席位",
+        "subscriptionMode": "cycle",
+        "customType": "SaaS",
+        "category": "办公",
+        "expiryDate": "2027-02-01T00:00:00Z",
+        "periodValue": 1,
+        "periodUnit": "month",
+        "notes": "仅实例 B 可见",
+        "amount": 16.0,
+        "currency": "USD",
+        "isActive": true,
+        "autoRenew": true,
+        "useLunar": false,
+        "reminderRules": [],
+        "paymentHistory": []
+      }
+    ]
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "success": true,
+  "data": {
+    "monthlyExpense": {
+      "amount": 25.9,
+      "trend": 0,
+      "trendDirection": "flat"
+    },
+    "yearlyExpense": {
+      "amount": 310.8,
+      "monthlyAverage": 25.9
+    },
+    "recurringExpense": {
+      "monthly": 25.9,
+      "yearly": 310.8,
+      "pricedCount": 2
+    },
+    "exchangeRatesMeta": {
+      "source": "cache",
+      "provider": "ECB",
+      "date": "2026-12-28"
+    },
+    "activeSubscriptions": {
+      "active": 2,
+      "total": 2,
+      "expiringSoon": 0
+    },
+    "recentPayments": [],
+    "upcomingRenewals": [],
+    "expenseByCategory": [
+      {
+        "category": "主机",
+        "amount": 9.9,
+        "percentage": 38
+      },
+      {
+        "category": "办公",
+        "amount": 16.0,
+        "percentage": 62
+      }
+    ],
+    "expenseByType": [
+      {
+        "type": "VPS",
+        "amount": 9.9,
+        "percentage": 38
+      },
+      {
+        "type": "SaaS",
+        "amount": 16.0,
+        "percentage": 62
+      }
+    ],
+    "schedulerStatus": {
+      "status": "ok",
+      "lastRunAt": "2026-12-28T05:00:01Z",
+      "checkedCount": 2,
+      "sentCount": 0
+    },
+    "timezone": "UTC"
+  }
+}

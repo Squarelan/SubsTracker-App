@@ -1,0 +1,367 @@
+{
+  "note": "按用例选择响应。历史页为领域层示例，接入 HTTP 时按 HttpApi.history 实际信封封装。",
+  "detail": {
+    "id": "s1",
+    "name": "示例订阅",
+    "subscriptionMode": "cycle",
+    "revision": 5,
+    "periodUnit": "month",
+    "periodValue": 1,
+    "expiryDate": "2027-01-08",
+    "isActive": true
+  },
+  "staleDetail": {
+    "id": "s1",
+    "name": "示例订阅",
+    "subscriptionMode": "cycle",
+    "revision": 5,
+    "periodUnit": "month",
+    "periodValue": 1,
+    "expiryDate": "2027-01-08",
+    "isActive": true,
+    "reminderRules": []
+  },
+  "bootstrap": {
+    "success": true,
+    "data": {
+      "version": "1.2.3",
+      "serverTime": "2027-01-02T02:00:00Z",
+      "timezone": "Asia/Shanghai",
+      "config": {
+        "TIMEZONE": "Asia/Shanghai"
+      },
+      "categories": [],
+      "subscriptions": [
+        {
+          "id": "s1",
+          "name": "示例订阅",
+          "subscriptionMode": "cycle",
+          "revision": 5,
+          "periodUnit": "month",
+          "periodValue": 1,
+          "expiryDate": "2027-01-08",
+          "isActive": true,
+          "reminderRules": [
+            {
+              "id": "r1",
+              "type": "before_expiry",
+              "value": 6,
+              "unit": "hours",
+              "matchMode": "exact",
+              "isEnabled": false
+            },
+            {
+              "id": "r2",
+              "type": "after_expiry",
+              "value": 0,
+              "unit": "hours",
+              "repeatInterval": 24,
+              "repeatUntil": "acknowledged",
+              "isEnabled": true,
+              "createdAt": "2026-12-31T12:00:00Z",
+              "acknowledgedAt": "2027-01-01T01:00:00Z"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "rules": {
+    "success": true,
+    "rules": [
+      {
+        "id": "r1",
+        "type": "before_expiry",
+        "value": 6,
+        "unit": "hours",
+        "matchMode": "exact",
+        "isEnabled": false
+      },
+      {
+        "id": "r2",
+        "type": "after_expiry",
+        "value": 0,
+        "unit": "hours",
+        "repeatInterval": 24,
+        "repeatUntil": "acknowledged",
+        "isEnabled": true,
+        "createdAt": "2026-12-31T12:00:00Z",
+        "acknowledgedAt": "2027-01-01T01:00:00Z"
+      }
+    ]
+  },
+  "empty": {
+    "success": true,
+    "rules": []
+  },
+  "errors": [
+    {
+      "success": false,
+      "rules": []
+    },
+    {
+      "success": true
+    },
+    {
+      "rules": null
+    },
+    {
+      "rules": [
+        {
+          "id": "r1",
+          "type": "before_expiry",
+          "value": 6,
+          "unit": "hours",
+          "matchMode": "exact",
+          "isEnabled": false
+        },
+        null
+      ]
+    },
+    {
+      "rules": [
+        {
+          "id": "r1",
+          "type": "before_expiry",
+          "value": 6,
+          "unit": "hours",
+          "matchMode": "exact",
+          "isEnabled": false
+        },
+        {
+          "id": "r1",
+          "type": "before_expiry",
+          "value": 6,
+          "unit": "hours",
+          "matchMode": "exact",
+          "isEnabled": false
+        }
+      ]
+    }
+  ],
+  "config": {
+    "TIMEZONE": "Asia/Shanghai",
+    "REMINDER_RULE_TEMPLATES": [
+      {
+        "id": "six",
+        "name": "提前六小时",
+        "rules": [
+          {
+            "type": "before_expiry",
+            "unit": "hours",
+            "value": 6,
+            "matchMode": "exact",
+            "isEnabled": true
+          }
+        ]
+      },
+      {
+        "id": "mix",
+        "name": "混合",
+        "rules": [
+          {
+            "type": "on_expiry",
+            "unit": "days",
+            "value": 0
+          },
+          {
+            "type": "after_expiry",
+            "repeatInterval": 24
+          }
+        ]
+      },
+      {
+        "id": "late",
+        "name": "仅逾期",
+        "rules": [
+          {
+            "type": "after_expiry",
+            "repeatInterval": 24
+          }
+        ]
+      }
+    ]
+  },
+  "envelope": {
+    "success": true,
+    "config": {
+      "TIMEZONE": "Asia/Shanghai",
+      "REMINDER_RULE_TEMPLATES": [
+        {
+          "id": "six",
+          "name": "提前六小时",
+          "rules": [
+            {
+              "type": "before_expiry",
+              "unit": "hours",
+              "value": 6,
+              "matchMode": "exact",
+              "isEnabled": true
+            }
+          ]
+        },
+        {
+          "id": "mix",
+          "name": "混合",
+          "rules": [
+            {
+              "type": "on_expiry",
+              "unit": "days",
+              "value": 0
+            },
+            {
+              "type": "after_expiry",
+              "repeatInterval": 24
+            }
+          ]
+        },
+        {
+          "id": "late",
+          "name": "仅逾期",
+          "rules": [
+            {
+              "type": "after_expiry",
+              "repeatInterval": 24
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "partial": {
+    "TIMEZONE": "Asia/Shanghai",
+    "REMINDER_RULE_TEMPLATES": [
+      {
+        "id": "six",
+        "name": "提前六小时",
+        "rules": [
+          {
+            "type": "before_expiry",
+            "unit": "hours",
+            "value": 6,
+            "matchMode": "exact",
+            "isEnabled": true
+          }
+        ]
+      },
+      {
+        "id": "mix",
+        "name": "混合",
+        "rules": [
+          {
+            "type": "on_expiry",
+            "unit": "days",
+            "value": 0
+          },
+          {
+            "type": "after_expiry",
+            "repeatInterval": 24
+          }
+        ]
+      },
+      {
+        "id": "late",
+        "name": "仅逾期",
+        "rules": [
+          {
+            "type": "after_expiry",
+            "repeatInterval": 24
+          }
+        ]
+      },
+      null
+    ]
+  },
+  "instanceB": {
+    "id": "s1",
+    "name": "另一实例同 ID",
+    "subscriptionMode": "cycle",
+    "revision": 5,
+    "periodUnit": "month",
+    "periodValue": 1,
+    "expiryDate": "2027-01-08",
+    "isActive": true,
+    "reminderRules": [
+      {
+        "id": "b",
+        "type": "on_expiry",
+        "value": 0,
+        "unit": "days"
+      }
+    ]
+  },
+  "pages": [
+    {
+      "success": true,
+      "state": "archived",
+      "items": [
+        {
+          "id": "a1",
+          "name": "archiveda1",
+          "subscriptionMode": "once",
+          "revision": 5,
+          "periodUnit": "month",
+          "periodValue": 1,
+          "expiryDate": "2027-01-08",
+          "isActive": false,
+          "lifecycleState": "archived"
+        }
+      ],
+      "nextCursor": "C1"
+    },
+    {
+      "success": true,
+      "state": "archived",
+      "items": [
+        {
+          "id": "a2",
+          "name": "archiveda2",
+          "subscriptionMode": "once",
+          "revision": 5,
+          "periodUnit": "month",
+          "periodValue": 1,
+          "expiryDate": "2027-01-08",
+          "isActive": false,
+          "lifecycleState": "archived"
+        }
+      ],
+      "nextCursor": "C2"
+    },
+    {
+      "success": true,
+      "state": "archived",
+      "items": [
+        {
+          "id": "a3",
+          "name": "archiveda3",
+          "subscriptionMode": "once",
+          "revision": 5,
+          "periodUnit": "month",
+          "periodValue": 1,
+          "expiryDate": "2027-01-08",
+          "isActive": false,
+          "lifecycleState": "archived"
+        }
+      ],
+      "nextCursor": "C1"
+    },
+    {
+      "success": true,
+      "state": "trashed",
+      "items": [
+        {
+          "id": "t1",
+          "name": "trashedt1",
+          "subscriptionMode": "once",
+          "revision": 5,
+          "periodUnit": "month",
+          "periodValue": 1,
+          "expiryDate": "2027-01-08",
+          "isActive": false,
+          "lifecycleState": "trashed"
+        }
+      ],
+      "nextCursor": null
+    }
+  ]
+}
