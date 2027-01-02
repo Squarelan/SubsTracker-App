@@ -17,47 +17,22 @@ private struct LoginDescriptionSlot: Layout {
     }
 }
 
-private struct LoginBrandHeader: View {
-    let compact: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+private struct LoginBrandHeader: View, Animatable {
+    // 0 = keyboard up, 1 = expanded. Reversing never changes the mapping.
+    var progress: CGFloat
 
-    private struct Phase {
-        var expansion: CGFloat
-        var space: CGFloat
-        var visibility: CGFloat
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
     }
 
     var body: some View {
-        let target: CGFloat = compact ? 0 : 1
-        let end = Phase(expansion: target, space: target, visibility: target)
-        if reduceMotion {
-            header(end)
-        } else {
-            KeyframeAnimator(initialValue: end, trigger: compact) { phase in
-                header(phase)
-            } keyframes: { start in
-                // On return, open the slot before moving any of the three elements.
-                // Both expansion and visibility then run on exactly the same frames.
-                KeyframeTrack(\.expansion) {
-                    LinearKeyframe(compact ? target : start.expansion, duration: compact ? 0.20 : 0.05)
-                    LinearKeyframe(target, duration: compact ? 0.06 : 0.20)
-                }
-                KeyframeTrack(\.space) {
-                    LinearKeyframe(compact ? start.space : target, duration: compact ? 0.20 : 0.05)
-                    LinearKeyframe(target, duration: compact ? 0.06 : 0.20)
-                }
-                KeyframeTrack(\.visibility) {
-                    LinearKeyframe(start.visibility, duration: compact ? 0.15 : 0.05)
-                    LinearKeyframe(target, duration: compact ? 0.05 : 0.20)
-                }
-            }
-        }
-    }
-
-    private func header(_ phase: Phase) -> some View {
-        let expansion = smoothStep(phase.expansion)
+        // The line is transparent whenever its slot is smaller than its full height.
+        let space = smoothStep(progress / 0.20)
+        let movement = (progress - 0.20) / 0.80
+        let expansion = smoothStep(movement)
         let size = 40 + 16 * expansion
-        let opacity = smoothStep(phase.visibility)
+        let opacity = smoothStep(movement / 0.40)
         return VStack(spacing: 0) {
             BrandAppIconView(size: size)
                 .padding(.bottom, 4 + 6 * expansion)
@@ -67,17 +42,17 @@ private struct LoginBrandHeader: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("login_brand_title")
 
-            LoginDescriptionSlot(fraction: smoothStep(phase.space)) {
+            LoginDescriptionSlot(fraction: space) {
                 Text("连接你的自托管实例，数据仅保存在本机与服务端之间")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 10)
-                    .opacity(Double(opacity))
-                    .accessibilityHidden(opacity == 0)
                     .accessibilityIdentifier("login_brand_description")
             }
+            .opacity(Double(opacity))
+            .accessibilityHidden(opacity == 0)
             .clipped()
         }
         .frame(maxWidth: .infinity)
@@ -85,8 +60,9 @@ private struct LoginBrandHeader: View {
         .allowsHitTesting(false)
     }
 
-    private func smoothStep(_ t: CGFloat) -> CGFloat {
-        t * t * (3 - 2 * t)
+    private func smoothStep(_ value: CGFloat) -> CGFloat {
+        let t = min(1, max(0, value))
+        return t * t * (3 - 2 * t)
     }
 }
 
@@ -102,6 +78,7 @@ struct LoginView: View {
     var onLoggedIn: (() -> Void)?
 
     @Environment(\.workspaceLayoutMetrics) private var layoutMetrics
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focusedField: Field?
 
     private enum Field {
@@ -116,7 +93,8 @@ struct LoginView: View {
     private var brandHeader: some View {
         // Keyboard-driven height changes must not restart or delay the return animation.
         let compact = wideLogin && focusedField != nil
-        return LoginBrandHeader(compact: compact)
+        return LoginBrandHeader(progress: compact ? 0 : 1)
+            .animation(reduceMotion ? nil : .linear(duration: 0.25), value: compact)
     }
 
     private var loginButton: some View {
