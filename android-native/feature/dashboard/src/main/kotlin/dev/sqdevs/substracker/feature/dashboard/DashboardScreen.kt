@@ -59,6 +59,7 @@ import dev.sqdevs.substracker.design.components.SectionCard
 import dev.sqdevs.substracker.design.glass.ScreenScaffold
 import dev.sqdevs.substracker.design.glass.TopBarAction
 import dev.sqdevs.substracker.design.glass.ShellChrome
+import dev.sqdevs.substracker.design.glass.rememberScrollCollapse
 import dev.sqdevs.substracker.design.glass.smoothstep
 import dev.sqdevs.substracker.design.theme.AppTheme
 import dev.sqdevs.substracker.domain.logic.DashboardPaymentEntry
@@ -99,9 +100,7 @@ fun DashboardScreen(
     var selectedCategory by rememberSaveable { mutableStateOf<String?>(null) }
     val density = LocalDensity.current
     val collapsePx = with(density) { 72.dp.toPx() }
-    val collapse = remember(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
-        smoothstep(0f, 1f, if (listState.firstVisibleItemIndex > 0) 1f else (listState.firstVisibleItemScrollOffset / collapsePx).coerceIn(0f, 1f))
-    }
+    val collapse = smoothstep(0f, 1f, rememberScrollCollapse(listState, collapsePx))
     LaunchedEffect(chrome.scrollToTopTick) { if (chrome.scrollToTopTick > 0) listState.animateScrollToItem(0) }
     val tz = stats?.timezone?.takeIf { it.isNotBlank() } ?: timezone
 

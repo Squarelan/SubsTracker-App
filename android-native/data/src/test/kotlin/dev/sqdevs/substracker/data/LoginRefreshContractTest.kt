@@ -55,6 +55,10 @@ private class ContractDao : SubsDao {
     override suspend fun putReminderLedger(entity: ReminderLedgerEntity) {}
     override suspend fun reminderLedger(serverId: String) = emptyList<ReminderLedgerEntity>()
     override suspend fun reminderLedgerEntry(key: String) = null
+    override suspend fun claimReminderLedger(key: String, now: Long, staleBefore: Long) = 0
+    override suspend fun completeReminderLedger(key: String, firedAt: Long) = 0
+    override suspend fun releaseReminderLedger(key: String) {}
+    override suspend fun bumpReminderInterval(key: String, value: Long) {}
     override suspend fun putWriteJournal(entity: WriteJournalEntity) {}
     override suspend fun writeJournal(serverId: String) = emptyList<WriteJournalEntity>()
     override suspend fun putMigrationRun(entity: MigrationRunEntity) {}

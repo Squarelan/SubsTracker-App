@@ -95,7 +95,7 @@ class AndroidSchedulerGateway(private val context: Context) : SchedulerGateway {
             alarmManager?.cancel(pi)
             pi.cancel()
         }
-        prefs.edit().putStringSet("alarm_entries", emptySet()).putLong("last_run", System.currentTimeMillis()).apply()
+        prefs.edit().putStringSet("alarm_entries", emptySet()).remove("plan_generation").putLong("last_run", System.currentTimeMillis()).apply()
     }
 
     override suspend fun clearPlan() {
@@ -171,10 +171,10 @@ class AndroidSchedulerGateway(private val context: Context) : SchedulerGateway {
         val now = Instant.now()
         val ledger = graph.dao.reminderLedger(activeId)
         val consumedOnceKeys = ledger.asSequence()
-            .filter { it.key.startsWith("once:") && it.firedAt != null }
+            .filter { it.key.startsWith("once:") && (it.firedAt ?: 0L) > 0L }
             .map { it.key.removePrefix("once:") }.toSet()
         val lastEmittedByIntervalKey = ledger.asSequence()
-            .filter { it.key.startsWith("interval:") && it.firedAt != null }
+            .filter { it.key.startsWith("interval:") && (it.firedAt ?: 0L) > 0L }
             .associate { it.key.removePrefix("interval:") to Instant.ofEpochMilli(it.firedAt!!) }
         val plan = buildLocalReminderPlan(
             subscriptions = bootstrapData.subscriptions,
@@ -188,14 +188,19 @@ class AndroidSchedulerGateway(private val context: Context) : SchedulerGateway {
             lastEmittedByIntervalKey = lastEmittedByIntervalKey,
         )
         cancelPrevious()
+        val planGeneration = java.util.UUID.randomUUID().toString()
+        prefs.edit().putString("plan_generation", planGeneration).apply()
         var scheduled = 0
         val failed = mutableListOf<Int>()
         val newEntries = mutableSetOf<String>()
         val maxCode = 2000
         plan.forEachIndexed { index, reminder ->
             val code = 1000 + (index % maxCode)
+            // Per-occurrence dedupe key: interval rules must never share one ledger key across
+            // 09:00/11:00/13:00 occurrences, otherwise the first delivery swallows the rest.
             val ledgerKey = reminder.onceKey?.let { "once:$it" }
-                ?: reminder.intervalKey?.let { "interval:$it" }
+                ?: reminder.occurrenceKey?.let { "occ:$it" }
+                ?: reminder.intervalKey?.let { "interval:$it|${reminder.scheduledAt.epochSecond}" }
                 ?: "sched:${reminder.serverId ?: ""}|${reminder.subscriptionId}|${reminder.scheduledAt.epochSecond}"
             val intent = Intent(context, ReminderAlarmReceiver::class.java).apply {
                 action = "dev.sqdevs.substracker.REMINDER.${reminder.serverId ?: ""}.${reminder.subscriptionId}.${reminder.ruleId ?: "legacy"}.${reminder.scheduledAt.epochSecond}"
@@ -207,6 +212,9 @@ class AndroidSchedulerGateway(private val context: Context) : SchedulerGateway {
                 putExtra("subscriptionId", reminder.subscriptionId)
                 putExtra("ruleId", reminder.ruleId)
                 putExtra("ledgerKey", ledgerKey)
+                putExtra("planGeneration", planGeneration)
+                putExtra("scheduledAtMillis", reminder.scheduledAt.toEpochMilli())
+                reminder.intervalKey?.let { putExtra("intervalStateKey", "interval:$it") }
                 putExtra("requestCode", code)
             }
             val pi = PendingIntent.getBroadcast(context, code, intent, pendingFlags())
@@ -218,7 +226,7 @@ class AndroidSchedulerGateway(private val context: Context) : SchedulerGateway {
             if (ok) {
                 scheduled++; newEntries += "$code|${intent.action}|${intent.data}"
                 val existing = graph.dao.reminderLedgerEntry(ledgerKey)
-                if (existing?.firedAt == null) {
+                if (existing == null) {
                     graph.dao.putReminderLedger(ReminderLedgerEntity(
                         key = ledgerKey, serverId = activeId, subscriptionId = reminder.subscriptionId,
                         ruleId = reminder.ruleId ?: "legacy", scheduledAt = reminder.scheduledAt.toEpochMilli(),

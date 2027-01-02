@@ -103,7 +103,8 @@ class GlassRenderingTest {
         }
         rule.waitForIdle()
         rule.onNodeWithText("当前渲染路径").assertIsDisplayed()
-        rule.onNodeWithText(env.tier.label).assertIsDisplayed()
+        // Unique tag avoids duplicate FULL matches (path row + background row) on real devices.
+        rule.onNodeWithTag("glass-lab-tier-value").assertIsDisplayed().assertTextContains(env.tier.label, substring = false)
         if (!env.reason.isNullOrBlank()) rule.onNodeWithText(env.reason!!).assertIsDisplayed()
     }
 

@@ -27,8 +27,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +39,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.sqdevs.substracker.design.components.AppButton
@@ -72,6 +77,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.UUID
@@ -124,26 +130,26 @@ fun SubscriptionFormScreen(
         add("cycle"); add("reset"); if (supportsOnce) add("once"); if (supportsLifetime) add("lifetime")
         if (initial != null && initial.subscriptionMode !in this) add(initial.subscriptionMode)
     }
-    var name by remember(serverId, initial?.id) { mutableStateOf(initial?.name ?: "") }
+    var name by rememberSaveable(serverId, initial?.id) { mutableStateOf(initial?.name ?: "") }
     var iconChoice by remember(serverId, initial?.id) { mutableStateOf(initial?.iconState?.icon) }
-    var iconDirty by remember(initial?.id) { mutableStateOf(false) }
-    var businessDirty by remember(initial?.id) { mutableStateOf(false) }
-    var mode by remember(serverId, initial?.id) { mutableStateOf(initial?.subscriptionMode ?: "cycle") }
+    var iconDirty by rememberSaveable(initial?.id) { mutableStateOf(false) }
+    var businessDirty by rememberSaveable(initial?.id) { mutableStateOf(false) }
+    var mode by rememberSaveable(serverId, initial?.id) { mutableStateOf(initial?.subscriptionMode ?: "cycle") }
     var customType by remember(initial?.id) { mutableStateOf(initial?.customType ?: "") }
     var category by remember(initial?.id) { mutableStateOf(initial?.category ?: "") }
-    var startDate by remember(serverId, initial?.id) { mutableStateOf(initial?.startDate?.let { resolveCalendarDay(it, timezone)?.formatted ?: it.take(10) } ?: "") }
-    var expiryDate by remember(serverId, initial?.id) { mutableStateOf(initial?.expiryDay?.takeIf { it.isNotBlank() } ?: initial?.expiryDate?.let { resolveCalendarDay(it, timezone)?.formatted ?: it.take(10) } ?: "") }
-    var periodValueText by remember(initial?.id) { mutableStateOf((initial?.periodValue ?: 1).toString()) }
-    var periodUnit by remember(initial?.id) { mutableStateOf(initial?.periodUnit ?: "month") }
-    var endOfMonth by remember(initial?.id) { mutableStateOf(initial?.endOfMonth ?: false) }
-    var autoRenew by remember(initial?.id) { mutableStateOf(initial?.autoRenew ?: true) }
-    var useLunar by remember(initial?.id) { mutableStateOf(initial?.useLunar ?: false) }
-    var expiryAction by remember(initial?.id) { mutableStateOf(initial?.expiryAction ?: "keep") }
-    var retentionDays by remember(initial?.id) { mutableStateOf(initial?.retentionDays ?: 7) }
-    var amountText by remember(serverId, initial?.id) { mutableStateOf(initial?.amount?.let { if (it % 1.0 == 0.0) it.toLong().toString() else "%.2f".format(it) } ?: "") }
-    var currency by remember(initial?.id) { mutableStateOf(initial?.currency?.uppercase() ?: "CNY") }
-    var isActive by remember(initial?.id) { mutableStateOf(initial?.isActive ?: true) }
-    var notes by remember(initial?.id) { mutableStateOf(initial?.notes ?: "") }
+    var startDate by rememberSaveable(serverId, initial?.id) { mutableStateOf(initial?.startDate?.let { resolveCalendarDay(it, timezone)?.formatted ?: it.take(10) } ?: "") }
+    var expiryDate by rememberSaveable(serverId, initial?.id) { mutableStateOf(initial?.expiryDay?.takeIf { it.isNotBlank() } ?: initial?.expiryDate?.let { resolveCalendarDay(it, timezone)?.formatted ?: it.take(10) } ?: "") }
+    var periodValueText by rememberSaveable(serverId, initial?.id) { mutableStateOf((initial?.periodValue ?: 1).toString()) }
+    var periodUnit by rememberSaveable(serverId, initial?.id) { mutableStateOf(initial?.periodUnit ?: "month") }
+    var endOfMonth by rememberSaveable(serverId, initial?.id) { mutableStateOf(initial?.endOfMonth ?: false) }
+    var autoRenew by rememberSaveable(serverId, initial?.id) { mutableStateOf(initial?.autoRenew ?: true) }
+    var useLunar by rememberSaveable(serverId, initial?.id) { mutableStateOf(initial?.useLunar ?: false) }
+    var expiryAction by rememberSaveable(serverId, initial?.id) { mutableStateOf(initial?.expiryAction ?: "keep") }
+    var retentionDays by rememberSaveable(serverId, initial?.id) { mutableStateOf(initial?.retentionDays ?: 7) }
+    var amountText by rememberSaveable(serverId, initial?.id) { mutableStateOf(initial?.amount?.let { if (it % 1.0 == 0.0) it.toLong().toString() else "%.2f".format(it) } ?: "") }
+    var currency by rememberSaveable(serverId, initial?.id) { mutableStateOf(initial?.currency?.uppercase() ?: "CNY") }
+    var isActive by rememberSaveable(serverId, initial?.id) { mutableStateOf(initial?.isActive ?: true) }
+    var notes by rememberSaveable(serverId, initial?.id) { mutableStateOf(initial?.notes ?: "") }
     var rules by remember(serverId, initial?.id) {
         mutableStateOf(initial?.reminderRules?.map { if (isClone) it.copy(id = "", acknowledgedAt = null, createdAt = null) else it } ?: emptyList())
     }
@@ -157,7 +163,7 @@ fun SubscriptionFormScreen(
     var showDiscard by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var deleteConfirmReason by remember { mutableStateOf<DeleteConfirmReason?>(null) }
-    var deleteConfirmed by remember(serverId, initial?.id) { mutableStateOf(false) }
+    var deleteConfirmed by rememberSaveable(serverId, initial?.id) { mutableStateOf(false) }
     var submitError by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
 
@@ -645,60 +651,181 @@ fun DatePickerDialog(
     val colors = AppTheme.colors
     val parsed = remember(initial) { runCatching { LocalDate.parse(initial.trim()) }.getOrNull() }
     val today = remember(timezone) { runCatching { LocalDate.now(ZoneId.of(timezone)) }.getOrDefault(LocalDate.now()) }
-    var lunarMode by remember { mutableStateOf(false) }
-    var year by remember { mutableStateOf((parsed?.year ?: today.year).toString()) }
-    var month by remember { mutableStateOf((parsed?.monthValue ?: today.monthValue).toString()) }
-    var day by remember { mutableStateOf((parsed?.dayOfMonth ?: today.dayOfMonth).toString()) }
-    var lunarYear by remember { mutableStateOf((parsed?.year ?: today.year).toString()) }
-    var lunarMonth by remember { mutableStateOf("1") }
-    var lunarDay by remember { mutableStateOf("1") }
-    var lunarLeap by remember { mutableStateOf(false) }
+    var lunarMode by rememberSaveable { mutableStateOf(false) }
+    var year by rememberSaveable { mutableStateOf((parsed?.year ?: today.year).toString()) }
+    var month by rememberSaveable { mutableStateOf((parsed?.monthValue ?: today.monthValue).toString()) }
+    var day by rememberSaveable { mutableStateOf((parsed?.dayOfMonth ?: today.dayOfMonth).toString()) }
+    var viewYear by rememberSaveable { mutableIntStateOf(parsed?.year ?: today.year) }
+    var viewMonth by rememberSaveable { mutableIntStateOf(parsed?.monthValue ?: today.monthValue) }
+    var lunarYear by rememberSaveable { mutableStateOf((parsed?.year ?: today.year).toString()) }
+    var lunarMonth by rememberSaveable { mutableStateOf("1") }
+    var lunarDay by rememberSaveable { mutableStateOf("1") }
+    var lunarLeap by rememberSaveable { mutableStateOf(false) }
     val solarCandidate = if (!lunarMode) runCatching { LocalDate.of(year.toInt(), month.toInt(), day.toInt()) }.getOrNull() else runCatching {
         val ly = lunarYear.toInt(); val lm = lunarMonth.toInt(); val ld = lunarDay.toInt()
         LunarCalendar.lunarToSolar(ly, lm, ld, lunarLeap)?.let { LocalDate.of(it.year, it.month, it.day) }
     }.getOrNull()
     val lunarText = solarCandidate?.let { d -> LunarCalendar.solarToLunar(d.year, d.monthValue, d.dayOfMonth)?.fullText }
+    fun syncLunarFromSolar(d: LocalDate) {
+        val l = LunarCalendar.solarToLunar(d.year, d.monthValue, d.dayOfMonth) ?: return
+        lunarYear = l.year.toString(); lunarMonth = l.month.toString(); lunarDay = l.day.toString(); lunarLeap = l.isLeap
+    }
     AppDialog(
-        show = true, title = title, summary = "实例时区：$timezone；公历与农历联动，越界日期会被拒绝，不自动漂移。",
+        show = true, title = title, summary = "实例时区：$timezone；公历与农历可视化选择并联动，越界日期会被拒绝，不自动漂移。",
         confirmText = "确定", dismissText = "取消",
         onConfirm = { val c = solarCandidate; if (c != null) onPick(c) else if (allowEmpty) onPick(null) },
         onDismiss = onDismiss,
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FormChip("公历", !lunarMode) { lunarMode = false }
-            FormChip("农历", lunarMode) { lunarMode = true }
-            if (allowEmpty) FormChip("清空", false) { onPick(null) }
-            FormChip("今天", false) { year = today.year.toString(); month = today.monthValue.toString(); day = today.dayOfMonth.toString() }
-        }
-        Spacer(Modifier.height(10.dp))
-        if (!lunarMode) {
+        Column(Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AppTextField(year, { year = it.filter { c -> c.isDigit() }.take(4) }, "年", Modifier.weight(1.1f))
-                AppTextField(month, { month = it.filter { c -> c.isDigit() }.take(2) }, "月", Modifier.weight(0.8f))
-                AppTextField(day, { day = it.filter { c -> c.isDigit() }.take(2) }, "日", Modifier.weight(0.8f))
-            }
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AppTextField(lunarYear, { lunarYear = it.filter { c -> c.isDigit() }.take(4) }, "农历年", Modifier.weight(1.1f))
-                AppTextField(lunarMonth, { lunarMonth = it.filter { c -> c.isDigit() }.take(2) }, "月", Modifier.weight(0.8f))
-                AppTextField(lunarDay, { lunarDay = it.filter { c -> c.isDigit() }.take(2) }, "日", Modifier.weight(0.8f))
-            }
-            Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                FormChip("闰月", lunarLeap) { lunarLeap = !lunarLeap }
-                val y = lunarYear.toIntOrNull(); val m = lunarMonth.toIntOrNull()
-                if (y != null && m != null && LunarCalendar.leapMonth(y) == m) {
-                    Spacer(Modifier.width(8.dp)); Text("该年 ${m} 月有闰月", color = colors.online, fontSize = 12.sp)
-                } else if (lunarLeap) {
-                    Spacer(Modifier.width(8.dp)); Text("所选月份当年无闰月", color = colors.danger, fontSize = 12.sp)
+                FormChip("公历", !lunarMode) { lunarMode = false }
+                FormChip("农历", lunarMode) {
+                    if (!lunarMode) { solarCandidate?.let { syncLunarFromSolar(it) } ?: syncLunarFromSolar(today) }
+                    lunarMode = true
+                }
+                if (allowEmpty) FormChip("清空", false) { onPick(null) }
+                FormChip("今天", false) {
+                    year = today.year.toString(); month = today.monthValue.toString(); day = today.dayOfMonth.toString()
+                    viewYear = today.year; viewMonth = today.monthValue; syncLunarFromSolar(today)
                 }
             }
-        }
-        Spacer(Modifier.height(8.dp))
-        if (solarCandidate != null) {
-            Text("公历：${solarCandidate} · 农历：${lunarText ?: "超出 1900–2100 支持范围"}", color = colors.onBackground, fontSize = 13.sp)
-        } else {
-            Text(if (lunarMode) "农历日期无效或超出 1900–2100 支持范围" else "请输入有效公历日期", color = colors.danger, fontSize = 13.sp)
+            Spacer(Modifier.height(10.dp))
+            if (!lunarMode) {
+                // Visual solar month grid (tap a day) plus precise text inputs below.
+                val ym = runCatching { YearMonth.of(viewYear, viewMonth) }.getOrNull() ?: YearMonth.from(today)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).clickable {
+                        val prev = ym.minusMonths(1); viewYear = prev.year; viewMonth = prev.monthValue
+                    }.semantics { contentDescription = "上个月" }, contentAlignment = Alignment.Center) {
+                        Text("‹", color = colors.accent, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text("${ym.year} 年 ${ym.monthValue} 月", color = colors.onBackground, fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+                    Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).clickable {
+                        val next = ym.plusMonths(1); viewYear = next.year; viewMonth = next.monthValue
+                    }.semantics { contentDescription = "下个月" }, contentAlignment = Alignment.Center) {
+                        Text("›", color = colors.accent, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Row(Modifier.fillMaxWidth()) {
+                    listOf("一", "二", "三", "四", "五", "六", "日").forEach { w ->
+                        Text(w, color = colors.tertiaryText, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                val leading = LocalDate.of(ym.year, ym.monthValue, 1).dayOfWeek.value - 1
+                val cells: List<Int?> = List(leading) { null } + (1..ym.lengthOfMonth()).toList()
+                cells.chunked(7).forEach { week ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        week.forEach { c ->
+                            if (c == null) Spacer(Modifier.weight(1f).height(38.dp))
+                            else {
+                                val d = runCatching { LocalDate.of(ym.year, ym.monthValue, c) }.getOrNull()
+                                val selected = d != null && d == solarCandidate && year == ym.year.toString() && month == ym.monthValue.toString() && day == c.toString()
+                                Box(
+                                    Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(10.dp))
+                                        .background(if (selected) colors.accent else Color.Transparent)
+                                        .clickable(enabled = d != null) {
+                                            year = ym.year.toString(); month = ym.monthValue.toString(); day = c.toString()
+                                        }
+                                        .semantics { contentDescription = "公历 ${ym.year}-%02d-%02d".format(ym.monthValue, c) },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(c.toString(), color = if (selected) Color.White else colors.onBackground, fontSize = 13.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+                                }
+                            }
+                        }
+                        repeat(7 - week.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppTextField(year, { year = it.filter { ch -> ch.isDigit() }.take(4); it.toIntOrNull()?.let { y -> viewYear = y } }, "年", Modifier.weight(1.1f))
+                    AppTextField(month, { month = it.filter { ch -> ch.isDigit() }.take(2); it.toIntOrNull()?.takeIf { m -> m in 1..12 }?.let { m -> viewMonth = m } }, "月", Modifier.weight(0.8f))
+                    AppTextField(day, { day = it.filter { ch -> ch.isDigit() }.take(2) }, "日", Modifier.weight(0.8f))
+                }
+            } else {
+                // Visual lunar year/month/day grid; selecting any cell resolves through LunarCalendar.
+                val ly = lunarYear.toIntOrNull() ?: today.year
+                val lm = lunarMonth.toIntOrNull() ?: 1
+                val monthNames = listOf("正月","二月","三月","四月","五月","六月","七月","八月","九月","十月","冬月","腊月")
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).clickable {
+                        lunarYear = (ly - 1).coerceIn(1900, 2100).toString()
+                    }.semantics { contentDescription = "上一年" }, contentAlignment = Alignment.Center) {
+                        Text("‹", color = colors.accent, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text("${ly} 年（农历）", color = colors.onBackground, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+                    Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).clickable {
+                        lunarYear = (ly + 1).coerceIn(1900, 2100).toString()
+                    }.semantics { contentDescription = "下一年" }, contentAlignment = Alignment.Center) {
+                        Text("›", color = colors.accent, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    (1..12).forEach { m ->
+                        val label = (if (lunarLeap && LunarCalendar.leapMonth(ly) == m) "闰" else "") + monthNames[m - 1]
+                        FormChip(label, lm == m && lunarLeap == (lunarLeap && LunarCalendar.leapMonth(ly) == m)) {
+                            lunarMonth = m.toString()
+                            if (m != LunarCalendar.leapMonth(ly)) lunarLeap = false
+                            val max = if (lunarLeap) LunarCalendar.leapDays(ly) else LunarCalendar.monthDays(ly, m)
+                            lunarDay = (lunarDay.toIntOrNull() ?: 1).coerceIn(1, max.coerceAtLeast(1)).toString()
+                        }
+                    }
+                    if (LunarCalendar.leapMonth(ly) in 1..12) {
+                        val leapM = LunarCalendar.leapMonth(ly)
+                        FormChip("闰${monthNames[leapM - 1]}", lunarLeap && lm == leapM) {
+                            lunarMonth = leapM.toString(); lunarLeap = true
+                            lunarDay = (lunarDay.toIntOrNull() ?: 1).coerceIn(1, LunarCalendar.leapDays(ly).coerceAtLeast(1)).toString()
+                        }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                val maxDay = if (lunarLeap) LunarCalendar.leapDays(ly) else LunarCalendar.monthDays(ly, lm)
+                val dayNames = listOf("初一","初二","初三","初四","初五","初六","初七","初八","初九","初十","十一","十二","十三","十四","十五","十六","十七","十八","十九","二十","廿一","廿二","廿三","廿四","廿五","廿六","廿七","廿八","廿九","三十")
+                (1..maxDay.coerceAtLeast(1)).toList().chunked(7).forEach { week ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        week.forEach { d ->
+                            val selected = lunarDay == d.toString()
+                            Box(
+                                Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(10.dp))
+                                    .background(if (selected) colors.accent else Color.Transparent)
+                                    .clickable { lunarDay = d.toString() }
+                                    .semantics { contentDescription = "农历 ${lm}月${dayNames[d - 1]}" },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(dayNames[d - 1], color = if (selected) Color.White else colors.onBackground, fontSize = 12.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+                            }
+                        }
+                        repeat(7 - week.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppTextField(lunarYear, { lunarYear = it.filter { ch -> ch.isDigit() }.take(4) }, "农历年", Modifier.weight(1.1f))
+                    AppTextField(lunarMonth, { lunarMonth = it.filter { ch -> ch.isDigit() }.take(2) }, "月", Modifier.weight(0.8f))
+                    AppTextField(lunarDay, { lunarDay = it.filter { ch -> ch.isDigit() }.take(2) }, "日", Modifier.weight(0.8f))
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    FormChip("闰月", lunarLeap) { lunarLeap = !lunarLeap }
+                    val y = lunarYear.toIntOrNull(); val m = lunarMonth.toIntOrNull()
+                    if (y != null && m != null && LunarCalendar.leapMonth(y) == m) {
+                        Spacer(Modifier.width(8.dp)); Text("该年 ${m} 月有闰月", color = colors.online, fontSize = 12.sp)
+                    } else if (lunarLeap) {
+                        Spacer(Modifier.width(8.dp)); Text("所选月份当年无闰月", color = colors.danger, fontSize = 12.sp)
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            if (solarCandidate != null) {
+                Text("公历：${solarCandidate} · 农历：${lunarText ?: "超出 1900–2100 支持范围"}", color = colors.onBackground, fontSize = 13.sp)
+            } else {
+                Text(if (lunarMode) "农历日期无效或超出 1900–2100 支持范围" else "请输入有效公历日期", color = colors.danger, fontSize = 13.sp)
+            }
         }
     }
 }

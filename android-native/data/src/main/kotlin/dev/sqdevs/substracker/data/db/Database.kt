@@ -152,6 +152,20 @@ interface SubsDao {
     @Query("SELECT * FROM reminder_ledger WHERE key = :key")
     suspend fun reminderLedgerEntry(key: String): ReminderLedgerEntity?
 
+    /** Atomically claims an occurrence: firedAt = -1 while in-flight, stale claims can be reclaimed. */
+    @Query("UPDATE reminder_ledger SET firedAt = -1, requestedAt = :now WHERE key = :key AND (firedAt IS NULL OR (firedAt = -1 AND requestedAt < :staleBefore))")
+    suspend fun claimReminderLedger(key: String, now: Long, staleBefore: Long): Int
+
+    @Query("UPDATE reminder_ledger SET firedAt = :firedAt WHERE key = :key AND firedAt = -1")
+    suspend fun completeReminderLedger(key: String, firedAt: Long): Int
+
+    @Query("UPDATE reminder_ledger SET firedAt = NULL WHERE key = :key AND firedAt = -1")
+    suspend fun releaseReminderLedger(key: String)
+
+    /** Interval rules track the last planned occurrence time separately from per-occurrence dedupe keys. */
+    @Query("UPDATE reminder_ledger SET firedAt = CASE WHEN firedAt IS NULL OR firedAt < :value THEN :value ELSE firedAt END WHERE key = :key")
+    suspend fun bumpReminderInterval(key: String, value: Long)
+
     @Upsert
     suspend fun putWriteJournal(entity: WriteJournalEntity)
 

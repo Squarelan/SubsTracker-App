@@ -22,6 +22,8 @@ data class ScheduledLocalReminder(
     val ruleId: String? = null,
     val onceKey: String? = null,
     val intervalKey: String? = null,
+    /** Stable per-occurrence dedupe key: instance, subscription, rule/version, and planned instant. */
+    val occurrenceKey: String? = null,
 )
 
 private data class Slot(val hour: Int, val minute: Int)
@@ -128,11 +130,15 @@ fun buildLocalReminderPlan(
         val key = "$scopeKey#${sub.id}#$epochMinute"
         if (!eventDedupe.add(key)) return
         if (localDayOnceKey != null) onceDayKeys.add(localDayOnceKey)
+        val occurrenceKey = "$scopeKey|${sub.id}|${rule.id}|${sub.expiryDate}|r${sub.revision}|" +
+            "${rule.type}:${rule.value}:${rule.unit}:${rule.matchMode ?: ""}:${rule.repeatInWindow ?: ""}:${rule.repeatInterval ?: 0}|" +
+            "${whenInstant.epochSecond}"
         candidates.add(ScheduledLocalReminder(
             id = deterministicNotificationId(scopeKey, sub.id, epochMinute),
             subscriptionId = sub.id, subscriptionName = sub.name, title = title, body = body,
             scheduledAt = whenInstant, deepLink = buildDeepLink(sub.id, serverId),
             serverId = serverId, ruleId = rule.id, onceKey = localDayOnceKey, intervalKey = intervalKey,
+            occurrenceKey = occurrenceKey,
         ))
     }
 

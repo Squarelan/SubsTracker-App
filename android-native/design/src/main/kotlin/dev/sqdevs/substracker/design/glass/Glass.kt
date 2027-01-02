@@ -7,8 +7,14 @@ import android.graphics.ColorMatrixColorFilter
 import android.graphics.RuntimeShader
 import android.graphics.Shader as AndroidShader
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import android.graphics.Bitmap
+import android.graphics.Rect
+import android.view.PixelCopy
+import android.view.View
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -22,7 +28,9 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -53,6 +61,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -64,6 +73,8 @@ import dev.sqdevs.substracker.domain.logic.GlassSurfaceRole
 import dev.sqdevs.substracker.domain.model.NavigationPreferences
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import top.yukonga.miuix.kmp.shader.isRuntimeShaderSupported
 import kotlin.math.roundToInt
 
@@ -159,6 +170,11 @@ class GlassBackdropSource internal constructor(
     var contentOrigin: Offset by mutableStateOf(Offset.Zero)
     var samplingEpoch by mutableIntStateOf(0)
         private set
+    var samplingValidSamples by mutableIntStateOf(0)
+    var lastSampleDurationMs by mutableLongStateOf(0L)
+    var lastSampleError by mutableStateOf<String?>(null)
+    var lastSampleLuma by mutableStateOf<Float?>(null)
+    var lastSampleAt by mutableLongStateOf(0L)
 
     /** Requests fresh layer recording and sampling after resize, resume, preset or drag changes. */
     fun invalidate() { samplingEpoch++ }
@@ -337,33 +353,90 @@ class GlassReadabilityController(initialDark: Boolean) {
 @Composable
 fun rememberReadabilityController(initialDark: Boolean): GlassReadabilityController = remember { GlassReadabilityController(initialDark) }
 
-private suspend fun sampleContentLuma(layer: GraphicsLayer): Float? {
-    if (Build.VERSION.SDK_INT < 26) return null
-    val image = layer.toImageBitmap()
-    val bitmap = image.asAndroidBitmap()
-    if (bitmap.width <= 0 || bitmap.height <= 0) return null
-    val values = ReadabilityMath.grid(bitmap.width, bitmap.height).mapNotNull { (x, y) ->
-        runCatching {
-            val pixel = bitmap.getPixel(x, y)
-            ReadabilityMath.perceivedLuma(
-                android.graphics.Color.red(pixel) / 255f,
-                android.graphics.Color.green(pixel) / 255f,
-                android.graphics.Color.blue(pixel) / 255f,
-            )
-        }.getOrNull()
+private fun windowOf(view: View): android.view.Window? {
+    var c = view.context
+    while (c is android.content.ContextWrapper) {
+        if (c is android.app.Activity) return c.window
+        c = c.baseContext
     }
-    return ReadabilityMath.trimmedMean(values)
+    return null
+}
+
+data class LumaSampleResult(
+    val luma: Float?,
+    val validSamples: Int,
+    val durationMs: Long,
+    val error: String?,
+)
+
+/** Local low-frequency luma sampling via PixelCopy of a small strip (never full-screen readback). */
+object ReadabilitySampler {
+    suspend fun sampleWindowRegion(
+        view: View, sourceRect: Rect, columns: Int = 8, rows: Int = 4,
+    ): LumaSampleResult {
+        val started = SystemClock.uptimeMillis()
+        if (Build.VERSION.SDK_INT < 26) return LumaSampleResult(null, 0, 0L, "PixelCopy requires API 26")
+        val window = windowOf(view)
+        if (!view.isAttachedToWindow || window == null) {
+            return LumaSampleResult(null, 0, 0L, "window not attached")
+        }
+        val rect = Rect(sourceRect)
+        if (rect.width() <= 0 || rect.height() <= 0) return LumaSampleResult(null, 0, 0L, "empty sample rect")
+        val cols = columns.coerceIn(1, 32)
+        val rws = rows.coerceIn(1, 16)
+        val dest = try {
+            Bitmap.createBitmap(cols, rws, Bitmap.Config.ARGB_8888)
+        } catch (t: Throwable) {
+            return LumaSampleResult(null, 0, SystemClock.uptimeMillis() - started, t.message ?: "bitmap create failed")
+        }
+        return suspendCancellableCoroutine { cont ->
+            try {
+                PixelCopy.request(window, rect, dest, { copyResult ->
+                    val duration = SystemClock.uptimeMillis() - started
+                    if (copyResult != PixelCopy.SUCCESS) {
+                        if (cont.isActive) cont.resume(LumaSampleResult(null, 0, duration, "PixelCopy code $copyResult"))
+                        return@request
+                    }
+                    val values = ArrayList<Float>(cols * rws)
+                    for (y in 0 until dest.height) for (x in 0 until dest.width) {
+                        runCatching {
+                            val p = dest.getPixel(x, y)
+                            values += ReadabilityMath.perceivedLuma(
+                                android.graphics.Color.red(p) / 255f,
+                                android.graphics.Color.green(p) / 255f,
+                                android.graphics.Color.blue(p) / 255f,
+                            )
+                        }.onFailure { err ->
+                            if (cont.isActive) cont.resume(LumaSampleResult(null, values.size, duration, "getPixel: ${err.message}"))
+                            return@request
+                        }
+                    }
+                    val luma = ReadabilityMath.trimmedMean(values)
+                    if (cont.isActive) cont.resume(LumaSampleResult(luma, values.size, duration, if (luma == null) "no valid samples" else null))
+                }, Handler(Looper.getMainLooper()))
+            } catch (t: Throwable) {
+                if (cont.isActive) cont.resume(LumaSampleResult(null, 0, SystemClock.uptimeMillis() - started, t.message ?: t.javaClass.simpleName))
+            }
+        }
+    }
 }
 
 /**
- * Low-frequency content backdrop sampling with hysteresis. Only runs while the backdrop layer is
- * actively recording (FULL/BLUR_ONLY glass); weak devices/tiers keep the theme fallback, and
- * invalidation/lifecycle changes clear the stability window so a single contrast edge cannot flicker.
+ * Samples a small strip just above the dock (local small region, low frequency) with 350ms
+ * settle / 1.5s steady hysteresis. Failures keep the theme fallback and are recorded on the
+ * backdrop source for diagnostics; weak/BASIC tiers never call PixelCopy.
  */
 @Composable
-fun rememberReadabilityDark(source: GlassBackdropSource?, fallbackDark: Boolean): Boolean {
+fun rememberReadabilityDark(
+    source: GlassBackdropSource?,
+    fallbackDark: Boolean,
+    sampleRectProvider: (() -> Rect?)? = null,
+): Boolean {
     val controller = remember(source) { GlassReadabilityController(fallbackDark) }
     var dark by remember(source) { mutableStateOf(fallbackDark) }
+    val view = LocalView.current
+    val density = LocalDensity.current
+    val latestProvider by rememberUpdatedState(sampleRectProvider)
     LaunchedEffect(source, fallbackDark) {
         controller.clear(); dark = fallbackDark
     }
@@ -377,8 +450,29 @@ fun rememberReadabilityDark(source: GlassBackdropSource?, fallbackDark: Boolean)
                 continue
             }
             val now = SystemClock.uptimeMillis()
-            val luma = runCatching { sampleContentLuma(s.layer) }.getOrNull()
-            if (luma != null) dark = controller.update(luma, now)
+            val dockRect = latestProvider?.invoke()
+            val stripH = with(density) { 24.dp.toPx().toInt() }.coerceAtLeast(4)
+            val rect: Rect? = if (dockRect != null && dockRect.width() > 0 && dockRect.top > 0) {
+                val top = (dockRect.top - stripH).coerceAtLeast(0)
+                Rect(dockRect.left.coerceAtLeast(0), top, dockRect.right.coerceAtLeast(1), dockRect.top.coerceAtLeast(top + 1))
+            } else if (view.width > 0 && view.height > 0) {
+                val top = (view.height * 0.62f).toInt().coerceIn(0, view.height - 1)
+                Rect((view.width * 0.1f).toInt(), top, (view.width * 0.9f).toInt(), (top + stripH * 2).coerceAtMost(view.height))
+            } else null
+            if (rect == null) {
+                s.lastSampleError = "no sample rect"
+                s.lastSampleDurationMs = 0L
+                s.lastSampleAt = now
+                delay(1000)
+                continue
+            }
+            val result = ReadabilitySampler.sampleWindowRegion(view, rect)
+            s.samplingValidSamples = result.validSamples
+            s.lastSampleDurationMs = result.durationMs
+            s.lastSampleError = result.error
+            s.lastSampleLuma = result.luma
+            s.lastSampleAt = SystemClock.uptimeMillis()
+            if (result.luma != null) dark = controller.update(result.luma, now)
             delay(if (controller.isSettling) 400 else 1500)
         }
     }

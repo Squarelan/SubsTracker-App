@@ -13,6 +13,7 @@ import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.room.withTransaction
 import dev.sqdevs.substracker.data.db.ReminderLedgerEntity
 import dev.sqdevs.substracker_app.MainActivity
 import dev.sqdevs.substracker_app.NativeWidgetInstaller
@@ -37,19 +38,48 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val app = context.applicationContext as? SubsTrackerApplication
-                if (app != null) {
-                    // Old occurrences must not fire after switching instances, logout, removal or
-                    // subscription deletion: verify active instance and subscription presence.
-                    if (!serverId.isNullOrBlank() && app.graph.profiles.activeServerId() != serverId) return@launch
-                    val subId = subscriptionId
-                    if (!subId.isNullOrBlank()) {
-                        val cached = app.graph.http.cached(serverId ?: app.graph.profiles.activeServerId() ?: "")
-                        if (cached != null && cached.subscriptions.none { it.id == subId }) return@launch
+                val app = context.applicationContext as? SubsTrackerApplication ?: return@launch
+                // Re-validate the whole occurrence before claiming: active instance, live session,
+                // cached subscription still active, effective rule still enabled, and current plan.
+                val effectiveServer = serverId ?: app.graph.profiles.activeServerId()
+                if (effectiveServer.isNullOrBlank() || app.graph.profiles.activeServerId() != effectiveServer) return@launch
+                if (app.graph.sessions.readSession(effectiveServer) == null) return@launch
+                val cached = app.graph.http.cached(effectiveServer) ?: return@launch
+                val sub = subscriptionId?.let { id -> cached.subscriptions.firstOrNull { it.id == id } } ?: return@launch
+                if (!sub.isActive || sub.lifecycleState != "normal") return@launch
+                val effectiveRuleId = ruleId ?: "legacy"
+                val validRule = when {
+                    sub.reminderRules.isNotEmpty() ->
+                        sub.reminderRules.any { it.id == effectiveRuleId && it.isEnabled && it.acknowledgedAt.isNullOrBlank() }
+                    effectiveRuleId == "legacy" || effectiveRuleId == "default" -> true
+                    else -> false
+                }
+                if (!validRule) return@launch
+                val planGeneration = intent.getStringExtra("planGeneration")
+                val currentGeneration = context.getSharedPreferences("native_reminder_plan", Context.MODE_PRIVATE)
+                    .getString("plan_generation", null)
+                if (planGeneration.isNullOrBlank() || currentGeneration.isNullOrBlank() || planGeneration != currentGeneration) return@launch
+                if (ledgerKey.isNullOrBlank()) return@launch
+                val dao = app.graph.dao
+                val db = app.graph.database
+                val now = System.currentTimeMillis()
+                val scheduledAt = intent.getLongExtra("scheduledAtMillis", now)
+                val claimed = db.withTransaction {
+                    val existing = dao.reminderLedgerEntry(ledgerKey)
+                    if (existing?.firedAt != null && existing.firedAt!! > 0L) {
+                        false
+                    } else {
+                        if (existing == null) {
+                            dao.putReminderLedger(ReminderLedgerEntity(
+                                key = ledgerKey, serverId = effectiveServer, subscriptionId = sub.id,
+                                ruleId = effectiveRuleId, scheduledAt = scheduledAt,
+                                requestedAt = now, firedAt = null, planVersion = 1,
+                            ))
+                        }
+                        dao.claimReminderLedger(ledgerKey, now, now - 60_000L) == 1
                     }
                 }
-                val existingLedger = if (app != null && !ledgerKey.isNullOrBlank()) app.graph.dao.reminderLedgerEntry(ledgerKey) else null
-                if (existingLedger?.firedAt != null) return@launch // same occurrence already delivered
+                if (!claimed) return@launch // duplicate/concurrent delivery or already delivered
                 AndroidSchedulerGateway.ensureChannel(context)
                 val uri = runCatching { Uri.parse(deepLink) }.getOrNull() ?: Uri.parse("substracker://dashboard")
                 val open = Intent(Intent.ACTION_VIEW, uri).apply {
@@ -70,19 +100,30 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                     .setContentIntent(pi)
                     .build()
                 val delivered = runCatching {
-                    NotificationManagerCompat.from(context).notify((subscriptionId.hashCode() xor serverId.hashCode()) and 0x7fffffff, notification)
+                    NotificationManagerCompat.from(context).notify((subscriptionId.hashCode() xor effectiveServer.hashCode()) and 0x7fffffff, notification)
                 }.isSuccess
-                // Only record the occurrence as fired after the system accepted the notification,
-                // so a blocked/failed delivery can be retried instead of being silently swallowed.
-                if (delivered && app != null && !ledgerKey.isNullOrBlank()) {
-                    val now = System.currentTimeMillis()
-                    app.graph.dao.putReminderLedger(ReminderLedgerEntity(
-                        key = ledgerKey, serverId = serverId ?: existingLedger?.serverId ?: "",
-                        subscriptionId = subscriptionId ?: existingLedger?.subscriptionId ?: "",
-                        ruleId = ruleId ?: existingLedger?.ruleId ?: "legacy",
-                        scheduledAt = existingLedger?.scheduledAt ?: now, requestedAt = existingLedger?.requestedAt ?: now,
-                        firedAt = now, planVersion = existingLedger?.planVersion ?: 1,
-                    ))
+                if (delivered) {
+                    val deliveredAt = System.currentTimeMillis()
+                    db.withTransaction {
+                        dao.completeReminderLedger(ledgerKey, deliveredAt)
+                        val intervalStateKey = intent.getStringExtra("intervalStateKey")
+                        if (!intervalStateKey.isNullOrBlank()) {
+                            // Separate "last sent occurrence" state for interval throttling; never
+                            // shares the per-occurrence dedupe key.
+                            if (dao.reminderLedgerEntry(intervalStateKey) == null) {
+                                dao.putReminderLedger(ReminderLedgerEntity(
+                                    key = intervalStateKey, serverId = effectiveServer, subscriptionId = sub.id,
+                                    ruleId = effectiveRuleId, scheduledAt = scheduledAt,
+                                    requestedAt = now, firedAt = scheduledAt, planVersion = 1,
+                                ))
+                            } else {
+                                dao.bumpReminderInterval(intervalStateKey, scheduledAt)
+                            }
+                        }
+                    }
+                } else {
+                    // Failed delivery stays retryable: release the claim.
+                    dao.releaseReminderLedger(ledgerKey)
                 }
             } finally { pending.finish() }
         }

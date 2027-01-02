@@ -94,6 +94,24 @@ class ReminderPlannerTest {
         assertTrue(second.isEmpty() || second.all { !it.scheduledAt.isBefore(first.first().scheduledAt.plusSeconds(2 * 3600L)) })
     }
 
+    @Test fun hourlyIntervalOccurrencesHaveDistinctDedupeKeysAndSharedIntervalStateKey() {
+        // 09:00, 11:00, 13:00 Asia/Shanghai after expiry with 2h interval.
+        val rules = listOf(ReminderRule(id = "r", type = "after_expiry", value = 1, unit = "hours", repeatInterval = 2, repeatUntil = "renewed"))
+        val plan = buildLocalReminderPlan(
+            subscriptions = listOf(sub(id = "s1", mode = "cycle", expiry = "2026-12-31", rules = rules)),
+            notificationHours = emptyList(), timezone = "Asia/Shanghai",
+            now = Instant.parse("2026-12-31T23:30:00Z"), // 07:30 Jan 1 Shanghai
+            maxSlots = 3,
+        )
+        assertEquals(3, plan.size)
+        assertEquals(listOf("2027-01-01T01:00:00Z", "2027-01-01T03:00:00Z", "2027-01-01T05:00:00Z"), plan.map { it.scheduledAt.toString() })
+        assertEquals(3, plan.mapNotNull { it.occurrenceKey }.toSet().size)
+        assertTrue(plan.all { it.onceKey == null })
+        assertTrue(plan.all { !it.intervalKey.isNullOrBlank() })
+        assertEquals(1, plan.map { it.intervalKey }.toSet().size)
+        assertTrue(plan.all { !it.occurrenceKey.isNullOrBlank() })
+    }
+
     @Test fun nextAllowedSlotWrapsToNextDayAndRespectsTimezone() {
         // 09:00 already passed at 08:00? no: 08:00 < 09:00 today
         assertEquals("2027-01-01T01:00:00Z", nextAllowedSlot(now, "Asia/Shanghai", listOf("09:00")).toString())

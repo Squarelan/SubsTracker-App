@@ -95,8 +95,14 @@ fun ScreenScaffold(
                 AdaptiveLayout.shouldUseSideRail(maxWidth.value, maxHeight.value)
             val expandedRail = useSideRail && AdaptiveLayout.expandedRail(maxWidth.value)
             val railWidth = if (useSideRail) AdaptiveLayout.sideRailWidthDp(maxWidth.value).dp else 0.dp
+            val scrollCollapse = dockCollapseState.floatValue
+            val hideFactor = if (navPrefs.effectiveScroll == dev.sqdevs.substracker.domain.model.DockScrollMode.HIDE)
+                smoothstep(0.35f, 0.75f, scrollCollapse) else 0f
+            val compactFactor = if (navPrefs.effectiveScroll == dev.sqdevs.substracker.domain.model.DockScrollMode.COMPACT)
+                0.28f * smoothstep(0.25f, 0.75f, scrollCollapse) else 0f
+            val dockBase = navPrefs.height.dp + navPrefs.bottomGap.dp
             val dockHeight = if (showDock && dockItems.isNotEmpty() && !useSideRail)
-                navPrefs.height.dp + navPrefs.bottomGap.dp + navBottom + 6.dp else navBottom
+                dockBase * (1f - compactFactor) * (1f - hideFactor) + navBottom + 6.dp else navBottom
             val contentPadding = if (useSideRail) {
                 PaddingValues(start = railWidth + 28.dp, end = 20.dp, top = baseTop, bottom = navBottom + 16.dp)
             } else {

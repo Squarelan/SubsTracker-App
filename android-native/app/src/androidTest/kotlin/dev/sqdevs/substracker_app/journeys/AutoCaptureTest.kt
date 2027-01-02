@@ -398,7 +398,7 @@ class AutoCaptureTest {
                     profiles = profiles, activeServerId = "srv-a", activeName = "家庭实例",
                     activeBaseUrl = "https://subs.example.test", activeUsername = "admin",
                     lastSyncAt = 1_767_225_600_000, syncing = false, offline = false, serverVersion = "1.2.3",
-                    appVersion = "2.0.0-native.preview.5", lockEnabled = true, updateAvailable = true, chrome = chrome,
+                    appVersion = "2.0.0-native.preview.6", lockEnabled = true, updateAvailable = true, chrome = chrome,
                     onRefresh = {}, onAddInstance = {}, onSwitchInstance = {}, onEditInstance = {}, onRemoveInstance = {},
                     onOpenAccount = {}, onOpenSchedule = {}, onOpenChannels = {}, onOpenMcp = {}, onOpenBackup = {},
                     onOpenLocalNotify = {}, onOpenAppearance = {}, onOpenUpdate = {}, onOpenGlassLab = {},
@@ -442,11 +442,11 @@ class AutoCaptureTest {
                 )
                 "T09-glass" -> GlassLabScreen(chrome = chrome, onBack = {})
                 "T10-update" -> UpdateScreen(
-                    currentVersion = "2.0.0-native.preview.5", currentBuild = 3005, serverVersion = "1.2.3",
+                    currentVersion = "2.0.0-native.preview.6", currentBuild = 3006, serverVersion = "1.2.3",
                     update = UpdateUiState(
                         checking = false,
                         info = AppUpdateInfo(
-                            currentVersion = "2.0.0-native.preview.5", latestVersion = "2.0.0-native.preview.5",
+                            currentVersion = "2.0.0-native.preview.6", latestVersion = "2.0.0-native.preview.6",
                             hasUpdate = true, releaseTitle = "预览版 3", releaseNotes = "修复弹层滚动与签名隔离",
                             assets = listOf(ReleaseAsset("SubsTracker-preview.3-qa.apk", "https://example.test/app.apk", 28_000_000)),
                         ),

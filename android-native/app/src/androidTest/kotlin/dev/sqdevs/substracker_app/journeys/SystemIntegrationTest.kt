@@ -11,6 +11,18 @@ import android.widget.TextView
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.sqdevs.substracker.domain.logic.WidgetSnapshot
 import dev.sqdevs.substracker.domain.model.ServerProfile
+import dev.sqdevs.substracker.domain.model.AuthSession
+import dev.sqdevs.substracker.domain.model.BootstrapData
+import dev.sqdevs.substracker.domain.model.ReminderRule
+import dev.sqdevs.substracker.domain.model.Subscription
+import dev.sqdevs.substracker.data.db.CacheEntity
+import dev.sqdevs.substracker.data.db.ReminderLedgerEntity
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.time.LocalDate
 import dev.sqdevs.substracker.domain.logic.WidgetUpcomingItem
 import dev.sqdevs.substracker_app.NativeWidgetStore
 import dev.sqdevs.substracker_app.R
@@ -97,76 +109,191 @@ class SystemIntegrationTest {
         }
     }
 
-    @Test fun reminderReceiverPostsAndDeduplicatesSameLedgerKey() {
-        val subId = "sub-integration"
-        val serverId = "srv-integration"
-        val ledgerKey = "once:integration-test-key-${System.currentTimeMillis()}"
+    private data class ReminderSeed(val serverId: String, val subId: String, val ruleId: String)
+
+    private fun seedReminderInstance(
+        serverId: String, subActive: Boolean = true, ruleEnabled: Boolean = true,
+    ): ReminderSeed {
         val app = context.applicationContext as SubsTrackerApplication
-        // A04: the occurrence only fires for the currently active instance.
+        val subId = "sub-$serverId"
+        val ruleId = "rule-1"
+        val past = LocalDate.now().minusDays(2).toString()
+        val sub = Subscription(
+            id = subId, name = "Netflix 家庭组", subscriptionMode = "once", customType = "流媒体", category = "影音",
+            expiryDate = past, expiryDay = past, amount = 68.0, currency = "CNY", revision = 3,
+            isActive = subActive,
+            reminderRules = listOf(ReminderRule(id = ruleId, type = "after_expiry", value = 0, unit = "hours", repeatInterval = 2, isEnabled = ruleEnabled)),
+        )
+        val bootstrap = BootstrapData(
+            version = "1.2.3", serverTime = "2027-01-02T00:00:00Z", timezone = "Asia/Shanghai",
+            config = buildJsonObject { put("TIMEZONE", "Asia/Shanghai"); put("NOTIFY_HOURS", JsonArray(emptyList())) },
+            categories = listOf("影音"), subscriptions = listOf(sub),
+        )
+        val json = Json { encodeDefaults = true }.encodeToString(BootstrapData.serializer(), bootstrap)
         runBlocking {
-            app.graph.profiles.upsertProfile(ServerProfile(serverId, "Integration", "https://integration.example.test", "admin"))
+            app.graph.profiles.upsertProfile(ServerProfile(serverId, "Reminder QA", "https://reminder.example.test", "admin"))
             app.graph.profiles.setActive(serverId)
+            app.graph.sessions.saveSession(serverId, AuthSession("token-$serverId", "2099-01-01T00:00:00Z", 999999))
+            app.graph.dao.putCache(CacheEntity(serverId, "bootstrap", json, System.currentTimeMillis()))
         }
-        val intent = Intent(context, ReminderAlarmReceiver::class.java).apply {
-            action = "dev.sqdevs.substracker.INTEGRATION.${System.currentTimeMillis()}"
-            putExtra("title", "续订测试提醒")
-            putExtra("body", "Netflix 家庭组将在 3 天后到期")
-            putExtra("deepLink", "substracker://sub/$subId?serverId=$serverId")
-            putExtra("serverId", serverId)
-            putExtra("subscriptionId", subId)
-            putExtra("ruleId", "rule-1")
-            putExtra("ledgerKey", ledgerKey)
-            putExtra("requestCode", 4242)
+        return ReminderSeed(serverId, subId, ruleId)
+    }
+
+    private fun setPlanGeneration(generation: String) {
+        context.getSharedPreferences("native_reminder_plan", Context.MODE_PRIVATE)
+            .edit().putString("plan_generation", generation).commit()
+    }
+
+    private fun reminderIntent(
+        seed: ReminderSeed, ledgerKey: String, generation: String,
+        scheduledAtMillis: Long = System.currentTimeMillis(), intervalStateKey: String? = null,
+        title: String = "续订测试提醒", requestCode: Int = 4242,
+    ): Intent = Intent(context, ReminderAlarmReceiver::class.java).apply {
+        action = "dev.sqdevs.substracker.REMINDER.${seed.serverId}.${seed.subId}.${seed.ruleId}.$scheduledAtMillis"
+        putExtra("title", title)
+        putExtra("body", "Netflix 家庭组已逾期")
+        putExtra("deepLink", "substracker://sub/${seed.subId}?serverId=${seed.serverId}")
+        putExtra("serverId", seed.serverId)
+        putExtra("subscriptionId", seed.subId)
+        putExtra("ruleId", seed.ruleId)
+        putExtra("ledgerKey", ledgerKey)
+        putExtra("planGeneration", generation)
+        putExtra("scheduledAtMillis", scheduledAtMillis)
+        if (intervalStateKey != null) putExtra("intervalStateKey", intervalStateKey)
+        putExtra("requestCode", requestCode)
+    }
+
+    private fun waitLedger(key: String, timeoutMs: Long = 4000): Long? {
+        val app = context.applicationContext as SubsTrackerApplication
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            val entry = runBlocking { app.graph.dao.reminderLedgerEntry(key) }
+            if ((entry?.firedAt ?: 0L) > 0L) return entry?.firedAt
+            Thread.sleep(60)
         }
+        return null
+    }
+
+    @Test fun reminderReceiverPostsAndDeduplicatesSameLedgerKey() {
+        val app = context.applicationContext as SubsTrackerApplication
+        val seed = seedReminderInstance("srv-dedupe")
+        setPlanGeneration("gen-dedupe-1")
+        val ledgerKey = "occ:${seed.serverId}|${seed.subId}|${seed.ruleId}|r3|${System.currentTimeMillis()}"
+        val scheduled = System.currentTimeMillis()
+        val intent = reminderIntent(seed, ledgerKey, "gen-dedupe-1", scheduled)
         context.sendBroadcast(intent)
-        val id = (subId.hashCode() xor serverId.hashCode()) and 0x7fffffff
+        val id = (seed.subId.hashCode() xor seed.serverId.hashCode()) and 0x7fffffff
         val posted = awaitNotification(id)
         assertNotNull("reminder notification not posted", posted)
         assertEquals("续订测试提醒", posted!!.extras.getString(Notification.EXTRA_TITLE))
         assertTrue(posted.extras.getString(Notification.EXTRA_TEXT)!!.contains("Netflix 家庭组"))
-        var firedAt: Long? = null
-        val deadline = System.currentTimeMillis() + 3000
-        while (System.currentTimeMillis() < deadline) {
-            firedAt = runBlocking { app.graph.dao.reminderLedgerEntry(ledgerKey)?.firedAt }
-            if (firedAt != null) break
-            Thread.sleep(100)
-        }
-        assertNotNull("ledger firedAt not persisted", firedAt)
-        val firstFiredAt = firedAt!!
-        // Replaying the same occurrence must not re-trigger: ledger firedAt stays unchanged.
+        val firstFiredAt = waitLedger(ledgerKey)
+        assertNotNull("ledger firedAt not persisted", firstFiredAt)
+        // Replaying the same occurrence must not re-trigger or change firedAt.
         context.sendBroadcast(intent)
-        Thread.sleep(500)
+        Thread.sleep(400)
         val second = runBlocking { app.graph.dao.reminderLedgerEntry(ledgerKey) }
         assertEquals(firstFiredAt, second?.firedAt)
     }
 
-    @Test fun reminderReceiverDropsOccurrenceAfterSwitchingInstance() {
+    @Test fun intervalOccurrencesAreDedupedPerScheduledTimeAndUpdateIntervalProgress() {
         val app = context.applicationContext as SubsTrackerApplication
-        runBlocking {
-            app.graph.profiles.upsertProfile(ServerProfile("srv-active", "Active", "https://active.example.test", "admin"))
-            app.graph.profiles.setActive("srv-active")
+        val seed = seedReminderInstance("srv-interval")
+        setPlanGeneration("gen-interval-1")
+        val intervalKey = "${seed.serverId}|${seed.subId}|${seed.ruleId}|${LocalDate.now().minusDays(2)}|r3"
+        val intervalStateKey = "interval:$intervalKey"
+        val base = System.currentTimeMillis() - 4 * 3_600_000L
+        val times = listOf(base, base + 2 * 3_600_000L, base + 4 * 3_600_000L)
+        val keys = times.map { t -> "occ:${seed.serverId}|${seed.subId}|${seed.ruleId}|r3|${t / 1000}" }
+        // 3 occurrences x 2 duplicate broadcasts each => exactly three delivered rows.
+        times.forEachIndexed { i, t ->
+            val it = reminderIntent(seed, keys[i], "gen-interval-1", t, intervalStateKey, requestCode = 4260 + i)
+            context.sendBroadcast(it)
+            context.sendBroadcast(it)
         }
-        val ledgerKey = "once:inactive-${System.currentTimeMillis()}"
-        val subId = "sub-inactive"
-        val serverId = "srv-inactive"
-        val intent = Intent(context, ReminderAlarmReceiver::class.java).apply {
-            action = "dev.sqdevs.substracker.INACTIVE.${System.currentTimeMillis()}"
-            putExtra("title", "旧实例提醒")
-            putExtra("body", "不应发送")
-            putExtra("deepLink", "substracker://sub/$subId?serverId=$serverId")
-            putExtra("serverId", serverId)
-            putExtra("subscriptionId", subId)
-            putExtra("ruleId", "rule-1")
-            putExtra("ledgerKey", ledgerKey)
-            putExtra("requestCode", 4243)
+        val deadline = System.currentTimeMillis() + 6000
+        while (System.currentTimeMillis() < deadline) {
+            val fired = runBlocking { keys.map { app.graph.dao.reminderLedgerEntry(it)?.firedAt } }
+            if (fired.all { it != null && it > 0L }) break
+            Thread.sleep(100)
         }
-        context.sendBroadcast(intent)
-        Thread.sleep(800)
-        val id = (subId.hashCode() xor serverId.hashCode()) and 0x7fffffff
+        val all = runBlocking { app.graph.dao.reminderLedger(seed.serverId) }
+        val occRows = all.filter { it.key.startsWith("occ:") }
+        assertEquals("only three occurrences should be delivered", 3, occRows.size)
+        assertTrue(occRows.all { (it.firedAt ?: 0L) > 0L })
+        val intervalRow = runBlocking { app.graph.dao.reminderLedgerEntry(intervalStateKey) }
+        assertNotNull("interval progress row must exist", intervalRow)
+        assertEquals("interval progress tracks the latest planned occurrence", times.last(), intervalRow?.firedAt)
+        val before = occRows.map { it.key to it.firedAt }.toMap()
+        keys.forEach { key -> context.sendBroadcast(reminderIntent(seed, key, "gen-interval-1", times.first(), intervalStateKey, requestCode = 4270)) }
+        Thread.sleep(400)
+        val after = runBlocking { app.graph.dao.reminderLedger(seed.serverId) }.filter { it.key.startsWith("occ:") }.associate { it.key to it.firedAt }
+        assertEquals(before, after)
+    }
+
+    @Test fun reminderReceiverDropsStaleGenerationDisabledRuleInactiveSubscriptionAndOldInstance() {
+        val app = context.applicationContext as SubsTrackerApplication
+        val seed = seedReminderInstance("srv-stale")
+        setPlanGeneration("gen-current")
+        val id = (seed.subId.hashCode() xor seed.serverId.hashCode()) and 0x7fffffff
         val manager = context.getSystemService(NotificationManager::class.java)!!
-        assertNull("stale instance occurrence must not post", manager.activeNotifications.firstOrNull { it.id == id })
-        val ledger = runBlocking { app.graph.dao.reminderLedgerEntry(ledgerKey) }
-        assertNull("dropped occurrence must not mark ledger fired", ledger?.firedAt)
+        manager.cancelAll()
+
+        // 1) stale plan generation (old alarm broadcast arriving late)
+        val staleKey = "occ:stale-gen-${System.currentTimeMillis()}"
+        context.sendBroadcast(reminderIntent(seed, staleKey, "gen-old"))
+        Thread.sleep(350)
+        assertNull(runBlocking { app.graph.dao.reminderLedgerEntry(staleKey)?.firedAt })
+
+        // 2) disabled rule
+        seedReminderInstance("srv-stale", subActive = true, ruleEnabled = false)
+        setPlanGeneration("gen-current")
+        val disabledKey = "occ:disabled-${System.currentTimeMillis()}"
+        context.sendBroadcast(reminderIntent(seed, disabledKey, "gen-current"))
+        Thread.sleep(350)
+        assertNull(runBlocking { app.graph.dao.reminderLedgerEntry(disabledKey)?.firedAt })
+
+        // 3) inactive subscription
+        seedReminderInstance("srv-stale", subActive = false, ruleEnabled = true)
+        setPlanGeneration("gen-current")
+        val inactiveKey = "occ:inactive-${System.currentTimeMillis()}"
+        context.sendBroadcast(reminderIntent(seed, inactiveKey, "gen-current"))
+        Thread.sleep(350)
+        assertNull(runBlocking { app.graph.dao.reminderLedgerEntry(inactiveKey)?.firedAt })
+
+        // 4) occurrence for a different instance than active
+        seedReminderInstance("srv-stale", subActive = true, ruleEnabled = true)
+        runBlocking {
+            app.graph.profiles.upsertProfile(ServerProfile("srv-other", "Other", "https://other.example.test", "admin"))
+            app.graph.profiles.setActive("srv-other")
+        }
+        setPlanGeneration("gen-current")
+        val oldInstanceKey = "occ:old-instance-${System.currentTimeMillis()}"
+        context.sendBroadcast(reminderIntent(seed, oldInstanceKey, "gen-current"))
+        Thread.sleep(350)
+        assertNull(runBlocking { app.graph.dao.reminderLedgerEntry(oldInstanceKey)?.firedAt })
+        assertNull("no stale notification should be posted", manager.activeNotifications.firstOrNull { it.id == id })
+    }
+
+    @Test fun reminderClaimIsAtomicRetryableAndReleasesOnFailure() {
+        val app = context.applicationContext as SubsTrackerApplication
+        val key = "occ:claim-test-${System.currentTimeMillis()}"
+        val now = System.currentTimeMillis()
+        runBlocking {
+            app.graph.dao.putReminderLedger(ReminderLedgerEntity(
+                key = key, serverId = "srv-claim", subscriptionId = "sub-claim", ruleId = "rule-1",
+                scheduledAt = now, requestedAt = now, firedAt = null, planVersion = 1,
+            ))
+            assertEquals(1, app.graph.dao.claimReminderLedger(key, now, now - 60_000))
+            assertEquals("second concurrent claim must fail", 0, app.graph.dao.claimReminderLedger(key, now + 1, now - 60_000))
+            // Simulate failed notification: release claim, retry can claim again.
+            app.graph.dao.releaseReminderLedger(key)
+            assertEquals(1, app.graph.dao.claimReminderLedger(key, now + 2, now - 60_000))
+            // Stale in-flight claim can be reclaimed after the stale window.
+            assertEquals(1, app.graph.dao.claimReminderLedger(key, now + 120_000, now + 60_000))
+            assertEquals(1, app.graph.dao.completeReminderLedger(key, now + 120_001))
+            assertEquals("completed occurrence cannot be claimed again", 0, app.graph.dao.claimReminderLedger(key, now + 300_000, now + 200_000))
+        }
     }
 
     private fun awaitNotification(id: Int): Notification? {

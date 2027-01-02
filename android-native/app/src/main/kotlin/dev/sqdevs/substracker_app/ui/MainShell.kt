@@ -1,5 +1,18 @@
 package dev.sqdevs.substracker_app.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -14,6 +27,8 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,6 +44,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.input.pointer.pointerInput
@@ -39,6 +60,7 @@ import dev.sqdevs.substracker.design.components.EmptyState
 import dev.sqdevs.substracker.design.components.GlassAction
 import androidx.compose.material.icons.rounded.ArrowBack
 import dev.sqdevs.substracker.domain.model.DockId
+import dev.sqdevs.substracker.domain.model.DockSearch
 import dev.sqdevs.substracker.domain.logic.needsExpiredOnceReactivationConfirm
 import dev.sqdevs.substracker.domain.model.SafeConfig
 import dev.sqdevs.substracker.domain.port.ApiResult
@@ -80,6 +102,7 @@ import dev.sqdevs.substracker.design.glass.ShellChrome
 import dev.sqdevs.substracker.design.theme.AppTheme
 import dev.sqdevs.substracker_app.AppUiState
 import dev.sqdevs.substracker_app.activeProfile
+import kotlin.math.roundToInt
 import dev.sqdevs.substracker_app.displayName
 import dev.sqdevs.substracker_app.AppViewModel
 import dev.sqdevs.substracker_app.BuildConfig
@@ -132,6 +155,9 @@ fun MainShell(
     var pendingToggleConfirm by remember {
         mutableStateOf<Triple<dev.sqdevs.substracker.domain.model.Subscription, Boolean, (Boolean, String?) -> Unit>?>(null)
     }
+    var subSearchActive by remember { mutableStateOf(false) }
+    var searchRequestTick by remember { mutableIntStateOf(0) }
+    var dockWindowRect by remember { mutableStateOf(android.graphics.Rect()) }
     fun doToggle(sub: dev.sqdevs.substracker.domain.model.Subscription, active: Boolean, deleteConfirmed: Boolean, cb: (Boolean, String?) -> Unit) {
         vm.toggleSubscription(sub.id, active, deleteConfirmed) { ok, msg ->
             vm.showSnackbar(msg ?: if (ok) (if (active) "已启用订阅" else "已停用订阅") else "状态切换失败")
@@ -274,7 +300,10 @@ fun MainShell(
     }
 
     @Composable
-    fun SubscriptionsListPane(modifier: Modifier, showDock: Boolean, selectedId: String? = null) {
+    fun SubscriptionsListPane(
+        modifier: Modifier, showDock: Boolean, selectedId: String? = null,
+        searchTick: Int = 0, onSearchActive: (Boolean) -> Unit = {},
+    ) {
         Box(modifier) {
             SubscriptionsScreen(
                 subscriptions = subscriptions, categories = categories, timezone = timezone,
@@ -288,6 +317,8 @@ fun MainShell(
                 onOpenHiddenTab = { nav.openHiddenTab(it) },
                 showDock = showDock,
                 selectedId = selectedId,
+                searchRequestTick = searchTick,
+                onSearchActiveChange = onSearchActive,
             )
         }
     }
@@ -324,6 +355,7 @@ fun MainShell(
         }
     }
 
+    LaunchedEffect(route) { if (route != AppRoute.Subscriptions) subSearchActive = false }
     val windowConfig = LocalConfiguration.current
     val useSideRailRoot = AdaptiveLayout.shouldUseSideRail(windowConfig.screenWidthDp.toFloat(), windowConfig.screenHeightDp.toFloat())
     val rootDockRoute = route == AppRoute.Subscriptions || route == AppRoute.Dashboard || route == AppRoute.Logs || route == AppRoute.Settings
@@ -333,7 +365,7 @@ fun MainShell(
         detectGlassEnvironment(context, state.glassEnabled, state.reduceMotion)
     }
     val dockSource = rememberGlassBackdropSource(state.glassEnabled && !state.reduceMotion, dockEnvironment.tier)
-    val adaptiveForegroundDark = rememberReadabilityDark(dockSource, !AppTheme.isDark)
+    val adaptiveForegroundDark = rememberReadabilityDark(dockSource, !AppTheme.isDark) { dockWindowRect.takeIf { it.width() > 0 && it.top > 0 } }
     Box(Modifier.fillMaxSize()) {
     CompositionLocalProvider(
         LocalAppChromeHost provides true,
@@ -405,10 +437,29 @@ fun MainShell(
                 }
             }
         } else {
-    stateHolder.SaveableStateProvider(nav.stateKey + ":" + (state.activeServerId ?: "")) {
-        key(nav.stateKey + ":" + (state.activeServerId ?: "")) {
-            when (route) {
-                AppRoute.Subscriptions -> SubscriptionsListPane(Modifier.fillMaxSize(), showDock = true)
+    AnimatedContent(
+        targetState = route,
+        contentKey = { it.key },
+        modifier = Modifier.fillMaxSize(),
+        transitionSpec = {
+            val enter = fadeIn(tween(200, easing = FastOutSlowInEasing)) +
+                slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { (it * 0.08f).toInt() } +
+                scaleIn(tween(260, easing = FastOutSlowInEasing), initialScale = 0.992f)
+            val exit = fadeOut(tween(140)) +
+                slideOutHorizontally(tween(180, easing = FastOutSlowInEasing)) { -(it * 0.04f).toInt() } +
+                scaleOut(tween(180, easing = FastOutSlowInEasing), targetScale = 0.996f)
+            (enter togetherWith exit).using(SizeTransform(clip = false))
+        },
+        label = "mainRoute",
+    ) { route ->
+        val saveKey = (state.activeServerId ?: "") + ":" + route.key
+        stateHolder.SaveableStateProvider(saveKey) {
+            key(saveKey) {
+                when (route) {
+                AppRoute.Subscriptions -> SubscriptionsListPane(
+                    Modifier.fillMaxSize(), showDock = true,
+                    searchTick = searchRequestTick, onSearchActive = { subSearchActive = it },
+                )
                 AppRoute.Dashboard -> DashboardScreen(
                     stats = state.dashboard, loading = state.dashboardLoading, error = state.dashboardError,
                     timezone = timezone, serverName = serverName, subscriptions = subscriptions, chrome = chrome,
@@ -570,45 +621,89 @@ fun MainShell(
                     },
                 )
                 AppRoute.GlassLab -> GlassLabScreen(chrome = chrome, onBack = { nav.pop() })
+                }
             }
         }
     }
         }
     }
-    // One persistent interactive dock for every route: animates between tabs without being
-    // recreated by page key changes; hidden pages remove pointer/semantics but keep state.
-    val dockVisible = rootDockRoute && !useSideRailRoot
+    // One persistent interactive dock for every route: single composition, interruptible
+    // alpha/offset/height animation, no hit-testing while hidden (moved offscreen + no pointer consumer).
+    val dockVisible = rootDockRoute && !useSideRailRoot && !(nav.currentTab == DockId.SUBSCRIPTIONS && subSearchActive)
     val collapsed = dockCollapseState.floatValue
     val effectiveScroll = state.navPrefs.effectiveScroll
-    val dockCompact = effectiveScroll == dev.sqdevs.substracker.domain.model.DockScrollMode.COMPACT && collapsed > 0.25f
-    val dockHidden = effectiveScroll == dev.sqdevs.substracker.domain.model.DockScrollMode.HIDE && collapsed > 0.35f
-    val persistentPrefs = state.navPrefs.copy(
-        height = if (dockCompact) (state.navPrefs.height * 0.72f).toInt().coerceAtLeast(48) else state.navPrefs.height,
-        sideMargin = if (state.navPrefs.floating) state.navPrefs.sideMargin else 0,
+    val hideTarget = effectiveScroll == dev.sqdevs.substracker.domain.model.DockScrollMode.HIDE && collapsed > 0.35f
+    val compactTarget = effectiveScroll == dev.sqdevs.substracker.domain.model.DockScrollMode.COMPACT && collapsed > 0.25f
+    val dockMotionMs = if (state.reduceMotion) 0 else 200
+    val dockAlpha by animateFloatAsState(if (dockVisible && !hideTarget) 1f else 0f, tween(dockMotionMs), label = "dockAlpha")
+    val dockShift by animateDpAsState(if (dockVisible && !hideTarget) 0.dp else 280.dp, tween(dockMotionMs), label = "dockShift")
+    val dockHeightDp by animateDpAsState(
+        if (compactTarget) (state.navPrefs.height * 0.72f).dp.coerceAtLeast(48.dp) else state.navPrefs.height.dp,
+        tween(dockMotionMs), label = "dockHeight",
+    )
+    val dockInteractive = dockVisible && !hideTarget && dockAlpha > 0.05f
+    val searchPlacement = state.navPrefs.search
+    val positionPrefs = state.navPrefs.copy(
+        height = dockHeightDp.value.roundToInt().coerceAtLeast(48),
         bottomGap = if (state.navPrefs.floating) state.navPrefs.bottomGap else 0,
     )
+    val persistentPrefs = if (searchPlacement == DockSearch.DETACHED) positionPrefs.copy(sideMargin = 0, widthPercent = null)
+        else positionPrefs.copy(sideMargin = if (state.navPrefs.floating) state.navPrefs.sideMargin else 0)
+    val openSearch = {
+        searchRequestTick++
+        if (nav.currentTab != DockId.SUBSCRIPTIONS) nav.selectTab(DockId.SUBSCRIPTIONS)
+    }
     Box(
         Modifier.align(Alignment.BottomCenter)
             .padding(bottom = dockNavBottom + if (state.navPrefs.floating) state.navPrefs.bottomGap.dp else 0.dp)
-            .graphicsLayer { alpha = if (dockVisible && !dockHidden) 1f else 0f }
-            .then(if (dockVisible && !dockHidden) Modifier else Modifier.clearAndSetSemantics {})
-            .pointerInput(dockVisible, dockHidden) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        if (!dockVisible || dockHidden) event.changes.forEach { it.consume() }
-                    }
-                }
-            },
+            .offset { IntOffset(0, dockShift.roundToPx()) }
+            .graphicsLayer { alpha = dockAlpha }
+            .onGloballyPositioned { coords ->
+                val b = coords.boundsInWindow()
+                dockWindowRect = android.graphics.Rect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt())
+            }
+            .then(if (dockInteractive) Modifier else Modifier.clearAndSetSemantics {})
     ) {
         CompositionLocalProvider(LocalBackdropSource provides dockSource) {
-            LiquidDock(
-                items = dockItems, selectedIndex = selectedIdx,
-                onSelect = { idx -> dockItems.getOrNull(idx)?.let { nav.selectTab(it.id) } },
-                onReselect = { idx -> dockItems.getOrNull(idx)?.let { nav.reselectTab(it.id) } },
-                prefs = persistentPrefs,
-            )
-    }
+            if (searchPlacement == DockSearch.DETACHED) {
+                val density = LocalDensity.current
+                val side = if (state.navPrefs.floating) state.navPrefs.sideMargin.dp else 0.dp
+                val screenW = windowConfig.screenWidthDp.dp
+                val totalW = if (state.navPrefs.floating && state.navPrefs.widthPercent != null) {
+                    (screenW - side * 2) * (state.navPrefs.widthPercent!! / 100f)
+                } else screenW - side * 2
+                val gap = if (state.navPrefs.floating) 8.dp else 4.dp
+                Row(
+                    Modifier.width(totalW.coerceAtLeast(120.dp)),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    Box(Modifier.weight(1f)) {
+                        LiquidDock(
+                            items = dockItems, selectedIndex = selectedIdx,
+                            onSelect = { idx -> dockItems.getOrNull(idx)?.let { nav.selectTab(it.id) } },
+                            onReselect = { idx -> dockItems.getOrNull(idx)?.let { nav.reselectTab(it.id) } },
+                            prefs = persistentPrefs,
+                            searchPlacement = DockSearch.DETACHED,
+                            onSearch = openSearch,
+                        )
+                    }
+                    Spacer(Modifier.width(gap))
+                    GlassAction(
+                        Icons.Rounded.Search, "搜索订阅", openSearch,
+                        size = dockHeightDp.coerceIn(44.dp, 52.dp),
+                    )
+                }
+            } else {
+                LiquidDock(
+                    items = dockItems, selectedIndex = selectedIdx,
+                    onSelect = { idx -> dockItems.getOrNull(idx)?.let { nav.selectTab(it.id) } },
+                    onReselect = { idx -> dockItems.getOrNull(idx)?.let { nav.reselectTab(it.id) } },
+                    prefs = persistentPrefs,
+                    searchPlacement = searchPlacement,
+                    onSearch = if (searchPlacement == DockSearch.INLINE) openSearch else null,
+                )
+            }
+        }
     }
     }
     }

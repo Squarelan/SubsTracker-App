@@ -126,7 +126,7 @@ fun GlassLabScreen(chrome: ShellChrome, onBack: () -> Unit) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)
             .padding(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 24.dp)) {
             SectionCard(title = "当前渲染路径") {
-                LabLine("路径", env.tier.label)
+                LabLine("路径", env.tier.label, Modifier.testTag("glass-lab-tier-value"))
                 LabLine("API Level", env.apiLevel.toString())
                 LabLine("设备", env.model)
                 LabLine("目标 FPS", env.targetFps.toString())
@@ -279,10 +279,10 @@ private fun LabBottomTexture(variant: Int, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun LabLine(label: String, value: String) {
+private fun LabLine(label: String, value: String, valueModifier: Modifier = Modifier) {
     val colors = AppTheme.colors
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Text(label, color = colors.secondaryText, fontSize = 12.sp, modifier = Modifier.weight(0.28f))
-        Text(value, color = colors.onBackground, fontSize = 12.sp, modifier = Modifier.weight(0.72f))
+        Text(value, color = colors.onBackground, fontSize = 12.sp, modifier = valueModifier.weight(0.72f))
     }
 }

@@ -58,4 +58,24 @@ class DockDragMathTest {
         // Edge refraction falloff stays continuous (regression guard for Preview4 fix).
         assertEquals(0f, GlassLensMath.displacementPx(47.25f, 47.25f, 36.75f), 0.0001f)
     }
+
+    @Test fun velocityIsTimeSampledAndConsistentAt60And120Hz() {
+        // Same 0.5-slot trajectory over 100ms sampled at 60Hz and 120Hz.
+        fun samples(hz: Int): List<Pair<Long, Float>> {
+            val stepMs = 1000 / hz
+            return (0..100 step stepMs).map { t -> 1_000_000L + t to (t / 100f) * 0.5f }
+        }
+        val v60 = DockDragMath.velocitySlotsPerSecond(samples(60))
+        val v120 = DockDragMath.velocitySlotsPerSecond(samples(120))
+        assertEquals(5f, v60, 0.15f)
+        assertEquals(5f, v120, 0.15f)
+        assertEquals(v60, v120, 0.15f)
+        // Fast reversal uses the recent window only, not the whole gesture.
+        val rev = listOf(0L to 0f, 16L to 0.4f, 32L to 0.8f, 48L to 0.6f, 64L to 0.3f)
+        val rv = DockDragMath.velocitySlotsPerSecond(rev)
+        assertTrue("reversal velocity should be negative, got $rv", rv < -5f)
+        // Duplicate timestamps or a single sample never divide by zero.
+        assertEquals(0f, DockDragMath.velocitySlotsPerSecond(listOf(10L to 0f, 10L to 1f)), 0.0001f)
+        assertEquals(0f, DockDragMath.velocitySlotsPerSecond(emptyList()), 0.0001f)
+    }
 }

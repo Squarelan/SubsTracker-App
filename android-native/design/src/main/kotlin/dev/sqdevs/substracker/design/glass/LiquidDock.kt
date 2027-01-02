@@ -1,8 +1,10 @@
 package dev.sqdevs.substracker.design.glass
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -21,6 +23,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +34,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,6 +67,7 @@ import dev.sqdevs.substracker.domain.logic.GlassSurfaceRole
 import dev.sqdevs.substracker.domain.model.DockId
 import dev.sqdevs.substracker.domain.model.DockLabels
 import dev.sqdevs.substracker.domain.model.DockMotion
+import dev.sqdevs.substracker.domain.model.DockSearch
 import dev.sqdevs.substracker.domain.model.NavigationPreferences
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -84,6 +90,16 @@ object DockDragMath {
         if (count <= 0) 0 else position.roundToInt().coerceIn(0, count - 1)
     fun shouldCommit(previewIndex: Int, selectedIndex: Int): Boolean = previewIndex != selectedIndex
     fun slotCount(count: Int): Int = count.coerceAtLeast(1)
+
+    /** Time-sampled velocity in slots/second over a short recent window; Hz-independent. */
+    fun velocitySlotsPerSecond(samples: List<Pair<Long, Float>>, windowMs: Long = 32L): Float {
+        if (samples.size < 2) return 0f
+        val last = samples.last()
+        val first = samples.firstOrNull { last.first - it.first <= windowMs } ?: samples.first()
+        val dt = (last.first - first.first) / 1000f
+        if (dt < 0.004f) return 0f
+        return ((last.second - first.second) / dt).coerceIn(-40f, 40f)
+    }
 }
 
 @Composable
@@ -95,6 +111,8 @@ fun LiquidDock(
     prefs: NavigationPreferences,
     modifier: Modifier = Modifier,
     lumaEstimate: Float? = null,
+    searchPlacement: DockSearch = DockSearch.TOP,
+    onSearch: (() -> Unit)? = null,
 ) {
     if (items.isEmpty()) return
     val env = LocalGlassEnvironment.current
@@ -122,26 +140,38 @@ fun LiquidDock(
     var dragStartPos by remember { mutableFloatStateOf(selectedIndex.coerceAtLeast(0).toFloat()) }
     var dragAccum by remember { mutableFloatStateOf(0f) }
     var previewIndex by remember { mutableIntStateOf(selectedIndex.coerceAtLeast(0)) }
-    var dragVelocity by remember { mutableFloatStateOf(0f) }
+    var dragVelocity by remember { mutableFloatStateOf(0f) } // slots/second
+    var releaseVelocityPx by remember { mutableFloatStateOf(0f) }
+    var releaseFromDrag by remember { mutableStateOf(false) }
+    var settleTick by remember { mutableIntStateOf(0) }
+    val velocitySamples = remember { mutableListOf<Pair<Long, Float>>() }
+    val settle = remember { Animatable(selectedIndex.coerceAtLeast(0).toFloat()) }
+    val currentSelected by rememberUpdatedState(selectedIndex)
     LaunchedEffect(dragging) { source?.invalidate() }
-    LaunchedEffect(selectedIndex) { if (!dragging) { dragPos = selectedIndex.toFloat(); previewIndex = selectedIndex } }
 
     val pressProgress by animateFloatAsState(
         targetValue = if (dragging || anyPressed) 1f else 0f,
         animationSpec = if (env.reduceMotion || prefs.motion == DockMotion.STATIC) tween(0) else tween(90),
         label = "dockPress",
     )
-    val motionSpec: androidx.compose.animation.core.FiniteAnimationSpec<Float> = when {
-        env.reduceMotion || prefs.motion == DockMotion.STATIC -> tween(0)
-        prefs.motion == DockMotion.BOUNCY -> spring(dampingRatio = 0.55f, stiffness = 420f)
-        else -> spring(dampingRatio = 0.78f, stiffness = 500f)
+    // Release uses a real spring with the time-sampled release velocity, starting from the exact
+    // rendered drag position, so 60/120Hz gestures, reversals and cancellation never jump.
+    LaunchedEffect(dragging, selectedIndex, settleTick) {
+        if (dragging) return@LaunchedEffect
+        if (releaseFromDrag) { settle.snapTo(dragPos); releaseFromDrag = false }
+        val target = selectedIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0)).toFloat()
+        val animSpec: androidx.compose.animation.core.FiniteAnimationSpec<Float> = when {
+            env.reduceMotion || prefs.motion == DockMotion.STATIC -> tween(0)
+            prefs.motion == DockMotion.BOUNCY -> spring(dampingRatio = 0.55f, stiffness = 420f)
+            else -> spring(dampingRatio = 0.78f, stiffness = 500f)
+        }
+        settle.animateTo(target, animSpec, initialVelocity = releaseVelocityPx)
+        releaseVelocityPx = 0f
     }
-    val animatedPos by animateFloatAsState(
-        targetValue = if (dragging) dragPos else selectedIndex.coerceAtLeast(0).toFloat(),
-        animationSpec = if (dragging) tween(0) else motionSpec,
-        label = "dockIndicator",
-    )
-    val indicatorPos = if (dragging) dragPos else animatedPos
+    LaunchedEffect(selectedIndex) {
+        if (!dragging && previewIndex != selectedIndex) previewIndex = selectedIndex
+    }
+    val logicalPos = if (dragging) dragPos else settle.value
     val hasSelection = selectedIndex in items.indices
     val interactionProgress = maxOf(pressProgress, if (dragging) 1f else 0f)
     val specIndicator = GlassSpecResolver.resolve(
@@ -164,9 +194,14 @@ fun LiquidDock(
             maxWidth - sideMargin * 2
         }
         val count = items.size
+        val inlineSearch = searchPlacement == DockSearch.INLINE && onSearch != null
+        val showLabelAll = prefs.labels != DockLabels.ICONS
+        val showIconAll = prefs.labels != DockLabels.TEXT
+        val totalSlots = count + if (inlineSearch) 1 else 0
         val shellHPad = 8.dp
-        // Single source of truth for measured track width: Row inner width divided by slots.
-        val slotWidth: Dp = ((widthDp - shellHPad * 2) / count).coerceAtLeast(1.dp)
+        // Single source of truth for measured track width: Row inner width divided by slots
+        // (inline search occupies one real slot, matching the v1.1.0 dock).
+        val slotWidth: Dp = ((widthDp - shellHPad * 2) / totalSlots.coerceAtLeast(1)).coerceAtLeast(1.dp)
         val slotPx = with(density) { slotWidth.toPx() }.coerceAtLeast(1f)
         val indicatorWidth = (slotWidth - 6.dp).coerceAtLeast(1.dp)
         val indicatorHeight = (heightDp - 10.dp).coerceAtLeast(1.dp)
@@ -174,9 +209,9 @@ fun LiquidDock(
         val heightPx = with(density) { heightDp.toPx() }
         val shellShape = RoundedCornerShape(heightDp / 2)
         val indicatorShape = RoundedCornerShape(indicatorHeight / 2)
-        val effectivePos: Float = if (layoutDirection == LayoutDirection.Rtl && !dragging) {
-            (count - 1 - selectedIndex.coerceIn(0, count - 1)).toFloat()
-        } else indicatorPos
+        val visualPos: Float = if (layoutDirection == LayoutDirection.Rtl) {
+            (count - 1).toFloat() - logicalPos
+        } else logicalPos
 
         Box(
             Modifier
@@ -200,7 +235,7 @@ fun LiquidDock(
                 Box(
                     Modifier
                         .offset {
-                            IntOffset((shellHPad.toPx() + slotPx * effectivePos + 3.dp.toPx()).roundToInt(), 5.dp.roundToPx())
+                            IntOffset((shellHPad.toPx() + slotPx * visualPos + 3.dp.toPx()).roundToInt(), 5.dp.roundToPx())
                         }
                         .width(indicatorWidth)
                         .height(indicatorHeight)
@@ -229,16 +264,19 @@ fun LiquidDock(
                     .fillMaxWidth()
                     .height(heightDp)
                     .padding(horizontal = shellHPad)
-                    .pointerInput(count, prefs.drag, prefs.haptics, slotPx, selectedIndex) {
+                    .pointerInput(count, prefs.drag, prefs.haptics, slotPx, layoutDirection) {
                         if (!prefs.drag || count <= 1) return@pointerInput
                         detectHorizontalDragGestures(
                             onDragStart = {
                                 dragging = true
-                                dragStartPos = selectedIndex.coerceIn(0, count - 1).toFloat()
-                                dragPos = dragStartPos
+                                val start = settle.value.coerceIn(0f, (count - 1).toFloat())
+                                dragStartPos = start
+                                dragPos = start
                                 dragAccum = 0f
-                                previewIndex = selectedIndex.coerceIn(0, count - 1)
+                                previewIndex = currentSelected.coerceIn(0, count - 1)
                                 dragVelocity = 0f
+                                releaseVelocityPx = 0f
+                                velocitySamples.clear()
                             },
                             onHorizontalDrag = { change, amount ->
                                 change.consume()
@@ -246,7 +284,13 @@ fun LiquidDock(
                                 val deltaSlots = (amount * dir) / slotPx
                                 dragAccum += deltaSlots
                                 dragPos = DockDragMath.continuousPosition(dragStartPos, dragAccum, count)
-                                dragVelocity = deltaSlots
+                                val t = change.uptimeMillis
+                                if (velocitySamples.isEmpty()) velocitySamples.add((t - 16L) to dragStartPos)
+                                velocitySamples.add(t to dragPos)
+                                while (velocitySamples.size > 3 && t - velocitySamples.first().first > 100L) {
+                                    velocitySamples.removeAt(0)
+                                }
+                                dragVelocity = DockDragMath.velocitySlotsPerSecond(velocitySamples)
                                 val idx = DockDragMath.previewIndex(dragPos, count)
                                 if (idx != previewIndex) {
                                     previewIndex = idx
@@ -256,21 +300,26 @@ fun LiquidDock(
                                 }
                             },
                             onDragEnd = {
+                                val releaseSlotsPerSec = DockDragMath.velocitySlotsPerSecond(velocitySamples)
                                 dragging = false
                                 dragVelocity = 0f
                                 dragAccum = 0f
-                                if (DockDragMath.shouldCommit(previewIndex, selectedIndex)) {
+                                releaseVelocityPx = releaseSlotsPerSec * slotPx
+                                releaseFromDrag = true
+                                settleTick++
+                                if (DockDragMath.shouldCommit(previewIndex, currentSelected)) {
                                     onSelect(previewIndex) // exactly one commit per gesture
-                                } else {
-                                    dragPos = selectedIndex.toFloat()
                                 }
                             },
                             onDragCancel = {
+                                val releaseSlotsPerSec = DockDragMath.velocitySlotsPerSecond(velocitySamples)
                                 dragging = false
                                 dragVelocity = 0f
                                 dragAccum = 0f
-                                previewIndex = selectedIndex
-                                dragPos = selectedIndex.toFloat()
+                                previewIndex = currentSelected
+                                releaseVelocityPx = releaseSlotsPerSec * slotPx
+                                releaseFromDrag = true
+                                settleTick++
                             },
                         )
                     },
@@ -326,6 +375,31 @@ fun LiquidDock(
                                 fontWeight = if (previewSelected) FontWeight.Bold else FontWeight.Normal,
                                 maxLines = 1, overflow = TextOverflow.Clip,
                             )
+                        }
+                    }
+                }
+                if (inlineSearch) {
+                    val searchColor = when {
+                        opticalReady -> if (foregroundDark) Color(0xFF101318) else Color.White
+                        else -> colors.secondaryText
+                    }
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clickable(role = Role.Button, onClick = { onSearch?.invoke() })
+                            .clearAndSetSemantics {
+                                contentDescription = "搜索订阅"
+                                role = Role.Button
+                                onClick(label = "搜索订阅") { onSearch?.invoke(); true }
+                            },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        if (showIconAll) Icon(Icons.Rounded.Search, null, tint = searchColor, modifier = Modifier.size(if (showLabelAll) 23.dp else 26.dp))
+                        if (showLabelAll) {
+                            Spacer(Modifier.height(2.dp))
+                            Text("搜索", color = searchColor, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Clip)
                         }
                     }
                 }

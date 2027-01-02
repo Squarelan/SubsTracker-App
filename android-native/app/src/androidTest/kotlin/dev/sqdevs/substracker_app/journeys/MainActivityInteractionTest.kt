@@ -112,6 +112,15 @@ class MainActivityInteractionTest {
                     check(device.wait(Until.hasObject(By.textContains("当前实例")), 5000)) { "tablet settings pane not shown" }
                 }
                 if (!largeScreen) {
+                // Detached dock search key opens the active search header (v1.1.0 parity).
+                val detachedSearch = device.wait(Until.findObject(By.desc("搜索订阅")), 3000)
+                check(detachedSearch != null) { "detached search button not found" }
+                detachedSearch.click()
+                check(device.wait(Until.hasObject(By.desc("取消搜索")), 3000)) { "active search header not shown" }
+                device.findObject(By.desc("取消搜索"))?.click()
+                check(device.wait(Until.hasObject(By.textContains("Netflix 家庭组")), 5000)) { "list not restored after search cancel" }
+                device.waitForIdle()
+
                 // Scroll list to exercise compact dock and header collapse, then return.
                 device.swipe(540, 1500, 540, 600, 30)
                 device.waitForIdle(); Thread.sleep(350)
@@ -152,16 +161,6 @@ class MainActivityInteractionTest {
                 subsDock.click()
                 check(device.wait(Until.hasObject(By.textContains("Netflix 家庭组")), 5000)) { "subscriptions not restored" }
                 device.waitForIdle()
-
-                // Filter sheet: include inactive scope then reset to active scope.
-                val filter = device.wait(Until.findObject(By.desc("筛选")), 3000)
-                check(filter != null) { "filter action not found" }
-                filter.click()
-                check(device.wait(Until.hasObject(By.text("筛选与排序")), 3000)) { "filter sheet not shown" }
-                device.findObject(By.text("全部（含已停用）"))?.click()
-                device.waitForIdle(); Thread.sleep(200)
-                device.findObject(By.textStartsWith("应用"))?.click()
-                device.waitForIdle(); Thread.sleep(300)
 
                 // Create form + calculator keypad.
                 val add = device.wait(Until.findObject(By.desc("新建订阅")), 3000)

@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.History
@@ -35,9 +36,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -45,6 +47,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -60,9 +64,11 @@ import dev.sqdevs.substracker.design.components.InfoBanner
 import dev.sqdevs.substracker.design.glass.ScreenScaffold
 import dev.sqdevs.substracker.design.glass.TopBarAction
 import dev.sqdevs.substracker.design.glass.ShellChrome
+import dev.sqdevs.substracker.design.glass.rememberScrollCollapse
 import dev.sqdevs.substracker.design.glass.smoothstep
 import dev.sqdevs.substracker.design.theme.AppTheme
 import dev.sqdevs.substracker.domain.model.Subscription
+import kotlinx.coroutines.delay
 import dev.sqdevs.substracker.domain.model.SubscriptionIconPreference
 import dev.sqdevs.substracker.domain.model.SubscriptionIconState
 import java.time.Instant
@@ -91,11 +97,26 @@ fun SubscriptionsScreen(
     onOpenHiddenTab: (dev.sqdevs.substracker.domain.model.DockId) -> Unit = {},
     showDock: Boolean = true,
     selectedId: String? = null,
+    searchRequestTick: Int = 0,
+    onSearchActiveChange: (Boolean) -> Unit = {},
 ) {
     val layoutDirection = LocalLayoutDirection.current
     val colors = AppTheme.colors
     val listState = rememberLazyListState()
     var query by rememberSaveable { mutableStateOf("") }
+    var searchActive by rememberSaveable { mutableStateOf(false) }
+    val searchFocus = remember { FocusRequester() }
+    LaunchedEffect(searchRequestTick) {
+        if (searchRequestTick > 0) searchActive = true
+    }
+    LaunchedEffect(searchActive) {
+        onSearchActiveChange(searchActive)
+        if (searchActive) {
+            delay(160)
+            runCatching { searchFocus.requestFocus() }
+        }
+    }
+    DisposableEffect(Unit) { onDispose { onSearchActiveChange(false) } }
     var quickName by rememberSaveable { mutableStateOf(SubscriptionQuickFilter.ACTIVE.name) }
     var includeAll by rememberSaveable { mutableStateOf(false) }
     var modeCsv by rememberSaveable { mutableStateOf("") }
@@ -119,7 +140,14 @@ fun SubscriptionsScreen(
         sort = SubscriptionSort.entries.firstOrNull { it.name == sortName } ?: SubscriptionSort.EXPIRY_ASC,
         includeAll = includeAll,
     )
-    val minuteBucket = System.currentTimeMillis() / 60_000L
+    // Active cross-midnight ticker: recompute the minute bucket even if no input/scroll occurs.
+    var minuteBucket by remember { mutableLongStateOf(System.currentTimeMillis() / 60_000L) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(15_000)
+            minuteBucket = System.currentTimeMillis() / 60_000L
+        }
+    }
     val now = Instant.ofEpochMilli(minuteBucket * 60_000L)
     val singleCurrency = remember(subscriptions) { subscriptions.map { it.currency.uppercase() }.distinct().size <= 1 }
     // A24: per-subscription derived model (days/countdown/search text/type/category) is computed
@@ -171,12 +199,7 @@ fun SubscriptionsScreen(
     }
     val density = androidx.compose.ui.platform.LocalDensity.current
     val collapsePx = with(density) { 72.dp.toPx() }
-    val collapseState = remember(listState, collapsePx) {
-        derivedStateOf {
-            smoothstep(0f, 1f, if (listState.firstVisibleItemIndex > 0) 1f else (listState.firstVisibleItemScrollOffset / collapsePx).coerceIn(0f, 1f))
-        }
-    }
-    val collapse = collapseState.value
+    val collapse = smoothstep(0f, 1f, rememberScrollCollapse(listState, collapsePx))
     LaunchedEffect(chrome.scrollToTopTick) {
         if (chrome.scrollToTopTick > 0) listState.animateScrollToItem(0)
     }
@@ -195,10 +218,12 @@ fun SubscriptionsScreen(
         subscriptions.firstOrNull { it.id == entry.key }?.let { Triple(it, conflictLocal!!.second, entry.value) }
     }
 
+    fun exitSearch() { searchActive = false; query = "" }
     ScreenScaffold(
-        title = "订阅",
-        subtitle = syncText,
-        collapse = collapse,
+        title = if (searchActive) "搜索订阅" else "订阅",
+        subtitle = if (searchActive) "实时结果 · ${matches.size} 项" else syncText,
+        collapse = if (searchActive) 1f else collapse,
+        largeTitle = !searchActive,
         glassEnabled = chrome.glassEnabled,
         reduceMotion = chrome.reduceMotion,
         showDock = showDock,
@@ -207,10 +232,11 @@ fun SubscriptionsScreen(
         onDockSelect = chrome.onDockSelect,
         onDockReselect = chrome.onDockReselect,
         navPrefs = chrome.prefs,
+        onBack = if (searchActive) ({ exitSearch() }) else null,
+        navigationIcon = if (searchActive) {
+            { GlassAction(Icons.Rounded.ArrowBack, "取消搜索", { exitSearch() }) }
+        } else null,
         actions = buildList {
-            if (chrome.prefs.search.name == "DETACHED") {
-                add(TopBarAction(Icons.Rounded.Search, "搜索", { showSearchSheet = true }, secondary = true))
-            }
             add(TopBarAction(Icons.Rounded.FilterList, "筛选", { showFilter = true }, badge = if (filter.activeCount > 0) filter.activeCount.toString() else null, secondary = true))
             add(TopBarAction(Icons.Rounded.Add, "新建订阅", onAdd, accent = true))
             add(TopBarAction(Icons.Rounded.MoreHoriz, "更多", { showMore = true }, secondary = true))
@@ -326,10 +352,16 @@ fun SubscriptionsScreen(
             contentPadding = PaddingValues(start = padding.calculateStartPadding(layoutDirection), end = padding.calculateEndPadding(layoutDirection), top = 0.dp, bottom = padding.calculateBottomPadding()),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            if (chrome.prefs.search.name == "TOP") {
-                item(key = "searchTop") { SubscriptionSearchField(query, { query = it }) }
+            if (searchActive || chrome.prefs.search.name == "TOP") {
+                item(key = "searchTop") {
+                    SubscriptionSearchField(
+                        query, { query = it },
+                        focusRequester = if (searchActive) searchFocus else null,
+                        modifier = Modifier.padding(vertical = if (searchActive) 6.dp else 0.dp),
+                    )
+                }
             }
-            if (chrome.prefs.search.name == "DETACHED" && query.isNotBlank()) {
+            if (!searchActive && chrome.prefs.search.name == "DETACHED" && query.isNotBlank()) {
                 item(key = "searchSummary") {
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.cardSurface).padding(12.dp),
@@ -347,7 +379,7 @@ fun SubscriptionsScreen(
                     else InfoBanner(syncError ?: "当前离线，显示上次同步的缓存数据；写操作需要网络", warning = true)
                 }
             }
-            item(key = "quick") {
+            if (!searchActive) item(key = "quick") {
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = 8.dp).horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -366,9 +398,9 @@ fun SubscriptionsScreen(
                     }
                 }
             }
-            if (chrome.prefs.search.name == "INLINE") {
-                item(key = "searchInline") { SubscriptionSearchField(query, { query = it }) }
-            }
+            // INLINE/DETACHED search entry lives in the dock (v1.1.0); the list field is only
+            // shown during the active search state or TOP mode.
+
             if (subscriptions.isEmpty()) {
                 item(key = "empty") { EmptyState("还没有订阅", "点击右上角 + 创建第一条订阅，或从服务器实例同步。", "新建订阅", onAdd) }
             } else if (matches.isEmpty()) {
@@ -421,9 +453,15 @@ private data class SubscriptionRowModel(
 )
 
 @Composable
-private fun SubscriptionSearchField(query: String, onChange: (String) -> Unit) {
+private fun SubscriptionSearchField(
+    query: String,
+    onChange: (String) -> Unit,
+    focusRequester: FocusRequester? = null,
+    modifier: Modifier = Modifier,
+) {
     val colors = AppTheme.colors
-    AppTextField(query, onChange, "搜索名称、类型、分类或备注", Modifier.fillMaxWidth(),
+    val fieldModifier = if (focusRequester != null) modifier.fillMaxWidth().focusRequester(focusRequester) else modifier.fillMaxWidth()
+    AppTextField(query, onChange, "搜索名称、类型、分类或备注", fieldModifier,
         trailing = if (query.isNotEmpty()) {
             { androidx.compose.material3.Icon(Icons.Rounded.Close, "清空搜索", tint = colors.secondaryText,
                 modifier = Modifier.clickable { onChange("") }.padding(8.dp).size(20.dp)) }

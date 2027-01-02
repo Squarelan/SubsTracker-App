@@ -59,10 +59,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     // Instance/session generation: every switch/login/logout/removal increments it so late
     // responses from an old server can never write state, caches, widgets or 401 handling.
     private var instanceEpoch = 0L
+    private var refreshSeq = 0L
+    private var dashboardSeq = 0L
     private val restoreMutations = mutableMapOf<String, String>()
-    private fun bumpEpoch() { instanceEpoch++ }
+    private fun bumpEpoch() { instanceEpoch++; refreshSeq++ }
     private fun isCurrent(serverId: String?, epoch: Long): Boolean =
         epoch == instanceEpoch && _state.value.activeServerId == serverId
+    private fun isRefreshCurrent(serverId: String?, epoch: Long, seq: Long): Boolean =
+        seq == refreshSeq && isCurrent(serverId, epoch)
 
     init {
         viewModelScope.launch {
@@ -360,6 +364,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun login(name: String, baseUrl: String, username: String, password: String, editingProfileId: String? = null) {
         if (_state.value.loginBusy) return
+        val loginEpoch = instanceEpoch
         val normalized = ServerProfile.normalizeBaseUrl(baseUrl)
         if (normalized.isBlank()) {
             _state.update { it.copy(loginError = "请输入有效的服务器地址") }; return
@@ -368,6 +373,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             when (val result = graph.http.login(normalized, username, password)) {
                 is ApiResult.Success -> {
+                    // A late login for an old session/instance must not save credentials or switch
+                    // the active profile after the user switched/logged out/edited in the meantime.
+                    if (loginEpoch != instanceEpoch) return@launch
                     val oldActive = graph.profiles.activeServerId()
                     val allProfiles = graph.profiles.profiles()
                     val duplicate = allProfiles.firstOrNull {
@@ -387,12 +395,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         baseUrl = normalized, username = username.trim(),
                         lastSyncedAt = existing?.lastSyncedAt?.takeIf { sameIdentity },
                     )
+                    if (loginEpoch != instanceEpoch) return@launch
                     // Persist credentials only for the new identity partition and verify the
                     // encrypted read-back before switching the active profile/session.
                     if (!graph.sessions.saveSession(newId, result.value)) {
                         _state.update { it.copy(loginBusy = false, loginError = "会话安全保存失败，请重新认证") }
                         return@launch
                     }
+                    if (loginEpoch != instanceEpoch) return@launch
                     graph.profiles.upsertProfile(profile)
                     if (existing != null && existing.id != newId) {
                         graph.sessions.clearSession(existing.id)
@@ -421,6 +431,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 else -> {
+                    if (loginEpoch != instanceEpoch) return@launch
                     val msg = result.messageOrNull() ?: when (result) {
                         ApiResult.Offline -> "网络连接失败，请检查服务器地址与网络状态"
                         ApiResult.Unauthenticated -> "用户名或密码错误"
@@ -489,7 +500,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         bootstrap = cached, dashboard = null, pendingIcons = emptyMap(), iconConflicts = emptyMap(),
                         syncing = false, dashboardLoading = false, syncError = null, serverVersion = null,
                         phase = if (session != null) StartupPhase.READY else StartupPhase.NEED_LOGIN,
-                        loginVisible = session == null,
+                        loginVisible = session == null, loginBusy = false,
                         loginPrefill = if (session == null) next?.let { p -> LoginPrefill(p.id, p.name, p.baseUrl, p.username, false, true) } else null)
                 }
                 if (session != null) loadActive()
@@ -516,7 +527,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     dashboardLoading = false, syncing = false, pendingIcons = pending, iconConflicts = emptyMap(),
                     serverVersion = null, syncError = null, offline = false,
                     phase = if (session != null) StartupPhase.READY else StartupPhase.NEED_LOGIN,
-                    loginVisible = session == null, loginError = null,
+                    loginVisible = session == null, loginError = null, loginBusy = false,
                     loginPrefill = if (session == null) LoginPrefill(profileId, p.name, p.baseUrl, p.username, false, true) else null)
             }
             if (session != null) loadActive()
@@ -533,6 +544,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             NativeWidgetInstaller.updateAll(getApplication())
             if (active != null) graph.http.logout(active)
             _state.update { it.copy(hasSession = false, phase = StartupPhase.NEED_LOGIN, loginVisible = true,
+                loginBusy = false, loginError = null,
                 bootstrap = null, dashboard = null, syncing = false, dashboardLoading = false,
                 pendingIcons = emptyMap(), iconConflicts = emptyMap(), serverVersion = null,
                 syncError = null, pendingDeepLink = it.pendingDeepLink,
@@ -548,6 +560,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             NativeWidgetInstaller.updateAll(getApplication())
             _state.value.profiles.forEach { graph.sessions.clearSession(it.id) }
             _state.update { it.copy(hasSession = false, phase = StartupPhase.NEED_LOGIN, loginVisible = true,
+                loginBusy = false, loginError = null,
                 bootstrap = null, dashboard = null, syncing = false, dashboardLoading = false,
                 pendingIcons = emptyMap(), iconConflicts = emptyMap(), serverVersion = null,
                 syncError = null,
@@ -570,33 +583,39 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (!_state.value.hasSession) return
         val active = _state.value.activeServerId ?: return
         val epoch = instanceEpoch
+        val seq = ++refreshSeq
         viewModelScope.launch {
+            if (!isRefreshCurrent(active, epoch, seq)) return@launch
             _state.update { it.copy(syncing = true, syncError = null) }
             val bootstrapJob = async { runCatching { graph.http.fetchBootstrap(active) } }
             val dashboardJob = async { runCatching { graph.http.fetchDashboard(active) } }
             val b = bootstrapJob.await().getOrNull()
-            if (!isCurrent(active, epoch)) return@launch
+            if (!isRefreshCurrent(active, epoch, seq)) return@launch
             when (b) {
                 is ApiResult.Success -> {
-                    if (!isCurrent(active, epoch)) return@launch
                     graph.http.saveCache(active, b.value)
+                    if (!isRefreshCurrent(active, epoch, seq)) return@launch
                     val profile = graph.profiles.profiles().firstOrNull { it.id == active }
                     if (profile != null) {
                         val now = Instant.now().toString()
                         graph.profiles.upsertProfile(profile.copy(lastSyncedAt = now))
+                        if (!isRefreshCurrent(active, epoch, seq)) return@launch
                         _state.update { it.copy(profiles = graph.profiles.profiles(), lastSyncAt = System.currentTimeMillis()) }
                     }
+                    if (!isRefreshCurrent(active, epoch, seq)) return@launch
                     _state.update {
                         it.copy(bootstrap = b.value, offline = false, syncing = false, syncError = null,
                             configRevision = it.configRevision + 1)
                     }
                     // version check in parallel is cheap; failures keep last known.
                     val version = runCatching { graph.http.checkVersion(active) }.getOrNull()
-                    if (version is ApiResult.Success && isCurrent(active, epoch)) _state.update { it.copy(serverVersion = version.value) }
-                    flushIconOutbox(active, epoch)
+                    if (version is ApiResult.Success && isRefreshCurrent(active, epoch, seq)) {
+                        _state.update { it.copy(serverVersion = version.value) }
+                    }
+                    if (isRefreshCurrent(active, epoch, seq)) flushIconOutbox(active, epoch)
                 }
                 ApiResult.Unauthenticated -> {
-                    if (!isCurrent(active, epoch)) return@launch
+                    if (!isRefreshCurrent(active, epoch, seq)) return@launch
                     graph.sessions.clearSession(active)
                     _state.update {
                         it.copy(hasSession = false, phase = StartupPhase.NEED_LOGIN, loginVisible = true, syncing = false,
@@ -605,20 +624,30 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     return@launch
                 }
-                ApiResult.Offline -> _state.update { it.copy(syncing = false, offline = true, syncError = "网络连接失败，已显示缓存数据") }
-                null -> _state.update { it.copy(syncing = false, offline = true, syncError = "网络连接失败，已显示缓存数据") }
-                else -> _state.update {
-                    it.copy(syncing = false, syncError = (b as? ApiResult<*>)?.messageOrNull() ?: "同步失败，已保留缓存数据")
+                ApiResult.Offline -> {
+                    if (!isRefreshCurrent(active, epoch, seq)) return@launch
+                    _state.update { it.copy(syncing = false, offline = true, syncError = "网络连接失败，已显示缓存数据") }
+                }
+                null -> {
+                    if (!isRefreshCurrent(active, epoch, seq)) return@launch
+                    _state.update { it.copy(syncing = false, offline = true, syncError = "网络连接失败，已显示缓存数据") }
+                }
+                else -> {
+                    if (!isRefreshCurrent(active, epoch, seq)) return@launch
+                    _state.update {
+                        it.copy(syncing = false, syncError = (b as? ApiResult<*>)?.messageOrNull() ?: "同步失败，已保留缓存数据")
+                    }
                 }
             }
             val d = dashboardJob.await().getOrNull()
-            if (!isCurrent(active, epoch)) return@launch
+            if (!isRefreshCurrent(active, epoch, seq)) return@launch
             when (d) {
                 is ApiResult.Success -> _state.update { it.copy(dashboard = d.value, dashboardError = null, dashboardLoading = false) }
                 ApiResult.Unauthenticated -> Unit
                 ApiResult.Offline, null -> _state.update { it.copy(dashboardLoading = false, dashboardError = "网络连接失败，仪表盘数据暂未更新") }
                 else -> _state.update { it.copy(dashboardLoading = false, dashboardError = (d as? ApiResult<*>)?.messageOrNull() ?: "仪表盘刷新失败") }
             }
+            if (!isRefreshCurrent(active, epoch, seq)) return@launch
             updateWidgetAndSchedule()
         }
     }
@@ -627,10 +656,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val active = _state.value.activeServerId ?: return
         if (_state.value.dashboardLoading) return
         val epoch = instanceEpoch
+        val seq = ++dashboardSeq
         viewModelScope.launch {
+            if (!isCurrent(active, epoch) || seq != dashboardSeq) return@launch
             _state.update { it.copy(dashboardLoading = true, dashboardError = null) }
             val d = graph.http.fetchDashboard(active)
-            if (!isCurrent(active, epoch)) return@launch
+            if (!isCurrent(active, epoch) || seq != dashboardSeq) return@launch
             when (d) {
                 is ApiResult.Success -> {
                     _state.update { it.copy(dashboard = d.value, dashboardError = null, dashboardLoading = false) }
@@ -646,12 +677,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun updateWidgetAndSchedule() {
         val s = _state.value
         val b = s.bootstrap ?: return
-        val snapshot = WidgetSnapshot.fromAppData(b, s.dashboard, Instant.now(), s.activeServerId, s.displayName(), s.lockPolicy.lockEnabled && s.isLocked)
+        val active = s.activeServerId
+        val epoch = instanceEpoch
+        if (!isCurrent(active, epoch)) return
+        val snapshot = WidgetSnapshot.fromAppData(b, s.dashboard, Instant.now(), active, s.displayName(), s.lockPolicy.lockEnabled && s.isLocked)
         runCatching { graph.widget.update(snapshot) }
         NativeWidgetInstaller.updateAll(getApplication())
+        if (!isCurrent(active, epoch)) return
         val status = runCatching { graph.scheduler.reconcile() }.getOrNull()
-        if (status != null) _state.update { it.copy(schedulerStatus = status) }
-        runCatching { graph.scheduler.requestPermissionsState() }.getOrNull()?.let { p -> _state.update { it.copy(permissionState = p) } }
+        if (status != null && isCurrent(active, epoch)) _state.update { it.copy(schedulerStatus = status) }
+        runCatching { graph.scheduler.requestPermissionsState() }.getOrNull()?.let { p ->
+            if (isCurrent(active, epoch)) _state.update { it.copy(permissionState = p) }
+        }
     }
 
     // ---------------- subscription writes ----------------

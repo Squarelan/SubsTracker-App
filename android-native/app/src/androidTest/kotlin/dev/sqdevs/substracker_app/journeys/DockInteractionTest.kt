@@ -37,6 +37,7 @@ import dev.sqdevs.substracker.design.theme.SubsTrackerTheme
 import dev.sqdevs.substracker.domain.model.DockId
 import dev.sqdevs.substracker.domain.model.DockLabels
 import dev.sqdevs.substracker.domain.model.DockMotion
+import dev.sqdevs.substracker.domain.model.DockSearch
 import dev.sqdevs.substracker.domain.model.NavigationPreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -167,5 +168,28 @@ class DockInteractionTest {
     private fun forcedDensity(widthDp: Int, heightDp: Int): Float {
         val dm = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics
         return minOf(dm.density, dm.widthPixels / widthDp.toFloat(), dm.heightPixels / heightDp.toFloat())
+    }
+
+    @Test fun inlineSearchOccupiesExtraDockSlotAndInvokesCallback() {
+        var searchClicks = 0
+        var selected by mutableIntStateOf(0)
+        rule.setContent {
+            Host {
+                LiquidDock(
+                    items = items, selectedIndex = selected, onSelect = { selected = it }, onReselect = {},
+                    prefs = NavigationPreferences.DEFAULT.copy(labels = DockLabels.BOTH, motion = DockMotion.STANDARD),
+                    modifier = Modifier.width(411.dp).testTag("dock"),
+                    searchPlacement = DockSearch.INLINE, onSearch = { searchClicks++ },
+                )
+            }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("搜索订阅").assertIsDisplayed().performClick()
+        rule.waitForIdle()
+        assertEquals(1, searchClicks)
+        // Indicator still aligns with the selected nav item despite the extra slot.
+        val indicator = rule.onNodeWithTag("dock-indicator").fetchSemanticsNode().boundsInRoot
+        val item = rule.onNodeWithContentDescription("订阅").fetchSemanticsNode().boundsInRoot
+        assertTrue(abs(indicator.center.x - item.center.x) / density() <= 1.0f)
     }
 }

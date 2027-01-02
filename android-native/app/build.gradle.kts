@@ -12,8 +12,8 @@ android {
         applicationId = "dev.sqdevs.substracker"
         minSdk = 24
         targetSdk = 36
-        versionCode = 3005
-        versionName = "2.0.0-native.preview.5"
+        versionCode = 3006
+        versionName = "2.0.0-native.preview.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
     }

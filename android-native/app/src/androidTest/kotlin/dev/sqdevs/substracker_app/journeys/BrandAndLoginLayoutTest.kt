@@ -1,5 +1,6 @@
 package dev.sqdevs.substracker_app.journeys
 
+import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -34,6 +35,7 @@ import androidx.core.graphics.Insets
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.sqdevs.substracker.design.components.BrandAssets
+import dev.sqdevs.substracker_app.R
 import dev.sqdevs.substracker.design.components.BrandMark
 import dev.sqdevs.substracker.design.theme.AppThemePreset
 import dev.sqdevs.substracker.design.theme.SubsTrackerTheme
@@ -182,5 +184,25 @@ class BrandAndLoginLayoutTest {
         rule.waitForIdle()
         rule.onNodeWithContentDescription("SubsTracker").assertIsDisplayed()
         rule.onNodeWithText("SubsTracker 已锁定").assertIsDisplayed()
+    }
+
+    @Test fun splashForegroundFitsInsideSystemMaskSafeZone() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val bitmap = BitmapFactory.decodeResource(context.resources, R.drawable.brand_splash)
+        assertTrue("splash drawable must decode", bitmap != null)
+        val bmp = bitmap!!
+        var maxRadius = 0.0
+        for (y in 0 until bmp.height step 2) for (x in 0 until bmp.width step 2) {
+            if (android.graphics.Color.alpha(bmp.getPixel(x, y)) > 200) {
+                val dx = x - bmp.width / 2.0; val dy = y - bmp.height / 2.0
+                val r = kotlin.math.sqrt(dx * dx + dy * dy)
+                if (r > maxRadius) maxRadius = r
+            }
+        }
+        val fraction = maxRadius / bmp.width
+        // Android 12 splash masks the icon to a circle of ~2/3 the canvas; corners of the
+        // foreground must stay inside the safe radius so arrows/calendar rings are never cut.
+        assertTrue("splash content radius fraction=$fraction exceeds safe zone", fraction <= 0.34)
+        assertTrue("splash content must not be empty", fraction > 0.1)
     }
 }
