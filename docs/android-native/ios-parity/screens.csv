@@ -1,55 +1,55 @@
 ﻿编号,设备,页面状态,源文件,归一方向像素,排除项,CI组,SHA256,Android证据,结论
-P01,iPad (A16),订阅三栏与详情,shots/p2-ipad-01-split-landscape.png,2360x1640,排除状态栏、系统手势区和系统键盘,ipad,5f432dab6a1233be1bc5791b8f89c014dbfeca55fce142e539887bb2890a81a7,,未执行
-P02,iPad (A16),切选第二项,shots/p2-ipad-02-split-second-selected.png,2360x1640,排除状态栏、系统手势区和系统键盘,ipad,c25499c05c123b14f0903a5f753b25051afe4e83cfb3a7db9f4ccb278417c098,,未执行
-P03,iPad (A16),竖屏双栏,shots/p2-ipad-03-portrait.png,1640x2360,排除状态栏、系统手势区和系统键盘,ipad,0f9e09313fbc63322298e27611a158678a24bbbfc30cd98a0688fee98116e566,,未执行
-P04,iPad (A16),旋回横屏保留选中,shots/p2-ipad-04-landscape-restored.png,2360x1640,排除状态栏、系统手势区和系统键盘,ipad,c25499c05c123b14f0903a5f753b25051afe4e83cfb3a7db9f4ccb278417c098,,未执行
-P05,iPad (A16),过滤后保留被隐藏项,shots/p2-ipad-05-narrow-sidebar-inactive.png,2360x1640,排除状态栏、系统手势区和系统键盘,ipad,88d174f2c8149fb243a5e2b39171b58dde9ce7f068dc3114423fe90d2ac8bacc,,未执行
-P06,iPad (A16),登录横屏键盘,shots/p2-ipad-06-login-focused.png,2360x1640,排除状态栏、系统手势区和系统键盘,ipad,d3befe0cf59ac0edf38b3c650915864e3dc1f5cef9cbc307b0b4022e24f7237e,,未执行
-P07,iPad (A16),仪表盘宽画布,shots/p8-b3-01-dashboard-wide.png,2360x1640,排除状态栏、系统手势区和系统键盘,ipad-p8-analytics,b942883feea364ce2bb45e3369757197f8570c47ccf74c5b6378e352a878138d,,未执行
-P08,iPad (A16),仪表盘下钻,shots/p8-b3-02-dashboard-drilldown.png,2360x1640,排除状态栏、系统手势区和系统键盘,ipad-p8-analytics,acd6b0c6bff4800b9fb5a25b7b260bfe3f5a86e9ecc02e60360bedd61540b28b,,未执行
-P09,iPad (A16),通知日志三栏,shots/p8-b3-03-logs-notify-split.png,2360x1640,排除状态栏、系统手势区和系统键盘,ipad-p8-analytics,6310dfde99b9334d052451e063b0eb21ebadbd31605681b6ba36c29ac866edec,,未执行
-P10,iPad (A16),筛选后空详情,shots/p8-b3-04-logs-filtered.png,2360x1640,排除状态栏、系统手势区和系统键盘,ipad-p8-analytics,e6453f66d1f099836a079db5ac095dc9c8f3fafe5d74b1b309919b7e85efb505,,未执行
-P11,iPad (A16),调度日志三栏,shots/p8-b3-05-logs-scheduler-split.png,2360x1640,排除状态栏、系统手势区和系统键盘,ipad-p8-analytics,c7debad16db2582f3e0d3668e4cd3278db85f4e50a9e06448bf7ef031e33103e,,未执行
-P12,iPad (A16),旋转保留编辑草稿,shots/p8-b2-01a-editor-portrait-draft.png,1640x2360,排除状态栏、系统手势区和系统键盘,ipad-p8-mutation,fd8ba09e2334bcdd8e1f8688f440885ad57da7bca2a3f3ef58b751fb55b33db3,,未执行
-P13,iPad (A16),新建后定位,shots/p8-b2-01-created.png,2360x1640,排除状态栏、系统手势区和系统键盘,ipad-p8-mutation,c62226542cfc2e6b519301234a1d7d706a7c09e3a024c4141249d22100a2145e,,未执行
-P14,iPad (A16),续订后更新,shots/p8-b2-02-renewed.png,2360x1640,排除状态栏、系统手势区和系统键盘,ipad-p8-mutation,fc2fb834f05268d5818a9fd13183f0fbd25838988e83999910899db01f5087c1,,未执行
-P15,iPad (A16),修改付款,shots/p8-b2-03-payment-edited.png,2360x1640,排除状态栏、系统手势区和系统键盘,ipad-p8-mutation,0d2c5067f27fac33e6a05c7527a2669211a91259ef85bfa0d2b8bef824ad9332,,未执行
-P16,iPad (A16),保存规则后回读,shots/p8-b2-04-rules-saved.png,2360x1640,排除状态栏、系统手势区和系统键盘,ipad-p8-mutation,67c817ad0fd5081a02b22fd7f39bff98aac67eeb3c5931dae1d8634d2a2eacbf,,未执行
-P17,iPad (A16),宽窗选中态,shots/p8-b1-01-wide-1194-selected.png,2360x1640,仅比较中间窗口，排除测试宽度条,ipad-p8-resize,3a6eaa2496e4c51a1064df6bf86344ada5f79c64ae3b348b1cc122906a59c957,,未执行
-P18,iPad (A16),768 双栏,shots/p8-b1-02-two-col-768-selected.png,2360x1640,仅比较中间窗口，排除测试宽度条,ipad-p8-resize,f2dbd7b538200046ee12e7053f445e56447b88fadf12ab24bef3d88205b38b2e,,未执行
-P19,iPad (A16),390 窄窗详情,shots/p8-b1-03-compact-390-selected.png,2360x1640,仅比较中间窗口，排除测试宽度条,ipad-p8-resize,09120b34862fa773f08ea03e163de36dc4cda8853e3463a8a2f528aaf70d54f9,,未执行
-P20,iPad (A16),设置分类与账号,shots/p8-b1-04-settings-double-column.png,2360x1640,仅比较中间窗口，排除测试宽度条,ipad-p8-resize,79d9273e6e703e43c0f327149accf1df4ce23aed24a271f62bfd35606afa755f,,未执行
-P21,iPad (A16),渠道列表与详情,shots/p8-b1-05-channels-double-column.png,2360x1640,仅比较中间窗口，排除测试宽度条,ipad-p8-resize,a6e67f258c572960c5179fa27794f9a801c6cc72f1b84b03f11bb6b1f826c1e8,,未执行
-P22,iPad (A16),返回后不复活,shots/p8-b1-06-pop-no-resurrect.png,2360x1640,仅比较中间窗口，排除测试宽度条,ipad-p8-resize,64dfcdd9a917a545c5fa7a2c2b7ecaed8bada3e33f7a38d342ae53f72a3f8b75,,未执行
-P23,iPad (A16),本地提醒与小组件,shots/p8-b3-06-settings-local-reminder.png,2360x1640,排除状态栏、系统手势区和系统键盘,ipad-p8-settings,29c73e9843153e70f5ab45b2fc99ab49c977e3d9a3a37329b143b746080188ef,,未执行
-P24,iPad (A16),版本与更新,shots/p8-b3-07-settings-about.png,2360x1640,排除状态栏、系统手势区和系统键盘,ipad-p8-settings,6696b7c410ccd1098eb873c33eb312c4040f915a2be9eb89cec201e2f9e06ac9,,未执行
-P25,iPad (A16),渠道未保存保护,shots/p8-b3-08-channels-dirty-guard.png,2360x1640,排除状态栏、系统手势区和系统键盘,ipad-p8-settings,374584aac13d46bf3d61f2751f4eeb2fb23f293dcd21a17f69ad5a2a2a06eab3,,未执行
-M26,iPhone 18 Pro,冷启动自动认证成功,shots/cold-lock-auto-success.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-auth,577c7d87cdd31929a5ba35c3cf8b4959b964b5af1d3646819d7046a0b29ec90f,,未执行
-M27,iPhone 18 Pro,认证取消后重试,shots/cold-lock-1.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-auth,98bad9b46c3d9ab3a9bb941c649032e66fa10e4de435d647a4540acab01306d1,,未执行
-M28,iPhone 18 Pro,锁屏再次显示,shots/cold-lock-2.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-auth,98bad9b46c3d9ab3a9bb941c649032e66fa10e4de435d647a4540acab01306d1,,未执行
-M29,iPhone 18 Pro,冷开订阅,shots/p2-cold-launch.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-auth,df81fe6ba0ff2c2944d3731cee4bf4ac6400fd16ba5467470ecee813fd81c99c,,未执行
-M30,iPhone 18 Pro,弹层上锁,shots/p2-lock-over-sheet.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-auth,0160182ccca8967dc1c0102da553bdbca03cc3575b3a30b69bc530dd9630ad52,,未执行
-M31,iPhone 18 Pro,离线缓存,shots/p2-iphone-offline-snapshot.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-auth,32b07cc0881ee4e904caadd691ef716859cb5a9bc844e7b278ba905cf594a15d,,未执行
-M32,iPhone 18 Pro,恢复会话失败,shots/p2-startup-restore-error.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-auth,6b914f9ae58679c8b4ac1ed8ffde1cf128218c8f875a94ff00d9b7ce78b69ce5,,未执行
-M33,iPhone 18 Pro,登录空表单,shots/p2-login-01-empty.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-auth,b14ae894c625224800a4b17006dd68458fbf6444052cf79dfa60934356f0cdbc,,未执行
+P01,iPad (A16),订阅三栏与详情,shots/p2-ipad-01-split-landscape.png,2360x1640,排除状态栏、系统手势区和系统键盘,ipad,5f432dab6a1233be1bc5791b8f89c014dbfeca55fce142e539887bb2890a81a7,"iosref-pad-35/P01-pad-split-light.png;P01-pad-split-dark.png;iosref-video-pad/iosref-pad.mp4 (run 53344364023, 7f10cd7)",CI通过（待真机实测）
+P02,iPad (A16),切选第二项,shots/p2-ipad-02-split-second-selected.png,2360x1640,排除状态栏、系统手势区和系统键盘,ipad,c25499c05c123b14f0903a5f753b25051afe4e83cfb3a7db9f4ccb278417c098,"iosref-pad-35/P02-pad-second-selected.png;ParityPadJourneyTest (run 53344364023, 7f10cd7)",CI通过
+P03,iPad (A16),竖屏双栏,shots/p2-ipad-03-portrait.png,1640x2360,排除状态栏、系统手势区和系统键盘,ipad,0f9e09313fbc63322298e27611a158678a24bbbfc30cd98a0688fee98116e566,"ParityResizeTest(768dp);ReferenceWorkspaceTest(3922 widths) (run 53344364023, 7f10cd7)",CI单测/分屏通过（待真机旋转实测）
+P04,iPad (A16),旋回横屏保留选中,shots/p2-ipad-04-landscape-restored.png,2360x1640,排除状态栏、系统手势区和系统键盘,ipad,c25499c05c123b14f0903a5f753b25051afe4e83cfb3a7db9f4ccb278417c098,"ParityResizeTest(768->1194) (run 53344364023, 7f10cd7)",CI分屏通过（待真机旋转实测）
+P05,iPad (A16),过滤后保留被隐藏项,shots/p2-ipad-05-narrow-sidebar-inactive.png,2360x1640,排除状态栏、系统手势区和系统键盘,ipad,88d174f2c8149fb243a5e2b39171b58dde9ce7f068dc3114423fe90d2ac8bacc,"SubscriptionsScreen hidden-selection banner (run 53344364023, 7f10cd7)",已实现（待补专项截图）
+P06,iPad (A16),登录横屏键盘,shots/p2-ipad-06-login-focused.png,2360x1640,排除状态栏、系统手势区和系统键盘,ipad,d3befe0cf59ac0edf38b3c650915864e3dc1f5cef9cbc307b0b4022e24f7237e,"iosref-pad-35/P06-pad-login.png (run 53344364023, 7f10cd7)",CI通过（软键盘待真机实测）
+P07,iPad (A16),仪表盘宽画布,shots/p8-b3-01-dashboard-wide.png,2360x1640,排除状态栏、系统手势区和系统键盘,ipad-p8-analytics,b942883feea364ce2bb45e3369757197f8570c47ccf74c5b6378e352a878138d,"iosref-pad-35/P07-pad-dashboard-light.png;P07-pad-dashboard-dark.png (run 53344364023, 7f10cd7)",CI通过
+P08,iPad (A16),仪表盘下钻,shots/p8-b3-02-dashboard-drilldown.png,2360x1640,排除状态栏、系统手势区和系统键盘,ipad-p8-analytics,acd6b0c6bff4800b9fb5a25b7b260bfe3f5a86e9ecc02e60360bedd61540b28b,"ParityPadJourneyTest;DashboardScreen KPI tap (run 53344364023, 7f10cd7)",已实现（待补下钻专项截图）
+P09,iPad (A16),通知日志三栏,shots/p8-b3-03-logs-notify-split.png,2360x1640,排除状态栏、系统手势区和系统键盘,ipad-p8-analytics,6310dfde99b9334d052451e063b0eb21ebadbd31605681b6ba36c29ac866edec,"iosref-pad-35/P09-pad-logs-light.png;ParityPadJourneyTest (run 53344364023, 7f10cd7)",CI通过
+P10,iPad (A16),筛选后空详情,shots/p8-b3-04-logs-filtered.png,2360x1640,排除状态栏、系统手势区和系统键盘,ipad-p8-analytics,e6453f66d1f099836a079db5ac095dc9c8f3fafe5d74b1b309919b7e85efb505,"LogsScreen stale selection clear (run 53344364023, 7f10cd7)",已实现（待补专项截图）
+P11,iPad (A16),调度日志三栏,shots/p8-b3-05-logs-scheduler-split.png,2360x1640,排除状态栏、系统手势区和系统键盘,ipad-p8-analytics,c7debad16db2582f3e0d3668e4cd3278db85f4e50a9e06448bf7ef031e33103e,"LogsScreen scheduler split;M81-logs-scheduler-light.png (run 53344364023, 7f10cd7)",手机端CI通过（平板调度分栏待补截图）
+P12,iPad (A16),旋转保留编辑草稿,shots/p8-b2-01a-editor-portrait-draft.png,1640x2360,排除状态栏、系统手势区和系统键盘,ipad-p8-mutation,fd8ba09e2334bcdd8e1f8688f440885ad57da7bca2a3f3ef58b751fb55b33db3,"ReferenceMainShell centered modal form;rememberSaveable (run 53344364023, 7f10cd7)",已实现（待真机旋转实测）
+P13,iPad (A16),新建后定位,shots/p8-b2-01-created.png,2360x1640,排除状态栏、系统手势区和系统键盘,ipad-p8-mutation,c62226542cfc2e6b519301234a1d7d706a7c09e3a024c4141249d22100a2145e,"ReferenceMainShell onSaved->selectSubscriptionInSplit (run 53344364023, 7f10cd7)",已实现（待补专项截图）
+P14,iPad (A16),续订后更新,shots/p8-b2-02-renewed.png,2360x1640,排除状态栏、系统手势区和系统键盘,ipad-p8-mutation,fc2fb834f05268d5818a9fd13183f0fbd25838988e83999910899db01f5087c1,"SubscriptionDetailScreen;RenewSheet lock (run 53344364023, 7f10cd7)",已实现（待补专项截图）
+P15,iPad (A16),修改付款,shots/p8-b2-03-payment-edited.png,2360x1640,排除状态栏、系统手势区和系统键盘,ipad-p8-mutation,0d2c5067f27fac33e6a05c7527a2669211a91259ef85bfa0d2b8bef824ad9332,"PaymentEditorDialog (run 53344364023, 7f10cd7)",已实现（待补专项截图）
+P16,iPad (A16),保存规则后回读,shots/p8-b2-04-rules-saved.png,2360x1640,排除状态栏、系统手势区和系统键盘,ipad-p8-mutation,67c817ad0fd5081a02b22fd7f39bff98aac67eeb3c5931dae1d8634d2a2eacbf,"ReminderRulesEditorSheet;HttpApiTest (run 53344364023, 7f10cd7)",CI单测通过（待补回读专项截图）
+P17,iPad (A16),宽窗选中态,shots/p8-b1-01-wide-1194-selected.png,2360x1640,仅比较中间窗口，排除测试宽度条,ipad-p8-resize,3a6eaa2496e4c51a1064df6bf86344ada5f79c64ae3b348b1cc122906a59c957,"ParityResizeTest(1194dp);iosref-pad-35 (run 53344364023, 7f10cd7)",CI通过
+P18,iPad (A16),768 双栏,shots/p8-b1-02-two-col-768-selected.png,2360x1640,仅比较中间窗口，排除测试宽度条,ipad-p8-resize,f2dbd7b538200046ee12e7053f445e56447b88fadf12ab24bef3d88205b38b2e,"ParityResizeTest(768dp);iosref-pad-35 (run 53344364023, 7f10cd7)",CI通过
+P19,iPad (A16),390 窄窗详情,shots/p8-b1-03-compact-390-selected.png,2360x1640,仅比较中间窗口，排除测试宽度条,ipad-p8-resize,09120b34862fa773f08ea03e163de36dc4cda8853e3463a8a2f528aaf70d54f9,"ParityResizeTest(390dp);iosref-pad-35 (run 53344364023, 7f10cd7)",CI通过
+P20,iPad (A16),设置分类与账号,shots/p8-b1-04-settings-double-column.png,2360x1640,仅比较中间窗口，排除测试宽度条,ipad-p8-resize,79d9273e6e703e43c0f327149accf1df4ce23aed24a271f62bfd35606afa755f,"iosref-pad-35/P20-pad-settings-light.png (run 53344364023, 7f10cd7)",CI通过
+P21,iPad (A16),渠道列表与详情,shots/p8-b1-05-channels-double-column.png,2360x1640,仅比较中间窗口，排除测试宽度条,ipad-p8-resize,a6e67f258c572960c5179fa27794f9a801c6cc72f1b84b03f11bb6b1f826c1e8,"iosref-pad-35/P21-pad-channels-light.png (run 53344364023, 7f10cd7)",CI通过
+P22,iPad (A16),返回后不复活,shots/p8-b1-06-pop-no-resurrect.png,2360x1640,仅比较中间窗口，排除测试宽度条,ipad-p8-resize,64dfcdd9a917a545c5fa7a2c2b7ecaed8bada3e33f7a38d342ae53f72a3f8b75,"ParityResizeTest(390 pop -> 1194 placeholder) (run 53344364023, 7f10cd7)",CI通过
+P23,iPad (A16),本地提醒与小组件,shots/p8-b3-06-settings-local-reminder.png,2360x1640,排除状态栏、系统手势区和系统键盘,ipad-p8-settings,29c73e9843153e70f5ab45b2fc99ab49c977e3d9a3a37329b143b746080188ef,"LocalNotifyScreen (run 53344364023, 7f10cd7)",待真机实测（通知权限/Widget）
+P24,iPad (A16),版本与更新,shots/p8-b3-07-settings-about.png,2360x1640,排除状态栏、系统手势区和系统键盘,ipad-p8-settings,6696b7c410ccd1098eb873c33eb312c4040f915a2be9eb89cec201e2f9e06ac9,"UpdateScreen (run 53344364023, 7f10cd7)",已实现（待补专项截图）
+P25,iPad (A16),渠道未保存保护,shots/p8-b3-08-channels-dirty-guard.png,2360x1640,排除状态栏、系统手势区和系统键盘,ipad-p8-settings,374584aac13d46bf3d61f2751f4eeb2fb23f293dcd21a17f69ad5a2a2a06eab3,"ReferenceMainShell guardChannelLeave dialog (run 53344364023, 7f10cd7)",已实现（待补专项截图）
+M26,iPhone 18 Pro,冷启动自动认证成功,shots/cold-lock-auto-success.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-auth,577c7d87cdd31929a5ba35c3cf8b4959b964b5af1d3646819d7046a0b29ec90f,"AppLockController (run 53344364023, 7f10cd7)",待真机实测（生物认证）
+M27,iPhone 18 Pro,认证取消后重试,shots/cold-lock-1.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-auth,98bad9b46c3d9ab3a9bb941c649032e66fa10e4de435d647a4540acab01306d1,"AppLockScreen (run 53344364023, 7f10cd7)",待真机实测（生物认证）
+M28,iPhone 18 Pro,锁屏再次显示,shots/cold-lock-2.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-auth,98bad9b46c3d9ab3a9bb941c649032e66fa10e4de435d647a4540acab01306d1,"AppLockScreen (run 53344364023, 7f10cd7)",待真机实测（生物认证）
+M29,iPhone 18 Pro,冷开订阅,shots/p2-cold-launch.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-auth,df81fe6ba0ff2c2944d3731cee4bf4ac6400fd16ba5467470ecee813fd81c99c,"StartupBrandScreen (run 53344364023, 7f10cd7)",待真机实测（冷启动）
+M30,iPhone 18 Pro,弹层上锁,shots/p2-lock-over-sheet.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-auth,0160182ccca8967dc1c0102da553bdbca03cc3575b3a30b69bc530dd9630ad52,"MainActivity FLAG_SECURE privacy cover (run 53344364023, 7f10cd7)",待真机实测（后台遮罩）
+M31,iPhone 18 Pro,离线缓存,shots/p2-iphone-offline-snapshot.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-auth,32b07cc0881ee4e904caadd691ef716859cb5a9bc844e7b278ba905cf594a15d,"Offline snapshot (run 53344364023, 7f10cd7)",已实现（待补专项截图）
+M32,iPhone 18 Pro,恢复会话失败,shots/p2-startup-restore-error.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-auth,6b914f9ae58679c8b4ac1ed8ffde1cf128218c8f875a94ff00d9b7ce78b69ce5,"Startup restore error (run 53344364023, 7f10cd7)",已实现（待补专项截图）
+M33,iPhone 18 Pro,登录空表单,shots/p2-login-01-empty.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-auth,b14ae894c625224800a4b17006dd68458fbf6444052cf79dfa60934356f0cdbc,"iosref-phone-35/M33-login-light.png (run 53344364023, 7f10cd7)",CI通过
 M34,iPhone 18 Pro,登录超时,shots/p2-login-02-timeout-error.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-auth,e189d7da73b37f8cce956afc9029382dc4dca5c7dcd057161610fce2ec9bbc3e,,未执行
 M35,iPhone 18 Pro,凭据错误,shots/p2-login-03-wrong-password.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-auth,41132d9de4c5636fd5102a77e59c3962f1670468d020be2226b9c3c4a7b4e8d7,,未执行
 M36,iPhone 18 Pro,登录成功,shots/p2-login-04-logged-in.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-auth,c2f943c5df3ad809e7d4ec5f36aa8755f2b603301c3cc74dcf208c20ea7015ac,,未执行
-M37,iPhone 18 Pro,订阅浅色首屏,shots/p2-iphone-01-list-light.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-browse,448716463e1b034177a7198e881baa09db2026d30de27f9a498dbb2c109fb0bb,,未执行
+M37,iPhone 18 Pro,订阅浅色首屏,shots/p2-iphone-01-list-light.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-browse,448716463e1b034177a7198e881baa09db2026d30de27f9a498dbb2c109fb0bb,"iosref-phone-35/M37-list-light.png;iosref-video-phone/iosref-phone.mp4 (run 53344364023, 7f10cd7)",CI通过
 M38,iPhone 18 Pro,滚动折叠标题,shots/p2-iphone-02-scrolled-collapsed.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-browse,ab3da13dec81af7e1886aeb16dcfc494a08f869590d25b50e0b19581995392ff,,未执行
 M39,iPhone 18 Pro,列表末尾,shots/p2-iphone-02c-bottom-row.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-browse,d232c220ff907e9c7294b4634b0c3a0ffcfd93ca6b80d31c7b209d1f113a379e,,未执行
 M40,iPhone 18 Pro,搜索与键盘,shots/p2-iphone-02b-search-filtered.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-browse,089018c52236c0b61d493ce138bcfa3e1c4ae6b0bb37e193cd51122f9fc70c4a,,未执行
-M41,iPhone 18 Pro,筛选草稿,shots/p2-iphone-03-filter-sheet.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-browse,620ce72eb1a81ee1996ad911249dfc7e37a6ecf507fd5673338b6ce748c17a05,,未执行
+M41,iPhone 18 Pro,筛选草稿,shots/p2-iphone-03-filter-sheet.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-browse,620ce72eb1a81ee1996ad911249dfc7e37a6ecf507fd5673338b6ce748c17a05,"iosref-phone-35/M41-filter-sheet.png (run 53344364023, 7f10cd7)",CI通过
 M42,iPhone 18 Pro,应用筛选,shots/p2-iphone-03b-filter-applied.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-browse,418b839b4653d4e01aae3de315c113170e7e21ee741ac787e5ce757c27e82b15,,未执行
-M43,iPhone 18 Pro,详情与快捷操作,shots/p2-iphone-04-detail.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-browse,db5c7ff29674b6cc3c6123bffa7b42e6daa8e20483678a971eec266220d8f189,,未执行
+M43,iPhone 18 Pro,详情与快捷操作,shots/p2-iphone-04-detail.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-browse,db5c7ff29674b6cc3c6123bffa7b42e6daa8e20483678a971eec266220d8f189,"iosref-phone-35/M43-detail-light.png;ParityPhoneJourneyTest (run 53344364023, 7f10cd7)",CI通过
 M44,iPhone 18 Pro,切换实例,shots/p2-iphone-05-server-picker.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-browse,3c59fa377a58afba611ceab87b5b678a3647f304a30325c42157480bf0db91a0,,未执行
 M45,iPhone 18 Pro,编辑实例,shots/server-edit.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-browse,2ffbd4bc04f6a7558db9a06767b1d6fd0167b116dc5b084c633dca0f435cf5a5,,未执行
 M46,iPhone 18 Pro,另一实例数据,shots/p2-iphone-06-server-b-isolated.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-browse,f17f51fe0c30e6f4b17c6077842c2a293003d92c8a13563306f051be4a9537c5,,未执行
-M47,iPhone 18 Pro,深色订阅,shots/p2-iphone-07-dark-list.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-browse,115e7c6913ce2b523981f9d23119527505cdc86b372299d29d7ce4dc2e2880ed,,未执行
-M48,iPhone 18 Pro,深色详情,shots/p2-iphone-08-dark-detail.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-browse,9f853b67fc66c5da58f4112a35c12a6c6e64c9888049968e72ee4f6975a0391d,,未执行
+M47,iPhone 18 Pro,深色订阅,shots/p2-iphone-07-dark-list.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-browse,115e7c6913ce2b523981f9d23119527505cdc86b372299d29d7ce4dc2e2880ed,"iosref-phone-35/M47-list-dark.png (run 53344364023, 7f10cd7)",CI通过
+M48,iPhone 18 Pro,深色详情,shots/p2-iphone-08-dark-detail.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-browse,9f853b67fc66c5da58f4112a35c12a6c6e64c9888049968e72ee4f6975a0391d,"iosref-phone-35/M48-detail-dark.png (run 53344364023, 7f10cd7)",CI通过
 M49,iPhone 18 Pro,跨实例登录,shots/p2-iphone-10-deeplink-b-login.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-deeplink,82b8ae7a2780a6c0f111a6cc9d7be7d607d4d23a22d9f60c500721db08fafe83,,未执行
 M50,iPhone 18 Pro,跨实例详情,shots/p2-iphone-09-deeplink-b-detail.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-deeplink,23036c9b352ac6aefff44a9ad8c7484d5fff606170403bad969aa341e21a61d6,,未执行
-M51,iPhone 18 Pro,续订表单,shots/p3-05-renew-sheet.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p3-clone-renew,e440352774ab3a3fe9d0bdd57e53dab0a4c7f27abc4fbdce27ff04c5e344daa8,,未执行
+M51,iPhone 18 Pro,续订表单,shots/p3-05-renew-sheet.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p3-clone-renew,e440352774ab3a3fe9d0bdd57e53dab0a4c7f27abc4fbdce27ff04c5e344daa8,"iosref-phone-35/M51-renew-sheet.png (run 53344364023, 7f10cd7)",CI通过
 M52,iPhone 18 Pro,续订结果,shots/p3-06-after-renew.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p3-clone-renew,4c2832863b619dbbc96b7416999682f82a133bbf00d6c60157728f740a4371e1,,未执行
 M53,iPhone 18 Pro,付款编辑,shots/p3-07-payment-editor.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p3-clone-renew,fed2cae11e804b5d25ec14b5e7d47b752e783aff350c6c45fb4f9128af504f12,,未执行
 M54,iPhone 18 Pro,克隆草稿,shots/p3-08-clone-form.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p3-clone-renew,521d46fcf92d7190dcf76de3aa7e8a17fb55cf58a6dccfd040e16cf3d928d636,,未执行
@@ -64,29 +64,29 @@ M62,iPhone 18 Pro,图标选择器,shots/icon-picker.png,1206x2622,排除状态�
 M63,iPhone 18 Pro,金额计算器,shots/p3-01a-calculator.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p3-create-edit,f66ea308ccdc0fe90a6717404d11e0e19330af96b7379c039626551981bd57ba,,未执行
 M64,iPhone 18 Pro,公农历选择,shots/p3-01b-calendar.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p3-create-edit,3364ec836a95358b9e5424aa149ac9163803642d1a7cf9639ca958da49df9957,,未执行
 M65,iPhone 18 Pro,新建表单,shots/p3-01-create-form.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p3-create-edit,6215a953e192d60f68d9b60fdb9687ebbc66110f15305018dd877a117409607d,,未执行
-M66,iPhone 18 Pro,新建后定位,shots/p3-02-created-in-list.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p3-create-edit,a1ef76cb10904b0dc71d5f0c24ed32f5968aa2d54bd943697bf3c3d98d7de7d8,,未执行
+M66,iPhone 18 Pro,新建后定位,shots/p3-02-created-in-list.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p3-create-edit,a1ef76cb10904b0dc71d5f0c24ed32f5968aa2d54bd943697bf3c3d98d7de7d8,"iosref-phone-35/M66-create-form.png (run 53344364023, 7f10cd7)",CI通过
 M67,iPhone 18 Pro,放弃修改确认,shots/p3-03-dirty-cancel-guard.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p3-create-edit,932ec5e09247bb0e1144bfe655c4aeceb70813ea2bb79fe3bd243a14f519abf2,,未执行
 M68,iPhone 18 Pro,编辑完成,shots/p3-04-edited-detail.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p3-create-edit,58a25d1c0fcce1787de99994b7c4b3c2b3f791fd9c870963f4d89e6f6cb2c2a7,,未执行
-M69,iPhone 18 Pro,规则与模板加载,shots/p4-edit-loaded-rules-and-templates.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p4-reminders,cb0eff8671819ddedd4a822324c4ad0b2111ddc8722b7c5de8b1093f5dd27209,,未执行
+M69,iPhone 18 Pro,规则与模板加载,shots/p4-edit-loaded-rules-and-templates.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p4-reminders,cb0eff8671819ddedd4a822324c4ad0b2111ddc8722b7c5de8b1093f5dd27209,"iosref-phone-35/M69-reminders-sheet.png (run 53344364023, 7f10cd7)",CI通过
 M70,iPhone 18 Pro,逾期规则,shots/p4-01-detail-overdue-rule.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p4-reminders,be2d981475ca0ad3fb52554ca0b9578f898e36ac2b1e61e127704ce214bc1314,,未执行
 M71,iPhone 18 Pro,确认逾期,shots/p4-02-after-acknowledge.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p4-reminders,4da90787dbf7769a9bd9e201e4a0739e09b66dc65746f0de2cc48e3e4c4bb1de,,未执行
 M72,iPhone 18 Pro,管理规则与预设,shots/p4-03-rule-editor.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p4-reminders,f4dca49723dcad08bb63e039eccf63f0fb11760bc1a8b98b185f4dc18c775686,,未执行
 M73,iPhone 18 Pro,更新规则,shots/p4-04-rules-updated.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p4-reminders,30530e815037a6ffe36dfe574c0c2eaef700aa140697f64e6f3032a5e29e41b1,,未执行
 M74,iPhone 18 Pro,设备提醒关闭,shots/p4-05-local-notify-off.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p4-reminders,d6691d256bc25b79c4e8fc630d18a43dc9c5378de818e1a15a0f48f2bc228659,,未执行
 M75,iPhone 18 Pro,设备提醒开启,shots/p4-06-local-notify-on-preview.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p4-reminders,ac39f76bb45d6e911be37a40042c9df0732c22701aac8930b8b601e1defb83db,,未执行
-M76,iPhone 18 Pro,仪表盘概览,shots/p5-01-dashboard-overview.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p5-dashboard-logs,861661d8671b1f31fafce5153a3f444d9a4bcfd874f98822585eb9ab7c749b0a,,未执行
+M76,iPhone 18 Pro,仪表盘概览,shots/p5-01-dashboard-overview.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p5-dashboard-logs,861661d8671b1f31fafce5153a3f444d9a4bcfd874f98822585eb9ab7c749b0a,"iosref-phone-35/M76-dashboard-light.png;M76-dashboard-dark.png (run 53344364023, 7f10cd7)",CI通过
 M77,iPhone 18 Pro,七天临期,shots/p5-02-dashboard-due7.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p5-dashboard-logs,3dca65e2a0aece45d253920f6fa05bbd96b8ead6a99d715bf46deb0dd270a3f4,,未执行
 M78,iPhone 18 Pro,下钻详情,shots/p5-03-dashboard-detail-drilldown.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p5-dashboard-logs,5f4079f09500a5c762b76a235afaf358a7a41bed8b91550b24cac229f95e9e5d,,未执行
-M79,iPhone 18 Pro,通知日志展开,shots/p5-04-logs-notify-expanded.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p5-dashboard-logs,44edb77adbd90b46676411dfa8c47d1441113611c1595e67a23d897d03c11b6c,,未执行
+M79,iPhone 18 Pro,通知日志展开,shots/p5-04-logs-notify-expanded.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p5-dashboard-logs,44edb77adbd90b46676411dfa8c47d1441113611c1595e67a23d897d03c11b6c,"iosref-phone-35/M79-logs-notify-light.png (run 53344364023, 7f10cd7)",CI通过
 M80,iPhone 18 Pro,日志筛选结果,shots/p5-05-logs-filtered.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p5-dashboard-logs,fb093c6b47830c33478b60f81c42395dfbc21035440326db4dc0f4c79e76fe5d,,未执行
-M81,iPhone 18 Pro,调度日志,shots/p5-06-logs-scheduler.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p5-dashboard-logs,f5e97558ad1d4c97f18b477b46ca606933f8b36744e678c386ada602bc840fdb,,未执行
+M81,iPhone 18 Pro,调度日志,shots/p5-06-logs-scheduler.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p5-dashboard-logs,f5e97558ad1d4c97f18b477b46ca606933f8b36744e678c386ada602bc840fdb,"iosref-phone-35/M81-logs-scheduler-light.png (run 53344364023, 7f10cd7)",CI通过
 M82,iPhone 18 Pro,下钻续订后,shots/p5-07-i10-after-renew.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p5-i10-chained,57c7b5650304d9314c2ce2c3690dc046be62cebc976d851f89cdfac3952e3ca4,,未执行
 M83,iPhone 18 Pro,续订后移出七天,shots/p5-08-i10-due7-moved-out.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p5-i10-chained,233804f5c291ac0c5760efa92a0fdbf5ecfee1586381e7590367bacedd192631,,未执行
 M84,iPhone 18 Pro,仪表盘刷新,shots/p5-09-i10-dashboard-refreshed.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p5-i10-chained,4054c51aa63585f7a97d3d91c9317fae795b2bae1879f5e0cb367702e7c8a1e6,,未执行
-M85,iPhone 18 Pro,设置首页,shots/p6-01-settings-home.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p6-settings,dbe48396a2ea89366ac6d4fc0ad63e2212e22b278e3660c6d5231cbb02d1d603,,未执行
+M85,iPhone 18 Pro,设置首页,shots/p6-01-settings-home.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p6-settings,dbe48396a2ea89366ac6d4fc0ad63e2212e22b278e3660c6d5231cbb02d1d603,"iosref-phone-35/M85-settings-light.png;M85-settings-dark.png (run 53344364023, 7f10cd7)",CI通过
 M86,iPhone 18 Pro,时区与调度,shots/p6-02-schedule.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p6-settings,4cb4d1800d88dcf1bb182decebdbb06f609648b4972f2437cfc8ef26b5894807,,未执行
-M87,iPhone 18 Pro,通知渠道,shots/p6-03-channels-list.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p6-settings,89baa29dbe798ff2b4a3f4cb185975b14a61c386247cd05822bf392f78ee9320,,未执行
-M88,iPhone 18 Pro,Bark 编辑,shots/p6-04-channel-bark-editor.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p6-settings,d5e96140ce6d733efe5011f5016bf7434ed417bcc86e9ba0d7e4dcb8d9f35f3f,,未执行
+M87,iPhone 18 Pro,通知渠道,shots/p6-03-channels-list.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p6-settings,89baa29dbe798ff2b4a3f4cb185975b14a61c386247cd05822bf392f78ee9320,"iosref-phone-35/M87-channels-light.png (run 53344364023, 7f10cd7)",CI通过
+M88,iPhone 18 Pro,Bark 编辑,shots/p6-04-channel-bark-editor.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p6-settings,d5e96140ce6d733efe5011f5016bf7434ed417bcc86e9ba0d7e4dcb8d9f35f3f,"iosref-phone-35/M88-bark-channel-light.png (run 53344364023, 7f10cd7)",CI通过
 M89,iPhone 18 Pro,Webhook 验证失败,shots/p6-04b-channel-test-failure.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p6-settings,622a8fa2a23d0066e97c99725f416bca3bed16b0da5e1bbf903e9cb3f370b304,,未执行
 M90,iPhone 18 Pro,外观与导航,shots/p6-05-navigation-editor.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p6-settings,d9f8c9d5136411eee16f403b95ccde5cca148b9c46bba4e7cc7ab63c0dce855a,,未执行
 M91,iPhone 18 Pro,版本与更新,shots/p6-06-about-update.png,1206x2622,排除状态栏、系统手势区和系统键盘,iphone-p6-settings,fd80ca715c8bebbdce3a31e88479998660212b32ca7234797a75dbd2d847a95b,,未执行
