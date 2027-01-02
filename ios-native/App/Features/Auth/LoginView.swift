@@ -1,21 +1,26 @@
 import SwiftUI
 import SubsTrackerCore
 
-private struct LoginBrandHeader: View {
-    let compact: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+private struct LoginBrandHeader: View, Animatable {
+    var collapse: CGFloat
+
+    var animatableData: CGFloat {
+        get { collapse }
+        set { collapse = newValue }
+    }
 
     var body: some View {
-        let motion: Animation? = reduceMotion ? nil : .easeOut(duration: compact ? 0.15 : 0.18)
+        // One reversible timeline. Only drawing changes; the keyboard owns form layout.
+        let progress = min(1, max(0, collapse))
+        let movement = progress * (2 - progress)
+        let opacity = min(1, (1 - progress) / 0.25)
         let iconSize: CGFloat = 56
         let compactIconSize: CGFloat = 40
         let titleLift = (iconSize + 10) - (compactIconSize + 4)
 
         VStack(spacing: 0) {
-            // Reserve the expanded icon and title even when the keyboard moves the form.
             BrandAppIconView(size: iconSize)
-                .scaleEffect(compact ? compactIconSize / iconSize : 1, anchor: .top)
-                .animation(motion, value: compact)
+                .scaleEffect(1 - movement * (1 - compactIconSize / iconSize), anchor: .top)
                 .padding(.bottom, 10)
 
             VStack(spacing: 0) {
@@ -24,22 +29,17 @@ private struct LoginBrandHeader: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("login_brand_title")
 
-                if !compact {
-                    Text("连接你的自托管实例，数据仅保存在本机与服务端之间")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 10)
-                        .accessibilityIdentifier("login_brand_description")
-                        .transition(reduceMotion ? AnyTransition.identity : .asymmetric(
-                            insertion: .opacity.animation(.easeIn(duration: 0.16)),
-                            removal: .opacity.animation(.easeOut(duration: 0.05))
-                        ))
-                }
+                Text("连接你的自托管实例，数据仅保存在本机与服务端之间")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 10)
+                    .opacity(Double(opacity))
+                    .accessibilityHidden(opacity == 0)
+                    .accessibilityIdentifier("login_brand_description")
             }
-            .offset(y: compact ? -titleLift : 0)
-            .animation(motion, value: compact)
+            .offset(y: -titleLift * movement)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 6)
@@ -59,6 +59,7 @@ struct LoginView: View {
     var onLoggedIn: (() -> Void)?
 
     @Environment(\.workspaceLayoutMetrics) private var layoutMetrics
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focusedField: Field?
 
     private enum Field {
@@ -71,7 +72,9 @@ struct LoginView: View {
     }
 
     private var brandHeader: some View {
-        LoginBrandHeader(compact: wideLogin && (focusedField != nil || layoutMetrics.windowHeight < 600))
+        let compact = wideLogin && (focusedField != nil || layoutMetrics.windowHeight < 600)
+        return LoginBrandHeader(collapse: compact ? 1 : 0)
+            .animation(reduceMotion ? nil : .linear(duration: 0.20), value: compact)
     }
 
     private var loginButton: some View {
