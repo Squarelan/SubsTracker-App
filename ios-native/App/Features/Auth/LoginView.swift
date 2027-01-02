@@ -1,34 +1,73 @@
 import SwiftUI
 import SubsTrackerCore
 
-private struct LoginBrandHeader: View, Animatable {
-    var collapse: CGFloat
+// Measure the real line height (including wrapping) without writing it back to state.
+private struct LoginDescriptionSlot: Layout {
+    let fraction: CGFloat
 
-    var animatableData: CGFloat {
-        get { collapse }
-        set { collapse = newValue }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let line = subviews.first else { return .zero }
+        let size = line.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        return CGSize(width: size.width, height: size.height * fraction)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading,
+                              proposal: ProposedViewSize(width: bounds.width, height: nil))
+    }
+}
+
+private struct LoginBrandHeader: View {
+    let compact: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private struct Phase {
+        var expansion: CGFloat
+        var space: CGFloat
+        var opacity: CGFloat
     }
 
     var body: some View {
-        // One reversible timeline. Only drawing changes; the keyboard owns form layout.
-        let progress = min(1, max(0, collapse))
-        let movement = progress * (2 - progress)
-        let opacity = min(1, (1 - progress) / 0.25)
-        let iconSize: CGFloat = 56
-        let compactIconSize: CGFloat = 40
-        let titleLift = (iconSize + 10) - (compactIconSize + 4)
+        let target: CGFloat = compact ? 0 : 1
+        let end = Phase(expansion: target, space: target, opacity: target)
+        if reduceMotion {
+            header(end)
+        } else {
+            KeyframeAnimator(initialValue: end, trigger: compact) { phase in
+                header(phase)
+            } keyframes: { start in
+                KeyframeTrack(\.expansion) {
+                    LinearKeyframe(target, duration: 0.20)
+                }
+                // Hide before reclaiming space. On return, reserve the line before fading in.
+                KeyframeTrack(\.space) {
+                    LinearKeyframe(compact ? start.space : target, duration: 0.20)
+                    LinearKeyframe(target, duration: 0.06)
+                }
+                KeyframeTrack(\.opacity) {
+                    LinearKeyframe(start.opacity, duration: compact ? 0.15 : 0.20)
+                    LinearKeyframe(target, duration: compact ? 0.05 : 0.06)
+                }
+            }
+        }
+    }
 
-        VStack(spacing: 0) {
-            BrandAppIconView(size: iconSize)
-                .scaleEffect(1 - movement * (1 - compactIconSize / iconSize), anchor: .top)
-                .padding(.bottom, 10)
+    private func header(_ phase: Phase) -> some View {
+        let expansion = smoothStep(phase.expansion)
+        let size = 40 + 16 * expansion
+        let opacity = phase.space >= 1 ? phase.opacity : 0
+        return VStack(spacing: 0) {
+            BrandAppIconView(size: 56)
+                .scaleEffect(size / 56, anchor: .top)
+                .frame(height: size, alignment: .top)
+                .padding(.bottom, 4 + 6 * expansion)
 
-            VStack(spacing: 0) {
-                Text("登录 SubsTracker")
-                    .font(.title3.weight(.bold))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("login_brand_title")
+            Text("登录 SubsTracker")
+                .font(.title3.weight(.bold))
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("login_brand_title")
 
+            LoginDescriptionSlot(fraction: smoothStep(phase.space)) {
                 Text("连接你的自托管实例，数据仅保存在本机与服务端之间")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -39,11 +78,15 @@ private struct LoginBrandHeader: View, Animatable {
                     .accessibilityHidden(opacity == 0)
                     .accessibilityIdentifier("login_brand_description")
             }
-            .offset(y: -titleLift * movement)
+            .clipped()
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 6)
         .allowsHitTesting(false)
+    }
+
+    private func smoothStep(_ t: CGFloat) -> CGFloat {
+        t * t * (3 - 2 * t)
     }
 }
 
@@ -59,7 +102,6 @@ struct LoginView: View {
     var onLoggedIn: (() -> Void)?
 
     @Environment(\.workspaceLayoutMetrics) private var layoutMetrics
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focusedField: Field?
 
     private enum Field {
@@ -73,8 +115,7 @@ struct LoginView: View {
 
     private var brandHeader: some View {
         let compact = wideLogin && (focusedField != nil || layoutMetrics.windowHeight < 600)
-        return LoginBrandHeader(collapse: compact ? 1 : 0)
-            .animation(reduceMotion ? nil : .linear(duration: 0.20), value: compact)
+        return LoginBrandHeader(compact: compact)
     }
 
     private var loginButton: some View {
