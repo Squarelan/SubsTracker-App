@@ -26,8 +26,13 @@ struct LoginView: View {
 
     private var brandHeader: some View {
         let compact = wideLogin && (focusedField != nil || layoutMetrics.windowHeight < 600)
+        let expandedSize: CGFloat = 56
+        let compactSize: CGFloat = 40
+        let descriptionTransition: AnyTransition = reduceMotion
+            ? .opacity
+            : .scale(scale: compactSize / expandedSize, anchor: .center).combined(with: .opacity)
         return VStack(spacing: compact ? 4 : 10) {
-            BrandAppIconView(size: compact ? 40 : 56)
+            BrandAppIconView(size: compact ? compactSize : expandedSize)
             Text("登录 SubsTracker")
                 .font(.title3.weight(.bold))
                 .accessibilityIdentifier("login_brand_title")
@@ -37,7 +42,7 @@ struct LoginView: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .accessibilityIdentifier("login_brand_description")
-                    .transition(reduceMotion ? AnyTransition.opacity : .opacity.combined(with: .offset(y: -5)))
+                    .transition(descriptionTransition)
             }
         }
         .frame(maxWidth: .infinity)
