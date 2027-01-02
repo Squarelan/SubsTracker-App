@@ -469,8 +469,10 @@ fun LiquidDock(
                             }
 
                             var lastPointerUptimeMs = down.uptimeMillis
-                            val dragStartChange = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ ->
+                            var initialOverSlop = 0f
+                            val dragStartChange = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
                                 lastPointerUptimeMs = change.uptimeMillis
+                                initialOverSlop = over
                                 change.consume()
                             }
                             if (dragStartChange == null) {
@@ -479,14 +481,21 @@ fun LiquidDock(
                                 return@awaitEachGesture
                             }
 
-                            // Crossed horizontal slop: start dragging using the SAME pointer uptimeMillis clock domain.
+                            // Crossed horizontal slop: start dragging using the SAME pointer uptimeMillis clock domain
+                            // and apply the overSlop delta immediately (zero dead-zone jump & works for single-event drags).
                             lastPointerUptimeMs = dragStartChange.uptimeMillis
                             controller.onDragStart(positionAnim.value, currentSelected, count, dragStartChange.uptimeMillis)
                             isDragging = true
+                            val initialPreview = if (initialOverSlop != 0f) {
+                                controller.onDragDelta(initialOverSlop, slotPx, isRtl, dragStartChange.uptimeMillis)
+                            } else controller.previewIndex
                             dragPosSlotsState.floatValue = controller.dragPosSlots
-                            previewIndex = controller.previewIndex
-                            targetStretch = 0f
+                            previewIndex = initialPreview
+                            targetStretch = controller.velocityStretch()
                             hotspotFraction = (dragStartChange.position.x / rowW).coerceIn(0f, 1f)
+                            if (initialPreview != currentSelected && prefs.haptics && !env.reduceMotion && prefs.motion != DockMotion.STATIC) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
                             if (currentOnTrace != null) {
                                 dragActiveTrace = true
                             }
