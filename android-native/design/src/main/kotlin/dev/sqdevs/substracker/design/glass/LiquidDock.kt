@@ -1,6 +1,8 @@
 package dev.sqdevs.substracker.design.glass
 
+import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -32,10 +34,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -69,27 +74,29 @@ import dev.sqdevs.substracker.domain.model.DockLabels
 import dev.sqdevs.substracker.domain.model.DockMotion
 import dev.sqdevs.substracker.domain.model.DockSearch
 import dev.sqdevs.substracker.domain.model.NavigationPreferences
-import kotlin.math.abs
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 data class DockItem(val id: DockId, val label: String, val icon: ImageVector)
 
-/** Pure continuous drag math shared with unit tests (fractional slots, over-drag resistance, one commit). */
+/** Pure continuous drag math shared with unit tests (symmetric bounds, slot-only velocity). */
 object DockDragMath {
-    fun continuousPosition(startSlot: Float, deltaSlots: Float, count: Int): Float {
-        if (count <= 0) return 0f
-        val max = (count - 1).toFloat()
-        val raw = startSlot + deltaSlots
-        return when {
-            raw < 0f -> -(kotlin.math.sqrt(-raw) * 0.35f).coerceAtMost(0.5f)
-            raw > max -> max + kotlin.math.sqrt(raw - max) * 0.35f
-            else -> raw
-        }
-    }
+    fun continuousPosition(startSlot: Float, deltaSlots: Float, count: Int): Float =
+        symmetricBoundedPosition(startSlot, deltaSlots, count)
+
     fun previewIndex(position: Float, count: Int): Int =
         if (count <= 0) 0 else position.roundToInt().coerceIn(0, count - 1)
+
     fun shouldCommit(previewIndex: Int, selectedIndex: Int): Boolean = previewIndex != selectedIndex
     fun slotCount(count: Int): Int = count.coerceAtLeast(1)
+
+    fun releaseSlots(velocitySlotsPerSec: Float, idleMs: Long, cancelled: Boolean): Float =
+        dev.sqdevs.substracker.design.glass.releaseSlots(velocitySlotsPerSec, idleMs, cancelled)
 
     /** Time-sampled velocity in slots/second over a short recent window; Hz-independent. */
     fun velocitySlotsPerSecond(samples: List<Pair<Long, Float>>, windowMs: Long = 32L): Float {
@@ -100,6 +107,15 @@ object DockDragMath {
         if (dt < 0.004f) return 0f
         return ((last.second - first.second) / dt).coerceIn(-40f, 40f)
     }
+}
+
+private fun dockSettleSpec(
+    motion: DockMotion,
+    reduceMotion: Boolean,
+): FiniteAnimationSpec<Float> = when {
+    reduceMotion || motion == DockMotion.STATIC -> tween(0)
+    motion == DockMotion.BOUNCY -> spring(dampingRatio = 0.72f, stiffness = 480f)
+    else -> spring(dampingRatio = 0.88f, stiffness = 550f)
 }
 
 @Composable
@@ -113,6 +129,12 @@ fun LiquidDock(
     lumaEstimate: Float? = null,
     searchPlacement: DockSearch = DockSearch.TOP,
     onSearch: (() -> Unit)? = null,
+    legacyMaterialFallback: Boolean = false,
+    baseRefractionEnabled: Boolean = true,
+    indicatorRefractionEnabled: Boolean = true,
+    onMaterialPathsChanged: ((base: MaterialPath, indicator: MaterialPath) -> Unit)? = null,
+    onTraceFrame: ((DockTraceFrame) -> Unit)? = null,
+    traceSource: String = "DEVICE",
 ) {
     if (items.isEmpty()) return
     val env = LocalGlassEnvironment.current
@@ -123,6 +145,7 @@ fun LiquidDock(
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val layoutDirection = LocalLayoutDirection.current
+    val isRtl = layoutDirection == LayoutDirection.Rtl
     val glassAllowed = source != null && env.tier.allowsBackdrop && !env.reduceMotion
     UseGlassBackdrop(source, active = glassAllowed)
     val opticalReady = glassAllowed && source?.controller?.active == true
@@ -135,54 +158,159 @@ fun LiquidDock(
     val pressedStates = interactions.map { it.collectIsPressedAsState().value }
     val anyPressed = pressedStates.any { it }
 
-    var dragging by remember { mutableStateOf(false) }
-    var dragPos by remember { mutableFloatStateOf(selectedIndex.coerceAtLeast(0).toFloat()) }
-    var dragStartPos by remember { mutableFloatStateOf(selectedIndex.coerceAtLeast(0).toFloat()) }
-    var dragAccum by remember { mutableFloatStateOf(0f) }
-    var previewIndex by remember { mutableIntStateOf(selectedIndex.coerceAtLeast(0)) }
-    var dragVelocity by remember { mutableFloatStateOf(0f) } // slots/second
-    var releaseVelocityPx by remember { mutableFloatStateOf(0f) }
-    var releaseFromDrag by remember { mutableStateOf(false) }
-    var settleTick by remember { mutableIntStateOf(0) }
-    val velocitySamples = remember { mutableListOf<Pair<Long, Float>>() }
-    val settle = remember { Animatable(selectedIndex.coerceAtLeast(0).toFloat()) }
-    val currentSelected by rememberUpdatedState(selectedIndex)
-    LaunchedEffect(dragging) { source?.invalidate() }
+    val scope = rememberCoroutineScope()
+    val safeInitial = selectedIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
+    val controller = remember { DockMotionController(safeInitial, items.size) }
+    val positionAnim = remember { Animatable(safeInitial.toFloat()) }
+    var settleJob by remember { mutableStateOf<Job?>(null) }
 
+    var isDragging by remember { mutableStateOf(false) }
+    var previewIndex by remember { mutableIntStateOf(safeInitial) }
+    var dragPosSlots by remember { mutableFloatStateOf(safeInitial.toFloat()) }
+    var targetStretch by remember { mutableFloatStateOf(0f) }
+    var hotspotFraction by remember { mutableFloatStateOf(0.5f) }
+    var dragActiveTrace by remember { mutableStateOf(false) }
+    var traceStartNanos by remember { mutableLongStateOf(0L) }
+    var traceReleasePending by remember { mutableStateOf(false) }
+    var traceReleaseAtNanos by remember { mutableLongStateOf(0L) }
+    var traceLastMs by remember { mutableLongStateOf(-1L) }
+
+    var basePath by remember { mutableStateOf(MaterialPath.SOLID) }
+    var indicatorPath by remember { mutableStateOf(MaterialPath.TINT_ONLY) }
+    var indicatorFinalAlpha by remember { mutableFloatStateOf(if (dark) 0.18f else 0.15f) }
+
+    var lastSlotPx by remember { mutableFloatStateOf(1f) }
+    var lastVisibleFraction by remember { mutableFloatStateOf(1f) }
+
+    val currentSelected by rememberUpdatedState(selectedIndex)
+    val currentMotion by rememberUpdatedState(prefs.motion)
+    val currentReduceMotion by rememberUpdatedState(env.reduceMotion)
+    val currentOnSelect by rememberUpdatedState(onSelect)
+    val currentOnTrace by rememberUpdatedState(onTraceFrame)
+    val currentTraceSource by rememberUpdatedState(traceSource)
+
+    fun launchSettle(fromSlots: Float, targetSlot: Int, velocitySlotsPerSec: Float) {
+        settleJob?.cancel()
+        val animSpec = dockSettleSpec(currentMotion, currentReduceMotion)
+        // UNDISPATCHED ensures snapTo(fromSlots) executes synchronously before ownership flips
+        // from drag to animation, eliminating any 1-frame snap-back.
+        settleJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            positionAnim.snapTo(fromSlots)
+            isDragging = false
+            try {
+                positionAnim.animateTo(
+                    targetValue = targetSlot.toFloat(),
+                    animationSpec = animSpec,
+                    initialVelocity = velocitySlotsPerSec,
+                )
+            } finally {
+                controller.onSettleFinished()
+            }
+        }
+    }
+
+    LaunchedEffect(isDragging) { source?.invalidate() }
+    LaunchedEffect(basePath, indicatorPath) { onMaterialPathsChanged?.invoke(basePath, indicatorPath) }
+
+    // Switching to STATIC or reduceMotion mid-gesture immediately settles to a valid slot.
+    LaunchedEffect(prefs.motion, env.reduceMotion, items.size) {
+        val countChanged = items.size != controller.itemCount
+        if (countChanged || env.reduceMotion || prefs.motion == DockMotion.STATIC) {
+            settleJob?.cancel()
+            val safe = currentSelected.coerceIn(0, (items.size - 1).coerceAtLeast(0))
+            controller.onResetForConfigChange(safe, items.size)
+            isDragging = false
+            previewIndex = safe
+            dragPosSlots = safe.toFloat()
+            targetStretch = 0f
+            positionAnim.snapTo(safe.toFloat())
+        }
+    }
+
+    // Reconcile external selection changes without double-springing our own echoed commit.
+    LaunchedEffect(selectedIndex, items.size) {
+        val shouldAnimate = controller.onExternalSelection(selectedIndex, items.size)
+        if (shouldAnimate) {
+            val safe = selectedIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
+            previewIndex = safe
+            targetStretch = 0f
+            // Tap / external navigation uses 0 initial velocity (never borrows prior drag speed).
+            launchSettle(positionAnim.value, safe, velocitySlotsPerSec = 0f)
+        } else if (!isDragging) {
+            previewIndex = controller.previewIndex
+        }
+    }
+
+    val noMotion = env.reduceMotion || prefs.motion == DockMotion.STATIC
     val pressProgress by animateFloatAsState(
-        targetValue = if (dragging || anyPressed) 1f else 0f,
-        animationSpec = if (env.reduceMotion || prefs.motion == DockMotion.STATIC) tween(0) else tween(90),
+        targetValue = if (isDragging || anyPressed) 1f else 0f,
+        animationSpec = if (noMotion) tween(0) else tween(if (isDragging || anyPressed) 90 else 160),
         label = "dockPress",
     )
-    // Release uses a real spring with the time-sampled release velocity, starting from the exact
-    // rendered drag position, so 60/120Hz gestures, reversals and cancellation never jump.
-    LaunchedEffect(dragging, selectedIndex, settleTick) {
-        if (dragging) return@LaunchedEffect
-        if (releaseFromDrag) { settle.snapTo(dragPos); releaseFromDrag = false }
-        val target = selectedIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0)).toFloat()
-        val animSpec: androidx.compose.animation.core.FiniteAnimationSpec<Float> = when {
-            env.reduceMotion || prefs.motion == DockMotion.STATIC -> tween(0)
-            prefs.motion == DockMotion.BOUNCY -> spring(dampingRatio = 0.55f, stiffness = 420f)
-            else -> spring(dampingRatio = 0.78f, stiffness = 500f)
-        }
-        settle.animateTo(target, animSpec, initialVelocity = releaseVelocityPx)
-        releaseVelocityPx = 0f
-    }
-    LaunchedEffect(selectedIndex) {
-        if (!dragging && previewIndex != selectedIndex) previewIndex = selectedIndex
-    }
-    val logicalPos = if (dragging) dragPos else settle.value
+    val smoothStretch by animateFloatAsState(
+        targetValue = if (isDragging) targetStretch else 0f,
+        animationSpec = if (noMotion) tween(0) else tween(if (isDragging) 60 else 150),
+        label = "dockStretch",
+    )
+
+    val logicalPos = if (isDragging) dragPosSlots else positionAnim.value
     val hasSelection = selectedIndex in items.indices
-    val interactionProgress = maxOf(pressProgress, if (dragging) 1f else 0f)
+    val interactionProgress = maxOf(pressProgress, if (isDragging) 1f else 0f)
     val specIndicator = GlassSpecResolver.resolve(
         GlassSurfaceRole.DOCK_INDICATOR, dark, prefs, glassAllowed, env.reduceMotion,
         dragProgress = interactionProgress,
     )
     val specInd = specIndicator.copy(
-        refractionAmountDp = if (interactionProgress > 0.005f) specIndicator.refractionAmountDp else 0f,
         refractionHeightDp = if (interactionProgress > 0.005f) specIndicator.refractionHeightDp else 0f,
+        refractionAmountDp = if (interactionProgress > 0.005f) specIndicator.refractionAmountDp else 0f,
         chromaticAberration = if (interactionProgress > 0.005f) specIndicator.chromaticAberration else 0f,
     )
+
+    // Frame-accurate trace emission when a caller attaches [onTraceFrame].
+    LaunchedEffect(dragActiveTrace, currentOnTrace != null) {
+        if (!dragActiveTrace || currentOnTrace == null) return@LaunchedEffect
+        traceStartNanos = withFrameNanos { it }
+        traceLastMs = -1L
+        while (isActive) {
+            val frameNanos = withFrameNanos { it }
+            val rawMs = ((frameNanos - traceStartNanos) / 1_000_000L).coerceAtLeast(0L)
+            val ms = if (rawMs <= traceLastMs) traceLastMs + 1L else rawMs
+            traceLastMs = ms
+            val releaseFlag = if (traceReleasePending) {
+                traceReleasePending = false
+                traceReleaseAtNanos = frameNanos
+                1
+            } else 0
+            val pos = if (isDragging) dragPosSlots else positionAnim.value
+            val pathName = when (indicatorPath) {
+                MaterialPath.FULL -> "FULL"
+                MaterialPath.TINT_ONLY -> "TINT_ONLY"
+                MaterialPath.BLUR -> "BLUR"
+                MaterialPath.DEGRADED -> "DEGRADED"
+                MaterialPath.SOLID -> "SOLID"
+            }
+            currentOnTrace?.invoke(
+                DockTraceFrame(
+                    ms = ms,
+                    positionSlots = pos,
+                    slotPx = lastSlotPx,
+                    lensTintAlpha = indicatorFinalAlpha.coerceIn(0f, 1f),
+                    visibleFraction = lastVisibleFraction.coerceIn(0f, 1f),
+                    commitCount = controller.commitCountInGesture,
+                    release = releaseFlag,
+                    source = currentTraceSource,
+                    path = pathName,
+                ),
+            )
+            val doneTail = !isDragging && traceReleaseAtNanos > 0L &&
+                ((frameNanos - traceReleaseAtNanos) / 1_000_000L) >= 560L
+            if (doneTail) {
+                dragActiveTrace = false
+                traceReleaseAtNanos = 0L
+                break
+            }
+        }
+    }
 
     BoxWithConstraints(modifier) {
         val heightDp: Dp = prefs.height.dp
@@ -199,19 +327,33 @@ fun LiquidDock(
         val showIconAll = prefs.labels != DockLabels.TEXT
         val totalSlots = count + if (inlineSearch) 1 else 0
         val shellHPad = 8.dp
-        // Single source of truth for measured track width: Row inner width divided by slots
-        // (inline search occupies one real slot, matching the v1.1.0 dock).
         val slotWidth: Dp = ((widthDp - shellHPad * 2) / totalSlots.coerceAtLeast(1)).coerceAtLeast(1.dp)
         val slotPx = with(density) { slotWidth.toPx() }.coerceAtLeast(1f)
-        val indicatorWidth = (slotWidth - 6.dp).coerceAtLeast(1.dp)
-        val indicatorHeight = (heightDp - 10.dp).coerceAtLeast(1.dp)
+        val shellHPadPx = with(density) { shellHPad.toPx() }
         val widthPx = with(density) { widthDp.toPx() }
         val heightPx = with(density) { heightDp.toPx() }
+        val indicatorWidth = (slotWidth - 6.dp).coerceAtLeast(1.dp)
+        val indicatorHeight = (heightDp - 10.dp).coerceAtLeast(1.dp)
+        val indicatorWidthPx = with(density) { indicatorWidth.toPx() }
+        val indicatorHeightPx = with(density) { indicatorHeight.toPx() }
         val shellShape = RoundedCornerShape(heightDp / 2)
         val indicatorShape = RoundedCornerShape(indicatorHeight / 2)
-        val visualPos: Float = if (layoutDirection == LayoutDirection.Rtl) {
-            (count - 1).toFloat() - logicalPos
-        } else logicalPos
+        lastSlotPx = slotPx
+
+        val lensScaleX = 1f + 0.06f * interactionProgress + smoothStretch
+        val lensScaleY = 1f - 0.03f * interactionProgress - smoothStretch * 0.35f
+        val scaledHalfW = (indicatorWidthPx * lensScaleX) / 2f
+        val rawCenterX = shellHPadPx + slotPx * (logicalPos + 0.5f)
+        val minCenter = shellHPadPx + scaledHalfW
+        val maxCenter = (widthPx - shellHPadPx - scaledHalfW).coerceAtLeast(minCenter)
+        val clampedCenterX = rawCenterX.coerceIn(minCenter, maxCenter)
+        val rawLeft = clampedCenterX - scaledHalfW
+        val rawRight = clampedCenterX + scaledHalfW
+        val visLeft = max(rawLeft, shellHPadPx)
+        val visRight = min(rawRight, widthPx - shellHPadPx)
+        lastVisibleFraction = if (rawRight > rawLeft) ((visRight - visLeft) / (rawRight - rawLeft)).coerceIn(0f, 1f) else 1f
+        // Single RTL flip: Modifier.offset already measures x from the start edge (right in RTL).
+        val indicatorOffsetX = (clampedCenterX - indicatorWidthPx / 2f).roundToInt()
 
         Box(
             Modifier
@@ -227,33 +369,41 @@ fun LiquidDock(
                 heightPx = heightPx,
                 radiusPx = heightPx / 2f,
                 spec = specBase,
+                allowRefraction = baseRefractionEnabled,
+                legacyFallback = legacyMaterialFallback,
+                onResolvedPath = { path, _ -> basePath = path },
                 modifier = Modifier.matchParentSize(),
             )
 
             if (hasSelection) {
-                val stretch = if (dragging) (abs(dragVelocity) * 0.35f).coerceIn(0f, 0.12f) else 0f
                 Box(
                     Modifier
-                        .offset {
-                            IntOffset((shellHPad.toPx() + slotPx * visualPos + 3.dp.toPx()).roundToInt(), 5.dp.roundToPx())
-                        }
+                        .offset { IntOffset(indicatorOffsetX, 5.dp.roundToPx()) }
                         .width(indicatorWidth)
                         .height(indicatorHeight)
                         .testTag("dock-indicator")
                         .graphicsLayer {
                             transformOrigin = TransformOrigin.Center
-                            scaleX = 1f + 0.06f * interactionProgress + stretch
-                            scaleY = 1f - 0.04f * interactionProgress - stretch * 0.4f
+                            scaleX = lensScaleX
+                            scaleY = lensScaleY
                         }
                 ) {
                     GlassSurface(
                         source = source,
                         tier = env.tier,
                         shape = indicatorShape,
-                        widthPx = with(density) { indicatorWidth.toPx() },
-                        heightPx = with(density) { indicatorHeight.toPx() },
-                        radiusPx = with(density) { indicatorHeight.toPx() } / 2f,
+                        widthPx = indicatorWidthPx,
+                        heightPx = indicatorHeightPx,
+                        radiusPx = indicatorHeightPx / 2f,
                         spec = specInd,
+                        tintColor = if (legacyMaterialFallback) null else colors.accent,
+                        allowRefraction = indicatorRefractionEnabled,
+                        legacyFallback = legacyMaterialFallback,
+                        hotspotFraction = if (interactionProgress > 0.05f) hotspotFraction else null,
+                        onResolvedPath = { path, finalAlpha ->
+                            indicatorPath = path
+                            indicatorFinalAlpha = finalAlpha
+                        },
                         modifier = Modifier.matchParentSize(),
                     )
                 }
@@ -264,62 +414,55 @@ fun LiquidDock(
                     .fillMaxWidth()
                     .height(heightDp)
                     .padding(horizontal = shellHPad)
-                    .pointerInput(count, prefs.drag, prefs.haptics, slotPx, layoutDirection) {
-                        if (!prefs.drag || count <= 1) return@pointerInput
+                    .pointerInput(count, prefs.drag, prefs.haptics, slotPx, isRtl, noMotion) {
+                        if (!prefs.drag || count <= 1 || noMotion) return@pointerInput
                         detectHorizontalDragGestures(
-                            onDragStart = {
-                                dragging = true
-                                val start = settle.value.coerceIn(0f, (count - 1).toFloat())
-                                dragStartPos = start
-                                dragPos = start
-                                dragAccum = 0f
-                                previewIndex = currentSelected.coerceIn(0, count - 1)
-                                dragVelocity = 0f
-                                releaseVelocityPx = 0f
-                                velocitySamples.clear()
+                            onDragStart = { startOffset ->
+                                settleJob?.cancel()
+                                val current = positionAnim.value
+                                val now = SystemClock.uptimeMillis()
+                                controller.onDragStart(current, currentSelected, count, now)
+                                isDragging = true
+                                dragPosSlots = controller.dragPosSlots
+                                previewIndex = controller.previewIndex
+                                targetStretch = 0f
+                                val rowW = (slotPx * totalSlots).coerceAtLeast(1f)
+                                hotspotFraction = (startOffset.x / rowW).coerceIn(0f, 1f)
+                                if (currentOnTrace != null) {
+                                    traceReleasePending = false
+                                    traceReleaseAtNanos = 0L
+                                    dragActiveTrace = true
+                                }
                             },
                             onHorizontalDrag = { change, amount ->
                                 change.consume()
-                                val dir = if (layoutDirection == LayoutDirection.Rtl) -1f else 1f
-                                val deltaSlots = (amount * dir) / slotPx
-                                dragAccum += deltaSlots
-                                dragPos = DockDragMath.continuousPosition(dragStartPos, dragAccum, count)
-                                val t = change.uptimeMillis
-                                if (velocitySamples.isEmpty()) velocitySamples.add((t - 16L) to dragStartPos)
-                                velocitySamples.add(t to dragPos)
-                                while (velocitySamples.size > 3 && t - velocitySamples.first().first > 100L) {
-                                    velocitySamples.removeAt(0)
-                                }
-                                dragVelocity = DockDragMath.velocitySlotsPerSecond(velocitySamples)
-                                val idx = DockDragMath.previewIndex(dragPos, count)
-                                if (idx != previewIndex) {
-                                    previewIndex = idx
+                                val nextPreview = controller.onDragDelta(amount, slotPx, isRtl, change.uptimeMillis)
+                                dragPosSlots = controller.dragPosSlots
+                                targetStretch = controller.velocityStretch()
+                                val rowW = (slotPx * totalSlots).coerceAtLeast(1f)
+                                hotspotFraction = (change.position.x / rowW).coerceIn(0f, 1f)
+                                if (nextPreview != previewIndex) {
+                                    previewIndex = nextPreview
                                     if (prefs.haptics && !env.reduceMotion && prefs.motion != DockMotion.STATIC) {
                                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     }
                                 }
                             },
                             onDragEnd = {
-                                val releaseSlotsPerSec = DockDragMath.velocitySlotsPerSecond(velocitySamples)
-                                dragging = false
-                                dragVelocity = 0f
-                                dragAccum = 0f
-                                releaseVelocityPx = releaseSlotsPerSec * slotPx
-                                releaseFromDrag = true
-                                settleTick++
-                                if (DockDragMath.shouldCommit(previewIndex, currentSelected)) {
-                                    onSelect(previewIndex) // exactly one commit per gesture
+                                val decision = controller.onDragEnd(SystemClock.uptimeMillis())
+                                targetStretch = 0f
+                                if (currentOnTrace != null) traceReleasePending = true
+                                launchSettle(decision.fromSlots, decision.targetSlot, decision.velocitySlotsPerSec)
+                                if (decision.shouldCommit) {
+                                    currentOnSelect(decision.targetSlot)
                                 }
                             },
                             onDragCancel = {
-                                val releaseSlotsPerSec = DockDragMath.velocitySlotsPerSecond(velocitySamples)
-                                dragging = false
-                                dragVelocity = 0f
-                                dragAccum = 0f
-                                previewIndex = currentSelected
-                                releaseVelocityPx = releaseSlotsPerSec * slotPx
-                                releaseFromDrag = true
-                                settleTick++
+                                val decision = controller.onDragCancel()
+                                targetStretch = 0f
+                                previewIndex = decision.targetSlot
+                                if (currentOnTrace != null) traceReleasePending = true
+                                launchSettle(decision.fromSlots, decision.targetSlot, 0f)
                             },
                         )
                     },
@@ -327,7 +470,7 @@ fun LiquidDock(
             ) {
                 items.forEachIndexed { index, item ->
                     val isSelected = index == selectedIndex
-                    val previewSelected = if (dragging) index == previewIndex else isSelected
+                    val previewSelected = if (isDragging) index == previewIndex else isSelected
                     val showLabel = prefs.labels != DockLabels.ICONS
                     val showIcon = prefs.labels != DockLabels.TEXT
                     val contentColor = when {
@@ -361,10 +504,9 @@ fun LiquidDock(
                                 item.icon, null, tint = contentColor,
                                 modifier = Modifier.size(if (showLabel) 23.dp else 26.dp)
                                     .graphicsLayer {
-                                        val pressScale = if (previewSelected) 1.06f else 1f
-                                        val itemPress = if (pressedStates.getOrElse(index) { false }) 0.94f else 1f
-                                        scaleX = pressScale * itemPress
-                                        scaleY = pressScale * itemPress
+                                        val pressScale = if (pressedStates.getOrElse(index) { false }) 0.94f else 1f
+                                        scaleX = pressScale
+                                        scaleY = pressScale
                                     },
                             )
                         }

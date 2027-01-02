@@ -44,6 +44,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import top.yukonga.miuix.kmp.basic.Scaffold
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import dev.sqdevs.substracker.design.glass.DockTraceFrame
 import kotlin.math.abs
 
 class DockInteractionTest {
@@ -191,5 +195,79 @@ class DockInteractionTest {
         val indicator = rule.onNodeWithTag("dock-indicator").fetchSemanticsNode().boundsInRoot
         val item = rule.onNodeWithContentDescription("订阅").fetchSemanticsNode().boundsInRoot
         assertTrue(abs(indicator.center.x - item.center.x) / density() <= 1.0f)
+    }
+
+    @Test fun rtlAlignsFirstSlotOnRightAndDragLeftMovesToSecondSlot() {
+        var selected by mutableIntStateOf(0)
+        rule.setContent {
+            Host {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    LiquidDock(
+                        items = items, selectedIndex = selected, onSelect = { selected = it }, onReselect = {},
+                        prefs = NavigationPreferences.DEFAULT.copy(labels = DockLabels.BOTH, motion = DockMotion.STANDARD, drag = true),
+                        modifier = Modifier.width(411.dp).testTag("dock"),
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+        val indicator0 = rule.onNodeWithTag("dock-indicator").fetchSemanticsNode().boundsInRoot
+        val firstTab = rule.onNodeWithContentDescription("订阅").fetchSemanticsNode().boundsInRoot
+        assertTrue("RTL slot 0 error ${abs(indicator0.center.x - firstTab.center.x) / density()}dp",
+            abs(indicator0.center.x - firstTab.center.x) / density() <= 1.5f)
+        val slot = slotPx(411f)
+        rule.onNodeWithTag("dock").performTouchInput {
+            down(center)
+            moveBy(Offset(-slot * 1.1f, 0f))
+            up()
+        }
+        rule.waitForIdle()
+        assertEquals(1, selected)
+    }
+
+    @Test fun controlledClockSingleSlotDragHasNoExcessOvershootOrDoubleCommit() {
+        var selected by mutableIntStateOf(0)
+        var commits = 0
+        val trace = mutableListOf<DockTraceFrame>()
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.setContent {
+                Host {
+                    LiquidDock(
+                        items = items, selectedIndex = selected,
+                        onSelect = { commits++; selected = it }, onReselect = {},
+                        prefs = NavigationPreferences.DEFAULT.copy(labels = DockLabels.BOTH, motion = DockMotion.STANDARD, drag = true),
+                        modifier = Modifier.width(411.dp).testTag("dock"),
+                        onTraceFrame = { trace.add(it) },
+                        traceSource = "TEST",
+                    )
+                }
+            }
+            rule.mainClock.advanceTimeByFrame()
+            val slot = slotPx(411f)
+            rule.onNodeWithTag("dock").performTouchInput {
+                down(center)
+                for (i in 1..6) {
+                    rule.mainClock.advanceTimeBy(16)
+                    moveBy(Offset(slot * 0.16f, 0f))
+                }
+                up()
+            }
+            repeat(40) { rule.mainClock.advanceTimeBy(16) }
+            assertEquals(1, commits)
+            assertEquals(1, selected)
+            val releaseIdx = trace.indexOfFirst { it.release == 1 }
+            if (releaseIdx >= 0) {
+                val tail = trace.subList(releaseIdx, trace.size)
+                val overshoot = maxOf(0f, (tail.maxOfOrNull { it.positionSlots } ?: 1f) - 1f)
+                assertTrue("overshoot too high: $overshoot", overshoot <= 0.25f)
+                val minVis = tail.minOfOrNull { it.visibleFraction } ?: 1f
+                assertTrue("lens clipped: $minVis", minVis >= 0.95f)
+                assertTrue("end error too high: ${abs(tail.last().positionSlots - 1f)}",
+                    abs(tail.last().positionSlots - 1f) <= 0.03f)
+            }
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
     }
 }
