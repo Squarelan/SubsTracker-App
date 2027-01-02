@@ -761,12 +761,10 @@ struct SubscriptionList: View {
         let inactive = quickFilterButton(tab: .inactive, count: snap.inactiveCount, tint: .secondary)
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: 6) { active; soon; overdue; inactive }
-                .fixedSize(horizontal: true, vertical: false)
             Grid(horizontalSpacing: 8, verticalSpacing: 4) {
                 GridRow { active; soon }
                 GridRow { overdue; inactive }
             }
-            .fixedSize(horizontal: true, vertical: false)
             VStack(spacing: 4) { active; soon; overdue; inactive }
         }
         .frame(maxWidth: .infinity)
@@ -784,17 +782,19 @@ struct SubscriptionList: View {
                     .foregroundStyle(isSelected ? .white.opacity(0.9) : .secondary)
             }
             .font(.subheadline.weight(.medium))
+            .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, 8)
             .padding(.vertical, 8)
+            .frame(maxWidth: .infinity)
             .foregroundStyle(isSelected ? .white : .primary)
             .background(
                 isSelected ? tint : Color(.secondarySystemGroupedBackground),
                 in: Capsule()
             )
+            .frame(minHeight: 44)
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .frame(minHeight: 44)
-        .contentShape(Capsule())
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("quick_tab_\(tab.rawValue)")
         .hoverEffect(.highlight)

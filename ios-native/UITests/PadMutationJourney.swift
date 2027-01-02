@@ -117,6 +117,8 @@ final class PadMutationJourney: XCTestCase {
 
         let renewBtn = app.buttons["detail_renew_button"]
         XCTAssertTrue(renewBtn.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["detail_quick_rules_button"].isHittable)
+        XCTAssertTrue(app.buttons["detail_quick_clone_button"].isHittable)
         renewBtn.tap()
 
         let targetName = app.staticTexts["renew_target_name"]

@@ -109,8 +109,11 @@ final class AdaptiveJourney: XCTestCase {
         app.launch()
         let alias = app.textFields["login_alias_field"]
         XCTAssertTrue(alias.waitForExistence(timeout: 12))
+        let descriptionText = app.staticTexts["login_brand_description"]
+        XCTAssertTrue(descriptionText.waitForExistence(timeout: 5))
         alias.tap()
         alias.typeText("QA")
+        XCTAssertTrue(descriptionText.waitForNonExistence(timeout: 5))
         let title = app.staticTexts["login_brand_title"]
         let submit = app.buttons["login_submit_button"]
         XCTAssertTrue(title.waitForExistence(timeout: 5))

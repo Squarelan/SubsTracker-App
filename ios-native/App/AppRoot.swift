@@ -422,7 +422,7 @@ struct AppRoot: View {
                                 .font(router.selectedTab == tab ? .body.weight(.semibold) : .body)
                         }
                         .listRowBackground(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            Capsule(style: .continuous)
                                 .fill(Color.accentColor.opacity(router.selectedTab == tab ? 0.14 : 0))
                                 .padding(.horizontal, 4)
                                 .padding(.vertical, 2)

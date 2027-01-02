@@ -745,6 +745,62 @@ struct SubscriptionDetail: View {
         }
     }
 
+    private func manageRules() {
+        guard rulesReady else {
+            showFeedback(store.rulesErrorMessage ?? "正在加载提醒规则，请稍后再试", isError: true)
+            return
+        }
+        showingRuleEditor = true
+    }
+
+    private var renewalActions: some View {
+        let renew = Button {
+            showingRenewSheet = true
+        } label: {
+            Text("立即续订")
+                .font(.subheadline.weight(.semibold))
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, minHeight: 32)
+                .contentShape(Rectangle())
+        }
+        .nativeAction(prominent: true)
+        .controlSize(.regular)
+        .frame(maxWidth: 280, minHeight: 44)
+        .accessibilityIdentifier("detail_renew_button")
+
+        let shortcuts = HStack(spacing: 10) {
+            Button(action: manageRules) {
+                Label("管理提醒规则", systemImage: "bell")
+            }
+            .nativeAction()
+            .accessibilityIdentifier("detail_quick_rules_button")
+
+            Button { showingCloneSheet = true } label: {
+                Label("复制为新订阅", systemImage: "doc.on.doc")
+            }
+            .nativeAction()
+            .disabled(!rulesReady)
+            .accessibilityIdentifier("detail_quick_clone_button")
+        }
+        .labelStyle(.iconOnly)
+        .buttonBorderShape(.circle)
+        .controlSize(.large)
+        .fixedSize()
+
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                renew
+                shortcuts
+            }
+            VStack(spacing: 8) {
+                renew
+                shortcuts
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .center)
+        .disabled(isMutating)
+    }
+
     @ViewBuilder
     private func detailForm(_ sub: Subscription) -> some View {
         let daysLeft = sub.isLifetime ? nil : sub.parsedExpiryDate.map {
@@ -870,21 +926,7 @@ struct SubscriptionDetail: View {
                     }
 
                     if sub.canRenew {
-                        Button {
-                            showingRenewSheet = true
-                        } label: {
-                            Text("立即续订")
-                                .font(.subheadline.weight(.semibold))
-                                .multilineTextAlignment(.center)
-                                .frame(maxWidth: .infinity, minHeight: 32)
-                                .contentShape(Rectangle())
-                        }
-                        .nativeAction(prominent: true)
-                        .controlSize(.regular)
-                        .frame(maxWidth: 280, minHeight: 44)
-                        .frame(maxWidth: .infinity, alignment: .center)
-                        .disabled(isMutating)
-                        .accessibilityIdentifier("detail_renew_button")
+                        renewalActions
                     }
                 }
                 .padding(.vertical, 4)
@@ -928,13 +970,7 @@ struct SubscriptionDetail: View {
                 errorMessage: store.rulesErrorMessage,
                 stamp: stamp,
                 coordinator: coordinator,
-                onManageRules: {
-                    guard rulesReady else {
-                        showFeedback(store.rulesErrorMessage ?? "正在加载提醒规则，请稍后再试", isError: true)
-                        return
-                    }
-                    showingRuleEditor = true
-                },
+                onManageRules: manageRules,
                 onRetryLoad: reload,
                 onRulesMutated: { message in
                     await refreshAfterMutationAndReconcile(message: message)

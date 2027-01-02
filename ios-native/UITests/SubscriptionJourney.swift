@@ -39,6 +39,13 @@ final class SubscriptionJourney: XCTestCase {
         XCTAssertTrue(navBar.waitForExistence(timeout: 12))
         XCTAssertTrue(app.buttons["sub_row_sub-shared-1"].waitForExistence(timeout: 8))
         let expandedHeight = navBar.frame.height
+        let active = app.buttons["quick_tab_allActive"]
+        let inactive = app.buttons["quick_tab_inactive"]
+        XCTAssertTrue(active.waitForExistence(timeout: 5))
+        XCTAssertTrue(inactive.waitForExistence(timeout: 5))
+        let row = app.buttons["sub_row_sub-shared-1"].frame
+        XCTAssertLessThanOrEqual(active.frame.minX, row.minX + 4)
+        XCTAssertGreaterThanOrEqual(inactive.frame.maxX, row.maxX - 4)
         snap("p2-iphone-01-list-light")
 
         // 2. Mandatory long-list scroll -> verify large title collapses AND bottom row sub-16 appears
@@ -132,7 +139,25 @@ final class SubscriptionJourney: XCTestCase {
         XCTAssertTrue(app.navigationBars["A-iCloud+ 家庭"].waitForExistence(timeout: 6))
         XCTAssertTrue(app.buttons["detail_edit_button"].exists)
         XCTAssertTrue(app.buttons["detail_more_button"].exists)
+        let renew = app.buttons["detail_renew_button"]
+        let rules = app.buttons["detail_quick_rules_button"]
+        let clone = app.buttons["detail_quick_clone_button"]
+        XCTAssertTrue(renew.waitForExistence(timeout: 6))
+        XCTAssertTrue(rules.isHittable && clone.isHittable)
+        XCTAssertLessThan(renew.frame.midX, rules.frame.midX)
+        XCTAssertLessThan(rules.frame.midX, clone.frame.midX)
         snap("p2-iphone-04-detail")
+        rules.tap()
+        let cancelRules = app.buttons["rule_editor_cancel_button"]
+        XCTAssertTrue(cancelRules.waitForExistence(timeout: 6))
+        cancelRules.tap()
+        XCTAssertTrue(cancelRules.waitForNonExistence(timeout: 6))
+        clone.tap()
+        let cloneName = app.textFields["editor_name_field"]
+        XCTAssertTrue(cloneName.waitForExistence(timeout: 6))
+        XCTAssertTrue((cloneName.value as? String)?.contains("副本") == true)
+        app.buttons["editor_cancel_button"].tap()
+        XCTAssertTrue(cloneName.waitForNonExistence(timeout: 6))
 
         let leftEdge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5))
         leftEdge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)))

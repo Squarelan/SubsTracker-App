@@ -13,6 +13,7 @@ struct LoginView: View {
     var onLoggedIn: (() -> Void)?
 
     @Environment(\.workspaceLayoutMetrics) private var layoutMetrics
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focusedField: Field?
 
     private enum Field {
@@ -35,10 +36,13 @@ struct LoginView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
+                    .accessibilityIdentifier("login_brand_description")
+                    .transition(reduceMotion ? AnyTransition.opacity : .opacity.combined(with: .offset(y: -5)))
             }
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 6)
+        .animation(.easeInOut(duration: reduceMotion ? 0.12 : 0.24), value: compact)
     }
 
     private var loginButton: some View {
