@@ -6,34 +6,44 @@ private struct LoginBrandHeader: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(spacing: 0) {
-            BrandAppIconView(size: 56)
-                .scaleEffect(compact ? 40.0 / 56.0 : 1)
-                .frame(height: compact ? 40 : 56)
-                .padding(.bottom, compact ? 4 : 10)
-            Text("登录 SubsTracker")
-                .font(.title3.weight(.bold))
-                .accessibilityIdentifier("login_brand_title")
+        let motion: Animation? = reduceMotion ? nil : .easeOut(duration: compact ? 0.15 : 0.18)
+        let iconSize: CGFloat = 56
+        let compactIconSize: CGFloat = 40
+        let titleLift = (iconSize + 10) - (compactIconSize + 4)
 
-            if !compact {
-                Text("连接你的自托管实例，数据仅保存在本机与服务端之间")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
+        VStack(spacing: 0) {
+            // Reserve the expanded icon and title even when the keyboard moves the form.
+            BrandAppIconView(size: iconSize)
+                .scaleEffect(compact ? compactIconSize / iconSize : 1, anchor: .top)
+                .animation(motion, value: compact)
+                .padding(.bottom, 10)
+
+            VStack(spacing: 0) {
+                Text("登录 SubsTracker")
+                    .font(.title3.weight(.bold))
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 10)
-                    .accessibilityIdentifier("login_brand_description")
-                    .transition(reduceMotion ? AnyTransition.identity : .asymmetric(
-                        insertion: .opacity.animation(.easeIn(duration: 0.16)),
-                        removal: .opacity.animation(.easeOut(duration: 0.05))
-                    ))
+                    .accessibilityIdentifier("login_brand_title")
+
+                if !compact {
+                    Text("连接你的自托管实例，数据仅保存在本机与服务端之间")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 10)
+                        .accessibilityIdentifier("login_brand_description")
+                        .transition(reduceMotion ? AnyTransition.identity : .asymmetric(
+                            insertion: .opacity.animation(.easeIn(duration: 0.16)),
+                            removal: .opacity.animation(.easeOut(duration: 0.05))
+                        ))
+                }
             }
+            .offset(y: compact ? -titleLift : 0)
+            .animation(motion, value: compact)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 6)
         .allowsHitTesting(false)
-        .clipped()
-        .animation(reduceMotion ? nil : .easeOut(duration: compact ? 0.15 : 0.18), value: compact)
     }
 }
 
@@ -173,6 +183,8 @@ struct LoginView: View {
                     brandHeader
                         .padding(.horizontal, 16)
                         .fixedSize(horizontal: false, vertical: true)
+                        .background(Color(.systemGroupedBackground))
+                        .zIndex(1)
                 }
                 form
                 if wideLogin {
