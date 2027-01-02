@@ -1,24 +1,56 @@
 import SwiftUI
 import SubsTrackerCore
 
-// Keep the line's full measured height until it fades, including when it wraps.
-private struct LoginDescriptionLayout: Layout {
-    var expansion: CGFloat
+private struct LoginBrandHeader: View, Animatable {
+    var collapse: CGFloat
+    @State private var descriptionHeight: CGFloat = 0
 
     var animatableData: CGFloat {
-        get { expansion }
-        set { expansion = newValue }
+        get { collapse }
+        set { collapse = newValue }
     }
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        guard let line = subviews.first else { return .zero }
-        let size = line.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
-        return CGSize(width: size.width, height: size.height * min(1, max(0, expansion * 2)))
-    }
+    var body: some View {
+        let progress = min(1, max(0, collapse))
+        let expanded = (1 - progress) * (1 - progress)
+        let fadeEnd: CGFloat = 1.0 / 3.0
+        let remaining = min(1, (1 - progress) / (1 - fadeEnd))
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        subviews.first?.place(at: bounds.origin, anchor: .topLeading,
-                              proposal: ProposedViewSize(width: bounds.width, height: nil))
+        VStack(spacing: 0) {
+            BrandAppIconView(size: 40 + 16 * expanded)
+                .padding(.bottom, 4 + 6 * expanded)
+            Text("登录 SubsTracker")
+                .font(.title3.weight(.bold))
+                .accessibilityIdentifier("login_brand_title")
+
+            // Once transparent, only empty space can move through the header.
+            if progress < fadeEnd {
+                Text("连接你的自托管实例，数据仅保存在本机与服务端之间")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 10)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                        descriptionHeight = $0
+                    }
+                    .opacity(Double(1 - progress / fadeEnd))
+                    .accessibilityIdentifier("login_brand_description")
+                    .transition(.identity)
+            } else {
+                Color.clear
+                    .frame(height: descriptionHeight * remaining * remaining)
+                    .accessibilityHidden(true)
+                    .transition(.identity)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 6)
+        .allowsHitTesting(false)
+        .transaction { transaction in
+            transaction.animation = nil
+            transaction.disablesAnimations = true
+        }
     }
 }
 
@@ -46,36 +78,13 @@ struct LoginView: View {
     }
 
     private var brandHeader: some View {
-        let compact = wideLogin && (focusedField != nil || layoutMetrics.windowHeight < 600)
-        let expandedSize: CGFloat = 56
-        let compactSize: CGFloat = 40
-        return VStack(spacing: compact ? 4 : 10) {
-            BrandAppIconView(size: compact ? compactSize : expandedSize)
-            VStack(spacing: 0) {
-                Text("登录 SubsTracker")
-                    .font(.title3.weight(.bold))
-                    .accessibilityIdentifier("login_brand_title")
-
-                LoginDescriptionLayout(expansion: compact ? 0 : 1) {
-                    Text("连接你的自托管实例，数据仅保存在本机与服务端之间")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 10)
-                        .opacity(compact ? 0 : 1)
-                        .animation(compact ? .easeOut(duration: 0.05) : .easeIn(duration: 0.10).delay(0.07),
-                                   value: compact)
-                        .accessibilityIdentifier("login_brand_description")
-                }
-                .clipped()
-                .allowsHitTesting(false)
-                .accessibilityHidden(compact)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 6)
-        .animation(reduceMotion ? nil : .easeOut(duration: compact ? 0.15 : 0.18), value: compact)
+        // A keyboard can reduce the available height below the pinned header threshold.
+        // Keep the same compact state even when the header moves into the scrolling form.
+        let compact = layoutMetrics.usesSplitShell && !layoutMetrics.isAccessibilityCategory
+            && (focusedField != nil || layoutMetrics.windowHeight < 600)
+        return LoginBrandHeader(collapse: compact ? 1 : 0)
+            .animation(reduceMotion ? nil : .linear(duration: compact ? 0.15 : 0.18), value: compact)
+            .transition(.identity)
     }
 
     private var loginButton: some View {
